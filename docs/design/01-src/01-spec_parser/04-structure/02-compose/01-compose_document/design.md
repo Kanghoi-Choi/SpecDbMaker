@@ -1,0 +1,299 @@
+# spec_parser.structure.compose.compose_document 설계
+
+상위: [../design.md](../design.md)
+
+## 요약
+
+- 종류: 함수
+- 이름: `spec_parser.structure.compose.compose_document`
+- 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
+- 동작: 섹션·요소·캡션 소유권·원문 매핑·페이지 간 병합을 구성한다.
+- 호출 형태: 일반 함수.
+- 실행 형태: 동기 일반 호출; 제너레이터가 아니다.
+- 분해 검토: 캡션 소비·영역 충돌·계보 치환은 같은 후보 상태를 순서대로 바꾼다. 40줄 초과 가능성과 단계별 분해를 검토했으며 현재 설계에서는 문자 소유권을 한 위치에서 확정하기 위해 하나의 구성 함수와 단계별 하위 제목으로 유지한다.
+
+## 범위·전제·실행 환경
+
+- [../../../../../design.md](../../../../../design.md#범위전제실행-환경): Python 3.12 가상환경과 고정 도구 버전을 적용한다.
+
+## 참조 계약
+
+- [../../../01-types/14-documentspec/design.md](../../../01-types/14-documentspec/design.md): 호출자가 선언한 규격 정보
+- [../../../01-types/15-scopepolicy/design.md](../../../01-types/15-scopepolicy/design.md): 규격 파싱 범위
+- [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md): 출력과 연결하는 원문 조각
+- [../../../01-types/25-element/design.md](../../../01-types/25-element/design.md): 파싱한 문단·그림·표 등 요소
+- [../../../01-types/26-pagedata/design.md](../../../01-types/26-pagedata/design.md): 구조화한 페이지 근거
+- [../../../01-types/27-documentdata/design.md](../../../01-types/27-documentdata/design.md): 원문 대응을 가진 파싱 문서
+- [../../../01-types/28-hint/design.md](../../../01-types/28-hint/design.md): 배치 분석의 제목 단서
+- [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md): 배치 분석의 줄
+- [../../../01-types/31-layout/design.md](../../../01-types/31-layout/design.md): 구조 구성에 전달하는 배치 자료
+- [../../../01-types/51-structureerror/design.md](../../../01-types/51-structureerror/design.md): code·details로 전달하는 StructureError 예외
+- [../../01-layout/01-layout_source/design.md](../../01-layout/01-layout_source/design.md): 원문 문자에서 줄·캡션 후보·제외 근거·제목 단서를 구성한다.
+- [../../../01-types/12-regionrequest/design.md](../../../01-types/12-regionrequest/design.md): 영역 PDF·PNG 생성 요청
+- [../../../01-types/design.md](../../../01-types/design.md): 공통 자료형·예외 선언 및 직렬화 계산 계약
+- [../../../01-types/24-section/design.md](../../../01-types/24-section/design.md): 문서 섹션과 전체 경로
+- [../../../01-types/19-textcontent/design.md](../../../01-types/19-textcontent/design.md): 출력 텍스트
+- [../../../01-types/20-figurecontent/design.md](../../../01-types/20-figurecontent/design.md): 그림의 원본 영역 자료 참조
+- [../../../01-types/22-tablecontent/design.md](../../../01-types/22-tablecontent/design.md): 표의 의미 구조
+- [../../../01-types/21-cell/design.md](../../../01-types/21-cell/design.md): 병합·중첩을 표현하는 표 셀
+- [../../../01-types/18-textmap/design.md](../../../01-types/18-textmap/design.md): 출력 문자와 원문의 대응
+- [../../../01-types/17-excluded/design.md](../../../01-types/17-excluded/design.md): 본문 제외의 원문 근거
+- [../../../01-types/23-merge/design.md](../../../01-types/23-merge/design.md): 페이지·사람 병합의 계보
+
+- [../../../01-types/56-parsingrules/design.md](../../../01-types/56-parsingrules/design.md): 규격별 판독 설정.
+
+- [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md): 방향별 줄·읽기 좌표.
+
+- [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md): 읽기 순서의 줄 연결.
+
+- [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md): 필수 지적 값·대상 정렬·ID 계산.
+
+## 사용 조건과 보장
+
+- 사용 전 조건: Layout의 ID·순서·좌표 및 scope 계약이 유효해야 한다.
+- 정상 완료 시 보장: 원문을 교정하지 않고 불확실한 종류·소속·병합은 근거와 함께 유지한다.
+- 실패 시 보장: 계약 위반은 StructureError이며 일부 문서를 정상 반환하지 않는다. 원문 내용의 불확실성은 Issue다.
+- 호출자 책임: 반환 문서에 check_document를 적용한 뒤 저장·검수에 사용한다.
+
+## 호출 정의
+
+```python
+def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules) -> DocumentData:
+    ...
+```
+
+암묵적인 수신 객체는 없다. 모든 인자는 선언 순서의 위치 또는 이름으로 전달하며 기본값·가변 인자는 없다. None 허용 인자도 반드시 제공한다.
+
+## 매개변수
+
+### 필수 매개변수
+
+- `layout`
+  - 타입: `Layout`.
+  - 전달 방식: 위치 또는 이름. 선언 순서대로 제공하는 필수 인자다.
+  - 의미·제약: 정리된 줄·표·그림·제목 단서. 참조 자료형의 필드·관계 제약을 함께 적용한다.
+- `spec`
+  - 타입: `DocumentSpec`.
+  - 전달 방식: 위치 또는 이름. 선언 순서대로 제공하는 필수 인자다.
+  - 의미·제약: 선언 규격. 참조 자료형의 필드·관계 제약을 함께 적용한다.
+- `scope`
+  - 타입: `ScopePolicy`.
+  - 전달 방식: 위치 또는 이름. 선언 순서대로 제공하는 필수 인자다.
+  - 의미·제약: 주 대상·보조 범위. 참조 자료형의 필드·관계 제약을 함께 적용한다.
+
+- `rules`
+  - 타입: `ParsingRules`.
+  - 전달 방식: 마지막 필수 인자; 위치 또는 이름.
+  - 의미·제약: 선택된 파서의 불변 판독 설정. 기본값·전역 설정 대체·파일명 추론은 없다.
+
+## 반환값
+
+- 정확한 타입: `DocumentData`.
+- 원문을 교정하지 않고 불확실한 종류·소속·병합은 근거와 함께 유지한다.
+- 계약 위반은 StructureError이며 일부 문서를 정상 반환하지 않는다. 원문 내용의 불확실성은 Issue다.
+
+## 상태·외부 변화
+
+호출 지역의 문자 소비 집합·후보·배열만 변경한다. 입력 및 파일·API는 변경하지 않는다.
+
+## 사용 대상과 선행 조건
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| `spec_parser.types.DocumentSpec`: [../../../01-types/14-documentspec/design.md](../../../01-types/14-documentspec/design.md) | 호출자가 선언한 규격 정보 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.ScopePolicy`: [../../../01-types/15-scopepolicy/design.md](../../../01-types/15-scopepolicy/design.md) | 규격 파싱 범위 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.Fragment`: [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md) | 출력과 연결하는 원문 조각 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.Element`: [../../../01-types/25-element/design.md](../../../01-types/25-element/design.md) | 파싱한 문단·그림·표 등 요소 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.PageData`: [../../../01-types/26-pagedata/design.md](../../../01-types/26-pagedata/design.md) | 구조화한 페이지 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.DocumentData`: [../../../01-types/27-documentdata/design.md](../../../01-types/27-documentdata/design.md) | 원문 대응을 가진 파싱 문서 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.Hint`: [../../../01-types/28-hint/design.md](../../../01-types/28-hint/design.md) | 배치 분석의 제목 단서 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.Line`: [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md) | 배치 분석의 줄 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.Layout`: [../../../01-types/31-layout/design.md](../../../01-types/31-layout/design.md) | 구조 구성에 전달하는 배치 자료 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `StructureError`: [../../../01-types/51-structureerror/design.md](../../../01-types/51-structureerror/design.md) | code·details로 전달하는 StructureError 예외 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.structure.layout.layout_source`: [../../01-layout/01-layout_source/design.md](../../01-layout/01-layout_source/design.md) | 원문 문자에서 줄·캡션 후보·제외 근거·제목 단서를 구성한다. | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.structure.layout.layout_source`: [../../01-layout/01-layout_source/design.md](../../01-layout/01-layout_source/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
+| `spec_parser.types.RegionRequest`: [../../../01-types/12-regionrequest/design.md](../../../01-types/12-regionrequest/design.md) | 영역 PDF·PNG 생성 요청 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `types.py`: [../../../01-types/design.md](../../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.Section`: [../../../01-types/24-section/design.md](../../../01-types/24-section/design.md) | 문서 섹션과 전체 경로 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.TextContent`: [../../../01-types/19-textcontent/design.md](../../../01-types/19-textcontent/design.md) | 출력 텍스트 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.FigureContent`: [../../../01-types/20-figurecontent/design.md](../../../01-types/20-figurecontent/design.md) | 그림의 원본 영역 자료 참조 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.TableContent`: [../../../01-types/22-tablecontent/design.md](../../../01-types/22-tablecontent/design.md) | 표의 의미 구조 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.Cell`: [../../../01-types/21-cell/design.md](../../../01-types/21-cell/design.md) | 병합·중첩을 표현하는 표 셀 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.TextMap`: [../../../01-types/18-textmap/design.md](../../../01-types/18-textmap/design.md) | 출력 문자와 원문의 대응 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.Excluded`: [../../../01-types/17-excluded/design.md](../../../01-types/17-excluded/design.md) | 본문 제외의 원문 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.Merge`: [../../../01-types/23-merge/design.md](../../../01-types/23-merge/design.md) | 페이지·사람 병합의 계보 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+
+구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| [../../../01-types/56-parsingrules/design.md](../../../01-types/56-parsingrules/design.md) | 규격별 판독 설정 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md) | 방향별 줄·읽기 좌표 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md) | 실제 호출 결과 대조 | 해당 구현 완료·검증 통과 | 실제 연결 검증 전 |
+| [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md) | 읽기 순서의 줄 연결 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md) | 실제 호출 결과 대조 | 해당 구현 완료·검증 통과 | 실제 연결 검증 전 |
+| [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md) | 필수 지적 값·대상 정렬·ID 계산 | 계약 확정·선언 준비 | 구현 착수 전 |
+
+## 상세 동작
+
+### 1. 섹션·범위
+
+1. layout의 유일 ID·페이지 순서·좌표와 scope의 타입을 검사한다. 실패는 StructureError("INVALID_INPUT",details). N·K는 [../../01-layout/01-layout_source/design.md](../../01-layout/01-layout_source/design.md#캡션-표기-판독)를 따르며 K는 전달받은 rules.caption_pattern을 사용한다. 출력 원문에는 비교용 정규화를 적용하지 않는다.
+2. 번호가 있는 Hint 중 캡션 또는 표 후보·image_box 내부 문자로만 구성된 줄을 제외하고 같은 번호·같은 페이지·같은 line_id를 묶는다. 본문 제목과 북마크·목차 제목의 N이 다르면 HEADING_CONFLICT, 같은 번호의 서로 다른 본문 위치면 HEADING_AMBIGUOUS다. 단서 배열은 버리지 않는다. 번호 없는 북마크는 페이지 보조 hints로만 남긴다.
+3. 본문 line_id가 있는 후보를 (page,top,left,line_id)순으로 Section으로 만든다. 번호 있는 섹션 북마크의 본문 위치를 찾지 못했으면 섹션을 만들지 않고 HEADING_UNLOCATED 지적으로 남긴다. id="section:"+H({doc_id,number,page,char_ids:anchor.char_ids}). uncertain은 해당 후보의 충돌·다중 대응 지적이 있을 때 true, 그 외 false로 시작한다. 제목 줄의 Fragment를 anchor로 쓰고 본문에서 제외한다.
+4. 번호에서 마지막 점 뒤를 제거한 번호가 부모 후보다. 부모가 정확히 하나이고 앞에 있으면 parent_id를 연결한다. 루트 번호는 parent_id=null. 부모 누락·중복·역순은 parent_id=null,uncertain=true와 SECTION_PARENT 지적이다. path는 실제로 연결된 부모부터 자신까지다. 없는 섹션 번호·제목을 만들지 않는다.
+5. 직접 내용 범위는 다음 제목 앵커 직전까지다. 요소의 첫 위치가 속한 마지막 제목으로 배정하되 요소 영역에 다음 제목이 들어오거나 제목 자체가 불확실하면 ownership=unresolved,section_id=null,uncertain=true와 SECTION_OWNERSHIP 지적이다. HEADING_UNLOCATED가 있는 페이지의 시작부터 그 뒤 첫 확정 제목 직전까지도 소속 미확정 구간이다. 위치 없는 섹션 북마크의 page=null이면 문서 전체를 확인 구간으로 잡는다. 이 구간의 요소를 이전 섹션으로 확정하지 않는다. 첫 제목 이전은 이 미확정 구간이 아닐 때만 frontmatter다. 문서 앞부분 이외의 미배정 내용을 frontmatter로 바꾸지 않는다.
+6. 접두어 p는 number==p 또는 number.startswith(p+".")로 일치한다. target_prefixes=null이면 모든 섹션이 target, 아니면 target 일치→auxiliary 일치 순으로 분류한다. 선택된 섹션의 실제 조상은 ancestor로 남긴다. 어느 쪽에도 해당하지 않는 Section은 최종 sections에서 빼되 앵커를 PageData.hints에 보존한다. 그 내용은 out_of_scope로 보존하고 요소를 만들지 않는다. frontmatter는 include_frontmatter일 때 auxiliary다. 소속 불명 내용은 제외하지 않고 target+unresolved로 남긴다.
+
+### 2. 표·그림 후보
+
+다음 단계는 페이지순으로 처리한다. 후보 배열은 (top,left,bottom,right)순, 같은 영역은 원래 후보 순서로 대조한다. Figure·Table 표기와 규격 종류는 요소 kind의 선택 조건이 아니다. 지역 변수 consumed_caption_ids·consumed_region_ids는 빈 문자 ID 집합으로 시작한다.
+
+1. caption=true인 줄을 캡션 블록으로 묶는다. 바로 다음 줄도 후보이고 K=null, size 차이≤0.5, 세로 간격이 0 이상 1.5×작은 size 이하, 가로 겹침이 작은 폭의 50% 이상이면 이어 붙인다. 새 번호 표기·제목·영역 내부 줄에서는 멈춘다. 블록은 원래 줄·문자·조각을 보존하고 text는 3절 4단계의 공백 연결 규칙으로 만든다. 아직 어떤 문자도 소비하지 않는다.
+2. 동일 bbox·cells의 표 후보를 중복 제거한다. 양의 면적으로 겹치지만 포함 관계가 없거나, 같은 bbox에 서로 다른 cells가 있으면 TABLE_OVERLAP이다. 충돌 연결 성분은 합집합 bbox의 1×1 unread 임시 표 하나로 만들고 종류 미확정으로 표시한다. 합집합으로 생긴 충돌도 다시 합치며 매번 후보 수가 줄고 충돌이 없으면 종료한다. 그 뒤 엄격히 포함된 작은 후보는 최소 면적의 포함 후보를 부모로 삼는다. 임시 표 안의 후보는 evidence에 흡수하고 별도 요소로 만들지 않는다. 겹치지 않는 동면적 후보는 별개다.
+3. 선 기반 후보가 없는 캡션 블록 뒤에서 다음 캡션 블록·제목 전까지의 줄을 top 차이 2 이내로 묶는다. 연속 2개 이상 행에 2개 이상 동일 개수의 Line이 있고 각 시작 x가 첫 행과 3 이내이면 최대 연속 영역을 텍스트 표 후보로 만든다. 외곽은 줄 bbox의 합집합이다. 내부 x 경계는 앞 열의 최대 right와 뒤 열의 최소 left의 중점, 내부 y 경계는 앞 행의 최대 bottom과 뒤 행의 최소 top의 중점으로 두고 각 행·열 교차 칸을 cells로 만든다. 경계가 역전·중복되면 TABLE_GRID의 임시 표로 남긴다. TABLE_LAYOUT_CONFIRM과 uncertain=true를 남기며 후보가 없다는 이유로 그림을 확정하지 않는다. 모든 텍스트 후보를 추가한 뒤 2단계의 중복·충돌·포함 처리를 다시 적용하고 셀 격자를 구성한다.
+4. 표 셀 경계의 모든 x·y를 각각 오름차순으로 묶되 첫 좌표와 차이≤3인 좌표는 같은 군이다. 대표는 최소 좌표이며 연속 x군·y군이 열·행을 만든다. 셀 경계를 군에 대응해 row·column·span을 얻는다. 겹친 셀·대응 불가·축의 경계군 2개 미만이면 TABLE_GRID와 1×1 unread 임시 표다. 정상 격자의 빈 공간은 최소 격자 칸마다 unread 셀로 채우고 TABLE_GRID를 남긴다. 위 실패, 1×1 격자, image_box와 양의 면적 겹침, bbox 안에 orientation=other인 선이 있으면 ELEMENT_KIND_CONFIRM을 추가하고 종류 미확정으로 표시한다. 격자는 의미상 표라는 증명이 아니며 정상 후보도 AI가 종류를 대조한다.
+5. image_box와 도형 군을 그림 후보로 만든다. 표 후보에 완전히 포함된 선은 도형 군 구성에서 제외한다. 4단계의 종류 판정에는 원래 선을 사용한다. 남은 선 bbox를 3포인트 확장했을 때 닿는 선들의 연결 성분이 도형 군이며 실제 bbox의 양 축 길이가 양수여야 한다. 표 후보와 양의 면적으로 겹치는 이미지·도형 군은 연결 성분의 합집합 bbox를 임시 표로 보존하고 ELEMENT_KIND_CONFIRM을 남긴다. 2단계처럼 새 충돌·포함 관계를 정리하며 별도 그림을 중복 생성하지 않는다. 나머지 이미지·도형 군끼리 겹치거나 포함되면 연결 성분의 합집합 bbox 하나로 묶고 이미지 포함 여부를 기록한다. 도형 군만 있는 후보 또는 TABLE_CANDIDATE_FAILED가 있는 페이지의 그림 후보는 ELEMENT_KIND_CONFIRM과 종류 미확정 상태다.
+6. 캡션 블록과 표·그림 후보를 함께 대조한다. 같은 페이지에서 두 bbox가 세로로 겹치지 않고, 가로 겹침≥작은 폭의 50%, 세로 간격≤1.5×블록의 최대 size여야 한다. 두 영역 사이의 가로 공통 구간에 다른 줄·제목·캡션 블록이 있거나 후보 안에 제목·다른 캡션 블록이 있으면 연결하지 않는다. 캡션마다 가장 짧은 간격의 후보가 정확히 하나일 때만 연결을 제안한다. 동률 또는 한 후보에 여러 캡션의 제안이 모이면 관련 연결을 모두 보류하고 CAPTION_AMBIGUOUS·uncertain=true를 남긴다. 배열 순서로 승자를 고르지 않는다.
+7. 단일 연결이 성립한 캡션만 요소에 배정한다. 블록의 char_ids를 consumed_caption_ids에 넣고 모든 조각의 role을 caption으로 바꾼다. 캡션은 표 셀·그림 내부 문자 배정보다 먼저 소비한다. 연결이 보류된 줄은 원래 role=content로 남겨 본문에 보존한다. 번호 없는 미연결 후보도 일반 본문이며, 번호 있는 미연결 후보는 CAPTION_UNBOUND 지적을 추가한다.
+8. 종류가 미확정인 표는 해당 bbox의 1×1 unread 셀(text=null,maps=(),header_rows=())로 보존한다. 원래 후보·격자·문자는 evidence에 남기며 하위 표를 중복 생성하지 않는다. 나머지 표는 문자 중심으로 셀에 배정한다. consumed_caption_ids·제목·제외 문자는 먼저 뺀다. 경계는 위쪽·왼쪽 셀, 중복 배정은 더 작은 면적 셀을 택하고 그래도 여러 후보면 unread다. 실제 문자 없음만 empty와 text=""다. 셀별 문자 집합에 build_lines(page,chars)를 새로 호출하고 아래 셀 읽기 계약으로 text·fragments·maps를 만든다. 페이지 전체 Line을 단순 잘라 붙이지 않는다.
+9. 정상 중첩 후보가 셀 하나에 완전히 포함되면 별도 table Element와 nested_table_ids로 연결하고 그 문자·영역을 부모 셀 text에서 제외한다. 셀 여러 개에 걸치면 NESTED_TABLE과 uncertain=true를 남기고 자식 요소를 만들지 않는다. 상하위 표는 같은 section_id다. 정상 표에서 첫 행의 비어 있지 않은 모든 셀 문자가 과반 bold이면 그 행과 뒤의 같은 조건을 만족하는 연속 행을 header_rows로 지정하고 TABLE_HEADER_CONFIRM을 남긴다.
+10. 그림 후보는 영역 자료를 갖는 figure로 만든다. 종류·연결이 미확정이면 uncertain=true로 보존한다. 종류 미확정 영역의 직접 추출 문자는 role=evidence 조각에만 넣고 figure_internal로 제외하지 않는다. 종류가 확정된 그림은 위치만 figure_internal로 기록하며 char_ids=(),raw_text="",role=evidence다. 두 경우 모두 영역 안의 캡션·제목·기존 제외 문자를 뺀 문자 ID를 consumed_region_ids에 넣어 본문으로 다시 내보내지 않는다. 이미지 인식은 하지 않는다. 캡션 없는 그림 후보는 caption=null과 CAPTION_MISSING이다.
+11. 6단계에서 적격 영역 후보가 0개인 번호 있는 캡션이 있으면, 그 페이지에 원문 확인용 전체 페이지 figure 하나만 만든다. 동률·다중 제안만으로 보류한 경우에는 추가하지 않는다. caption=null,uncertain=true와 FIGURE_REGION이며 지적에 캡션 후보의 원문 위치를 남긴다. 전체 페이지 자료는 다른 요소와 공존하는 참고 자료로서 문자 소비·figure_internal 제외를 하지 않는다. 여러 미연결 캡션에도 페이지당 하나만 만든다.
+12. figure의 자료 ID="region:"+H({doc_id,page,bbox}), 요청 formats=("pdf","png")다. 같은 ID의 요청은 한 번만 만든다. 종류 미확정·연결 충돌·격자 실패의 지적은 해당 {page,bbox}를 대상으로 하고 evidence.fragments에 원문 조각, evidence.candidates에는 아래 코드별 생성표와 공통 근거 정렬 계약의 후보 값을 남긴다. 확정 그림 내부 문자는 지적에도 복사하지 않는다.
+
+### 3. 텍스트 요소
+
+1. 표에 배정하거나 evidence로 보존한 문자, consumed_caption_ids·consumed_region_ids, 제목·제외 문자를 빼고 남은 Line을 원문 위치순으로 처리한다. 후보 표시만으로 문자를 빼지 않는다. Line 일부만 남으면 남은 문자에 build_lines를 다시 호출한다. 원문 방향·문자열·좌표를 보존한다.
+2. 줄 시작 `^(?:[-•◦▪]|\(?\d+[.)]|[a-zA-Z][.)])\s+`는 list, 페이지 아래 25%에서 size<페이지 중앙값이고 `^(?:\d+|[*†‡])\s+`이면 footnote, text에 `=≤≥∑∫√` 중 하나가 있고 줄의 좌우 여백 차이가 12 이하이면 math, 나머지는 paragraph다. 우선순위는 footnote→list→math→paragraph다. footnote·math는 TYPE_CONFIRM 지적을 남긴다. marker는 일치한 표식, paragraph·math는 null이다.
+3. 같은 페이지·종류·소속·확정 rotation의 인접 줄은 build_lines의 읽기 박스 기준 줄 간격≤1.5×작은 size, u0 차이≤3, 새 목록 표식 없음, 사이에 제목·표·그림·캡션 없음이면 같은 요소다. 다단 여부가 불명확해 다른 u영역과 v축 겹침이 있으면 분리하고 COLUMN_LAYOUT 지적이다.
+4. 같은 요소로 정한 같은 페이지의 줄은 join_lines(lines,"content","text")로 연결한다. 캡션 블록은 join_lines(lines,"caption","caption.text")를 사용한다. 반환 조각·맵의 인덱스를 소유 Element/Cell 기준으로 이동한다. 여러 페이지 요소의 병합은 4절에서 원래 조각·매핑을 이어 붙인다.
+5. footnote의 표식을 같은 페이지 본문에서 찾는다. 정확히 한 요소면 related_ids로 양쪽 연결, 없거나 여러 개면 FOOTNOTE_LINK 지적이다. 수식·목록은 같은 섹션의 바로 앞 paragraph가 있으면 related_ids에 연결한다.
+6. 일반 요소 ID="element:"+H({doc_id,kind,first_page,first_bbox,first_char_ids}). 표·그림의 first_bbox는 캡션을 제외한 내용 후보 영역이고, figure의 ID 계산에는 char_ids=()를 사용한다. 같은 위치에 같은 종류가 겹치면 CONTENT_OVERLAP 지적을 만들고 하나만 남긴다. Element.uncertain은 미확정 소속·종류·형상·캡션 연결·TABLE_LAYOUT_CONFIRM·unread 셀이 있으면 true다. 앞 단계가 설정한 true를 false로 덮어쓰지 않는다. related_ids는 연결 근거가 없으면 (),merge는 병합 전 null이다. caption은 연결된 블록의 text와 marker=null이며 없으면 null이다. 줄 연결의 삽입 공백까지 매핑하고 field를 caption.text로 바꾸며 Element.fragments의 캡션 조각 인덱스로 이동한다. 셀·본문의 field는 text이며 각각 자신의 fragments를 참조한다.
+
+### 4. 페이지 간 병합
+
+1. 페이지 k의 마지막 대상 요소와 k+1의 첫 대상 요소를 순서대로 비교한다. 번호·표제·머리말·꼬리말·목차는 비교에서 제외한다. 실패 페이지 또는 서로 다른 소속은 병합하지 않는다.
+2. paragraph끼리 양쪽 content 조각의 rotation이 모두 0이고 같은 확정 section_id, 마지막 줄 bottom≥0.8H, 다음 첫 줄 top≤0.2H, 왼쪽 차이≤3, 글자 크기 차이≤0.5이고 앞 text가 `[.!?:;]`로 끝나지 않으며 뒤 text 첫 비공백 문자가 소문자이면 병합한다. 그 외에 같은 소속의 페이지 경계 문단은 분리하되 PARAGRAPH_CONTINUATION 지적으로 확인한다. 목록·수식·각주는 자동 병합하지 않고 경계 후보에 CONTINUATION_CONFIRM을 남긴다.
+3. 표끼리는 같은 확정 section_id, 같은 열 수, 각 페이지 W로 나눈 열 경계 차이≤0.005, 앞 표 bottom≥0.8H, 뒤 표 top≤0.2H여야 한다. 비교 bbox는 캡션을 제외한 내용 영역이다. 현재 후보의 종류·격자·캡션 연결이 미확정이면 자동 병합하지 않는다. 아래 캡션 조건도 통과해야 하며, 하나라도 실패한 같은 섹션의 경계 표는 분리하고 TABLE_CONTINUATION 지적을 남긴다.
+
+   | 앞·뒤 캡션 | 추가 조건 |
+   | --- | --- |
+   | 모두 있고 K가 모두 존재 | K가 완전히 같음. Figure 1과 Table 1, Table 01과 Table 1은 다름 |
+   | 모두 있고 K가 모두 null | N(caption.text)가 같고 아래의 연속 근거가 있음 |
+   | 뒤 캡션 없음 | 앞 캡션 유무와 무관하게 연속 근거가 있음 |
+   | 앞 캡션 없음·뒤 캡션 있음, 또는 K 존재 여부가 다름 | 자동 병합하지 않음 |
+
+   연속 근거는 4단계의 반복 머리글 일치 또는 5단계의 열린 행·셀 조건 충족이다. 판정은 행·셀을 바꾸기 전에 수행한다. 번호 없는 캡션의 제목이 다르면 열 배치·반복 머리글이 같아도 병합하지 않는다.
+4. 앞 표의 header_rows와 뒤 첫 같은 수의 행에서 셀 span·N(text)·중첩 표 유무가 같으면 뒤 반복 머리글을 제거한다. 해당 Fragment.role=repeated_header로 보존한다. 머리글 추정이 비어 있으면 첫 행끼리 같은 조건을 만족할 때 한 행만 반복 머리글 후보로 제거하고 TABLE_HEADER_CONFIRM을 남긴다.
+5. 앞 표 마지막 행의 아래, 뒤 첫 비머리글 행의 위에 각각 폭의 95% 이상을 덮는 수평 선이 없고 양쪽 셀의 column·colspan이 같으며 rowspan=1이면 같은 행·셀로 병합한다. 셀 text는 줄 연결 규칙으로 합치고 원문 매핑을 이동한다. 한쪽 unread면 병합 셀도 unread이며 추출된 원문은 fragments에 남긴다. 이 조건이 안 되면 행을 이어 붙이되 열린 선이 한쪽에만 있으면 TABLE_ROW_CONTINUATION 지적이다.
+6. 표 행을 이어 붙일 때 뒤 row는 앞 행 수에서 제거한 머리글 수·합친 행 수를 반영해 이동한다. nested_table_ids는 원문 순서로 보존한다. 출력 caption과 caption.text 매핑은 앞 표의 것만 유지한다. 뒤 캡션은 같은 내용이어도 role=evidence의 원문 조각으로 보존하며 뒤 caption.text 매핑은 출력에 합치지 않는다. K가 같은데 N(caption.text)가 다르면 CAPTION_VARIANT 지적을 남긴다.
+7. 병합 결과 ID="merged:"+H({doc_id,kind,source_ids}). source_ids는 이미 병합된 입력의 원래 source_ids를 펼친 순서다. 원래 요소는 별도 출력하지 않으며 모든 fragments·maps·근거를 새 요소에 보존한다. 후속 페이지와 다시 비교해 더 긴 병합을 만들고 페이지 수를 넘으면 종료한다.
+
+### 5. 최종 반환·오류
+
+- PageData.target은 target/auxiliary 섹션의 직접 내용 범위·포함한 부속 내용과 겹치거나 범위 판정 불가이면 true다. ancestor만 있다는 이유로 그 장 전체를 포함하지 않는다. 추출 결과가 빈 페이지도 동일하게 판정한다. 전체 문서는 모든 페이지 true다.
+- 요소가 삭제·병합된 뒤 related_ids·중첩 참조를 최종 ID로 치환한다. 1대다 치환이 필요한 참조는 모두 남기고 REFERENCE_EXPANDED 지적을 만든다. section.parent_id·nested_table_ids는 비순환이어야 한다. related_ids의 양방향 연결은 허용한다.
+- sections는 앵커 순서, elements는 (첫 page,top,left,id), asset_requests는 (page,bbox,asset_id), issues는 id순으로 반환한다. source의 지적과 새 지적은 동일 ID·내용만 중복 제거한다.
+- 메모리 지역 상태만 사용한다. 형상·소속·병합 불확실은 Issue와 uncertain, 입력·내부 자료 계약 위반은 StructureError다. 함수가 반환한 뒤 check_document에서 무결성을 확인한다.
+
+ParsingRules의 타입·정규식 그룹 수·bool 필드를 첫 입력 검사에서 함께 검증한다. 위반은 StructureError("INVALID_INPUT",{path:"rules",reason:"RULES"})다. 규격명에 따른 추가 숨은 분기를 두지 않는다.
+
+### 셀·본문의 방향과 원문 매핑
+
+1. 셀의 소유 문자 배정과 중첩 표 문자 제외를 먼저 끝낸다. 빈 셀은 기존 empty 계약을 따른다. 이때 채울 문자 집합은 페이지 Line.chars의 ID로 역색인하며 같은 ID는 한 번만 사용한다.
+2. 배정된 문자의 rotation이 같은 하나의 확정값이면 build_lines→join_lines(lines,"content","text") 순서로 연결한다. 방향이 90도인 제목의 글자는 원문 아래→위, 제목의 복수 줄은 읽기 좌표 v순으로 결합한다. 셀 bbox·행/열·span은 원문 격자 좌표를 유지한다. 270도·180도도 [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md)의 좌표를 적용한다.
+3. None 또는 서로 다른 방향이 한 셀에 있으면 value_state="unread",text=null,maps=()로 두고 build_lines의 각 fragment를 role=evidence로 보존한다. 해당 표 uncertain=true와 CELL_TEXT_ORIENTATION 지적을 만든다. 자동으로 셀을 추가 분할하거나 방향별 문자열을 임의 순서로 붙이지 않는다. 서로 다른 셀의 방향 차이는 허용한다.
+4. 표 밖의 rotation=None Line은 한 Line당 paragraph로 보존하고 uncertain=true로 둔다. 이 경우 join_lines를 호출하지 않고 그 Line의 text·fragment·maps를 그대로 사용한다. list·footnote·math·캡션·제목으로 자동 분류하지 않는다. 원문 단계 TEXT_ORIENTATION 지적을 유지하며 check_document가 UNRESOLVED_STRUCTURE를 추가한다.
+5. 지원 방향의 표 밖 줄은 같은 방향끼리만 구성한다. 페이지 간 문단 자동 병합은 rotation=0만 허용하고 다른 방향의 경계 후보에는 기존 CONTINUATION_CONFIRM을 남긴다. 표의 페이지 간 병합은 정렬된 셀 text·span을 대조하므로 각 셀의 회전 방향 자체가 병합 금지 조건은 아니다.
+
+### 지적 생성표
+
+각 표 행의 생성 단위마다 Issue 하나를 만든다. `evidence={stage:"compose",fragments:[...],candidates:[...]}`이며 추가 자유 키는 없다. candidates는 아래 정확한 표현으로 만든 뒤 C 바이트 오름차순으로 정렬하고 중복 제거한다. fragments도 C 바이트순으로 정렬·중복 제거한다. targets는 fragments에서 뽑은 {page,bbox} 위치와 명시된 참조 ID의 {id}를 합쳐 Issue 공통 계약으로 정렬한다. 텍스트 조각은 생성 시점의 원문 Fragment 전체이며 role=evidence로 복사한다. 위치가 없는 HeadingHint는 후보만 남기고 targets에 {page:1,bbox:null}부터 {page:n,bbox:null}까지 넣는다. 다른 값은 원문 데이터에서 그대로 복사하고 추측 값·예외 repr를 넣지 않는다.
+
+- 표 후보: {page,bbox,cells}; cells는 TableCandidate의 원래 배열 순서다.
+- 그림 후보: {page,bbox,image_ids:ID순,edges:Edge 전체를 C순 정렬}. 확정 그림 내부 문자는 수집하지 않는다.
+- 캡션/일반 Line: Line 전체의 정규 JSON. Hint·HeadingHint·Section은 각 자료형 전체다.
+- 요소 후보: {id,kind,section_id,ownership,fragments,caption,content,uncertain}; 생성 시점의 Element에서 이 키만 복사한다. 아직 요소 ID가 없는 영역은 먼저 일반 요소 ID 계산식으로 ID를 정한다. 지적을 제외한 값이므로 해시 순환은 없다.
+- 원문 조각을 갖지 않은 표·그림·셀 후보는 {page,bbox,char_ids:[],raw_text:"",role:"evidence",rotation:null}을 위치 근거로 만든다. 섹션은 anchor, Line은 fragment, 요소는 fragments와 셀 fragments, Hint는 line_id의 Line.fragment 또는 page 전체 위치를 사용한다. page 전체 위치는 targets의 bbox:null로 표현하고 유효하지 않은 Fragment를 만들지 않는다.
+- 표의 셀 방향 지적은 해당 셀 문자 Line.fragment들을 모두 근거로 사용한다. REFERENCE_EXPANDED는 원래 참조를 가진 요소의 fragments와 source_id를 대상으로 한다.
+- CONTENT_OVERLAP에서 남길 후보는 위 요소 후보를 C로 직렬화한 값이 가장 작은 하나로 정한다. 버린 후보의 원문·내용은 candidates에 모두 보존한다.
+
+| 코드 | 발생 단위 | candidates의 항목 | 고정 message |
+| --- | --- | --- | --- |
+| HEADING_CONFLICT | 같은 번호·페이지·line_id인 단서 묶음 | Hint 전체 | 본문 제목과 보조 제목 근거가 일치하지 않습니다. |
+| HEADING_AMBIGUOUS | 같은 번호에 대응하는 서로 다른 본문 위치 묶음 | Hint 전체 | 같은 섹션 번호의 본문 위치를 하나로 정할 수 없습니다. |
+| HEADING_UNLOCATED | 본문 앵커 없는 번호 북마크 하나 | HeadingHint 전체 | 번호가 있는 북마크의 본문 위치를 찾을 수 없습니다. |
+| SECTION_PARENT | 부모를 확정하지 못한 섹션 하나와 부모 후보들 | Section 전체 | 섹션의 상위 경로를 확정할 수 없습니다. |
+| SECTION_OWNERSHIP | 소속 충돌 요소 하나와 겹친 제목·미확정 구간의 단서들 | 요소 후보·Hint 전체 | 요소의 소속 섹션을 확정할 수 없습니다. |
+| TABLE_OVERLAP | 2절 2단계 충돌 연결 성분 하나 | 표 후보 | 겹치는 표 후보의 경계를 확정할 수 없습니다. |
+| TABLE_GRID | 격자 실패 표 하나 또는 정상 격자에 빈 칸이 남은 표 하나 | 표 후보 | 표의 행과 열 격자를 완전히 구성할 수 없습니다. |
+| TABLE_LAYOUT_CONFIRM | 텍스트 정렬로 추가한 표 후보 하나 | 표 후보 | 텍스트 배치로 추정한 표의 구조를 확인해야 합니다. |
+| ELEMENT_KIND_CONFIRM | 종류 미확정으로 남긴 표·그림 영역 하나 | 표·그림 후보 | 영역의 표 또는 그림 종류를 확인해야 합니다. |
+| CAPTION_AMBIGUOUS | 캡션↔영역의 적격 연결 그래프에서 동률 또는 다중 제안이 있는 연결 성분 하나 | 표·그림 후보와 캡션 Line 전체 | 캡션과 내용 영역의 연결을 하나로 정할 수 없습니다. |
+| CAPTION_UNBOUND | 연결되지 않은 번호 캡션 블록 하나 | 캡션 Line 전체 | 번호 캡션을 내용 영역에 연결하지 못했습니다. |
+| CAPTION_MISSING | 캡션 없는 그림 후보 하나 | 그림 후보 | 그림 영역의 캡션을 찾지 못했습니다. |
+| FIGURE_REGION | 적격 영역이 없는 번호 캡션을 가진 페이지 하나 | 해당 페이지의 미연결 캡션 Line 전체 | 캡션의 내용 영역을 찾지 못해 전체 페이지 근거를 남겼습니다. |
+| NESTED_TABLE | 여러 부모 셀을 가로지른 중첩 표 후보 하나와 부모 후보 | 표 후보 | 중첩 표를 하나의 부모 셀에 배정할 수 없습니다. |
+| TABLE_HEADER_CONFIRM | 머리글을 추정한 표 하나 또는 반복 첫 행을 추정 제거한 앞·뒤 표 쌍 | 요소 후보 | 표 머리글의 추정 결과를 확인해야 합니다. |
+| TYPE_CONFIRM | footnote 또는 math로 분류한 텍스트 요소 하나 | 요소 후보 | 텍스트 요소의 각주 또는 수식 분류를 확인해야 합니다. |
+| COLUMN_LAYOUT | 서로 다른 u영역에서 v축 겹침이 생긴 줄의 연결 성분 하나 | Line 전체 | 여러 단의 텍스트 연결 순서를 확인해야 합니다. |
+| FOOTNOTE_LINK | 각주 하나와 일치 표식을 포함한 모든 본문 요소 | 요소 후보 | 각주와 본문의 연결을 하나로 정할 수 없습니다. |
+| CONTENT_OVERLAP | 같은 종류·첫 위치의 중복 요소 후보 묶음 | 요소 후보 | 같은 위치에 겹친 내용 후보를 확인해야 합니다. |
+| PARAGRAPH_CONTINUATION | 동일 소속이지만 자동 병합되지 않은 페이지 경계 문단 쌍 | 요소 후보 | 페이지 경계 문단의 연결 여부를 확인해야 합니다. |
+| CONTINUATION_CONFIRM | 목록·수식·각주 또는 회전 본문의 페이지 경계 후보 쌍 | 요소 후보 | 페이지 경계 요소의 연결 여부를 확인해야 합니다. |
+| TABLE_CONTINUATION | 동일 소속이지만 병합 조건을 통과하지 못한 경계 표 쌍 | 요소 후보 | 페이지 경계 표의 연결 여부를 확인해야 합니다. |
+| TABLE_ROW_CONTINUATION | 위·아래 열린 선 조건이 한쪽만 성립한 경계 표 쌍 | 요소 후보 | 페이지 경계 표 행의 연결 여부를 확인해야 합니다. |
+| CAPTION_VARIANT | K는 같지만 N(caption.text)가 다른 병합 전 표 쌍 | 요소 후보 | 이어진 표의 캡션 문구가 서로 다릅니다. |
+| CELL_TEXT_ORIENTATION | 방향을 확정할 수 없는 셀 하나 | {page,bbox,row,column,rotations:None을 마지막에 둔 고유 방향 오름차순} | 셀 안의 문자 읽기 방향을 하나로 정할 수 없습니다. |
+| REFERENCE_EXPANDED | 삭제·병합 후 참조 하나가 여러 최종 ID로 치환된 경우 하나 | {source_id,old_target_id,new_target_ids:ID순} | 원문 참조가 여러 최종 요소로 연결되었습니다. |
+
+구조 지적은 해당 상세 단계가 끝난 시점의 후보·uncertain 값으로 복사해 고정한다. 이후 후보 변경이 이미 생성한 evidence를 바꾸지 않는다. 요소 후보의 fragments에는 셀 fragments도 원문 근거로 수집한다. 후보별 생성 순서가 ID에 영향을 주지 않도록 코드별 근거 정렬 계약을 적용한다.
+
+## 검증
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| compose_document-01 1절 3~5단계 섹션 | 3→3.2→3.2.4의 제목과 문단 | 문단은 3.2.4 ID, path는 세 ID, 제목은 본문에 중복 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-02 1절 4단계 부모 누락 | 3.2.4만 있고 부모 제목 없음 | parent_id=null,uncertain=true,SECTION_PARENT; 가짜 3·3.2 생성 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-03 1절 5단계 미확정 구간 | 북마크에는 새 섹션이 있으나 본문 위치를 찾지 못함 | 해당 페이지부터 다음 확정 제목까지 ownership=unresolved; 이전 섹션으로 확정하지 않음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-04 1절 6단계 범위 | SIIS 1.09-r1.19의 1·2·5·7·7.3·7.2 | 1·2 auxiliary,5·7.3 target,7 ancestor,7.2 요소 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-05 4절 2·7단계 문단 병합 | text="the device" 뒤 다음 페이지 "shall respond"와 병합 조건 충족 | "the device shall respond", fragments 두 쪽, 삽입 공백 매핑, 요소 1개 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-06 4절 1~2단계 병합 제외 | 다른 섹션 또는 앞 문단이 마침표로 끝남 | 자동 병합 없음; 같은 섹션 경계만 확인 지적 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-07 4절 4단계 반복 머리글 | 2열 표의 헤더 A/B 반복, 본문 1/2와 3/4 | 헤더 한 행, 본문 두 행; 반복 헤더 원문 위치 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-08 4절 5단계 열린 셀 | 열린 행의 셀 "one"과 다음 쪽 "two" | 해당 셀 "one two", 같은 row, 두 원문 조각 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-09 2절 종류·캡션 분리 | Figure 캡션 + 행·열 후보 | kind=table, 원래 Figure 캡션 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-10 2절 6~8단계 문자 소유 | 번호 없는 굵은 제목 + 인접한 정상 표 | 제목 전체가 caption, 임의 번호 없음, 같은 문자로 만든 paragraph 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-11 2절 1·7단계 캡션 블록 | 캡션을 두 줄로 나눈 정상 표 | caption.text에 두 줄을 연결, 삽입 공백·두 원문 조각의 매핑 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-12 2절 6단계 연결 충돌 | 후보 둘과 같은 거리의 캡션·한 후보에 캡션 둘 | CAPTION_AMBIGUOUS, 임의 연결 없음, 후보 uncertain=true, 해당 줄은 본문에 한 번 보존 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-13 2절 7단계 미연결 본문 | 보통 글씨의 Table 31 참조 문장 뒤 실제 캡션 | 참조 문장은 paragraph, 실제 캡션만 표에 연결 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-14 2절 2~5·8단계 임시 표 | 흐름도에서 겹치는 표 후보·대각선과 겹치는 격자 | 1×1 unread 임시 표, ELEMENT_KIND_CONFIRM·uncertain=true, 원문 evidence 보존 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-15 2절 3단계 후보 재정리 | 새 텍스트 표 후보가 기존 후보와 포함 관계 없이 겹침 | 격자 구성 전에 TABLE_OVERLAP으로 통합, 중복 표·셀 출력 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-16 2절 5·10단계 미확정 그림 | 표 탐지 실패 + 도형 영역 | 확정 그림으로 전환하지 않음. 임시 figure·uncertain, native 문자 evidence, figure_internal 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-17 2절 11단계 참고 그림 | 미연결 번호 캡션 두 개, 영역 없음 | 전체 페이지 참고 figure 하나, caption=null, 해당 문자는 본문에 한 번, FIGURE_REGION | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-18 4절 3단계 캡션 키 | 나머지 병합 조건은 같고 Table 1 다음 Figure 1 | 병합 없음, TABLE_CONTINUATION | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-19 4절 3단계 연속 근거 | 같은 번호 없는 캡션·같은 열 배치, 반복 머리글·열린 행 없음 | 병합 없음, TABLE_CONTINUATION | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-20 4절 3~6단계 캡션·머리글 | 같은 번호 없는 캡션과 반복 머리글, 나머지 병합 조건 충족 | 하나로 병합, 캡션·머리글 출력 각 한 번, 뒤 원문은 evidence·repeated_header | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose_document-21 2절 10단계 그림 내부 | 그림 영역 안의 native 글자 | figure_internal 근거만, paragraph 생성 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+
+NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물리 19·22쪽, Opal 물리 69쪽, SIIS 물리 64~65쪽을 사람이 확인한 캡션·종류·셀·섹션·원문 조각 정답과 비교한다. 후보 수와 의미상 표·그림 수를 혼동하지 않는다. 자동 판정 불가 사례는 미확정 반환과 수정 파일 경로까지 검증한다.
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| compose-rotated-cell | TCG Core 물리 284쪽 Table 230, Opal 물리 24쪽 Table 13·14 | 세로/가로 제목의 원문 문자열·셀 위치·매핑 보존; 인접 열 문자 혼합 없음 | 고정 자료·실패 주입으로 값·순서·입력 불변을 대조한다. |
+| compose-mixed-direction | 한 셀에 0도·90도 혼합 또는 None 문자 | unread·uncertain·CELL_TEXT_ORIENTATION; 근거 조각 유지, 승인 불가 | 고정 자료·실패 주입으로 값·순서·입력 불변을 대조한다. |
+| issue-contract-01 코드별 정확한 값 | 각 코드의 최소 발생 입력 및 후보 배열 순서 변경 | 지적 생성표의 targets·message·evidence·H가 정확히 일치; 시각·난수 영향 없음 | 고정 자료·실패 주입으로 값·순서·입력 불변을 대조한다. |
+
+### 줄 연결 결과의 소유 객체 연결 검증
+
+[../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md)의 내부 경계 사례는 해당 함수에서 검증한다. 여기서는 실제 build_lines·join_lines를 연결한 compose_document 반환값을 검증 코드에서 [../../03-validate/01-check_document/design.md](../../03-validate/01-check_document/design.md)에 전달해, 소유 Element/Cell로 옮긴 매핑까지 유효한지 확인한다. 이 연결 검증 전에 세 함수와 check_document의 구현·개별 검증이 준비되어야 한다. compose_document가 check_document를 직접 호출하도록 변경하는 요구는 아니다.
+
+각 fixture의 나머지 상태는 정상·확정으로 준비한다. 출력 구간은 해당 text 또는 caption.text 기준이며, 원문 인덱스는 각각 그 내용을 소유한 fragments 기준이다. 캡션 앞에 다른 원문 조각이 있는 사례를 포함하고, 삽입 공백의 None 참조에는 소유 조각 수를 더하지 않는다.
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| compose-map-body 3절 3~4단계 본문 연결 | 같은 페이지·0도이며 같은 paragraph로 묶이는 A,B 두 줄 | 본문 text="A B"; 출력 맵은 A (0,1), 공백 (1,2), B (2,3); field=text, 원문 맵은 최종 Element.fragments의 해당 조각을 참조 | compose 반환에서 문자열·구간·원문 참조를 확인하고 check_document가 ()를 반환하는지 검사한다. |
+| compose-map-caption 2절 1·7단계와 3절 4단계 캡션 연결 | 정상 표와 단일 연결된 두 줄짜리 굵은 번호 없는 캡션 A,B; 소유 Element에는 내용 근거 조각도 존재 | caption.text="A B"; 같은 출력 구간에 field=caption.text, 원문 맵은 최종 Element.fragments의 role=caption인 A/B 조각을 참조; 공백 참조는 None | 내용 근거를 캡션 원문으로 잘못 참조하거나 출력 구간을 다시 이동하지 않는지 검사한 뒤 check_document의 () 반환을 확인한다. |
+| compose-map-cell 2절 8단계와 셀 읽기 계약 | 정상 2×2 표의 셀 하나에 같은 방향의 A,B 두 줄; 다른 셀은 독립 문자. rotation=0과 90을 각각 실행 | 해당 Cell.text="A B",value_state=present; 같은 출력 구간에 field=text, 원문 맵은 그 Cell.fragments만 참조; 캡션·다른 셀 문자 혼합 없음 | 셀 구성 뒤 행/열·방향·원문 위치와 맵을 대조하고 check_document의 () 반환을 확인한다. |
+| compose-map-invalid 최종 매핑 위반 검출 | 정상 compose-map-body 반환을 깊은 복사한 뒤 B의 출력 구간만 (1,2)로 바꿈 | 공백과 중복되고 실제 B가 빠진 결과를 check_document가 StructureError로 거부 | 정상 결과와 고의로 손상한 결과를 각각 검사해 문자열 일치만으로 통과하지 않는지 확인한다. |
+| compose_document-version-scope 범위 | SIIS 1.11의 5·9.3과 1.20의 6·10.3·11, 각 보조 절·타 인터페이스 절 | 등록된 scope만 적용하고 상위 경로 보존·다른 인터페이스 요소 제외 | 버전별 고정 Layout과 ScopePolicy로 분류 결과를 대조한다. |
