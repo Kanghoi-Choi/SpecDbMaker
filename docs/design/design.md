@@ -84,17 +84,17 @@ pypdfium2의 PDFium 호출은 동시에 여러 스레드에서 실행하지 않�
 | 패키지 | 지정 버전 |
 | --- | --- |
 | [pdfplumber](https://pypi.org/project/pdfplumber/0.11.11/) | 0.11.11 |
-| [pypdf](https://pypi.org/project/pypdf/7.1.1/) | 7.1.1 |
+| [pypdf](https://pypi.org/project/pypdf/7.2.0/) | 7.2.0 |
 | [pypdfium2](https://pypi.org/project/pypdfium2/5.15.2/) | 5.15.2 |
 | [Pillow](https://pypi.org/project/pillow/13.0.0/) | 13.0.0 |
 
 - 프로젝트 Python 범위는 `>=3.12,<3.13`이다. `pyproject.toml`의 requires-python도 이 값으로 설정한다. 실제 검증에 사용한 패치 버전·운영체제·아키텍처와 실행 결과는 `.work/` 아래의 로컬 검증 기록에 남기고 Git에 커밋하지 않는다.
 - 프로젝트 외부에 독립적으로 관리되는 Python 3.12 설치를 기반으로 프로젝트 `.venv`를 생성한다. 앱 내부 캐시나 다른 가상환경을 기반 설치로 사용하지 않는다. `--system-site-packages`를 사용하지 않으며 pyvenv.cfg의 include-system-site-packages는 false여야 한다.
-- `pyproject.toml`을 직접 의존성·프로젝트 패키지 정의의 단일 원본으로 둔다. 버전 갱신 시 Python 3.12를 지원하는 최신 정식 버전 중 배포 철회되지 않은 버전을 검증해 적용하고, 명세·설계·잠금 파일을 함께 갱신한다.
+- `pyproject.toml`을 직접 의존성·프로젝트 패키지 정의의 단일 원본으로 둔다. 버전 갱신 시 Python 3.12를 지원하는 최신 정식 버전 중 배포 철회되지 않은 버전을 검증해 적용하고, 명세·설계·lock 파일을 함께 갱신한다.
 - 깨끗한 검증용 3.12 환경에 지정 버전을 설치하고 `python -m pip check`, 설계에서 사용하는 API와 대표 PDF 동작을 검증한다. 프로젝트 자체와 개발 도구를 설치하기 전에 `python -m pip freeze` 결과로 간접 의존성까지 정확히 고정한 설치 목록을 생성한다. Windows는 `requirements-win-py312.lock`, Linux는 해당 플랫폼 검증 후 `requirements-linux-py312.lock`을 사용한다. 두 파일은 생성물이며 직접 의존성 변경은 pyproject.toml에서 시작한다.
-- .venv 자체는 Git에 넣지 않고 명세·잠금 파일·설치 절차를 관리한다. 새 환경을 기존 환경과 별도 경로에서 검증할 수 있지만 가상환경 폴더를 이름만 바꾸거나 이동해 최종 .venv로 삼지 않는다. 최종 경로에서 재생성해 검증된 잠금 파일로 설치한다. 기존 환경의 교체·삭제는 실제 환경 구성 작업에서 대상 경로를 확인한 뒤 수행한다.
+- .venv 자체는 Git에 넣지 않고 명세·lock 파일·설치 절차를 관리한다. 새 환경을 기존 환경과 별도 경로에서 검증할 수 있지만 가상환경 폴더를 이름만 바꾸거나 이동해 최종 .venv로 삼지 않는다. 최종 경로에서 재생성해 검증된 lock 파일로 설치한다. 기존 환경의 교체·삭제는 실제 환경 구성 작업에서 대상 경로를 확인한 뒤 수행한다.
 - 제품 소스가 준비되면 같은 가상환경에 프로젝트를 설치해 부모 실행과 `python -m spec_parser.review.http_worker`가 동일 패키지·Python을 사용하게 한다. 실행·설치 명령은 그 환경의 python을 명시적으로 사용한다.
-- 환경 준비 완료 조건은 Python 3.12·외부 site-packages 비공유·잠금 버전 일치·pip check 통과 및 PDF 열기/회전/CropBox/UserUnit/혼합 방향 문자/영역 PNG 확인이다.
+- 환경 준비 완료 조건은 Python 3.12·외부 site-packages 비공유·lock 파일의 버전과 설치 버전 일치·pip check 통과 및 PDF 열기/회전/CropBox/UserUnit/혼합 방향 문자/영역 PNG 확인이다.
 
 ## 참조 계약
 
@@ -114,7 +114,9 @@ pypdfium2의 PDFium 호출은 동시에 여러 스레드에서 실행하지 않�
 01_SpecDbMaker/
 ├─ src/
 │  └─ spec_parser/
-├─ docs/design/
+├─ docs/
+│  ├─ design/
+│  └─ environment.md
 ├─ .sources/
 ├─ .work/
 └─ .venv/
@@ -172,5 +174,5 @@ pypdfium2의 PDFium 호출은 동시에 여러 스레드에서 실행하지 않�
 | DIR-04 전체 결과 | 원문·고정 검수 응답·사람 수정·최종 승인 | 원문 근거 보존, 수정 후 재검수, 사람 승인 때만 approved | [01-src/01-spec_parser/02-api/01-parse_pdf/design.md](01-src/01-spec_parser/02-api/01-parse_pdf/design.md)부터 공개 네 작업을 연결하고 상태·저장 버전을 대조한다. |
 | DIR-05 실패 연결 | 저장 경합·검수 실패·오래된 승인 기준 | 이전 불변 버전 보존·오류와 미검수 구분 | 고정 실패를 주입하고 각 공개 결과와 CURRENT를 대조한다. |
 | DIR-06 로컬 자료 보관 | 프로젝트 폴더·보관 규칙·Git 제외 설정 | 원본은 `.sources/`, 개발 검증·검토 기록은 `.work/`에 위치하며 해당 자료와 `.venv/`는 Git 추적 대상이 아님 | 경로·문서 참조를 대조하고 `git check-ignore`와 `git ls-files`로 제외 설정·추적 여부를 확인한다. |
-| ENV-01 독립 환경 | 새 3.12 환경·직접 명세·플랫폼 잠금 파일 | Python 3.12, site 공유 false, 동일 버전 재설치, pip check 및 대표 PDF 확인 통과 | 고정 자료·실패 주입으로 값·순서·입력 불변을 대조한다. |
+| ENV-01 독립 환경 | 새 3.12 환경·직접 명세·플랫폼 lock 파일 | Python 3.12, site 공유 false, 동일 버전 재설치, pip check 및 대표 PDF 확인 통과 | 고정 자료·실패 주입으로 값·순서·입력 불변을 대조한다. |
 | PARSER-01 규격 선택·회전 표 | 7개 규격 종류의 모든 등록 버전과 TCG 가로/세로 제목 정답 사례 | 선택 클래스·공통 출력·셀 텍스트·원문 좌표 일치; 미확정은 승인 불가 | 고정 자료·실패 주입으로 값·순서·입력 불변을 대조한다. |

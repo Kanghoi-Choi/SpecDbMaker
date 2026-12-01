@@ -25,7 +25,7 @@
 
 현재 구현 상태와 지원 시작 버전은 [../../README.md](../../README.md)에서 확인한다. 설계서에는 검증 계획을 두며 실제 실행 결과는 프로젝트 루트 `.work/`에 로컬로 기록하고 Git에 커밋하지 않는다. 보관 경로와 관리 범위는 [design.md](design.md#구성)를 따른다.
 
-1. Python 3.12 독립 가상환경과 잠금 버전을 먼저 준비한다. 환경 계약은 [design.md](design.md#python-312-환경과-의존성-관리)를 따른다.
+1. Python 3.12 독립 가상환경과 의존성 lock 파일을 먼저 준비한다. 환경 계약은 [design.md](design.md#python-312-환경과-의존성-관리)를 따른다.
 2. 필요한 자료형·예외 선언을 준비하고, 원문 추출 [01-src/01-spec_parser/03-pdf_source/01-read/02-read_source/design.md](01-src/01-spec_parser/03-pdf_source/01-read/02-read_source/design.md)부터 결과를 확인한다. 저장·검수·승인 전체 구현을 기다리지 않는다.
 3. 첫 원문 추출에서 문자 matrix·rotation과 페이지 변환 객체를 확인한다. 이후 공통 방향별 텍스트 처리 → 규격별 파서 연결 → 원문별 정답 대조 순으로 진행한다. 규격 선택 클래스·공통 자료 선언은 실제 모든 파서의 구현 완료를 기다리지 않고 준비할 수 있다.
 

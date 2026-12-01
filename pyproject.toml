@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spec-parser"
+version = "0.0.0"
+description = "규격 PDF 파서"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pdfplumber==0.11.11",
+    "pypdf==7.2.0",
+    "pypdfium2==5.15.2",
+    "Pillow==13.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["spec_parser", "spec_parser.*"]
+namespaces = false

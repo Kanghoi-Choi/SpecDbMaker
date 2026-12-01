@@ -4,7 +4,9 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 
 ## 현재 상태
 
-현재 설계 단계다. 구현 언어는 Python 3.12이며 독립 가상환경을 사용한다.
+첫 구현 작업인 Windows Python 3.12 환경 준비와 최소 패키지 구성을 완료했다. 직접 의존성은 pyproject.toml, 실행 의존성 lock 파일은 requirements-win-py312.lock으로 관리한다.
+
+현재 제품 소스는 패키지 식별용 src/spec_parser/__init__.py뿐이다. 원문 추출·구조 파싱·저장·검수·승인 기능과 최상위 설계 전체의 구현은 아직 완료되지 않았다. 다음 구현은 필요한 자료형·예외 선언을 준비한 뒤 read_source 원문 추출을 진행한다.
 
 ## 대상 규격
 
@@ -26,4 +28,5 @@ NVMe 1.4 계열에 포함된 명령 집합은 해당 문서에서 처리하고, 
 
 - 설계 목차와 구현 시작점: [docs/design/README.md](docs/design/README.md)
 - 전체 범위·규격별 파서·회전 문자 처리·환경 구성 기준: [docs/design/design.md](docs/design/design.md)
+- 설치·lock 파일 갱신 절차: [docs/environment.md](docs/environment.md)
 - 프로젝트 규칙: [AGENTS.md](AGENTS.md)
