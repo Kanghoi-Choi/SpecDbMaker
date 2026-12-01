@@ -1,9 +1,6 @@
+*.egg-info/
+.sources/
 .venv/
 .work/
 __pycache__/
-*.egg-info/
 build/
-
-# 로컬 원본 자료와 설계 검토 기록
-/sources/
-/docs/history/design-review-history.md

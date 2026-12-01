@@ -20,7 +20,7 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 
 각 시작 버전부터 최신 정식 버전까지의 모든 정식 발행판·Revision·정오표 반영판을 지원 대상으로 하며, 앞으로 발행되는 정식 버전도 계속 추가한다. 공개 초안·개발 중 버전은 제외한다.
 
-NVMe 1.4 계열에 포함된 명령 집합은 해당 문서에서 처리하고, 2.0 이후 분리된 NVM Command Set은 별도 규격으로 처리한다. TCG SIIS는 각 버전의 NVMe 관련 범위를 대상으로 한다. 원본 PDF는 저장소에 포함하지 않으며, 세부 범위와 공식 원문 출처는 [docs/design/design.md](docs/design/design.md)에서 확인한다.
+NVMe 1.4 계열에 포함된 명령 집합은 해당 문서에서 처리하고, 2.0 이후 분리된 NVM Command Set은 별도 규격으로 처리한다. TCG SIIS는 각 버전의 NVMe 관련 범위를 대상으로 한다. 세부 범위와 공식 원문 출처는 [docs/design/design.md](docs/design/design.md)에서 확인한다.
 
 ## 문서 안내
 
