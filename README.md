@@ -6,7 +6,9 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 
 첫 구현 작업인 Windows Python 3.12 환경 준비와 최소 패키지 구성을 완료했다. 직접 의존성은 pyproject.toml, 실행 의존성 lock 파일은 requirements-win-py312.lock으로 관리한다.
 
-현재 제품 소스는 패키지 식별용 src/spec_parser/__init__.py뿐이다. 원문 추출·구조 파싱·저장·검수·승인 기능과 최상위 설계 전체의 구현은 아직 완료되지 않았다. 다음 구현은 필요한 자료형·예외 선언을 준비한 뒤 read_source 원문 추출을 진행한다.
+원문 추출에 필요한 최소 자료형 10개를 [src/spec_parser/types.py](src/spec_parser/types.py)에, SourceError와 표 객체 판정 is_table_object를 [src/spec_parser/pdf_source/read.py](src/spec_parser/pdf_source/read.py)에 구현했다. [src/spec_parser/pdf_source/__init__.py](src/spec_parser/pdf_source/__init__.py)는 모듈을 가져오기 위한 최소 패키지 골격이다.
+
+이번 구현 범위는 위 자료형 선언과 예외·표 판정 동작이다. 원문 추출·구조 파싱·저장·검수·승인 기능과 types.py·read.py·pdf_source의 전체 설계는 아직 완료되지 않았다. 다음 구현 후보는 read_source 원문 추출이며, 이번 변경의 사용자 검토 후 별도 작업으로 진행한다.
 
 ## 대상 규격
 

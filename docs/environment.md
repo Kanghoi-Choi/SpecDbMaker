@@ -9,7 +9,7 @@
 
 Python 범위는 `>=3.12,<3.13`이다. 가상환경의 기반은 프로젝트 외부에 독립적으로 설치한 Python이어야 한다. 앱 캐시·다른 가상환경을 기반으로 사용하거나 시스템 site-packages를 공유하지 않는다. 생성한 가상환경을 다른 경로로 옮겨 사용하지 않는다.
 
-현재 패키지는 `src/spec_parser/__init__.py`만 포함한다. 배포 식별자는 `spec-parser`, 초기 패키징 버전은 `0.0.0`이며 기능 구현 완료나 외부 배포를 뜻하지 않는다. 공개 API나 실행 명령을 미리 제공하지 않는다. 빌드 도구는 pyproject.toml의 별도 build-system에 고정하며 실행 의존성 lock 파일에 섞지 않는다.
+현재 패키지는 식별용 `src/spec_parser/__init__.py`와 원문 추출용 최소 자료형을 선언한 [../src/spec_parser/types.py](../src/spec_parser/types.py), SourceError·is_table_object를 구현한 [../src/spec_parser/pdf_source/read.py](../src/spec_parser/pdf_source/read.py), 최소 패키지 골격인 [../src/spec_parser/pdf_source/__init__.py](../src/spec_parser/pdf_source/__init__.py)를 포함한다. read_source 원문 추출과 PDF 추출 연결 검증은 후속 작업이다. 배포 식별자는 `spec-parser`, 초기 패키징 버전은 `0.0.0`이며 기능 구현 완료나 외부 배포를 뜻하지 않는다. 공개 API나 실행 명령을 미리 제공하지 않는다. 빌드 도구는 pyproject.toml의 별도 build-system에 고정하며 실행 의존성 lock 파일에 섞지 않는다.
 
 ## Windows 설치
 
