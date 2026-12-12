@@ -76,3 +76,19 @@ class SourceDocument:
     outline: tuple[HeadingHint, ...]
     metadata: dict[str, str | None]
     issues: tuple[Issue, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RegionRequest:
+    asset_id: str
+    page: int
+    bbox: Box
+    formats: tuple[Literal["pdf", "png"], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AssetResult:
+    asset_id: str
+    format: Literal["pdf", "png"]
+    data: bytes | None
+    issue: Issue | None

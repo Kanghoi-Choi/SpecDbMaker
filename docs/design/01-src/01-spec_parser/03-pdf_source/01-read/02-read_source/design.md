@@ -142,7 +142,7 @@ def read_source(source_path: Path) -> SourceDocument:
 4. `reader.get_destination_page_number(북마크)`를 호출한다.
    - 목적지가 있음: 반환 인덱스에 `1`을 더해 `page`로 저장.
    - 목적지가 없음: `page=None`으로 저장하고 `OUTLINE_TARGET` 기록.
-5. 제목에 아래 정규식을 적용한다.
+5. 라이브러리의 제목 값을 일반 `str`로 변환한 뒤 아래 정규식을 적용한다. 문자열 내용은 보존하며 라이브러리 문자열 객체를 반환 자료나 지적에 남기지 않는다.
    - 일치: 첫 그룹을 `number`, 둘째 그룹을 `title`로 사용.
    - 불일치: `number=None`, `title=원래 제목`.
 6. 각 항목을 `HeadingHint`로 만들어 순서대로 모은다.

@@ -90,7 +90,7 @@ def render_assets(source_bytes: bytes, regions: tuple[RegionRequest, ...]) -> tu
 ### 공통 오류 처리·자원 정리
 
 - 입력 원문과 요청은 불변이다. 메모리 PDF·bitmap·PIL·BytesIO만 생성하며 디스크·네트워크를 사용하지 않는다.
-- PDFium 페이지→문서, bitmap·PIL·스트림을 finally에서 닫고 잠금을 해제한다. close 중 예외가 앞선 실패를 덮어쓰지 않도록 ASSET_FAILED의 evidence에 정리한다.
+- PDFium 페이지→문서, bitmap·PIL·스트림을 finally에서 닫고 잠금을 해제한다. close 중 예외가 앞선 실패를 덮어쓰지 않도록 ASSET_FAILED의 evidence.cleanup에 예외 클래스명을 발생 순서의 배열로 보존한다. 앞선 실패가 있으면 reason을 유지하며, 앞선 실패가 없으면 첫 정리 오류의 예외 클래스명을 reason에도 사용한다. 정리 오류가 없으면 cleanup 키를 넣지 않는다.
 - INVALID_INPUT·SOURCE_FORMAT은 SourceError. 유효 요청의 자료 생성 실패만 AssetResult로 반환한다. 한 요청의 모든 형식이 실패해도 그 결과 수를 보존한다.
 
 ### 페이지 변환 대상

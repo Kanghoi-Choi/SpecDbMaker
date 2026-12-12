@@ -122,7 +122,7 @@ def read_source(source_path: Path) -> SourceDocument:
 
                     order = len(outline)
                     destination = reader.get_destination_page_number(bookmark)
-                    title = bookmark.title
+                    title = str(bookmark.title)
                     target_page = None if destination is None else destination + 1
 
                     if target_page is None:
