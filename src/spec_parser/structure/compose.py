@@ -1,0 +1,1924 @@
+"""문서의 섹션·내용 소유권과 원문 근거를 구성한다."""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import math
+import re
+import unicodedata
+from dataclasses import asdict, fields, is_dataclass, replace
+from statistics import median
+from types import UnionType
+from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
+
+from spec_parser.structure.text import build_lines, join_lines
+from spec_parser.types import (
+    Cell, DocumentData, DocumentSpec, Element, Excluded, FigureContent, Fragment,
+    Hint, Issue, Layout, LayoutPage, Line, Merge, PageData, ParsingRules,
+    RegionRequest, ScopePolicy, Section, StructureError, TableContent, TextContent, TextMap,
+)
+
+
+def compose_document(
+    layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
+) -> DocumentData:
+    """확정된 배치에서 원문을 보존한 구조와 미확정 근거를 구성한다."""
+
+    if (
+        type(rules) is not ParsingRules
+        or not isinstance(rules.heading_pattern, str) or not isinstance(rules.caption_pattern, str)
+        or type(rules.detect_margin_numbers) is not bool
+        or type(rules.allow_unnumbered_caption) is not bool
+    ):
+        raise StructureError("INVALID_INPUT", {"path": "rules", "reason": "RULES"})
+
+    try:
+        heading_pattern = re.compile(rules.heading_pattern)
+        caption_pattern = re.compile(rules.caption_pattern, re.IGNORECASE)
+    except re.error as exc:
+        raise StructureError("INVALID_INPUT", {"path": "rules", "reason": "RULES"}) from exc
+
+    if heading_pattern.groups != 2 or caption_pattern.groups != 4:
+        raise StructureError("INVALID_INPUT", {"path": "rules", "reason": "RULES"})
+
+    # 중첩 필드의 타입·유한값을 확인한 뒤 관계와 좌표를 검사한다.
+    pending = [(scope, ScopePolicy, frozenset()), (spec, DocumentSpec, frozenset()),
+               (layout, Layout, frozenset())]
+    annotations = {}
+
+    while pending:
+        value, expected, ancestors = pending.pop()
+
+        while isinstance(expected, TypeAliasType):
+            expected = expected.__value__
+
+        origin, arguments = get_origin(expected), get_args(expected)
+
+        if origin in (Union, UnionType):
+            selected = None
+
+            for option in arguments:
+                while isinstance(option, TypeAliasType):
+                    option = option.__value__
+
+                option_origin = get_origin(option)
+
+                if option is type(None) and value is None or option in (str, bool, int, float) and (
+                    type(value) is option or option is float and type(value) is int
+                ) or option_origin in (list, tuple, dict) and type(value) is option_origin or (
+                    option_origin is Literal and any(type(value) is type(item) and value == item for item in get_args(option))
+                ):
+                    selected = option
+                    break
+
+            if selected is None:
+                raise StructureError("INVALID_INPUT", {})
+
+            pending.append((value, selected, ancestors))
+            continue
+
+        valid = True
+        children = []
+
+        if origin is Literal:
+            valid = any(type(value) is type(item) and value == item for item in arguments)
+        elif expected in (str, bool, int, float, bytes, type(None)):
+            valid = type(value) is expected or expected is float and type(value) is int
+
+            if valid and expected is float:
+                try:
+                    valid = math.isfinite(value)
+                except OverflowError:
+                    valid = False
+        elif origin in (tuple, list):
+            valid = type(value) is origin
+
+            if valid:
+                if origin is tuple and not (len(arguments) == 2 and arguments[1] is Ellipsis):
+                    valid = len(value) == len(arguments)
+                    item_types = arguments
+                else:
+                    item_types = (arguments[0],) * len(value)
+
+                if valid:
+                    children = list(zip(value, item_types))
+        elif origin is dict:
+            valid = type(value) is dict and all(type(key) is str for key in value)
+
+            if valid:
+                children = [(value[key], arguments[1]) for key in sorted(value)]
+        elif is_dataclass(expected):
+            valid = type(value) is expected
+
+            if valid:
+                if expected not in annotations:
+                    annotations[expected] = get_type_hints(expected)
+
+                children = [(getattr(value, field.name), annotations[expected][field.name]) for field in fields(value)]
+        else:
+            valid = False
+
+        if not valid or children and id(value) in ancestors:
+            raise StructureError("INVALID_INPUT", {})
+
+        pending.extend((item, item_type, ancestors | {id(value)}) for item, item_type in reversed(children))
+
+
+    if not spec.name.strip() or not spec.version.strip():
+        raise StructureError("INVALID_INPUT", {})
+
+    if (
+        type(layout) is not Layout or type(spec) is not DocumentSpec or type(scope) is not ScopePolicy
+        or not isinstance(layout.doc_id, str) or not re.fullmatch(r"[0-9a-f]{64}", layout.doc_id)
+        or not isinstance(layout.pages, tuple) or not layout.pages
+        or not isinstance(layout.outline, tuple) or not isinstance(layout.issues, tuple)
+        or type(scope.include_frontmatter) is not bool
+        or (scope.target_prefixes is not None and (
+            not isinstance(scope.target_prefixes, tuple)
+            or any(not isinstance(p, str) or not p for p in scope.target_prefixes)
+        ))
+        or not isinstance(scope.auxiliary_prefixes, tuple)
+        or any(not isinstance(p, str) or not p for p in scope.auxiliary_prefixes)
+    ):
+        raise StructureError("INVALID_INPUT", {})
+
+    lines_by_id = {}
+    pages_by_number = {}
+    line_positions = {}
+    excluded_by_page = {}
+    page_hints = {}
+    draft_issues = []
+
+    for index, page in enumerate(layout.pages):
+        if (
+            type(page) is not LayoutPage or type(page.number) is not int or page.number != index + 1
+            or type(page.width) not in (int, float) or type(page.height) not in (int, float)
+            or not math.isfinite(page.width) or not math.isfinite(page.height)
+            or type(page.failed) is not bool
+            or not (page.width > 0 and page.height > 0 or page.failed and page.width == page.height == 0)
+            or not isinstance(page.lines, tuple)
+        ):
+            raise StructureError("INVALID_INPUT", {})
+
+        pages_by_number[page.number] = page
+        excluded_by_page[page.number] = list(page.excluded)
+        page_hints[page.number] = []
+
+        for line in page.lines:
+            if (
+                type(line) is not Line or line.id in lines_by_id
+                or line.fragment.page != page.number or line.bbox != line.fragment.bbox
+                or not (0 <= line.bbox[0] < line.bbox[2] <= page.width
+                        and 0 <= line.bbox[1] < line.bbox[3] <= page.height)
+            ):
+                raise StructureError("INVALID_INPUT", {})
+
+            lines_by_id[line.id] = line
+            line_positions[line.id] = (page.number, line.bbox[1], line.bbox[0], line.id)
+
+        if page.lines != tuple(sorted(page.lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))):
+            raise StructureError("INVALID_INPUT", {})
+
+        page_line_ids = {line.id for line in page.lines}
+
+        if any(hint.page != page.number or hint.line_id is not None and hint.line_id not in page_line_ids
+               for hint in page.heading_hints):
+            raise StructureError("INVALID_INPUT", {})
+
+        located_hints = [hint for hint in page.heading_hints if hint.line_id is not None]
+
+        if located_hints != sorted(located_hints, key=lambda hint: (
+            line_positions[hint.line_id], hint.source, hint.number or ""
+        )):
+            raise StructureError("INVALID_INPUT", {})
+
+        boxes = [candidate.bbox for candidate in page.table_candidates]
+        boxes.extend(box for candidate in page.table_candidates for box in candidate.cells if box is not None)
+        boxes.extend(image.bbox for image in page.image_boxes)
+
+        for box in boxes:
+            if not isinstance(box, tuple) or len(box) != 4 or any(
+                type(v) not in (int, float) or not math.isfinite(v) for v in box
+            ) or not (0 <= box[0] < box[2] <= page.width and 0 <= box[1] < box[3] <= page.height):
+                raise StructureError("INVALID_INPUT", {})
+
+    # 제목 단서를 원문 앵커별로 묶고 존재하는 섹션만 만든다.
+    heading_groups = {}
+
+    for page in layout.pages:
+        for hint in page.heading_hints:
+            if not hint.number or hint.line_id not in lines_by_id:
+                continue
+
+            line = lines_by_id[hint.line_id]
+            line_page = pages_by_number[line.fragment.page]
+            regions = [candidate.bbox for candidate in line_page.table_candidates]
+            regions.extend(image.bbox for image in line_page.image_boxes)
+            entirely_internal = bool(line.chars) and all(any(
+                box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]
+                for box in regions
+            ) for char in line.chars)
+
+            if line.caption or entirely_internal:
+                continue
+
+            key = (hint.number, hint.page, hint.line_id)
+            heading_groups.setdefault(key, []).append(hint)
+
+    number_anchors = {}
+
+    for number, page_number, line_id in heading_groups:
+        number_anchors.setdefault(number, set()).add((page_number, line_id))
+
+    section_records = []
+    heading_char_ids = set()
+
+    for key, hints in sorted(heading_groups.items(), key=lambda item: line_positions[item[0][2]]):
+        number, page_number, line_id = key
+        line = lines_by_id[line_id]
+        normalized_titles = {re.sub(r"\s+", " ", unicodedata.normalize("NFC", hint.title).strip()) for hint in hints}
+        uncertain = len(normalized_titles) > 1 or len(number_anchors[number]) > 1
+
+        if len(normalized_titles) > 1:
+            draft_issues.append(("HEADING_CONFLICT", (line.fragment,), tuple(asdict(h) for h in hints), ()))
+
+        match = heading_pattern.fullmatch(line.text)
+        title = match.group(2) if match else line.text
+        identifier = "section:" + hashlib.sha256(json.dumps(
+            {"doc_id": layout.doc_id, "number": number, "page": page_number,
+             "char_ids": line.fragment.char_ids}, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")).hexdigest()
+        support = tuple(asdict(hint) for hint in hints if hint.source != "body")
+        section = Section(identifier, number, title, None, (identifier,), line.fragment, support, "ancestor", uncertain)
+        section_records.append(section)
+        heading_char_ids.update(line.fragment.char_ids)
+        excluded_by_page[page_number].append(Excluded("section_heading", line.fragment))
+
+    for number, anchors in number_anchors.items():
+        if len(anchors) <= 1:
+            continue
+
+        hints = tuple(hint for key, group in heading_groups.items() if key[0] == number for hint in group)
+        fragments = tuple(lines_by_id[line_id].fragment for _, line_id in sorted(anchors))
+        draft_issues.append(("HEADING_AMBIGUOUS", fragments, tuple(asdict(h) for h in hints), ()))
+
+    unlocated = []
+
+    for heading in layout.outline:
+        if heading.number is None:
+            if heading.page in page_hints:
+                page_hints[heading.page].append(asdict(heading))
+
+            continue
+
+        matching = [section for section in section_records if section.number == heading.number
+                    and section.anchor.page == heading.page]
+
+        if not matching:
+            unlocated.append(heading)
+            target_pages = (heading.page,) if heading.page is not None else tuple(pages_by_number)
+            draft_issues.append((
+                "HEADING_UNLOCATED", (), (asdict(heading),),
+                tuple({"page": page_number, "bbox": None} for page_number in target_pages),
+            ))
+
+    for index, section in enumerate(section_records):
+        if "." not in section.number:
+            continue
+
+        parent_number = section.number.rsplit(".", 1)[0]
+        candidates = [(i, candidate) for i, candidate in enumerate(section_records) if candidate.number == parent_number]
+
+        if len(candidates) == 1 and candidates[0][0] < index:
+            parent = candidates[0][1]
+            section_records[index] = replace(section, parent_id=parent.id, path=parent.path + (section.id,))
+        else:
+            section = replace(section, uncertain=True)
+            section_records[index] = section
+            draft_issues.append((
+                "SECTION_PARENT", (section.anchor,) + tuple(candidate.anchor for _, candidate in candidates),
+                (asdict(section),) + tuple(asdict(candidate) for _, candidate in candidates), (),
+            ))
+
+    direct_scopes = {}
+    kept_ids = set()
+
+    for section in section_records:
+        if scope.target_prefixes is None or any(
+            section.number == prefix or section.number.startswith(prefix + ".") for prefix in scope.target_prefixes
+        ):
+            direct_scopes[section.id] = "target"
+        elif any(section.number == prefix or section.number.startswith(prefix + ".") for prefix in scope.auxiliary_prefixes):
+            direct_scopes[section.id] = "auxiliary"
+        else:
+            direct_scopes[section.id] = None
+
+        if direct_scopes[section.id] is not None:
+            kept_ids.update(section.path)
+
+    sections = []
+
+    for section in section_records:
+        if section.id in kept_ids:
+            sections.append(replace(section, scope=direct_scopes[section.id] or "ancestor"))
+        else:
+            page_hints[section.anchor.page].append(asdict(section))
+
+    elements = []
+    asset_requests = {}
+    element_geometry = {}
+    element_lines = {}
+    page_targets = {}
+    edge_pages = {}
+    repeat_threshold = max(3, math.ceil(.6 * len(layout.pages)))
+    parity_thresholds = {parity: max(3, math.ceil(.6 * sum(page.number % 2 == parity for page in layout.pages)))
+                         for parity in (0, 1)}
+
+    for page in layout.pages:
+        for edge in page.edges:
+            key = (round(page.width, 3), round(page.height, 3), edge.orientation,
+                   *(round(coordinate, 3) for coordinate in edge.bbox))
+            edge_pages.setdefault(key, set()).add(page.number)
+
+    for page in layout.pages:
+        original_lines = sorted(page.lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))
+        excluded_ids = {char_id for excluded in page.excluded for char_id in excluded.fragment.char_ids}
+        excluded_ids.update(char_id for fragment in page.margin_numbers for char_id in fragment.char_ids)
+        excluded_ids.update(heading_char_ids)
+        page_chars = {char.id: char for line in original_lines for char in line.chars if char.id not in excluded_ids}
+        consumed_caption_ids = set()
+        consumed_region_ids = set()
+        caption_blocks = []
+
+        for line in original_lines:
+            if not line.caption or line.rotation != 0 or set(line.fragment.char_ids) & excluded_ids:
+                continue
+
+            normalized = " ".join(unicodedata.normalize("NFC", line.text).split())
+            numbered = caption_pattern.fullmatch(normalized)
+            append_to_previous = False
+
+            if caption_blocks and numbered is None:
+                previous = caption_blocks[-1][-1]
+                overlap = min(previous.bbox[2], line.bbox[2]) - max(previous.bbox[0], line.bbox[0])
+                gap = line.bbox[1] - previous.bbox[3]
+                between = [other for other in original_lines if previous.bbox[1] < other.bbox[1] < line.bbox[1]
+                           and other.id not in {candidate.id for candidate in caption_blocks[-1]}]
+                append_to_previous = abs(previous.size - line.size) <= .5 and 0 <= gap <= 1.5 * min(previous.size, line.size)
+                append_to_previous = append_to_previous and overlap >= .5 * min(
+                    previous.bbox[2] - previous.bbox[0], line.bbox[2] - line.bbox[0]) and not between
+
+            if append_to_previous:
+                caption_blocks[-1].append(line)
+            else:
+                caption_blocks.append([line])
+
+        captions = []
+
+        for block in caption_blocks:
+            run = join_lines(tuple(block), "caption", "caption.text")
+            normalized = " ".join(unicodedata.normalize("NFC", run.text).split())
+            match = caption_pattern.fullmatch(normalized)
+            captions.append({"lines": block, "run": run, "bbox": (
+                min(line.bbox[0] for line in block), min(line.bbox[1] for line in block),
+                max(line.bbox[2] for line in block), max(line.bbox[3] for line in block)),
+                "key": None if match is None else (match[1].casefold(), match[2]), "eligible": [], "bound": None})
+
+        regions = []
+        seen_tables = set()
+
+        for candidate in sorted(page.table_candidates, key=lambda candidate: (
+            candidate.bbox[1], candidate.bbox[0], candidate.bbox[3], candidate.bbox[2])):
+            key = (candidate.bbox, candidate.cells)
+
+            if key in seen_tables:
+                continue
+
+            seen_tables.add(key)
+            regions.append({"bbox": candidate.bbox, "cells": candidate.cells, "kind": "table",
+                            "unknown": False, "uncertain": False, "parent": None,
+                            "candidates": [{"page": page.number, "bbox": candidate.bbox, "cells": candidate.cells}]})
+
+        # 선 후보가 없는 캡션 아래의 정렬된 줄에서만 텍스트 표를 추가한다.
+        for caption_index, caption in enumerate(captions):
+            lower_limit = min((other["bbox"][1] for other in captions[caption_index + 1:]), default=page.height)
+            lower_limit = min(lower_limit, min((section.anchor.bbox[1] for section in section_records
+                                                if section.anchor.page == page.number and section.anchor.bbox[1] > caption["bbox"][3]),
+                                               default=page.height))
+
+            if any(region["bbox"][1] < lower_limit and (
+                region["bbox"][1] >= caption["bbox"][3]
+                or region["bbox"][1] >= caption["bbox"][3] - 3
+                and any(char.text.strip() for line in caption["lines"] for char in line.chars) and all(
+                    (char.bbox[1] + char.bbox[3]) / 2 < region["bbox"][1]
+                    for line in caption["lines"] for char in line.chars if char.text.strip()
+                ) and min(caption["bbox"][2], region["bbox"][2]) - max(caption["bbox"][0], region["bbox"][0]) >= .5 * min(
+                    caption["bbox"][2] - caption["bbox"][0], region["bbox"][2] - region["bbox"][0])
+            ) for region in regions):
+                continue
+
+            row_lines = [line for line in original_lines if line.rotation == 0 and not line.caption
+                         and caption["bbox"][3] <= line.bbox[1] < lower_limit
+                         and not set(line.fragment.char_ids) & excluded_ids]
+            rows = []
+
+            for line in row_lines:
+                if not rows or line.bbox[1] - rows[-1][0].bbox[1] > 2:
+                    rows.append([])
+
+                rows[-1].append(line)
+
+            sequences = []
+
+            for row in rows:
+                row.sort(key=lambda line: (line.bbox[0], line.id))
+
+                if len(row) < 2:
+                    sequences.append([])
+                    continue
+
+                if not sequences or not sequences[-1] or len(row) != len(sequences[-1][0]) or any(
+                    abs(line.bbox[0] - first.bbox[0]) > 3 for line, first in zip(row, sequences[-1][0])
+                ):
+                    sequences.append([])
+
+                sequences[-1].append(row)
+
+            for sequence in sequences:
+                if len(sequence) < 2:
+                    continue
+
+                flattened = [line for row in sequence for line in row]
+                box = (min(line.bbox[0] for line in flattened), min(line.bbox[1] for line in flattened),
+                       max(line.bbox[2] for line in flattened), max(line.bbox[3] for line in flattened))
+                xs = [box[0]] + [(max(row[index].bbox[2] for row in sequence)
+                                 + min(row[index + 1].bbox[0] for row in sequence)) / 2
+                                for index in range(len(sequence[0]) - 1)] + [box[2]]
+                ys = [box[1]] + [(max(line.bbox[3] for line in sequence[index])
+                                 + min(line.bbox[1] for line in sequence[index + 1])) / 2
+                                for index in range(len(sequence) - 1)] + [box[3]]
+                grid_valid = all(a < b for a, b in zip(xs, xs[1:])) and all(a < b for a, b in zip(ys, ys[1:]))
+                cells = tuple((xs[column], ys[row], xs[column + 1], ys[row + 1])
+                              for row in range(len(ys) - 1) for column in range(len(xs) - 1)) if grid_valid else ()
+                candidate = {"page": page.number, "bbox": box, "cells": cells}
+                regions.append({"bbox": box, "cells": cells, "kind": "table", "unknown": not grid_valid,
+                                "uncertain": True, "parent": None, "candidates": [candidate]})
+                draft_issues.append(("TABLE_LAYOUT_CONFIRM", tuple(line.fragment for line in flattened), (candidate,), ()))
+
+                if not grid_valid:
+                    draft_issues.append(("TABLE_GRID", tuple(line.fragment for line in flattened), (candidate,), ()))
+
+        # 겹침 합집합이 다른 후보와 새 충돌을 만들면 후보 수를 줄이며 다시 정리한다.
+        changed = True
+
+        while changed:
+            changed = False
+
+            for left_index, left in enumerate(regions):
+                for right_index in range(left_index + 1, len(regions)):
+                    right = regions[right_index]
+                    a, b = left["bbox"], right["bbox"]
+                    overlaps = max(a[0], b[0]) < min(a[2], b[2]) and max(a[1], b[1]) < min(a[3], b[3])
+                    contains = a[0] <= b[0] and a[1] <= b[1] and a[2] >= b[2] and a[3] >= b[3]
+                    contained = b[0] <= a[0] and b[1] <= a[1] and b[2] >= a[2] and b[3] >= a[3]
+
+                    if a == b and left["cells"] == right["cells"] and not left["unknown"] and not right["unknown"]:
+                        left["uncertain"] |= right["uncertain"]
+                        regions.pop(right_index)
+                        changed = True
+                        break
+
+                    if not overlaps or (contains or contained) and a != b and not left["unknown"] and not right["unknown"]:
+                        continue
+
+                    box = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+                    candidates = left["candidates"] + right["candidates"]
+                    fragments = (Fragment(page.number, box, (), "", "evidence", None),)
+                    draft_issues.append(("TABLE_OVERLAP", fragments, copy.deepcopy(tuple(candidates)), ()))
+                    regions[left_index] = {"bbox": box, "cells": (), "kind": "table", "unknown": True,
+                                           "uncertain": True, "parent": None, "candidates": candidates}
+                    regions.pop(right_index)
+                    changed = True
+                    break
+
+                if changed:
+                    break
+
+        # 원래 선으로 종류를 확인하고, 표 밖 선들의 연결 성분을 그림 후보로 만든다.
+        corner_edges = set()
+
+        for edge in page.edges:
+            if edge.orientation != "other" or not (
+                0 < edge.bbox[2] - edge.bbox[0] <= 3 and 0 < edge.bbox[3] - edge.bbox[1] <= 3
+            ):
+                continue
+
+            center_x = (edge.bbox[0] + edge.bbox[2]) / 2
+            center_y = (edge.bbox[1] + edge.bbox[3]) / 2
+            corners = {(cell[x], cell[y]) for region in regions if not region["unknown"]
+                       for cell in region["cells"] if cell is not None for x in (0, 2) for y in (1, 3)}
+
+            for x, y in corners:
+                if abs(center_x - x) > 3 or abs(center_y - y) > 3:
+                    continue
+
+                horizontal = any(line.orientation == "h" and line.bbox[2] - line.bbox[0] > 3
+                                 and abs(line.bbox[1] - y) <= 3 and line.bbox[0] - 3 <= x <= line.bbox[2] + 3
+                                 for line in page.edges)
+                vertical = any(line.orientation == "v" and line.bbox[3] - line.bbox[1] > 3
+                               and abs(line.bbox[0] - x) <= 3 and line.bbox[1] - 3 <= y <= line.bbox[3] + 3
+                               for line in page.edges)
+
+                if horizontal and vertical:
+                    corner_edges.add(edge.bbox)
+                    break
+
+        # 한 줄의 문자를 밀착해 둘러싼 작은 둥근 배경은 셀·본문 문맥을 구분한다.
+        inspected_cell_edges = set()
+        inspected_body_edges = set()
+        inline_edge_indices = set()
+        inline_backgrounds = []
+        inline_rows = []
+
+        for edge_index, edge in enumerate(page.edges):
+            if edge.orientation != "other" or edge.bbox in corner_edges or not (
+                0 < edge.bbox[2] - edge.bbox[0] <= 3 and 0 < edge.bbox[3] - edge.bbox[1] <= 3
+            ):
+                continue
+
+            containing_cells = [cell for region in regions if not region["unknown"] for cell in region["cells"]
+                                if cell is not None and cell[0] - 3 <= edge.bbox[0] and cell[1] - 3 <= edge.bbox[1]
+                                and edge.bbox[2] <= cell[2] + 3 and edge.bbox[3] <= cell[3] + 3]
+            inspected_edges = inspected_cell_edges if containing_cells else inspected_body_edges
+
+            if edge_index in inspected_edges:
+                continue
+
+            bounds = (min(cell[0] for cell in containing_cells) - 3, min(cell[1] for cell in containing_cells) - 3,
+                      max(cell[2] for cell in containing_cells) + 3, max(cell[3] for cell in containing_cells) + 3) if containing_cells else (
+                          0, 0, page.width, page.height)
+            component_indices = {edge_index}
+            component = [edge]
+
+            for current in component:
+                for index, other in enumerate(page.edges):
+                    if index in component_indices or not (
+                        bounds[0] <= other.bbox[0] and bounds[1] <= other.bbox[1]
+                        and other.bbox[2] <= bounds[2] and other.bbox[3] <= bounds[3]
+                    ):
+                        continue
+
+                    if max(current.bbox[0], other.bbox[0]) <= min(current.bbox[2], other.bbox[2]) + .001 and (
+                        max(current.bbox[1], other.bbox[1]) <= min(current.bbox[3], other.bbox[3]) + .001
+                    ):
+                        component_indices.add(index)
+                        component.append(other)
+
+            inspected_edges.update(component_indices)
+            box = (min(item.bbox[0] for item in component), min(item.bbox[1] for item in component),
+                   max(item.bbox[2] for item in component), max(item.bbox[3] for item in component))
+            native = [char for char in page_chars.values() if char.text.strip()
+                      and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                      and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]]
+
+            if not native or any(char.rotation != 0 for char in native) or len(build_lines(page.number, tuple(native))) != 1:
+                continue
+
+            if containing_cells and not any(cell[0] - 3 <= box[0] and cell[1] - 3 <= box[1]
+                       and box[2] <= cell[2] + 3 and box[3] <= cell[3] + 3 and all(
+                           cell[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= cell[2]
+                           and cell[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= cell[3] for char in native
+                       ) for cell in containing_cells):
+                continue
+
+            text_box = (min(char.bbox[0] for char in native), min(char.bbox[1] for char in native),
+                        max(char.bbox[2] for char in native), max(char.bbox[3] for char in native))
+            padding = 3 if containing_cells else .5 * median(char.size for char in native)
+
+            if not (
+                box[0] - .001 <= text_box[0] <= box[0] + padding
+                and box[1] - .001 <= text_box[1] <= box[1] + padding
+                and box[2] - padding <= text_box[2] <= box[2] + .001
+                and box[3] - padding <= text_box[3] <= box[3] + .001
+            ) or box[3] > box[1] + 1.5 * median(char.size for char in native):
+                continue
+
+            small_corners = [item for item in component if item.orientation == "other"]
+
+            if not all(0 < item.bbox[2] - item.bbox[0] <= 3 and 0 < item.bbox[3] - item.bbox[1] <= 3
+                       for item in small_corners) or not all(any(
+                abs((item.bbox[0] + item.bbox[2]) / 2 - x) <= 3
+                and abs((item.bbox[1] + item.bbox[3]) / 2 - y) <= 3
+                and abs((item.bbox[0] + item.bbox[2]) / 2 - x)
+                    < abs((item.bbox[0] + item.bbox[2]) / 2 - (box[0] + box[2] - x))
+                and abs((item.bbox[1] + item.bbox[3]) / 2 - y)
+                    < abs((item.bbox[1] + item.bbox[3]) / 2 - (box[1] + box[3] - y)) for item in small_corners
+            ) or (
+                any(item.orientation == "h" and abs(item.bbox[1] - y) <= .001
+                    and item.bbox[0] - .001 <= x <= item.bbox[2] + .001 for item in component)
+                and any(item.orientation == "v" and abs(item.bbox[0] - x) <= .001
+                        and item.bbox[1] - .001 <= y <= item.bbox[3] + .001 for item in component)
+            ) for x, y in ((box[0], box[1]), (box[2], box[1]), (box[0], box[3]), (box[2], box[3]))):
+                continue
+
+            if any(min(abs((item.bbox[0] + item.bbox[2]) / 2 - x) for x in (box[0], box[2])) > 3
+                   or min(abs((item.bbox[1] + item.bbox[3]) / 2 - y) for y in (box[1], box[3])) > 3
+                   for item in small_corners):
+                continue
+
+            if all(any(item.orientation == orientation and abs(item.bbox[axis] - boundary) <= .001
+                       for item in component) for orientation, axis, boundary in (
+                ("h", 1, box[1]), ("h", 1, box[3]), ("v", 0, box[0]), ("v", 0, box[2]),
+            )):
+                if containing_cells:
+                    corner_edges.update(item.bbox for item in small_corners)
+                    continue
+
+                if any(index not in component_indices and other.orientation == "other"
+                       and box[0] < (other.bbox[0] + other.bbox[2]) / 2 < box[2]
+                       and box[1] < (other.bbox[1] + other.bbox[3]) / 2 < box[3]
+                       for index, other in enumerate(page.edges)):
+                    continue
+
+                if any(max(box[0], area[0]) < min(box[2], area[2]) and max(box[1], area[1]) < min(box[3], area[3])
+                       for area in [region["bbox"] for region in regions] + [image.bbox for image in page.image_boxes]):
+                    continue
+
+                native_ids = {char.id for char in native}
+                row_lines = [line for line in original_lines if native_ids & set(line.fragment.char_ids)]
+
+                if not row_lines or any(line.rotation != 0 or line.caption
+                                        or set(line.fragment.char_ids) & excluded_ids for line in row_lines):
+                    continue
+
+                start = (page.number, row_lines[0].bbox[1], row_lines[0].bbox[0])
+                preceding = [section for section in section_records
+                             if (section.anchor.page, section.anchor.bbox[1], section.anchor.bbox[0]) <= start]
+
+                if not preceding or preceding[-1].uncertain:
+                    continue
+
+                current_section = preceding[-1]
+                section_index = section_records.index(current_section)
+                section_start = (current_section.anchor.page, current_section.anchor.bbox[1], current_section.anchor.bbox[0])
+                following = section_records[section_index + 1:section_index + 2]
+                section_end = (following[0].anchor.page, following[0].anchor.bbox[1], following[0].anchor.bbox[0]) if following else (
+                    len(layout.pages) + 1, 0, 0)
+                eligible_lines = [line for line in original_lines if line.rotation == 0 and not line.caption
+                                  and not set(line.fragment.char_ids) & excluded_ids
+                                  and section_start <= (page.number, line.bbox[1], line.bbox[0]) < section_end
+                                  and not any(section.anchor.page == page.number
+                                              and line.bbox[1] < section.anchor.bbox[1] < line.bbox[3]
+                                              and max(line.bbox[0], section.anchor.bbox[0]) < min(line.bbox[2], section.anchor.bbox[2])
+                                              for section in section_records)]
+
+                for hint in unlocated:
+                    confirmed = [section for section in section_records if not section.uncertain and hint.page is not None
+                                 and (section.anchor.page, section.anchor.bbox[1], section.anchor.bbox[0]) >= (hint.page, 0, 0)]
+                    interval_end = (confirmed[0].anchor.page, confirmed[0].anchor.bbox[1], confirmed[0].anchor.bbox[0]) if confirmed else (
+                        len(layout.pages) + 1, 0, 0)
+                    eligible_lines = [line for line in eligible_lines if hint.page is not None and not (
+                        (hint.page, 0, 0) <= (page.number, line.bbox[1], line.bbox[0]) < interval_end)]
+
+                eligible_ids = {line.id for line in eligible_lines}
+
+                if any(line.id not in eligible_ids for line in row_lines):
+                    continue
+
+                for current in row_lines:
+                    for line in eligible_lines:
+                        if line in row_lines:
+                            continue
+
+                        a, b = current.bbox, line.bbox
+
+                        if min(a[3], b[3]) - max(a[1], b[1]) >= .5 * min(a[3] - a[1], b[3] - b[1]) and (
+                            max(a[0], b[0]) - min(a[2], b[2]) <= max(12, 3 * min(current.size, line.size))
+                        ):
+                            row_lines.append(line)
+
+                if not any(char.text.strip() and char.id not in native_ids and (
+                    0 <= box[0] - char.bbox[2] <= 3 * char.size
+                    or 0 <= char.bbox[0] - box[2] <= 3 * char.size
+                ) for line in row_lines for char in line.chars):
+                    continue
+
+                inline_edge_indices.update(component_indices)
+                inline_backgrounds.append((box, native_ids))
+                inline_rows.append({char.id for line in row_lines for char in line.chars})
+
+        drawing_edges = []
+
+        for edge_index, edge in enumerate(page.edges):
+            if edge_index in inline_edge_indices or edge.orientation == "other" and edge.bbox in corner_edges:
+                continue
+
+            tolerance = 3 if edge.orientation in ("h", "v") else 0
+
+            if not any(
+                region["bbox"][0] - tolerance <= edge.bbox[0]
+                and region["bbox"][1] - tolerance <= edge.bbox[1]
+                and edge.bbox[2] <= region["bbox"][2] + tolerance
+                and edge.bbox[3] <= region["bbox"][3] + tolerance for region in regions
+            ):
+                drawing_edges.append(edge)
+        figures = [{"bbox": image.bbox, "image_ids": [image.id], "edges": []} for image in page.image_boxes]
+
+        while drawing_edges:
+            component = [drawing_edges.pop(0)]
+            changed = True
+
+            while changed:
+                changed = False
+
+                for edge in list(drawing_edges):
+                    if any(max(edge.bbox[0], other.bbox[0]) <= min(edge.bbox[2], other.bbox[2]) + 6
+                           and max(edge.bbox[1], other.bbox[1]) <= min(edge.bbox[3], other.bbox[3]) + 6 for other in component):
+                        component.append(edge)
+                        drawing_edges.remove(edge)
+                        changed = True
+
+            box = (min(edge.bbox[0] for edge in component), min(edge.bbox[1] for edge in component),
+                   max(edge.bbox[2] for edge in component), max(edge.bbox[3] for edge in component))
+
+            if box[0] < box[2] and box[1] < box[3]:
+                figures.append({"bbox": box, "image_ids": [], "edges": component})
+
+        changed = True
+
+        while changed:
+            changed = False
+
+            for index, figure in enumerate(figures):
+                for other_index in range(index + 1, len(figures)):
+                    other = figures[other_index]
+                    a, b = figure["bbox"], other["bbox"]
+
+                    if max(a[0], b[0]) < min(a[2], b[2]) and max(a[1], b[1]) < min(a[3], b[3]):
+                        figure["bbox"] = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+                        figure["image_ids"].extend(other["image_ids"])
+                        figure["edges"].extend(other["edges"])
+                        figures.pop(other_index)
+                        changed = True
+                        break
+
+                if changed:
+                    break
+
+        informative_backgrounds = []
+
+        for figure in figures:
+            # 명시적인 시작·끝 표식과 직교 배경 띠를 가진 설명 본문은 문자로 남긴다.
+            box = figure["bbox"]
+            informative_lines = [line for line in original_lines if any(
+                char.text.strip() and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3] for char in line.chars)]
+            informative = not figure["image_ids"] and bool(figure["edges"]) and box[2] - box[0] >= .5 * page.width
+            informative = informative and len(informative_lines) >= 3 and all(
+                line.rotation == 0 and not line.caption and all(
+                    char.id in page_chars and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                    and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]
+                    for char in line.chars if char.text.strip()) for line in informative_lines)
+            informative = informative and (
+                " ".join(informative_lines[0].text.split()).casefold() == "begin informative content"
+                and " ".join(informative_lines[-1].text.split()).casefold() == "end informative content")
+            informative = informative and not any(
+                max(box[0], area[0]) < min(box[2], area[2]) and max(box[1], area[1]) < min(box[3], area[3])
+                for area in [region["bbox"] for region in regions]
+                + [image.bbox for image in page.image_boxes]
+                + [section.anchor.bbox for section in section_records if section.anchor.page == page.number])
+            informative = informative and all(
+                edge.orientation == "h" and abs(edge.bbox[0] - box[0]) <= .001 and abs(edge.bbox[2] - box[2]) <= .001
+                or edge.orientation == "v" and min(abs(edge.bbox[0] - box[0]), abs(edge.bbox[0] - box[2])) <= .001
+                for edge in figure["edges"])
+            informative = informative and all(any(edge.orientation == "h" and abs(edge.bbox[1] - y) <= .001
+                                                 for edge in figure["edges"]) for y in (box[1], box[3]))
+
+            if informative:
+                for x in (box[0], box[2]):
+                    end = box[1]
+                    intervals = sorted((edge.bbox[1], edge.bbox[3]) for edge in figure["edges"]
+                                       if edge.orientation == "v" and abs(edge.bbox[0] - x) <= .001)
+
+                    for start, finish in intervals:
+                        if start > end + .001:
+                            informative = False
+                            break
+
+                        end = max(end, finish)
+
+                    informative = informative and end >= box[3] - .001
+
+            if informative:
+                informative_backgrounds.append((box, {char.id for line in informative_lines for char in line.chars}))
+                continue
+
+            # 하나의 정상 격자를 감싼 직교 프레임은 격자를 대체하지 않는다.
+            frame = figure["bbox"]
+            enclosed = [region for region in regions if not region["unknown"]
+                        and frame[0] - 3 <= region["bbox"][0] and frame[1] - 3 <= region["bbox"][1]
+                        and region["bbox"][2] <= frame[2] + 3 and region["bbox"][3] <= frame[3] + 3]
+            is_frame = not figure["image_ids"] and len(enclosed) == 1 and all(
+                edge.orientation == "h" and min(abs(edge.bbox[1] - frame[1]), abs(edge.bbox[1] - frame[3])) <= 3
+                or edge.orientation == "v" and min(abs(edge.bbox[0] - frame[0]), abs(edge.bbox[0] - frame[2])) <= 3
+                for edge in figure["edges"])
+
+            if is_frame:
+                for orientation, boundary, start, end in (
+                    ("h", frame[1], frame[0], frame[2]), ("h", frame[3], frame[0], frame[2]),
+                    ("v", frame[0], frame[1], frame[3]), ("v", frame[2], frame[1], frame[3]),
+                ):
+                    axis = 0 if orientation == "h" else 1
+                    intervals = sorted((max(start, edge.bbox[axis]), min(end, edge.bbox[axis + 2]))
+                                       for edge in page.edges if edge.orientation == orientation
+                                       and abs(edge.bbox[1 - axis] - boundary) <= 3
+                                       and max(start, edge.bbox[axis]) < min(end, edge.bbox[axis + 2]))
+                    covered = 0
+                    last = start
+
+                    for left, right in intervals:
+                        covered += max(0, right - max(last, left))
+                        last = max(last, right)
+
+                    if covered < .95 * (end - start):
+                        is_frame = False
+                        break
+
+                is_frame = is_frame and not any(section.anchor.page == page.number
+                    and max(frame[0], section.anchor.bbox[0]) < min(frame[2], section.anchor.bbox[2])
+                    and max(frame[1], section.anchor.bbox[1]) < min(frame[3], section.anchor.bbox[3])
+                    for section in section_records)
+
+            if is_frame:
+                enclosed[0]["frame_bbox"] = frame
+                continue
+
+            edge_values = [asdict(edge) for edge in figure["edges"]]
+            edge_values.sort(key=lambda value: json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+            candidate = {"page": page.number, "bbox": figure["bbox"],
+                         "image_ids": sorted(set(figure["image_ids"])), "edges": edge_values}
+            unknown = not figure["image_ids"] or any(issue.code == "TABLE_CANDIDATE_FAILED"
+                and any(target.get("page") == page.number for target in issue.targets) for issue in layout.issues)
+            regions.append({"bbox": figure["bbox"], "cells": (), "kind": "figure", "unknown": unknown,
+                            "uncertain": unknown, "parent": None, "candidates": [candidate]})
+
+        changed = True
+
+        while changed:
+            changed = False
+
+            for index, region in enumerate(regions):
+                for other_index in range(index + 1, len(regions)):
+                    other = regions[other_index]
+                    a, b = region["bbox"], other["bbox"]
+
+                    if region["kind"] == other["kind"] == "figure" or not (
+                        region["kind"] != other["kind"] or region["unknown"] or other["unknown"]
+                    ) or not (max(a[0], b[0]) < min(a[2], b[2]) and max(a[1], b[1]) < min(a[3], b[3])):
+                        continue
+
+                    regions[index] = {"bbox": (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])),
+                                      "cells": (), "kind": "table", "unknown": True, "uncertain": True,
+                                      "parent": None, "candidates": region["candidates"] + other["candidates"]}
+                    regions.pop(other_index)
+                    changed = True
+                    break
+
+                if changed:
+                    break
+
+        regions.sort(key=lambda region: (region["bbox"][1], region["bbox"][0], region["bbox"][3], region["bbox"][2]))
+
+        for region_index, region in enumerate(regions):
+            box = region["bbox"]
+            region["caption"] = None
+            region["grid"] = []
+
+            if region["kind"] == "table" and not region["unknown"]:
+                axes = []
+
+                for axis in (0, 1):
+                    coordinates = sorted({cell[axis + offset] for cell in region["cells"] if cell is not None for offset in (0, 2)})
+                    representatives = []
+                    mapping = {}
+
+                    for coordinate in coordinates:
+                        if not representatives or coordinate - representatives[-1] > 3:
+                            representatives.append(coordinate)
+
+                        mapping[coordinate] = len(representatives) - 1
+
+                    axes.append((representatives, mapping))
+
+                xs, ys = axes[0][0], axes[1][0]
+                occupied = set()
+                grid_failed = len(xs) < 2 or len(ys) < 2
+
+                for cell in region["cells"]:
+                    if cell is None:
+                        continue
+
+                    left, right = axes[0][1][cell[0]], axes[0][1][cell[2]]
+                    top, bottom = axes[1][1][cell[1]], axes[1][1][cell[3]]
+                    spaces = {(row, column) for row in range(top, bottom) for column in range(left, right)}
+
+                    if left >= right or top >= bottom or spaces & occupied:
+                        grid_failed = True
+
+                    occupied.update(spaces)
+                    region["grid"].append({"row": top, "column": left, "rowspan": bottom - top,
+                                           "colspan": right - left, "bbox": cell, "missing": False})
+
+                region["rows"], region["columns"] = max(1, len(ys) - 1), max(1, len(xs) - 1)
+                region["xs"] = xs
+                region["ys"] = ys
+
+                if not grid_failed:
+                    for row in range(len(ys) - 1):
+                        for column in range(len(xs) - 1):
+                            if (row, column) not in occupied:
+                                region["grid"].append({"row": row, "column": column, "rowspan": 1, "colspan": 1,
+                                                       "bbox": (xs[column], ys[row], xs[column + 1], ys[row + 1]), "missing": True})
+
+                if grid_failed or any(cell["missing"] for cell in region["grid"]):
+                    draft_issues.append(("TABLE_GRID", (Fragment(page.number, box, (), "", "evidence", None),),
+                                         copy.deepcopy(tuple(region["candidates"])), ()))
+                    region["uncertain"] = True
+
+                region["unknown"] = grid_failed or region["rows"] == region["columns"] == 1 or any(
+                    edge.orientation == "other" and edge.bbox not in corner_edges
+                    and box[0] <= edge.bbox[0] and box[1] <= edge.bbox[1]
+                    and edge.bbox[2] <= box[2] and edge.bbox[3] <= box[3] for edge in page.edges)
+
+            if region["unknown"]:
+                region["uncertain"] = True
+                draft_issues.append(("ELEMENT_KIND_CONFIRM", (Fragment(page.number, box, (), "", "evidence", None),),
+                                     copy.deepcopy(tuple(region["candidates"])), ()))
+
+                if region["kind"] == "table":
+                    region["rows"] = region["columns"] = 1
+                    region["xs"] = [box[0], box[2]]
+                    region["ys"] = [box[1], box[3]]
+                    region["grid"] = [{"row": 0, "column": 0, "rowspan": 1, "colspan": 1, "bbox": box, "missing": True}]
+
+            containing = [(index, other) for index, other in enumerate(regions) if index != region_index
+                          and other["kind"] == "table" and other["bbox"] != box
+                          and other["bbox"][0] <= box[0] and other["bbox"][1] <= box[1]
+                          and box[2] <= other["bbox"][2] and box[3] <= other["bbox"][3]]
+
+            if containing:
+                region["parent"] = min(containing, key=lambda pair: (pair[1]["bbox"][2] - pair[1]["bbox"][0])
+                                        * (pair[1]["bbox"][3] - pair[1]["bbox"][1]))[0]
+
+        # 캡션과 영역의 적격 연결을 모두 계산한 뒤 단일 제안만 소비한다.
+        for caption_index, caption in enumerate(captions):
+            a = caption["bbox"]
+            caption_ids = {line.id for line in caption["lines"]}
+
+            for region_index, region in enumerate(regions):
+                b = region.get("frame_bbox", region["bbox"])
+                overlap = min(a[2], b[2]) - max(a[0], b[0])
+                gap = max(a[1], b[1]) - min(a[3], b[3])
+                caption_chars = [char for line in caption["lines"] for char in line.chars if char.text.strip()]
+                outside = bool(caption_chars) and (
+                    all((char.bbox[1] + char.bbox[3]) / 2 < b[1] for char in caption_chars)
+                    or all((char.bbox[1] + char.bbox[3]) / 2 > b[3] for char in caption_chars))
+
+                if gap < -3 or gap < 0 and not outside or gap > 1.5 * max(line.size for line in caption["lines"]) or overlap < .5 * min(a[2] - a[0], b[2] - b[0]):
+                    continue
+
+                gap_top, gap_bottom = (a[3], b[1]) if a[3] <= b[1] else (b[3], a[1])
+                blocked = any(other.id not in caption_ids
+                              and max(other.bbox[0], a[0], b[0]) < min(other.bbox[2], a[2], b[2])
+                              and max(other.bbox[1], gap_top) < min(other.bbox[3], gap_bottom)
+                              for other in original_lines)
+                blocked = blocked or any(
+                    section.anchor.page == page.number
+                    and max(section.anchor.bbox[0], b[0]) < min(section.anchor.bbox[2], b[2])
+                    and max(section.anchor.bbox[1], b[1]) < min(section.anchor.bbox[3], b[3]) for section in section_records)
+                blocked = blocked or any(other is not caption
+                    and max(other["bbox"][0], region["bbox"][0]) < min(other["bbox"][2], region["bbox"][2])
+                    and max(other["bbox"][1], region["bbox"][1]) < min(other["bbox"][3], region["bbox"][3])
+                    for other in captions)
+
+                if not blocked:
+                    caption["eligible"].append((max(0, gap), region_index))
+
+            if caption["eligible"]:
+                distance = min(pair[0] for pair in caption["eligible"])
+                caption["proposals"] = [index for gap, index in caption["eligible"] if gap == distance]
+            else:
+                caption["proposals"] = []
+
+        proposal_owners = {}
+
+        for caption_index, caption in enumerate(captions):
+            for region_index in caption["proposals"]:
+                proposal_owners.setdefault(region_index, []).append(caption_index)
+
+        ambiguous_captions = {index for index, caption in enumerate(captions)
+                              if len(caption["proposals"]) > 1 or any(len(proposal_owners[region]) > 1 for region in caption["proposals"])}
+
+        while ambiguous_captions:
+            component_captions = {ambiguous_captions.pop()}
+            component_regions = set()
+            changed = True
+
+            while changed:
+                changed = False
+
+                for index, caption in enumerate(captions):
+                    if index in component_captions or set(caption["proposals"]) & component_regions:
+                        old_size = len(component_captions) + len(component_regions)
+                        component_captions.add(index)
+                        component_regions.update(caption["proposals"])
+                        changed |= len(component_captions) + len(component_regions) != old_size
+
+            ambiguous_captions.difference_update(component_captions)
+            candidates = [value for index in component_regions for value in regions[index]["candidates"]]
+            fragments = [Fragment(page.number, regions[index]["bbox"], (), "", "evidence", None) for index in component_regions]
+
+            for index in component_captions:
+                captions[index]["ambiguous"] = True
+                candidates.extend(asdict(line) for line in captions[index]["lines"])
+                fragments.extend(line.fragment for line in captions[index]["lines"])
+
+            for index in component_regions:
+                regions[index]["uncertain"] = True
+
+            draft_issues.append(("CAPTION_AMBIGUOUS", tuple(fragments), copy.deepcopy(tuple(candidates)), ()))
+
+        unbound_without_region = []
+
+        for caption_index, caption in enumerate(captions):
+            if len(caption["proposals"]) == 1 and not caption.get("ambiguous"):
+                region_index = caption["proposals"][0]
+                caption["bound"] = region_index
+                regions[region_index]["caption"] = caption
+                consumed_caption_ids.update(char_id for line in caption["lines"] for char_id in line.fragment.char_ids)
+            elif caption["key"] is not None:
+                draft_issues.append(("CAPTION_UNBOUND", tuple(line.fragment for line in caption["lines"]),
+                                     tuple(asdict(line) for line in caption["lines"]), ()))
+
+                if not caption["eligible"]:
+                    unbound_without_region.extend(caption["lines"])
+
+        if unbound_without_region and page.width > 0 and page.height > 0:
+            box = (0, 0, page.width, page.height)
+            regions.append({"bbox": box, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
+                            "parent": None, "caption": None, "reference": True,
+                            "candidates": [{"page": page.number, "bbox": box, "image_ids": [], "edges": []}]})
+            draft_issues.append(("FIGURE_REGION", tuple(line.fragment for line in unbound_without_region),
+                                 tuple(asdict(line) for line in unbound_without_region), ()))
+
+        # 후보와 줄의 첫 위치를 같은 규칙으로 소속에 연결한다.
+        ownership = {}
+        locations = [region["bbox"] for region in regions] + [line.bbox for line in original_lines]
+        page_targets[page.number] = scope.target_prefixes is None
+
+        prior_sections = [section for section in section_records if section.anchor.page < page.number]
+        page_sections = [section for section in section_records if section.anchor.page == page.number]
+        starts_at_origin = bool(page_sections) and page_sections[0].anchor.bbox[:2] == (0, 0)
+        active_sections = ([] if starts_at_origin else prior_sections[-1:]) + page_sections
+        page_targets[page.number] |= any(direct_scopes[section.id] is not None or section.uncertain for section in active_sections)
+        page_targets[page.number] |= scope.include_frontmatter and (not section_records or page.number <= section_records[0].anchor.page)
+
+        for hint in unlocated:
+            confirmed = [section for section in section_records if not section.uncertain and hint.page is not None
+                         and section.anchor.page >= hint.page]
+
+            if hint.page is None or hint.page <= page.number <= (confirmed[0].anchor.page if confirmed else len(layout.pages)):
+                page_targets[page.number] = True
+
+        for box in locations:
+            start = (page.number, box[1], box[0])
+            preceding = [section for section in section_records
+                         if (section.anchor.page, section.anchor.bbox[1], section.anchor.bbox[0]) <= start]
+            current = preceding[-1] if preceding else None
+            crossing = [section for section in section_records if section.anchor.page == page.number
+                        and box[1] < section.anchor.bbox[1] < box[3]
+                        and max(box[0], section.anchor.bbox[0]) < min(box[2], section.anchor.bbox[2])]
+            uncertain_hints = []
+
+            for hint in unlocated:
+                confirmed = [section for section in section_records if not section.uncertain and hint.page is not None
+                             and (section.anchor.page, section.anchor.bbox[1], section.anchor.bbox[0]) >= (hint.page, 0, 0)]
+                interval_end = (confirmed[0].anchor.page, confirmed[0].anchor.bbox[1], confirmed[0].anchor.bbox[0]) if confirmed else (len(layout.pages) + 1, 0, 0)
+
+                if hint.page is None or (hint.page, 0, 0) <= start < interval_end:
+                    uncertain_hints.append(asdict(hint))
+
+            if crossing or current is not None and current.uncertain or uncertain_hints:
+                owner = (None, "unresolved", "target", True, tuple(uncertain_hints) + tuple(
+                    asdict(hint) for section in crossing + ([current] if current is not None and current.uncertain else [])
+                    for group in heading_groups.values() for hint in group
+                    if hint.line_id in lines_by_id and lines_by_id[hint.line_id].fragment == section.anchor))
+            elif current is not None:
+                owner = (current.id, "section", direct_scopes[current.id], False, ())
+            else:
+                owner = (None, "frontmatter", "auxiliary" if scope.include_frontmatter else None, False, ())
+
+            ownership[box] = owner
+
+            if owner[2] is not None:
+                page_targets[page.number] = True
+
+        for region_index, region in enumerate(regions):
+            box = region["bbox"]
+            native = tuple(char for char in page_chars.values() if char.id not in consumed_caption_ids
+                           and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                           and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3])
+            region["chars"] = native
+            char_ids = () if region["kind"] == "figure" else tuple(char.id for char in native)
+            region["id"] = "element:" + hashlib.sha256(json.dumps(
+                {"doc_id": layout.doc_id, "kind": region["kind"], "first_page": page.number,
+                 "first_bbox": box, "first_char_ids": char_ids}, ensure_ascii=False, sort_keys=True,
+                separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+            region["owner"] = ownership[box]
+            region["skip"] = False
+
+        for region_index, region in enumerate(regions):
+            parent_index = region["parent"]
+
+            if parent_index is None:
+                continue
+
+            parent = regions[parent_index]
+            box = region["bbox"]
+            containing_cells = [cell for cell in parent["grid"] if cell["bbox"][0] <= box[0]
+                                and cell["bbox"][1] <= box[1] and box[2] <= cell["bbox"][2] and box[3] <= cell["bbox"][3]]
+
+            if len(containing_cells) != 1 or region["unknown"] or parent["unknown"]:
+                region["skip"] = True
+                parent["uncertain"] = True
+                draft_issues.append(("NESTED_TABLE", (Fragment(page.number, box, (), "", "evidence", None),),
+                                     copy.deepcopy(tuple(region["candidates"] + parent["candidates"])), ()))
+            else:
+                region["parent_cell"] = (containing_cells[0]["row"], containing_cells[0]["column"])
+                region["owner"] = parent["owner"]
+
+        page_elements = []
+
+        for region_index, region in enumerate(regions):
+            if region["skip"]:
+                continue
+
+            box = region["bbox"]
+            section_id, owner, role, ownership_uncertain, owner_hints = region["owner"]
+
+            if role is None:
+                for line in build_lines(page.number, region["chars"]):
+                    excluded_by_page[page.number].append(Excluded("out_of_scope", line.fragment))
+
+                consumed_region_ids.update(char.id for char in region["chars"])
+
+                if region["caption"] is not None:
+                    excluded_by_page[page.number].extend(Excluded("out_of_scope", line.fragment)
+                                                        for line in region["caption"]["lines"])
+
+                continue
+
+            caption = region["caption"]
+            fragments = [Fragment(page.number, box, (), "", "evidence", None)]
+
+            if "frame_bbox" in region:
+                fragments.append(Fragment(page.number, region["frame_bbox"], (), "", "evidence", None))
+
+            maps = []
+            uncertain = region["uncertain"] or ownership_uncertain
+            content = None
+            header_estimated = False
+
+            if region["kind"] == "table":
+                cells = []
+                child_regions = [child for child in regions if child["parent"] == region_index and not child["skip"]]
+                child_char_ids = {char.id for child in child_regions for char in child["chars"]}
+                assignments = {index: [] for index in range(len(region["grid"]))}
+                ambiguous_cells = set()
+
+                for char in region["chars"]:
+                    if char.id in child_char_ids:
+                        continue
+
+                    x, y = (char.bbox[0] + char.bbox[2]) / 2, (char.bbox[1] + char.bbox[3]) / 2
+                    matches = [(index, cell) for index, cell in enumerate(region["grid"])
+                               if cell["bbox"][0] <= x <= cell["bbox"][2] and cell["bbox"][1] <= y <= cell["bbox"][3]]
+
+                    if not matches:
+                        ambiguous_cells.update(assignments)
+                        continue
+
+                    matches.sort(key=lambda pair: (pair[1]["row"], pair[1]["column"],
+                                                  (pair[1]["bbox"][2] - pair[1]["bbox"][0]) * (pair[1]["bbox"][3] - pair[1]["bbox"][1])))
+                    assignments[matches[0][0]].append(char)
+
+                row_bold = {}
+
+                for cell_index, cell in enumerate(region["grid"]):
+                    chars = tuple(assignments[cell_index])
+                    cell_lines = build_lines(page.number, chars)
+                    rotations = {char.rotation for char in chars}
+                    child_ids = tuple(child["id"] for child in child_regions
+                                      if child["parent_cell"] == (cell["row"], cell["column"]))
+                    unread = cell["missing"] or region["unknown"] or cell_index in ambiguous_cells
+                    mixed = bool(chars) and (None in rotations or len(rotations) > 1)
+                    unread |= mixed
+
+                    if mixed:
+                        draft_issues.append(("CELL_TEXT_ORIENTATION", tuple(line.fragment for line in cell_lines), ({
+                            "page": page.number, "bbox": cell["bbox"], "row": cell["row"], "column": cell["column"],
+                            "rotations": sorted(rotations - {None}) + ([None] if None in rotations else []),
+                        },), ()))
+
+                    if unread:
+                        cell_fragments = tuple(replace(line.fragment, role="evidence") for line in cell_lines)
+                        cell_text, cell_maps, state = None, (), "unread"
+                        uncertain = True
+                    elif not chars:
+                        cell_fragments, cell_text, cell_maps, state = (), "", (), "empty"
+                    else:
+                        run = join_lines(cell_lines, "content", "text")
+                        cell_fragments, cell_text, cell_maps = run.fragments, run.text, run.maps
+                        state = "present" if run.text else "empty"
+
+                    cells.append(Cell(cell["row"], cell["column"], cell["rowspan"], cell["colspan"], state,
+                                      cell_text, child_ids, cell_fragments, cell_maps))
+
+                    if chars:
+                        row_bold.setdefault(cell["row"], []).append(sum("bold" in char.font.lower() for char in chars) * 2 > len(chars))
+
+                header_rows = []
+
+                if not region["unknown"]:
+                    for row in range(region["rows"]):
+                        if row_bold.get(row) and all(row_bold[row]):
+                            header_rows.append(row)
+                        else:
+                            break
+
+                header_estimated = bool(header_rows)
+                content = TableContent(region["rows"], region["columns"], tuple(header_rows),
+                                       tuple(sorted(cells, key=lambda cell: (cell.row, cell.column))))
+                consumed_region_ids.update(char.id for char in region["chars"])
+            else:
+                asset_id = "region:" + hashlib.sha256(json.dumps(
+                    {"doc_id": layout.doc_id, "page": page.number, "bbox": box}, ensure_ascii=False, sort_keys=True,
+                    separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+                asset_requests[asset_id] = RegionRequest(asset_id, page.number, box, ("pdf", "png"))
+                content = FigureContent((asset_id,))
+
+                if not region.get("reference"):
+                    consumed_region_ids.update(char.id for char in region["chars"])
+
+                    if region["unknown"]:
+                        fragments.extend(replace(line.fragment, role="evidence") for line in build_lines(page.number, region["chars"]))
+                    else:
+                        excluded_by_page[page.number].append(Excluded("figure_internal", fragments[0]))
+
+                    if caption is None:
+                        draft_issues.append(("CAPTION_MISSING", tuple(fragments), copy.deepcopy(tuple(region["candidates"])), ()))
+
+            if caption is not None:
+                offset = len(fragments)
+                fragments.extend(caption["run"].fragments)
+                maps.extend(replace(mapping, fragment=None if mapping.inserted else mapping.fragment + offset)
+                            for mapping in caption["run"].maps)
+
+            element = Element(region["id"], region["kind"], section_id, owner, role, content,
+                              None if caption is None else TextContent(caption["run"].text, None),
+                              tuple(fragments), tuple(maps), (), None, uncertain)
+            page_elements.append(element)
+            boundary_decoration = False
+
+            if region["kind"] == "figure" and caption is None and (
+                box[1] <= .1 * page.height or box[3] >= .85 * page.height
+            ) and box[2] - box[0] >= .5 * page.width and box[3] - box[1] <= .1 * page.height and (
+                not any(char.text.strip() for char in region["chars"])
+            ) and not any(
+                candidate.get("image_ids") for candidate in region["candidates"]
+            ):
+                source_edges = [edge for candidate in region["candidates"] for edge in candidate.get("edges", ())]
+                boundary_decoration = bool(source_edges)
+
+                for edge in source_edges:
+                    key = (round(page.width, 3), round(page.height, 3), edge["orientation"],
+                           *(round(coordinate, 3) for coordinate in edge["bbox"]))
+                    appearances = edge_pages.get(key, set())
+
+                    if edge["orientation"] not in ("h", "v") or not (
+                        len(appearances) >= repeat_threshold
+                        or sum(number % 2 == page.number % 2 for number in appearances) >= parity_thresholds[page.number % 2]
+                    ):
+                        boundary_decoration = False
+                        break
+
+            element_geometry[element.id] = {"page": page.number, "bbox": box, "xs": region.get("xs", []),
+                                             "ys": region.get("ys", []),
+                                             "boundary_decoration": boundary_decoration,
+                                             "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
+            snapshot = asdict(element)
+            snapshot = {key: snapshot[key] for key in ("id", "kind", "section_id", "ownership", "fragments", "caption", "content", "uncertain")}
+            all_fragments = element.fragments + tuple(fragment for cell in content.cells for fragment in cell.fragments) if isinstance(content, TableContent) else element.fragments
+
+            if header_estimated:
+                draft_issues.append(("TABLE_HEADER_CONFIRM", all_fragments, (copy.deepcopy(snapshot),), ()))
+
+            if ownership_uncertain:
+                draft_issues.append(("SECTION_OWNERSHIP", all_fragments, (copy.deepcopy(snapshot),) + owner_hints, ()))
+
+        remaining_lines = []
+        consumed_ids = excluded_ids | consumed_caption_ids | consumed_region_ids
+
+        for line in original_lines:
+            chars = tuple(char for char in line.chars if char.id not in consumed_ids)
+
+            if not chars:
+                continue
+
+            if len(chars) == len(line.chars):
+                remaining_lines.append(line)
+            else:
+                remaining_lines.extend(build_lines(page.number, chars))
+
+        # 본문 배경이 확인된 같은 행만 원래 좌표·문자 순서로 다시 묶는다.
+        while inline_rows:
+            row_ids = inline_rows.pop(0)
+            changed = True
+
+            while changed:
+                changed = False
+
+                for other_ids in list(inline_rows):
+                    if row_ids & other_ids:
+                        row_ids.update(other_ids)
+                        inline_rows.remove(other_ids)
+                        changed = True
+
+            if row_ids & consumed_ids:
+                continue
+
+            row_lines = [line for line in remaining_lines if set(line.fragment.char_ids) <= row_ids]
+
+            if len(row_lines) < 2:
+                continue
+
+            chars = tuple(sorted((char for line in row_lines for char in line.chars),
+                                 key=lambda char: (char.bbox[0], char.bbox[1], char.id)))
+            char_ids = tuple(char.id for char in chars)
+            box = (min(char.bbox[0] for char in chars), min(char.bbox[1] for char in chars),
+                   max(char.bbox[2] for char in chars), max(char.bbox[3] for char in chars))
+            text, raw_text, maps = "", "", []
+
+            for index, char in enumerate(chars):
+                if index:
+                    previous = chars[index - 1]
+
+                    if char.text and previous.text and not previous.text[-1].isspace() and not char.text[0].isspace() and (
+                        char.bbox[0] - previous.bbox[2] > .25 * min(previous.size, char.size)
+                    ):
+                        maps.append(TextMap("text", len(text), len(text) + 1, None, None, None, True))
+                        text += " "
+
+                if char.text:
+                    maps.append(TextMap("text", len(text), len(text) + len(char.text), 0,
+                                        len(raw_text), len(raw_text) + len(char.text), False))
+
+                text += char.text
+                raw_text += char.text
+
+            identifier = "line:" + hashlib.sha256(json.dumps(
+                {"page": page.number, "char_ids": char_ids}, ensure_ascii=False,
+                sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+            fragment = Fragment(page.number, box, char_ids, raw_text, "content", 0)
+            row_line = Line(identifier, text, box, chars, fragment, tuple(maps), float(median(char.size for char in chars)),
+                            sum("bold" in char.font.lower() for char in chars) * 2 >= len(chars), False, 0)
+            ownership[box] = ownership[row_lines[0].bbox]
+            replaced_ids = {line.id for line in row_lines}
+            remaining_lines = [line for line in remaining_lines if line.id not in replaced_ids] + [row_line]
+
+        # 원문 방향의 읽기 좌표에서 종류·소속·간격이 같은 줄만 연결한다.
+        text_candidates = []
+        sizes = [char.size for line in original_lines for char in line.chars]
+        page_size = median(sizes) if sizes else 0
+
+        for line in remaining_lines:
+            box = line.bbox
+            owner_data = ownership.get(box)
+
+            if owner_data is None:
+                source_line = next(original for original in original_lines if set(line.fragment.char_ids) <= set(original.fragment.char_ids))
+                owner_data = ownership[source_line.bbox]
+
+            if owner_data[2] is None:
+                excluded_by_page[page.number].append(Excluded("out_of_scope", line.fragment))
+                continue
+
+            kind, marker = "paragraph", None
+            list_match = re.match(r"^(?:[-•◦▪]|\(?\d+[.)]|[a-zA-Z][.)])\s+", line.text)
+            footnote_match = re.match(r"^(?:\d+|[*†‡])\s+", line.text)
+
+            if line.rotation is not None:
+                if line.bbox[1] >= .75 * page.height and line.size < page_size and footnote_match:
+                    kind, marker = "footnote", footnote_match[0].rstrip()
+                elif list_match:
+                    kind, marker = "list", list_match[0].rstrip()
+                elif any(symbol in line.text for symbol in "=≤≥∑∫√") and abs(line.bbox[0] - (page.width - line.bbox[2])) <= 12:
+                    kind = "math"
+
+            left, top, right, bottom = box
+            reading_box = {0: (left, top, right, bottom), 90: (-bottom, left, -top, right),
+                           180: (-right, -bottom, -left, -top), 270: (top, -right, bottom, -left),
+                           None: (left, top, right, bottom)}[line.rotation]
+            text_candidates.append({"line": line, "kind": kind, "marker": marker, "owner": owner_data,
+                                    "reading": reading_box, "column": False})
+
+        column_edges = []
+
+        for index, item in enumerate(text_candidates):
+            for other_index in range(index + 1, len(text_candidates)):
+                other = text_candidates[other_index]
+                a, b = item["reading"], other["reading"]
+
+                if item["line"].rotation == other["line"].rotation and max(a[1], b[1]) < min(a[3], b[3]) and (
+                    a[2] < b[0] or b[2] < a[0]
+                ):
+                    item["column"] = other["column"] = True
+                    column_edges.append((index, other_index))
+
+        while column_edges:
+            component = set(column_edges.pop(0))
+            changed = True
+
+            while changed:
+                changed = False
+
+                for edge in list(column_edges):
+                    if component & set(edge):
+                        component.update(edge)
+                        column_edges.remove(edge)
+                        changed = True
+
+            component_lines = [text_candidates[index]["line"] for index in component]
+            draft_issues.append(("COLUMN_LAYOUT", tuple(line.fragment for line in component_lines),
+                                 tuple(asdict(line) for line in component_lines), ()))
+
+        groups = []
+
+        for item in sorted(text_candidates, key=lambda item: (
+            360 if item["line"].rotation is None else item["line"].rotation, item["reading"][1], item["reading"][0], item["line"].id)):
+            join_previous = False
+
+            if groups:
+                previous = groups[-1][-1]
+                line, previous_line = item["line"], previous["line"]
+                a, b = previous["reading"], item["reading"]
+                blockers = [region["bbox"] for region in regions if not region.get("reference")]
+                blockers.extend(section.anchor.bbox for section in section_records if section.anchor.page == page.number)
+                blockers.extend(caption["bbox"] for caption in captions if caption["bound"] is not None)
+                blocked = line.rotation == 0 and any(max(box[0], line.bbox[0], previous_line.bbox[0]) < min(box[2], line.bbox[2], previous_line.bbox[2])
+                    and previous_line.bbox[3] <= box[1] and box[3] <= line.bbox[1] for box in blockers)
+                join_previous = line.rotation is not None and line.rotation == previous_line.rotation
+                join_previous = join_previous and item["kind"] == previous["kind"] and item["owner"] == previous["owner"]
+                join_previous = join_previous and not item["marker"] and not item["column"] and not previous["column"] and not blocked
+                join_previous = join_previous and b[1] - a[3] <= 1.5 * min(line.size, previous_line.size) and abs(b[0] - a[0]) <= 3
+
+            if join_previous:
+                groups[-1].append(item)
+            else:
+                groups.append([item])
+
+        for group in groups:
+            item = group[0]
+            lines = tuple(entry["line"] for entry in group)
+            first = lines[0]
+            section_id, owner, role, ownership_uncertain, owner_hints = item["owner"]
+
+            if first.rotation is None:
+                text, fragments, maps = first.text, (first.fragment,), first.maps
+            else:
+                run = join_lines(lines, "content", "text")
+                text, fragments, maps = run.text, run.fragments, run.maps
+
+            group_ids = {char.id for line in lines for char in line.chars}
+            fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
+                               for box, native_ids in inline_backgrounds if native_ids <= group_ids)
+            fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
+                               for box, native_ids in informative_backgrounds if native_ids & group_ids)
+            identifier = "element:" + hashlib.sha256(json.dumps(
+                {"doc_id": layout.doc_id, "kind": item["kind"], "first_page": page.number,
+                 "first_bbox": first.bbox, "first_char_ids": first.fragment.char_ids}, ensure_ascii=False,
+                sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+            element = Element(identifier, item["kind"], section_id, owner, role, TextContent(text, item["marker"]),
+                              None, fragments, maps, (), None, ownership_uncertain or first.rotation is None)
+            page_elements.append(element)
+            element_lines[identifier] = lines
+            element_geometry[identifier] = {"page": page.number, "bbox": first.bbox}
+            snapshot = asdict(element)
+            snapshot = {key: snapshot[key] for key in ("id", "kind", "section_id", "ownership", "fragments", "caption", "content", "uncertain")}
+
+            if item["kind"] in ("footnote", "math"):
+                draft_issues.append(("TYPE_CONFIRM", fragments, (copy.deepcopy(snapshot),), ()))
+
+            if ownership_uncertain:
+                draft_issues.append(("SECTION_OWNERSHIP", fragments, (copy.deepcopy(snapshot),) + owner_hints, ()))
+
+        page_elements.sort(key=lambda element: (element.fragments[0].bbox[1], element.fragments[0].bbox[0], element.id))
+
+        for index, element in enumerate(page_elements):
+            related = []
+
+            if element.kind == "footnote":
+                related = [candidate.id for candidate in page_elements if candidate.kind == "paragraph"
+                           and element.content.marker in candidate.content.text]
+
+                if len(related) != 1:
+                    candidates = [element] + [candidate for candidate in page_elements if candidate.id in related]
+                    snapshots = tuple({key: values[key] for key in ("id", "kind", "section_id", "ownership", "fragments", "caption", "content", "uncertain")}
+                                      for values in map(asdict, candidates))
+                    draft_issues.append(("FOOTNOTE_LINK", tuple(fragment for candidate in candidates for fragment in candidate.fragments), snapshots, ()))
+                    related = []
+            elif element.kind in ("math", "list") and index > 0:
+                previous = page_elements[index - 1]
+
+                if previous.kind == "paragraph" and previous.section_id == element.section_id:
+                    related = [previous.id]
+
+            if related:
+                page_elements[index] = replace(element, related_ids=tuple(related))
+
+                if element.kind == "footnote":
+                    target_index = next(i for i, candidate in enumerate(page_elements) if candidate.id == related[0])
+                    target = page_elements[target_index]
+                    page_elements[target_index] = replace(target, related_ids=target.related_ids + (element.id,))
+
+        elements.extend(page_elements)
+
+    # 같은 위치의 중복은 정규 후보 값으로 하나만 선택하고 버린 근거도 남긴다.
+    replacements = {}
+    duplicates = {}
+
+    for element in elements:
+        first = element.fragments[0]
+        duplicates.setdefault((element.kind, first.page, first.bbox), []).append(element)
+
+    elements = []
+
+    for candidates in duplicates.values():
+        if len(candidates) == 1:
+            elements.append(candidates[0])
+            continue
+
+        snapshots = [{key: values[key] for key in (
+            "id", "kind", "section_id", "ownership", "fragments", "caption", "content", "uncertain")}
+            for values in map(asdict, candidates)]
+        winner = min(range(len(candidates)), key=lambda index: json.dumps(
+            snapshots[index], ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+        elements.append(candidates[winner])
+
+        for candidate in candidates:
+            replacements[candidate.id] = (candidates[winner].id,)
+
+        draft_issues.append(("CONTENT_OVERLAP", tuple(fragment for candidate in candidates for fragment in candidate.fragments),
+                             tuple(snapshots), ()))
+
+    # 공백과 반복 장식은 출력에 남기고 페이지 연결의 첫·끝 내용에서만 제외한다.
+    boundary_ignored = {element.id for element in elements
+                        if isinstance(element.content, TextContent) and not element.content.text.strip()
+                        or element_geometry[element.id].get("boundary_decoration", False)}
+
+    # 페이지 경계는 앞쪽 병합 결과를 다음 페이지와 계속 비교한다.
+    for page_number in range(1, len(layout.pages)):
+        left_page, right_page = pages_by_number[page_number], pages_by_number[page_number + 1]
+
+        if left_page.failed or right_page.failed:
+            continue
+
+        nested_ids = {identifier for element in elements if isinstance(element.content, TableContent)
+                      for cell in element.content.cells for identifier in cell.nested_table_ids}
+        ignored_ids = nested_ids | boundary_ignored
+        left_candidates = [element for element in elements if element.id not in ignored_ids and any(
+            fragment.page == page_number and fragment.role != "caption" for fragment in element.fragments)]
+        right_candidates = [element for element in elements if element.id not in ignored_ids and any(
+            fragment.page == page_number + 1 and fragment.role != "caption" for fragment in element.fragments)]
+
+        if not left_candidates or not right_candidates:
+            continue
+
+        left = max(left_candidates, key=lambda element: max((fragment.bbox[1], fragment.bbox[0], element.id)
+                   for fragment in element.fragments if fragment.page == page_number and fragment.role != "caption"))
+        right = min(right_candidates, key=lambda element: min((fragment.bbox[1], fragment.bbox[0], element.id)
+                    for fragment in element.fragments if fragment.page == page_number + 1 and fragment.role != "caption"))
+
+        if left.id == right.id or left.section_id != right.section_id or left.ownership != right.ownership:
+            continue
+
+        snapshots = tuple({key: values[key] for key in (
+            "id", "kind", "section_id", "ownership", "fragments", "caption", "content", "uncertain")}
+            for values in map(asdict, (left, right)))
+        pair_fragments = left.fragments + right.fragments
+        merge_allowed = False
+        merged_content = None
+        merged_fragments = left.fragments + right.fragments
+        merged_maps = []
+        left_geometry, right_geometry = element_geometry[left.id], element_geometry[right.id]
+        left_box = left_geometry.get("end_bbox", left_geometry["bbox"])
+        right_box = right_geometry["bbox"]
+
+        if left.kind == right.kind == "paragraph":
+            left_lines, right_lines = element_lines[left.id], element_lines[right.id]
+            last_line, first_line = left_lines[-1], right_lines[0]
+            zero_direction = all(fragment.rotation == 0 for fragment in pair_fragments if fragment.role == "content")
+            merge_allowed = zero_direction and left.section_id is not None and left.ownership == "section"
+            merge_allowed = merge_allowed and last_line.bbox[3] >= .8 * left_page.height and first_line.bbox[1] <= .2 * right_page.height
+            merge_allowed = merge_allowed and abs(last_line.bbox[0] - first_line.bbox[0]) <= 3 and abs(last_line.size - first_line.size) <= .5
+            merge_allowed = merge_allowed and not re.search(r"[.!?:;]$", left.content.text.rstrip())
+            merge_allowed = merge_allowed and bool(right.content.text.lstrip()) and right.content.text.lstrip()[0].islower()
+
+            if merge_allowed:
+                merged_text = left.content.text
+                merged_maps = list(left.maps)
+
+                if merged_text and right.content.text and not merged_text[-1].isspace() and not right.content.text[0].isspace():
+                    merged_maps.append(TextMap("text", len(merged_text), len(merged_text) + 1, None, None, None, True))
+                    merged_text += " "
+
+                offset = len(merged_text)
+                merged_maps.extend(replace(mapping, start=mapping.start + offset, end=mapping.end + offset,
+                                           fragment=None if mapping.inserted else mapping.fragment + len(left.fragments))
+                                   for mapping in right.maps)
+                merged_content = TextContent(merged_text + right.content.text, None)
+            else:
+                draft_issues.append(("PARAGRAPH_CONTINUATION" if zero_direction else "CONTINUATION_CONFIRM",
+                                     pair_fragments, snapshots, ()))
+        elif left.kind == right.kind == "table":
+            left_table, right_table = left.content, right.content
+            left_xs = left_geometry.get("end_xs", left_geometry["xs"])
+            right_xs = right_geometry["xs"]
+            same_geometry = len(left_xs) == len(right_xs) and all(abs(a / left_page.width - b / right_page.width) <= .005
+                                                                               for a, b in zip(left_xs, right_xs))
+            merge_allowed = left.section_id is not None and left.ownership == "section" and left_table.columns == right_table.columns
+            merge_allowed = merge_allowed and same_geometry
+            boundary_position = left_box[3] >= .8 * left_page.height and right_box[1] <= .2 * right_page.height
+            merge_allowed = merge_allowed and not any(geometry.get("unknown") or geometry.get("caption_ambiguous")
+                                                       for geometry in (left_geometry, right_geometry))
+            header_count = len(left_table.header_rows) if left_table.header_rows else 1
+            repeated = header_count <= right_table.rows
+
+            for row in range(header_count):
+                left_row = sorted((cell for cell in left_table.cells if cell.row == row), key=lambda cell: cell.column)
+                right_row = sorted((cell for cell in right_table.cells if cell.row == row), key=lambda cell: cell.column)
+                left_values = [(cell.column, cell.rowspan, cell.colspan, None if cell.text is None else
+                                " ".join(unicodedata.normalize("NFC", cell.text).split()), bool(cell.nested_table_ids)) for cell in left_row]
+                right_values = [(cell.column, cell.rowspan, cell.colspan, None if cell.text is None else
+                                 " ".join(unicodedata.normalize("NFC", cell.text).split()), bool(cell.nested_table_ids)) for cell in right_row]
+                repeated = repeated and bool(left_row) and left_values == right_values
+
+            remove_rows = header_count if repeated else 0
+            last_cells = sorted((cell for cell in left_table.cells if cell.row == left_table.rows - 1), key=lambda cell: cell.column)
+            first_cells = sorted((cell for cell in right_table.cells if cell.row == remove_rows), key=lambda cell: cell.column)
+            closed = []
+
+            right_row_top = right_geometry["ys"][remove_rows] if remove_rows < len(right_geometry["ys"]) else right_box[1]
+
+            for page, box, y in ((left_page, left_box, left_box[3]), (right_page, right_box, right_row_top)):
+                intervals = sorted((max(edge.bbox[0], box[0]), min(edge.bbox[2], box[2])) for edge in page.edges
+                                   if edge.orientation == "h" and abs(edge.bbox[1] - y) <= 3 and edge.bbox[2] > box[0] and edge.bbox[0] < box[2])
+                extent = 0
+                end = box[0]
+
+                for start, finish in intervals:
+                    extent += max(0, finish - max(start, end))
+                    end = max(end, finish)
+
+                closed.append(extent >= .95 * (box[2] - box[0]))
+
+            open_row = not any(closed) and bool(last_cells) and bool(first_cells)
+            open_row = open_row and all(cell.rowspan == 1 for cell in last_cells + first_cells)
+            open_row = open_row and [(cell.column, cell.colspan) for cell in last_cells] == [(cell.column, cell.colspan) for cell in first_cells]
+            keys = []
+            normalized_captions = []
+
+            for element in (left, right):
+                normalized = None if element.caption is None else " ".join(unicodedata.normalize("NFC", element.caption.text).split())
+                match = None if normalized is None else caption_pattern.fullmatch(normalized)
+                normalized_captions.append(normalized)
+                keys.append(None if match is None else (match[1].casefold(), match[2]))
+
+            if left.caption is not None and right.caption is not None:
+                caption_compatible = keys[0] == keys[1] and (
+                    keys[0] is not None or normalized_captions[0] == normalized_captions[1] and (repeated or open_row))
+            elif right.caption is None:
+                caption_compatible = repeated or open_row
+            else:
+                caption_compatible = False
+
+            numbered_repeated_header = repeated and keys[0] is not None and keys[0] == keys[1] and all(
+                cell.value_state != "unread" for table in (left_table, right_table)
+                for cell in table.cells if cell.row < header_count
+            ) and any(cell.text is not None and cell.text.strip() for cell in left_table.cells if cell.row < header_count)
+            merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header)
+
+            if merge_allowed:
+                cells = [cell for cell in left_table.cells if not open_row or cell.row != left_table.rows - 1]
+                extra_fragments = []
+
+                for cell in right_table.cells:
+                    if cell.row < remove_rows:
+                        extra_fragments.extend(replace(fragment, role="repeated_header") for fragment in cell.fragments)
+
+                if repeated and not left_table.header_rows:
+                    draft_issues.append(("TABLE_HEADER_CONFIRM", pair_fragments, snapshots, ()))
+
+                if open_row:
+                    for a, b in zip(last_cells, first_cells):
+                        cell_fragments = a.fragments + b.fragments
+                        cell_maps = list(a.maps)
+                        cell_text = a.text
+
+                        if a.value_state == "unread" or b.value_state == "unread":
+                            cell_text, cell_maps, state = None, [], "unread"
+                            cell_fragments = tuple(replace(fragment, role="evidence") for fragment in cell_fragments)
+                        else:
+                            if cell_text and b.text and not cell_text[-1].isspace() and not b.text[0].isspace():
+                                cell_maps.append(TextMap("text", len(cell_text), len(cell_text) + 1, None, None, None, True))
+                                cell_text += " "
+
+                            offset = len(cell_text)
+                            cell_maps.extend(replace(mapping, start=mapping.start + offset, end=mapping.end + offset,
+                                                     fragment=None if mapping.inserted else mapping.fragment + len(a.fragments)) for mapping in b.maps)
+                            cell_text += b.text
+                            state = "present" if cell_text else "empty"
+
+                        cells.append(replace(a, value_state=state, text=cell_text, fragments=cell_fragments,
+                                             maps=tuple(cell_maps), nested_table_ids=a.nested_table_ids + b.nested_table_ids))
+                elif closed[0] != closed[1]:
+                    draft_issues.append(("TABLE_ROW_CONTINUATION", pair_fragments, snapshots, ()))
+
+                row_offset = left_table.rows - remove_rows - int(open_row)
+                cells.extend(replace(cell, row=cell.row + row_offset) for cell in right_table.cells
+                             if cell.row >= remove_rows + int(open_row))
+                merged_content = TableContent(left_table.rows + right_table.rows - remove_rows - int(open_row), left_table.columns,
+                                              left_table.header_rows or ((0,) if repeated else ()),
+                                              tuple(sorted(cells, key=lambda cell: (cell.row, cell.column))))
+                merged_fragments = left.fragments + tuple(replace(fragment, role="evidence") if fragment.role == "caption" else fragment
+                                                         for fragment in right.fragments) + tuple(extra_fragments)
+                merged_maps = list(left.maps)
+
+                if keys[0] is not None and keys[0] == keys[1] and normalized_captions[0] != normalized_captions[1]:
+                    draft_issues.append(("CAPTION_VARIANT", pair_fragments, snapshots, ()))
+            else:
+                draft_issues.append(("TABLE_CONTINUATION", pair_fragments, snapshots, ()))
+        elif left.kind in ("list", "footnote", "math") or right.kind in ("list", "footnote", "math"):
+            draft_issues.append(("CONTINUATION_CONFIRM", pair_fragments, snapshots, ()))
+
+        if not merge_allowed:
+            continue
+
+        source_ids = (left.merge.source_ids if left.merge is not None else (left.id,)) + (
+            right.merge.source_ids if right.merge is not None else (right.id,))
+        identifier = "merged:" + hashlib.sha256(json.dumps(
+            {"doc_id": layout.doc_id, "kind": left.kind, "source_ids": source_ids}, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+        merged = replace(left, id=identifier, content=merged_content, fragments=merged_fragments, maps=tuple(merged_maps),
+                         related_ids=tuple(dict.fromkeys(left.related_ids + right.related_ids)),
+                         merge=Merge(source_ids, ("page_continuation",)), uncertain=left.uncertain or right.uncertain)
+        replacements[left.id] = replacements[right.id] = (identifier,)
+        elements = [element for element in elements if element.id not in (left.id, right.id)] + [merged]
+        element_geometry[identifier] = {**left_geometry, "end_bbox": right_geometry.get("end_bbox", right_box),
+                                        "end_xs": right_geometry.get("end_xs", right_geometry.get("xs", []))}
+
+        if left.kind == "paragraph":
+            element_lines[identifier] = element_lines[left.id] + element_lines[right.id]
+
+    # 병합 계보를 끝까지 따라 최종 참조만 남긴다.
+    final_elements = []
+
+    for element in elements:
+        updated_refs = {}
+        references = list(element.related_ids)
+
+        if isinstance(element.content, TableContent):
+            references.extend(identifier for cell in element.content.cells for identifier in cell.nested_table_ids)
+
+        for reference in references:
+            pending = [reference]
+            final_ids = []
+            visited = set()
+
+            while pending:
+                current = pending.pop(0)
+
+                if current in visited:
+                    continue
+
+                visited.add(current)
+                replacement = replacements.get(current, (current,))
+
+                if replacement == (current,):
+                    final_ids.append(current)
+                else:
+                    pending.extend(replacement)
+
+            updated_refs[reference] = tuple(dict.fromkeys(final_ids))
+
+            if len(updated_refs[reference]) > 1:
+                draft_issues.append(("REFERENCE_EXPANDED", element.fragments, ({"source_id": element.id,
+                    "old_target_id": reference, "new_target_ids": sorted(updated_refs[reference])},), ({"id": element.id},)))
+
+        related_ids = tuple(dict.fromkeys(identifier for reference in element.related_ids for identifier in updated_refs[reference]
+                                          if identifier != element.id))
+        content = element.content
+
+        if isinstance(content, TableContent):
+            content = replace(content, cells=tuple(replace(cell, nested_table_ids=tuple(dict.fromkeys(
+                identifier for reference in cell.nested_table_ids for identifier in updated_refs[reference]))) for cell in content.cells))
+
+        final_elements.append(replace(element, related_ids=related_ids, content=content))
+
+    # 지적은 생성 시점의 후보를 정규 바이트순으로 고정하며 입력 지적을 변경하지 않는다.
+    messages = {
+        "HEADING_CONFLICT": "본문 제목과 보조 제목 근거가 일치하지 않습니다.",
+        "HEADING_AMBIGUOUS": "같은 섹션 번호의 본문 위치를 하나로 정할 수 없습니다.",
+        "HEADING_UNLOCATED": "번호가 있는 북마크의 본문 위치를 찾을 수 없습니다.",
+        "SECTION_PARENT": "섹션의 상위 경로를 확정할 수 없습니다.",
+        "SECTION_OWNERSHIP": "요소의 소속 섹션을 확정할 수 없습니다.",
+        "TABLE_OVERLAP": "겹치는 표 후보의 경계를 확정할 수 없습니다.",
+        "TABLE_GRID": "표의 행과 열 격자를 완전히 구성할 수 없습니다.",
+        "TABLE_LAYOUT_CONFIRM": "텍스트 배치로 추정한 표의 구조를 확인해야 합니다.",
+        "ELEMENT_KIND_CONFIRM": "영역의 표 또는 그림 종류를 확인해야 합니다.",
+        "CAPTION_AMBIGUOUS": "캡션과 내용 영역의 연결을 하나로 정할 수 없습니다.",
+        "CAPTION_UNBOUND": "번호 캡션을 내용 영역에 연결하지 못했습니다.",
+        "CAPTION_MISSING": "그림 영역의 캡션을 찾지 못했습니다.",
+        "FIGURE_REGION": "캡션의 내용 영역을 찾지 못해 전체 페이지 근거를 남겼습니다.",
+        "NESTED_TABLE": "중첩 표를 하나의 부모 셀에 배정할 수 없습니다.",
+        "TABLE_HEADER_CONFIRM": "표 머리글의 추정 결과를 확인해야 합니다.",
+        "TYPE_CONFIRM": "텍스트 요소의 각주 또는 수식 분류를 확인해야 합니다.",
+        "COLUMN_LAYOUT": "여러 단의 텍스트 연결 순서를 확인해야 합니다.",
+        "FOOTNOTE_LINK": "각주와 본문의 연결을 하나로 정할 수 없습니다.",
+        "CONTENT_OVERLAP": "같은 위치에 겹친 내용 후보를 확인해야 합니다.",
+        "PARAGRAPH_CONTINUATION": "페이지 경계 문단의 연결 여부를 확인해야 합니다.",
+        "CONTINUATION_CONFIRM": "페이지 경계 요소의 연결 여부를 확인해야 합니다.",
+        "TABLE_CONTINUATION": "페이지 경계 표의 연결 여부를 확인해야 합니다.",
+        "TABLE_ROW_CONTINUATION": "페이지 경계 표 행의 연결 여부를 확인해야 합니다.",
+        "CAPTION_VARIANT": "이어진 표의 캡션 문구가 서로 다릅니다.",
+        "CELL_TEXT_ORIENTATION": "셀 안의 문자 읽기 방향을 하나로 정할 수 없습니다.",
+        "REFERENCE_EXPANDED": "원문 참조가 여러 최종 요소로 연결되었습니다.",
+    }
+    issues = {}
+
+    for issue in layout.issues:
+        if issue.id in issues and issues[issue.id] != issue:
+            raise StructureError("INTEGRITY", {"path": "issues", "reason": "ISSUE"})
+
+        issues[issue.id] = issue
+
+    for code, fragments, candidates, extra_targets in draft_issues:
+        fragment_bytes = {json.dumps(asdict(replace(fragment, role="evidence")), ensure_ascii=False,
+                                     sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8") for fragment in fragments}
+        candidate_bytes = {json.dumps(candidate, ensure_ascii=False, sort_keys=True,
+                                      separators=(",", ":"), allow_nan=False).encode("utf-8") for candidate in candidates}
+        evidence = {"stage": "compose", "fragments": [json.loads(value) for value in sorted(fragment_bytes)],
+                    "candidates": [json.loads(value) for value in sorted(candidate_bytes)]}
+        targets = [{"page": fragment.page, "bbox": fragment.bbox} for fragment in fragments] + list(extra_targets)
+        target_bytes = {json.dumps(target, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                                  allow_nan=False).encode("utf-8") for target in targets}
+        targets = tuple(json.loads(value) for value in sorted(target_bytes))
+        identifier = hashlib.sha256(json.dumps({"code": code, "targets": targets, "evidence": evidence},
+                                               ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                                               allow_nan=False).encode("utf-8")).hexdigest()
+        issue = Issue(identifier, code, targets, messages[code], evidence)
+
+        if identifier in issues and issues[identifier] != issue:
+            raise StructureError("INTEGRITY", {"path": "issues", "reason": "ISSUE"})
+
+        issues[identifier] = issue
+
+    pages = []
+
+    for page in layout.pages:
+        unique_excluded = {}
+
+        for excluded in excluded_by_page[page.number]:
+            key = json.dumps(asdict(excluded), ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            unique_excluded[key] = excluded
+
+        pages.append(PageData(page.number, page.width, page.height, page.printed_label, page.margin_numbers,
+                              page_targets[page.number], page.failed, tuple(sorted(unique_excluded.values(), key=lambda item: (
+                                  item.fragment.page, item.fragment.bbox[1], item.fragment.bbox[0], item.reason))),
+                              tuple(json.loads(json.dumps(hint, ensure_ascii=False, sort_keys=True,
+                                                          separators=(",", ":"), allow_nan=False))
+                                    for hint in page_hints[page.number])))
+
+    used_assets = {asset_id for element in final_elements if isinstance(element.content, FigureContent)
+                   for asset_id in element.content.assets}
+    final_elements.sort(key=lambda element: (element.fragments[0].page, element.fragments[0].bbox[1],
+                                             element.fragments[0].bbox[0], element.id))
+
+    return DocumentData(1, layout.doc_id, spec, scope, tuple(pages), tuple(sections), tuple(final_elements),
+                        tuple(issues[key] for key in sorted(issues)), tuple(sorted(
+                            (request for identifier, request in asset_requests.items() if identifier in used_assets),
+                            key=lambda request: (request.page, request.bbox, request.asset_id))))

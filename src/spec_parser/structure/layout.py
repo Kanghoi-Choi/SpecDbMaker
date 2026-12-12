@@ -1,0 +1,536 @@
+"""원문 줄·제외 근거·제목과 캡션 단서를 구성한다."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+import unicodedata
+from dataclasses import asdict, replace
+from statistics import median
+
+from spec_parser.structure.text import build_lines
+from spec_parser.types import (
+    Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue,
+    Layout, LayoutPage, Page, ParsingRules, SourceDocument, StructureError, TableCandidate,
+)
+
+
+def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
+    """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
+
+    try:
+        valid_rules = type(rules) is ParsingRules and all(
+            type(getattr(rules, name)) is bool
+            for name in ("detect_margin_numbers", "allow_unnumbered_caption")
+        ) and type(rules.heading_pattern) is str and type(rules.caption_pattern) is str
+        heading_pattern = re.compile(rules.heading_pattern) if valid_rules else None
+        caption_pattern = re.compile(rules.caption_pattern, re.IGNORECASE) if valid_rules else None
+        valid_rules = valid_rules and heading_pattern.groups == 2 and caption_pattern.groups == 4
+    except (TypeError, re.error):
+        valid_rules = False
+
+    if not valid_rules:
+        raise StructureError("INVALID_INPUT", {"path": "rules", "reason": "RULES"})
+
+    if type(source) is not SourceDocument or type(spec) is not DocumentSpec or (
+        type(source.source_bytes) is not bytes or not source.source_bytes
+        or source.sha256 != hashlib.sha256(source.source_bytes).hexdigest()
+        or type(source.pages) is not tuple or not source.pages
+        or type(source.outline) is not tuple or type(source.issues) is not tuple
+        or spec.kind not in ("nvme_base", "nvm_command", "nvme_mi", "spdm", "tcg_core", "tcg_opal", "tcg_siis")
+        or type(spec.name) is not str or not spec.name.strip()
+        or type(spec.version) is not str or not spec.version.strip()
+    ):
+        raise StructureError("INVALID_INPUT", {})
+
+    page_lines = {}
+    seen_char_ids = set()
+
+    if type(source.metadata) is not dict or any(type(key) is not str or value is not None and type(value) is not str
+                                               for key, value in source.metadata.items()):
+        raise StructureError("INVALID_INPUT", {})
+
+    for heading in source.outline:
+        if type(heading) is not HeadingHint or (
+            heading.number is not None and (type(heading.number) is not str or not heading.number)
+            or type(heading.title) is not str or not heading.title
+            or heading.page is not None and (type(heading.page) is not int or not 1 <= heading.page <= len(source.pages))
+            or type(heading.order) is not int or heading.order < 0
+        ):
+            raise StructureError("INVALID_INPUT", {})
+
+    issues = {}
+
+    for issue in source.issues:
+        if type(issue) is not Issue or type(issue.id) is not str or type(issue.code) is not str or (
+            type(issue.message) is not str or type(issue.targets) is not tuple or type(issue.evidence) is not dict
+            or any(type(target) is not dict for target in issue.targets)
+        ):
+            raise StructureError("INVALID_INPUT", {})
+
+        if issue.id in issues and issues[issue.id] != issue:
+            raise StructureError("INTEGRITY", {"path": "issues", "reason": "ISSUE"})
+
+        json_pending = [(value, frozenset()) for value in (issue.evidence, *issue.targets)]
+
+        while json_pending:
+            value, ancestors = json_pending.pop()
+
+            if type(value) in (dict, list) and id(value) in ancestors:
+                raise StructureError("INVALID_INPUT", {})
+
+            if type(value) is dict:
+                if any(type(key) is not str for key in value):
+                    raise StructureError("INVALID_INPUT", {})
+
+                json_pending.extend((item, ancestors | {id(value)}) for item in value.values())
+            elif type(value) is list:
+                json_pending.extend((item, ancestors | {id(value)}) for item in value)
+            elif value is not None and type(value) not in (str, bool, int) and not (
+                type(value) is float and math.isfinite(value)
+            ):
+                raise StructureError("INVALID_INPUT", {})
+
+        for target in issue.targets:
+            if "page" in target and (type(target["page"]) is not int or not 1 <= target["page"] <= len(source.pages)):
+                raise StructureError("INVALID_INPUT", {})
+
+        issues[issue.id] = issue
+
+    for index, page in enumerate(source.pages):
+        try:
+            valid = type(page) is Page and type(page.number) is int and page.number == index + 1 and type(page.failed) is bool
+            valid = valid and all(type(value) in (int, float) and math.isfinite(value)
+                                  for value in (page.width, page.height))
+            valid = valid and (page.width > 0 and page.height > 0 or page.failed and page.width == page.height == 0)
+            valid = valid and all(type(value) is tuple for value in (page.chars, page.edges, page.images, page.tables))
+            valid = valid and not (page.failed and any((page.chars, page.edges, page.images, page.tables)))
+
+            for char in page.chars:
+                valid = valid and type(char) is Char and type(char.id) is str and char.id not in seen_char_ids
+                seen_char_ids.add(char.id)
+                left, top, right, bottom = char.bbox
+                valid = valid and type(char.text) is str and type(char.font) is str and type(char.bbox) is tuple
+                valid = valid and all(type(value) in (int, float) and math.isfinite(value) for value in char.bbox)
+                valid = valid and 0 <= left < right <= page.width and 0 <= top < bottom <= page.height
+                valid = valid and type(char.size) in (int, float) and math.isfinite(char.size)
+                valid = valid and type(char.matrix) is tuple and len(char.matrix) == 6 and all(
+                    type(value) in (int, float) and math.isfinite(value) for value in char.matrix)
+                valid = valid and (char.rotation is None or type(char.rotation) is int and char.rotation in (0, 90, 180, 270))
+
+            boxes = []
+
+            for edge in page.edges:
+                valid = valid and type(edge) is Edge and edge.orientation in ("h", "v", "other")
+                boxes.append((edge.bbox, True))
+
+            image_ids = set()
+
+            for image in page.images:
+                valid = valid and type(image) is ImageBox and type(image.id) is str and bool(image.id) and image.id not in image_ids
+                valid = valid and re.fullmatch(rf"p{page.number}:i(?:0|[1-9]\d*)", image.id) is not None
+                image_ids.add(image.id)
+                boxes.append((image.bbox, False))
+
+            for table in page.tables:
+                valid = valid and type(table) is TableCandidate and type(table.cells) is tuple
+                boxes.append((table.bbox, False))
+                boxes.extend((cell, False) for cell in table.cells if cell is not None)
+
+            for box, edge_box in boxes:
+                valid = valid and type(box) is tuple and len(box) == 4 and all(
+                    type(value) in (int, float) and math.isfinite(value) for value in box)
+                left, top, right, bottom = box
+                valid = valid and (0 <= left <= right <= page.width and 0 <= top <= bottom <= page.height if edge_box
+                                   else 0 <= left < right <= page.width and 0 <= top < bottom <= page.height)
+                valid = valid and (not edge_box or left < right or top < bottom)
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            valid = False
+
+        if not valid:
+            raise StructureError("INVALID_INPUT", {})
+
+    for page in source.pages:
+        page_lines[page.number] = build_lines(page.number, page.chars)
+
+    repeat_keys = {}
+    line_keys = {}
+
+    for page in source.pages:
+        for line in page_lines[page.number]:
+            if line.rotation != 0 or not (line.bbox[1] <= .07 * page.height or line.bbox[3] >= .93 * page.height):
+                continue
+
+            key = (" ".join(re.sub(r"\d+", "#", line.text).split()),
+                   math.floor(((line.bbox[0] + line.bbox[2]) / 2 / page.width) / .05))
+            repeat_keys.setdefault(key, set()).add(page.number)
+            line_keys[line.id] = key
+
+    threshold = max(3, math.ceil(.6 * len(source.pages)))
+    parity_thresholds = {parity: max(3, math.ceil(.6 * sum(page.number % 2 == parity for page in source.pages)))
+                         for parity in (0, 1)}
+    stages = []
+    drafts = []
+
+    for page in source.pages:
+        excluded = {}
+        horizontal = [line for line in page_lines[page.number] if line.rotation == 0]
+
+        for line in horizontal:
+            key = line_keys.get(line.id)
+
+            if key is not None and (
+                len(repeat_keys[key]) >= threshold
+                or sum(number % 2 == page.number % 2 for number in repeat_keys[key]) >= parity_thresholds[page.number % 2]
+            ):
+                reason = "header" if line.bbox[1] <= .07 * page.height else "footer"
+                excluded[line.id] = Excluded(reason, line.fragment)
+
+        labels = []
+        label_values = {}
+
+        for line in horizontal:
+            normalized = " ".join(line.text.split())
+            repeated_footer = line.id in excluded and excluded[line.id].reason == "footer"
+            match = re.fullmatch(r"\d+|[ivxlcdmIVXLCDM]+", normalized)
+            label = normalized if match is not None and (line.bbox[3] >= .95 * page.height or repeated_footer) else None
+
+            if label is None and repeated_footer:
+                page_match = re.search(r"(?:^|\s)Page\s+(\d+|[ivxlcdmIVXLCDM]+)$", normalized, re.IGNORECASE)
+                label = None if page_match is None else page_match[1]
+
+            if label is None and line.bbox[3] >= .93 * page.height:
+                page_match = re.fullmatch(r"Page\s+(\d+|[ivxlcdmIVXLCDM]+)", normalized, re.IGNORECASE)
+                label = None if page_match is None else page_match[1]
+
+            if label is not None and not any(
+                area[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= area[2]
+                and area[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= area[3]
+                for char in line.chars for area in [region.bbox for region in (*page.tables, *page.images)]
+            ):
+                labels.append(line)
+                label_values[line.id] = label
+
+        printed_label = label_values[labels[0].id] if len(labels) == 1 else None
+
+        if len(labels) == 1:
+            excluded.setdefault(labels[0].id, Excluded("footer", labels[0].fragment))
+        elif len(labels) > 1:
+            drafts.append(("PAGE_LABEL_AMBIGUOUS", labels, ()))
+
+        remaining = [line for line in page_lines[page.number] if line.id not in excluded]
+        margin_ids = set()
+        margin_candidates = []
+
+        if rules.detect_margin_numbers:
+            # 표 셀과 이미지 내부의 숫자는 여백 번호 후보에 포함하지 않는다.
+            region_boxes = [region.bbox for region in (*page.tables, *page.images)]
+            region_char_ids = {
+                char.id for char in page.chars
+                if any(box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                       and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]
+                       for box in region_boxes)
+            }
+            # 줄 분리 기준보다 좁은 여백 간격은 원문 문자 경계에서 다시 분리한다.
+            margin_lines = []
+
+            for line in remaining:
+                split_at = None
+
+                if line.rotation == 0:
+                    for index in range(1, len(line.chars)):
+                        prefix = line.chars[:index]
+                        suffix = line.chars[index:]
+                        prefix_text = "".join(char.text for char in prefix).strip()
+                        suffix_text = "".join(char.text for char in suffix).strip()
+                        prefix_right = max(char.bbox[2] for char in prefix)
+                        suffix_left = min(char.bbox[0] for char in suffix)
+
+                        if re.fullmatch(r"\d+", prefix_text) and suffix_text and not re.fullmatch(r"\d+", suffix_text) and (
+                            prefix_right <= .15 * page.width and suffix_left - prefix_right >= 12
+                            and not any(char.id in region_char_ids for char in prefix)
+                        ):
+                            split_at = index
+
+                if split_at is None:
+                    margin_lines.append(line)
+                else:
+                    margin_lines.extend(build_lines(page.number, line.chars[:split_at]))
+                    margin_lines.extend(build_lines(page.number, line.chars[split_at:]))
+
+            remaining = margin_lines
+            numeric_margin_lines = []
+
+            for line in remaining:
+                if line.rotation != 0 or line.bbox[2] > .15 * page.width or not re.fullmatch(r"\d+", line.text.strip()) or (
+                    any(char.id in region_char_ids for char in line.chars)
+                ):
+                    continue
+
+                numeric_margin_lines.append(line)
+
+                if any(other.rotation == 0 and other.id != line.id and other.bbox[0] - line.bbox[2] >= 12
+                       and max(other.bbox[1], line.bbox[1]) < min(other.bbox[3], line.bbox[3])
+                       and not re.fullmatch(r"\d+", other.text.strip()) for other in remaining):
+                    margin_candidates.append(line)
+
+            margin_candidates.sort(key=lambda line: (line.bbox[1], line.bbox[0], line.id))
+            runs = []
+
+            for line in margin_candidates:
+                if not runs or int(line.text.strip()) != int(runs[-1][-1].text.strip()) + 1:
+                    runs.append([])
+
+                runs[-1].append(line)
+
+            for run in runs:
+                if len(run) >= 3:
+                    margin_ids.update(line.id for line in run)
+
+            # 양쪽의 확정 구간 사이에 빠짐없이 있는 같은 열의 번호만 연결한다.
+            confirmed_runs = [run for run in runs if len(run) >= 3]
+
+            for left_run, right_run in zip(confirmed_runs, confirmed_runs[1:]):
+                left, right = left_run[-1], right_run[0]
+
+                if abs(left.bbox[0] - right.bbox[0]) > 3:
+                    continue
+
+                between = sorted((line for line in numeric_margin_lines
+                                  if left.bbox[3] <= line.bbox[1] and line.bbox[3] <= right.bbox[1]
+                                  and abs(line.bbox[0] - left.bbox[0]) <= 3
+                                  and abs(line.bbox[0] - right.bbox[0]) <= 3),
+                                 key=lambda line: (line.bbox[1], line.bbox[0], line.id))
+                first_value = int(left.text.strip())
+                missing_count = int(right.text.strip()) - first_value - 1
+
+                if missing_count <= 0 or len(between) != missing_count or any(
+                    int(line.text.strip()) != first_value + index + 1 for index, line in enumerate(between)
+                ) or any(
+                    first.bbox[3] > second.bbox[1] for first, second in zip(between, between[1:])
+                ):
+                    continue
+
+                margin_ids.update(line.id for line in between)
+                known_ids = {line.id for line in margin_candidates}
+                margin_candidates.extend(line for line in between if line.id not in known_ids)
+
+            margin_candidates.sort(key=lambda line: (line.bbox[1], line.bbox[0], line.id))
+            rejected = [line for line in margin_candidates if line.id not in margin_ids]
+
+            if rejected:
+                drafts.append(("MARGIN_NUMBER_AMBIGUOUS", rejected, ()))
+
+        remaining = [line for line in remaining if line.id not in margin_ids]
+        stages.append({"page": page, "lines": remaining, "excluded": excluded,
+                       "printed_label": printed_label, "margin_numbers": tuple(
+                           line.fragment for line in margin_candidates if line.id in margin_ids),
+                       "toc": None, "hints": []})
+
+    previous_toc = None
+    toc_entries = []
+    toc_pattern = re.compile(r"^(\d+(?:\.\d+)*)\s+(.+?)\s*(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$", re.I)
+    list_pattern = re.compile(r"^(Figure|Table)\s+\S+.*?(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$", re.I)
+
+    for stage in stages:
+        page = stage["page"]
+        lines = stage["lines"]
+        category = None
+
+        for line in lines:
+            if line.rotation != 0 or line.bbox[1] > .25 * page.height:
+                continue
+
+            normalized = " ".join(unicodedata.normalize("NFC", line.text).split()).casefold()
+
+            if normalized in ("contents", "table of contents"):
+                category = "sections"
+                break
+
+            if normalized in ("table of figures", "list of figures", "figures", "table of tables", "list of tables", "tables"):
+                category = "list"
+                break
+
+        if category is None and stage["printed_label"] is not None and re.fullmatch(r"[ivxlcdm]+", stage["printed_label"], re.I):
+            texts = [" ".join(unicodedata.normalize("NFC", line.text).split())
+                     for line in lines if line.rotation == 0 and line.text.strip()]
+
+            for name, pattern in (("sections", toc_pattern), ("list", list_pattern)):
+                count = sum(bool(pattern.fullmatch(value)) for value in texts)
+
+                if count >= 3 and count >= .8 * len(texts):
+                    category = name
+                    break
+
+        if category is None and previous_toc is not None:
+            pattern = toc_pattern if previous_toc == "sections" else list_pattern
+
+            if sum(bool(pattern.fullmatch(" ".join(unicodedata.normalize("NFC", line.text).split())))
+                   for line in lines if line.rotation == 0) >= 3:
+                category = previous_toc
+
+        stage["toc"] = category
+        previous_toc = category
+
+        if category is None:
+            continue
+
+        if category == "sections":
+            for line in lines:
+                match = toc_pattern.fullmatch(" ".join(unicodedata.normalize("NFC", line.text).split()))
+
+                if line.rotation == 0 and match is not None:
+                    toc_entries.append((match[1], match[2], match[3]))
+
+        for line in lines:
+            stage["excluded"].setdefault(line.id, Excluded("toc", line.fragment))
+
+        stage["lines"] = []
+
+    for stage in stages:
+        page = stage["page"]
+        lines = stage["lines"]
+
+        if stage["toc"] is not None or page.failed:
+            continue
+
+        horizontal = [line for line in lines if line.rotation == 0]
+        sizes = [char.size for char in page.chars if char.rotation == 0]
+        page_size = median(sizes) if sizes else None
+        hints = []
+        outline_edges = []
+
+        for line in horizontal:
+            normalized = " ".join(unicodedata.normalize("NFC", line.text).split())
+            match = heading_pattern.fullmatch(normalized)
+            quantity_label = re.fullmatch(r"\d+\s+(?:bits?|bytes?)", normalized, re.IGNORECASE) is not None
+
+            if match is not None and not quantity_label and (line.bold or page_size is not None and line.size >= page_size + 1):
+                hints.append(Hint(match[1], match[2], line.id, page.number, "body"))
+
+            for outline_index, outline in enumerate(source.outline):
+                if outline.page != page.number or outline.number is None:
+                    continue
+
+                title = " ".join(unicodedata.normalize("NFC", outline.title).split())
+
+                if normalized in (title, f"{outline.number} {title}") or (
+                    match is not None and match[1] == outline.number and match[2] == title
+                ):
+                    hint = Hint(outline.number, outline.title, line.id, page.number, "outline")
+                    hints.append(hint)
+                    outline_edges.append((outline_index, line.id, hint))
+
+        remaining_edges = list(outline_edges)
+
+        while remaining_edges:
+            component = [remaining_edges.pop(0)]
+            changed = True
+
+            while changed:
+                changed = False
+                outline_ids = {edge[0] for edge in component}
+                line_ids = {edge[1] for edge in component}
+
+                for edge in list(remaining_edges):
+                    if edge[0] in outline_ids or edge[1] in line_ids:
+                        component.append(edge)
+                        remaining_edges.remove(edge)
+                        changed = True
+
+            if any(sum(edge[0] == outline_id for edge in component) > 1 for outline_id in {edge[0] for edge in component}) or any(
+                len({edge[2].number for edge in component if edge[1] == line_id}) > 1 for line_id in {edge[1] for edge in component}
+            ):
+                candidates = [line for line in lines if line.id in {edge[1] for edge in component}]
+                drafts.append(("HEADING_AMBIGUOUS", candidates, tuple(edge[2] for edge in component)))
+
+        for number, title, label in toc_entries:
+            matching_pages = [candidate["page"].number for candidate in stages if candidate["printed_label"] == label]
+
+            if matching_pages != [page.number]:
+                continue
+
+            matches = []
+
+            for line in horizontal:
+                normalized = " ".join(unicodedata.normalize("NFC", line.text).split())
+                match = heading_pattern.fullmatch(normalized)
+
+                if match is not None and match[1] == number and match[2] == title or any(
+                    hint.line_id == line.id and hint.number == number
+                    and " ".join(unicodedata.normalize("NFC", hint.title).split()) == title for hint in hints
+                ):
+                    matches.append(line)
+
+            if len(matches) == 1:
+                hints.append(Hint(number, title, matches[0].id, page.number, "toc"))
+
+        hint_line_ids = {hint.line_id for hint in hints}
+        updated_lines = []
+
+        for line in lines:
+            internal = any(box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                           and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]
+                           for char in line.chars for box in (
+                               *(table.bbox for table in page.tables), *(image.bbox for image in page.images)))
+            normalized = " ".join(unicodedata.normalize("NFC", line.text).split())
+            match = caption_pattern.fullmatch(normalized)
+            caption = line.rotation == 0 and line.id not in hint_line_ids and not internal and (
+                match is not None and (match[3] is not None or line.bold)
+                or match is None and rules.allow_unnumbered_caption and line.bold
+                and any(not char.isspace() and not unicodedata.category(char).startswith("P") for char in normalized)
+            )
+            updated_lines.append(replace(line, caption=caption))
+
+        positions = {line.id: (line.bbox[1], line.bbox[0], line.id) for line in lines}
+        stage["lines"] = updated_lines
+        stage["hints"] = sorted(set(hints), key=lambda hint: (positions[hint.line_id], hint.source, hint.number or ""))
+
+    messages = {
+        "PAGE_LABEL_AMBIGUOUS": "인쇄 페이지 번호 후보를 하나로 정할 수 없습니다.",
+        "MARGIN_NUMBER_AMBIGUOUS": "여백 숫자를 연속 줄 번호로 확정할 수 없습니다.",
+        "HEADING_AMBIGUOUS": "북마크와 본문 제목의 대응을 하나로 정할 수 없습니다.",
+    }
+
+    for code, lines, hints in drafts:
+        candidates = [{"text": line.text, "fragment": asdict(line.fragment)} for line in sorted(
+            lines, key=lambda line: (line.fragment.page, line.bbox[1], line.bbox[0], line.id))]
+        evidence = {"stage": "layout", "candidates": candidates}
+
+        if code == "HEADING_AMBIGUOUS":
+            hint_bytes = {json.dumps(asdict(hint), ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":"), allow_nan=False).encode("utf-8") for hint in hints}
+            evidence["hints"] = [json.loads(value) for value in sorted(hint_bytes)]
+
+        evidence = json.loads(json.dumps(evidence, ensure_ascii=False, sort_keys=True,
+                                         separators=(",", ":"), allow_nan=False))
+        target_bytes = {json.dumps({"page": line.fragment.page, "bbox": line.bbox}, ensure_ascii=False,
+                                  sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8") for line in lines}
+        targets = tuple(json.loads(value) for value in sorted(target_bytes))
+        identifier = hashlib.sha256(json.dumps({"code": code, "targets": targets, "evidence": evidence},
+                                               ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                                               allow_nan=False).encode("utf-8")).hexdigest()
+        issue = Issue(identifier, code, targets, messages[code], evidence)
+
+        if identifier in issues and issues[identifier] != issue:
+            raise StructureError("INTEGRITY", {"path": "issues", "reason": "ISSUE"})
+
+        issues[identifier] = issue
+
+    pages = []
+
+    for stage in stages:
+        page = stage["page"]
+        is_toc = stage["toc"] is not None
+        pages.append(LayoutPage(
+            page.number, page.width, page.height, page.failed,
+            tuple(sorted(stage["lines"], key=lambda line: (line.bbox[1], line.bbox[0], line.id))),
+            () if is_toc else page.tables, () if is_toc else page.images, () if is_toc else page.edges,
+            tuple(stage["hints"]), tuple(sorted(stage["excluded"].values(), key=lambda item: (
+                item.fragment.page, item.fragment.bbox[1], item.fragment.bbox[0], item.reason))),
+            stage["printed_label"], stage["margin_numbers"],
+        ))
+
+    return Layout(source.sha256, tuple(pages), source.outline, tuple(issues[key] for key in sorted(issues)))

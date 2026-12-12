@@ -11,6 +11,7 @@
 
 - 호출 형태: 일반 함수; 암묵적 수신 객체는 없다.
 - 실행 형태: 동기 호출; 제너레이터가 아니다.
+- 분해 검토: 입력 매핑의 검증과 경계 공백 뒤 출력 위치·원문 조각 인덱스의 이동을 한 읽기 순서에서 확정한다. 중간 조각 배열과 누적 위치를 새 보조 인터페이스로 나누지 않고 한 함수에 유지한다.
 
 ## 참조 계약
 
@@ -65,7 +66,7 @@ def join_lines(lines: tuple[Line, ...], role: Literal["content", "caption", "rep
 
 ## 상세 동작
 
-1. role·field의 허용값과 Line의 타입·ID 유일성·문자/매핑 계약을 검사한다. 비어 있으면 TextRun("",(),())다. 여러 페이지·혼합 방향·rotation=None이 있으면 StructureError("INVALID_INPUT",{path:"lines",reason:"DIRECTION"})다.
+1. role·field의 허용값, lines 튜플과 Line의 타입·ID 유일성·문자/매핑 계약을 순서대로 검사한다. role·field의 허용값 위반은 StructureError("INVALID_INPUT",{path:해당 인자명,reason:"VALUE"}), lines·Line·문자·매핑 계약 위반은 StructureError("INVALID_INPUT",{path:"lines",reason:"LINE"})다. 비어 있으면 TextRun("",(),())다. 여러 페이지·혼합 방향·rotation=None이 있으면 StructureError("INVALID_INPUT",{path:"lines",reason:"DIRECTION"})다.
 2. build_lines의 방향별 읽기 좌표를 적용해 (읽기 박스 v0,u0,id)순으로 정렬한다. 원문 박스를 수정하지 않는다.
 3. text="", fragments=[], maps=[]로 시작한다. 정렬한 각 line에 대해 4~7단계를 순서대로 모두 수행한 뒤 다음 줄로 진행한다. 길이·출력 구간·원문 구간은 Python 문자열의 코드 포인트 기준이다.
 4. 누적 text와 line.text가 모두 비어 있지 않고 text[-1].isspace()와 line.text[0].isspace()가 모두 false일 때만 경계 공백을 추가한다. 이때 s=len(text)로 두고 TextMap(field=field,start=s,end=s+1,fragment=None,raw_start=None,raw_end=None,inserted=True)를 maps 끝에 추가한 뒤 text에 공백 한 칸을 붙인다. 조건을 만족하지 않으면 둘 다 추가하지 않는다.

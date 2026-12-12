@@ -9,7 +9,9 @@
 
 Python 범위는 `>=3.12,<3.13`이다. 가상환경의 기반은 프로젝트 외부에 독립적으로 설치한 Python이어야 한다. 앱 캐시·다른 가상환경을 기반으로 사용하거나 시스템 site-packages를 공유하지 않는다. 생성한 가상환경을 다른 경로로 옮겨 사용하지 않는다.
 
-현재 패키지는 식별용 `src/spec_parser/__init__.py`와 원문 추출용 최소 자료형을 선언한 [../src/spec_parser/types.py](../src/spec_parser/types.py), SourceError·is_table_object·read_source를 구현한 [../src/spec_parser/pdf_source/read.py](../src/spec_parser/pdf_source/read.py), 최소 패키지 골격인 [../src/spec_parser/pdf_source/__init__.py](../src/spec_parser/pdf_source/__init__.py)를 포함한다. read_source는 기존 고정 의존성으로 PDF 원문 값을 추출하며, read_pdf 패키지 공개 연결은 후속 작업이다. 배포 식별자는 `spec-parser`, 초기 패키징 버전은 `0.0.0`이며 전체 기능 구현 완료나 외부 배포를 뜻하지 않는다. 공개 API나 실행 명령을 미리 제공하지 않는다. 빌드 도구는 pyproject.toml의 별도 build-system에 고정하며 실행 의존성 lock 파일에 섞지 않는다.
+현재 패키지는 [../src/spec_parser/types.py](../src/spec_parser/types.py)의 원문·구조 자료 선언, [../src/spec_parser/pdf_source](../src/spec_parser/pdf_source)의 원문 추출·영역 생성과 공개 연결, [../src/spec_parser/structure](../src/spec_parser/structure)의 방향별 텍스트·배치·문서 구성·무결성 검사·규격별 연결을 포함한다. 새 연결도 기존 Python 3.12 가상환경과 고정 실행 의존성을 사용하며 추가 설치를 요구하지 않는다. 구조 파이프라인은 이 환경에서 별도 에이전트의 계약 검증과 대표7종 전체1,303쪽 공개 파싱·무결성 검증을 통과했다. 상세 원문 대조·영역 결과와 남은 미확정 항목은 로컬 검토 기록에서 구분한다. resolve_profile→read_pdf→parse_document→render_regions가 하위 패키지의 사용 흐름이며 최상위 parse_pdf와 제품 UI/CLI는 아직 제공하지 않는다.
+
+배포 식별자는 `spec-parser`, 초기 패키징 버전은 `0.0.0`이며 전체 기능 구현 완료나 외부 배포를 뜻하지 않는다. 빌드 도구는 pyproject.toml의 별도 build-system에 고정하며 실행 의존성 lock 파일에 섞지 않는다. 검증은 기존 `.venv/Scripts/python.exe`를 명시해 실행하고 원문·중간 JSON·검토 이미지·로그는 각각 `.sources/`와 `.work/`에 보존한다. 구조 결과의 유효한 uncertain/unread와 원문 정답 재현 성공은 구분한다.
 
 ## Windows 설치
 

@@ -86,9 +86,10 @@ def check_document(document: DocumentData) -> tuple[Issue, ...]:
 ## 상세 동작
 
 1. 참조한 계약의 필드·타입을 DocumentData→페이지→섹션→요소→자료 요청→지적 순으로 검사한다. doc_id는 공통 해시 형식이어야 하고 kind에 맞는 content만 허용한다. 첫 오류에서 경로(예: elements[2].content.cells[1].row)와 고정 reason 코드를 담아 StructureError를 발생시킨다. 객체 키는 사전순, 배열은 기존 순서로 검사한다.
+   필드 타입 검사가 모두 끝나면 sections의 앵커 (page,top,left)순, elements의 첫 원문 조각 (page,top,left,id)순을 차례로 검사한다. 원문 조각이 없는 요소에는 정렬 위치를 발명하지 않고, 위치가 있는 요소들의 상대 순서를 검사한다. 순서 위반은 INTEGRITY, reason="TYPE", path="sections" 또는 "elements"다. 입력을 자동 정렬하지 않으며 이후 페이지·ID 검사보다 먼저 수행한다.
 2. 페이지 번호는 정확히 1..n,n>0, 정상 페이지 width·height>0이다. failed=true에서만 둘 다 0을 허용한다. Box는 유한하고 0≤left<right≤width,0≤top<bottom≤height다. 실패 페이지에 크기 0이면 Fragment를 만들 수 없다. 지적의 페이지 전체 대상 bbox=null만 허용한다.
 3. 모든 Section.id·Element.id·asset_id는 각 집합에서 유일하고 문자열은 비어 있지 않아야 한다. Section과 Element ID 집합도 서로 겹치지 않는다. 생성 접두어 section:/element:/merged:/manual: 뒤는 64자리 소문자 16진수다. 삭제된 병합 source_ids는 현재 요소에 없어도 된다.
-4. Section.parent_id가 있으면 존재하는 Section이며 DFS로 순환이 없어야 한다. path는 부모 path+(자기 ID), 루트는 (자기 ID,)여야 한다. 부모 number는 자신의 마지막 점을 제거한 값과 같아야 한다. 부모가 없는 다단 번호는 uncertain=true일 때만 허용하고 미확정 지적을 만든다. 같은 번호의 여러 섹션도 모두 uncertain=true일 때만 허용한다.
+4. 모든 Section.parent_id의 존재를 먼저 확인한다. 없는 ID는 SECTION_PARENT다. 존재 확인이 끝나면 DFS로 전체 부모 그래프의 순환을 검사하고 순환은 SECTION_CYCLE로 보고한다. 그 뒤 부모 number·path 관계를 검사하며 위반은 SECTION_PARENT다. path는 부모 path+(자기 ID), 루트는 (자기 ID,)여야 한다. 부모 number는 자신의 마지막 점을 제거한 값과 같아야 한다. 부모가 없는 다단 번호는 uncertain=true일 때만 허용하고 미확정 지적을 만든다. 같은 번호의 여러 섹션도 모두 uncertain=true일 때만 허용한다.
 5. ownership=section이면 실제 section_id가 필요하다. frontmatter·unresolved이면 section_id=null이다. unresolved는 uncertain=true다. 실제 선택 범위 밖 섹션의 본문 요소는 허용하지 않는다. ancestor의 직접 본문은 포함하지 않고 하위 선택 범위만 남긴다. 이 필드 관계 위반은 StructureError다. 올바른 unresolved 표현은 무결성 오류가 아니라 12단계의 미확정 지적이다.
 6. text·caption.text의 모든 출력 코드 포인트는 TextMap이 겹침·빈틈 없이 정확히 한 번 덮어야 한다. 맵을 (field,start,end)순으로 정렬해 start=직전 end, 마지막 end=len(text)를 확인한다. 빈 문자열은 빈 맵이다. inserted=true는 출력이 공백 하나이며 fragment/raw_start/raw_end=null이다. false는 유효 fragment 인덱스·원문 구간이고 출력 부분 문자열==raw_text의 해당 부분 문자열이어야 한다. 원문 전체를 반드시 출력할 필요는 없지만 누락 부분은 반복 머리글·evidence 등 근거가 있어야 한다.
 7. Fragment의 char_ids는 중복 없는 문자열 배열이며 입력 순서는 보존한다. raw_text는 문자열이다. 서로 다른 요소의 content Fragment에 같은 문자 ID가 겹치면 중첩 표·증거 참조 외에는 CONTENT_DUPLICATE다. 캡션 출력의 맵이 참조하는 role=caption 조각의 문자 ID는 같은 요소·다른 요소·셀의 content 조각 또는 다른 요소의 출력 캡션과 겹칠 수 없다. caption 복사는 중복 출력의 예외가 아니다. evidence·repeated_header의 원문 참조는 허용하되 실제 text를 이중 출력할 수 없다. 이미지 영역 Fragment는 char_ids=(),raw_text=""를 허용한다. 캡션 표기명·번호와 kind의 일치는 무결성 조건이 아니다.
@@ -139,7 +140,7 @@ code="UNRESOLVED_STRUCTURE"다. evidence는 {field:표의 정확한 문자열,va
 | check_document-11 9단계 관계 구분 | 관련 요소 A↔B | 정상; nested_table 관계 A↔B는 NESTED_CYCLE | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | check_document-12 2·12단계 실패 페이지 | failed 페이지 width=height=0, Fragment 없음 | 유효 자료+UNRESOLVED_STRUCTURE; 정상 페이지의 크기 0은 오류 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 
-오류의 code·details.path·details.reason과 입력 객체의 불변을 비교한다. reason은 검사 순서대로 TYPE, PAGE, ID, SECTION_PARENT/SECTION_CYCLE, OWNERSHIP, MAP_GAP/MAP_OVERLAP/MAP_SOURCE, CONTENT_DUPLICATE, CELL_BOUNDS/CELL_OVERLAP/CELL_GAP/CELL_VALUE, NESTED_REF/NESTED_CYCLE/RELATED_REF, ASSET_REF, ISSUE 중 해당 값이다. 같은 단계의 여러 오류는 표기 순서가 우선이다. 구현에서 메시지 문구로 분기하지 않는다.
+오류의 code·details.path·details.reason과 입력 객체의 불변을 비교한다. reason은 검사 순서대로 TYPE, PAGE, ID, SECTION_PARENT(부모 ID 존재)/SECTION_CYCLE/SECTION_PARENT(번호·path), OWNERSHIP, MAP_GAP/MAP_OVERLAP/MAP_SOURCE, CONTENT_DUPLICATE, CELL_BOUNDS/CELL_OVERLAP/CELL_GAP/CELL_VALUE, NESTED_REF/NESTED_CYCLE/RELATED_REF, ASSET_REF, ISSUE 중 해당 값이다. 같은 단계의 여러 오류는 표기 순서가 우선이다. 구현에서 메시지 문구로 분기하지 않는다.
 
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
