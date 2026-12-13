@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from dataclasses import replace
 from statistics import median
 from typing import Literal
@@ -398,3 +399,59 @@ def join_lines(
         text += line.text
 
     return TextRun(text, tuple(fragments), tuple(maps))
+
+
+def inline_neighbors(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
+    """같은 행에서 고정폭 식별자의 양쪽 공백 경계를 제공하는 줄을 찾는다."""
+
+    if not token.chars or token.rotation != 0 or token.caption or not re.fullmatch(r"[a-zA-Z_]\w*", token.text) or not all(
+        re.search(r"courier|mono|consolas", char.font, re.IGNORECASE) for char in token.chars
+    ):
+        return ()
+
+    eps = 1e-9
+    x0, y0, x1, y1 = token.bbox
+    neighbors = [line for line in lines if line is not token and line.text.strip()
+                 and min(y1, line.bbox[3]) - max(y0, line.bbox[1]) >= .6 * min(y1 - y0, line.bbox[3] - line.bbox[1]) - eps]
+
+    # 앞뒤 문구가 이미 한 줄이면 다른 식별자가 같은 줄에 끼어들지 않는지 양방향으로 확인한다.
+    if len(neighbors) == 1:
+        host = neighbors[0]
+
+        if host.rotation != 0 or host.caption or any(
+            line is not token and line is not host and line.text.strip()
+            and min(host.bbox[3], line.bbox[3]) - max(host.bbox[1], line.bbox[1])
+            >= .6 * min(host.bbox[3] - host.bbox[1], line.bbox[3] - line.bbox[1]) - eps for line in lines
+        ):
+            return ()
+
+        limit = .25 * min(host.size, token.size) + eps
+        gaps = [i for i, (left, right) in enumerate(zip(host.chars, host.chars[1:]))
+                if left.text.isspace() and right.text.isspace() and left.font == right.font != token.chars[0].font
+                and -.1 - eps <= x0 - left.bbox[2] <= limit and -.1 - eps <= right.bbox[0] - x1 <= limit]
+
+        if (len(gaps) == 1 and any(c.text.strip() for c in host.chars[:gaps[0]])
+                and any(c.text.strip() for c in host.chars[gaps[0] + 2:])):
+            return (host,)
+
+        return ()
+
+    before = [line for line in neighbors if -.1 - eps <= x0 - line.bbox[2] <= .25 * min(line.size, token.size) + eps]
+    after = [line for line in neighbors if -.1 - eps <= line.bbox[0] - x1 <= .25 * min(line.size, token.size) + eps]
+
+    if len(before) != 1 or len(after) != 1:
+        return ()
+
+    prefix, suffix = before[0], after[0]
+
+    if (prefix is not suffix and prefix.chars and suffix.chars
+            and prefix.rotation == suffix.rotation == 0 and not prefix.caption and not suffix.caption
+            and abs(prefix.bbox[1] - suffix.bbox[1]) <= .5 + eps
+            and prefix.chars[-1].text.isspace() and suffix.chars[0].text.isspace()
+            and prefix.chars[-1].font == suffix.chars[0].font != token.chars[0].font
+            and not any(line is not prefix and line is not suffix
+                        and line.bbox[0] <= suffix.bbox[2] + .25 * min(line.size, suffix.size) + eps
+                        and prefix.bbox[0] <= line.bbox[2] + .25 * min(line.size, prefix.size) + eps for line in neighbors)):
+        return prefix, suffix
+
+    return ()

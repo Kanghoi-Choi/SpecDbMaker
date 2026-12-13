@@ -38,7 +38,7 @@
 | --- | --- | --- | --- |
 | `compose_document` | 섹션·요소·캡션 소유권·원문 매핑·페이지 간 병합을 구성한다. | [01-compose_document/design.md](01-compose_document/design.md) | 직접 정의 |
 
-compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 DocumentData를 반환한다. 셀별로 text.build_lines·join_lines를 사용하며 원문 bbox와 Fragment.rotation을 보존한다.
+compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 DocumentData를 반환한다. 셀별로 text.build_lines·join_lines를 사용하고 본문의 고정폭 식별자는 text.inline_neighbors로 이웃을 확인한다. 원문 bbox와 Fragment.rotation을 보존한다.
 
 ## import·참조
 
@@ -54,7 +54,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | ParsingRules | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 규격별 설정 입력 |
-| build_lines, join_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 공통 문자·매핑 처리 |
+| build_lines, inline_neighbors, join_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 공통 문자·매핑 처리와 식별자 위치 검사 |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계

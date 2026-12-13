@@ -10,7 +10,7 @@
 - 동작: 섹션·요소·캡션 소유권·원문 매핑·페이지 간 병합을 구성한다.
 - 호출 형태: 일반 함수.
 - 실행 형태: 동기 일반 호출; 제너레이터가 아니다.
-- 분해 검토: 누락 칸의 테두리 검사와 본문 밑줄 대조는 각각 독립 함수로 분리한다. 캡션 소비·영역 충돌·계보 치환은 같은 후보 상태를 순서대로 바꾼다. 40줄 초과 가능성과 단계별 분해를 검토했으며 현재 설계에서는 문자 소유권을 한 위치에서 확정하기 위해 하나의 구성 함수와 단계별 하위 제목으로 유지한다.
+- 분해 검토: 누락 칸의 테두리 검사, 본문 밑줄 대조와 식별자의 이웃 판정은 각각 독립 함수로 분리한다. 캡션 소비·영역 충돌·계보 치환은 같은 후보 상태를 순서대로 바꾼다. 40줄 초과 가능성과 단계별 분해를 검토했으며 현재 설계에서는 문자 소유권을 한 위치에서 확정하기 위해 하나의 구성 함수와 단계별 하위 제목으로 유지한다.
 ## 범위·전제·실행 환경
 
 - [../../../../../design.md](../../../../../design.md#범위전제실행-환경): Python 3.12 가상환경과 고정 도구 버전을 적용한다.
@@ -44,6 +44,7 @@
 - [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md): 방향별 줄·읽기 좌표.
 
 - [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md): 읽기 순서의 줄 연결.
+- [../../05-text/03-inline_neighbors/design.md](../../05-text/03-inline_neighbors/design.md)에서 식별자의 양쪽 공백을 대조한다.
 
 - [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md): 필수 지적 값·대상 정렬·ID 계산.
 
@@ -131,6 +132,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md) | 실제 호출 결과 대조 | 해당 구현 완료·검증 통과 | 실제 연결 검증 전 |
 | [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md) | 읽기 순서의 줄 연결 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md) | 실제 호출 결과 대조 | 해당 구현 완료·검증 통과 | 실제 연결 검증 전 |
+| [../../05-text/03-inline_neighbors/design.md](../../05-text/03-inline_neighbors/design.md) | 고정폭 식별자의 이웃 판정 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../../05-text/03-inline_neighbors/design.md](../../05-text/03-inline_neighbors/design.md) | 실제 행 결합 대조 | 구현·개별 검증 | 연결 검증 전 |
 | [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md) | 필수 지적 값·대상 정렬·ID 계산 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../02-_has_cell_border/design.md](../02-_has_cell_border/design.md) | 누락된 격자 한 칸의 원문 테두리와 문자 근거 확인 | 계약·선언 | 호출부 작성 전 |
 | [../02-_has_cell_border/design.md](../02-_has_cell_border/design.md) | 원문 경계 검사와 일반 셀 배정 연결 | 구현 완료·검증 통과 | 실제 연결 검증 전 |
@@ -186,10 +189,10 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 ### 3. 텍스트 요소
 
 1. 표에 배정하거나 evidence로 보존한 문자, consumed_caption_ids·consumed_region_ids, 제목·제외 문자를 빼고 남은 Line을 원문 위치순으로 처리한다. 후보 표시만으로 문자를 빼지 않는다. Line 일부만 남으면 남은 문자에 build_lines를 다시 호출한다. 원문 방향·문자열·좌표를 보존한다.
-   앞뒤가 같은 본문 글꼴인 두 줄 사이에 고정폭 식별자 하나가 끼어 있으면 원래 한 행인지 검사한다. 식별자는 영문자 또는 밑줄로 시작하는 단어 하나이며 모든 문자의 글꼴 이름에 Courier·Mono·Consolas 중 하나가 대소문자 구분 없이 포함된다. 세 줄 모두 같은 확정 섹션·소속, 제외·소비가 없는 원래 0° 비캡션 줄이어야 한다. 양쪽에 실제 공백 문자가 있고 두 공백 글꼴이 동일하며 식별자 첫 글꼴과 달라야 한다. 두 본문 줄의 top 차이는 0.5 이하, 식별자와 각각 세로 겹침은 작은 높이의 60% 이상, 가로 간격은 -0.1 이상 작은 size의 25% 이하이며 양옆 줄이 유일해야 한다.
+   소비되지 않은 원래 수평 비캡션 줄 중 확정된 section 소속의 비공백 줄마다 [../../05-text/03-inline_neighbors/design.md](../../05-text/03-inline_neighbors/design.md)에 해당 줄과 페이지의 남은 전체 줄을 전달한다. 반환한 줄도 모두 같은 확정 섹션·소속의 원래 수평 비캡션 본문이어야 한다. 결과가 비었거나 그 행의 문자 중 하나라도 이미 본문 배경 또는 다른 식별자 복원 대상이면 추가로 합치지 않는다.
 
-   같은 세로 겹침 기준을 만족하는 다른 비공백 줄이 세 줄의 가로 범위 안에 있거나 양끝에서 작은 size의 25% 이내에 인접하면 일부만 합치지 않고 원래 분리를 유지한다. 이미 본문 배경 또는 다른 식별자 복원 대상에 속한 문자도 다시 묶지 않는다. 나머지 경우에만 2절의 본문 배경과 같은 문자 정렬·매핑으로 행을 재구성한다. 복원 행과 원래 세 조각 중 하나라도 3단계 다단 분리 관계였던 이웃 줄은 문단을 합칠 때 계속 분리한다. 지적은 재구성 후의 줄을 기준으로 판정한다.
-   한 줄 안에서 이미 앞뒤 문장이 연결됐지만 두 공백 사이에 고정폭 식별자가 빠진 경우도 대조한다. 식별자와 세로로 60% 이상 겹치는 다른 비공백 줄은 정확히 하나여야 한다. 반대로 그 본문 줄에도 식별자 외 다른 비공백 줄이 같은 비율로 겹치면 일부만 복원하지 않는다. 두 방향 모두 두 줄 중 작은 높이를 분모로 하며 가로 위치와 무관하게 검사한다. 이 줄과 식별자는 위와 같은 원래 본문·방향·소속 조건을 만족해야 한다. 본문 줄 안에서 연달아 놓인 공백 쌍 중 글꼴과 양쪽 가로 간격이 위 기준에 맞는 쌍이 정확히 하나이고, 두 공백 앞과 뒤에 비공백 문자가 각각 있어야 한다. 다른 복원 행에 참여한 문자는 제외한다. 원문 위치와 기존 문자 매핑 규칙으로 두 줄을 한 행으로 다시 만든다. 이미 하나였던 본문 줄에 새 문단 경계를 추가하지 않는다.
+   이웃이 왼쪽·오른쪽 두 조각이면 식별자 위치를 기록하고 세 원본 줄을 하나로 복원한다. 원래 세 줄 중 하나라도 3단계 다단 분리 관계였던 이웃 줄은 문단을 합칠 때 계속 분리한다. 지적은 재구성 후의 줄을 기준으로 판정한다.
+   이웃 하나가 양쪽 공백을 모두 제공하면 이웃과 식별자를 한 행으로 복원한다. 이미 하나였던 본문 줄에 새 문단 경계를 추가하지 않는다.
    2절에서 본문 배경을 인정한 연결 행은 같은 문자 ID를 공유하는 행끼리 합친다. 행의 원래 문자 중 하나라도 제목·제외·캡션·영역에 소비되었으면 추가 재결합을 하지 않는다. 두 개 이상 Line으로 나뉜 행만 원래 Char를 (bbox.left,bbox.top,id)순으로 정렬해 하나의 Line으로 만든다. ID는 기존 line ID의 page·char_ids 해시, bbox는 원래 문자 bbox의 합집합, size·bold는 기존 Line 계약의 중앙값·절반 이상 기준이다. raw_text는 원래 문자 text의 결합이다. 출력 text와 TextMap은 build_lines의 인접 문자 간격>0.25×작은 size일 때만 공백을 삽입하는 규칙을 그대로 적용하며, 기존 공백·빈 text·여러 코드포인트와 raw 구간을 보존한다. 글로벌 build_lines의 줄 묶기 조건은 바꾸지 않는다. 새 행의 소속은 원래 동일한 판정 값을 유지한다. 해당 배경의 native 문자 모두가 들어간 최종 텍스트 요소에는 배경 bbox의 char_ids=(),raw_text="",role=evidence,rotation=null 조각을 추가한다. 이 조각은 텍스트를 중복 매핑하지 않으며 페이지 병합에서도 보존한다.
 2. 줄 시작 `^(?:[-•◦▪]|\(?\d+[.)]|[a-zA-Z][.)])\s+`는 list, 페이지 아래 25%에서 size<페이지 중앙값이고 `^(?:\d+|[*†‡])\s+`이면 footnote, text에 `=≤≥∑∫√` 중 하나가 있고 줄의 좌우 여백 차이가 12 이하이면 math, 나머지는 paragraph다. 우선순위는 footnote→list→math→paragraph다. footnote·math는 TYPE_CONFIRM 지적을 남긴다. marker는 일치한 표식, paragraph·math는 null이다.
 3. 같은 페이지·종류·소속·확정 rotation의 인접 줄은 build_lines의 읽기 박스 기준 줄 간격≤1.5×작은 size, u0 차이≤3, 새 목록 표식 없음, 사이에 제목·표·그림·캡션 없음이면 같은 요소다. 다단 여부가 불명확해 다른 u영역과 v축 겹침이 있으면 분리한다. 이런 줄을 연결한 성분에 공백 외 문자가 있는 줄이 두 개 이상일 때만 COLUMN_LAYOUT을 남긴다. 공백만으로 다단 여부를 지적하지 않으며 줄과 원문 근거는 보존한다.
@@ -318,7 +321,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 
 ### 줄 연결 결과의 소유 객체 연결 검증
 
-[../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md)의 내부 경계 사례는 해당 함수에서 검증한다. 여기서는 실제 build_lines·join_lines를 연결한 compose_document 반환값을 검증 코드에서 [../../03-validate/01-check_document/design.md](../../03-validate/01-check_document/design.md)에 전달해, 소유 Element/Cell로 옮긴 매핑까지 유효한지 확인한다. 이 연결 검증 전에 세 함수와 check_document의 구현·개별 검증이 준비되어야 한다. compose_document가 check_document를 직접 호출하도록 변경하는 요구는 아니다.
+[../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md)의 내부 경계 사례는 해당 함수에서 검증한다. 여기서는 실제 build_lines·inline_neighbors·join_lines를 연결한 compose_document 반환값을 검증 코드에서 [../../03-validate/01-check_document/design.md](../../03-validate/01-check_document/design.md)에 전달해, 소유 Element/Cell로 옮긴 매핑까지 유효한지 확인한다. 이 연결 검증 전에 세 공통 함수·compose_document와 check_document의 구현·개별 검증이 준비되어야 한다. compose_document가 check_document를 직접 호출하도록 변경하는 요구는 아니다.
 
 각 fixture의 나머지 상태는 정상·확정으로 준비한다. 출력 구간은 해당 text 또는 caption.text 기준이며, 원문 인덱스는 각각 그 내용을 소유한 fragments 기준이다. 캡션 앞에 다른 원문 조각이 있는 사례를 포함하고, 삽입 공백의 None 참조에는 소유 조각 수를 더하지 않는다.
 

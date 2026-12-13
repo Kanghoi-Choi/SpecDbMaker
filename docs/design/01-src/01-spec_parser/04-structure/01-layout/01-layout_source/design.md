@@ -10,7 +10,7 @@
 - 동작: 원문 문자에서 줄·캡션 후보·제외 근거·제목 단서를 구성한다.
 - 호출 형태: 일반 함수.
 - 실행 형태: 동기 일반 호출; 제너레이터가 아니다.
-- 분해 검토: 검사·계산의 우선순위와 부분 실패의 경계가 동일 결과를 정하므로 현재 단계 순서를 한 함수에 유지한다. 자료 정의와 외부 작업 프로세스는 별도 소유 대상으로 분리했다. 40줄 초과 가능성을 검토했으며 이 함수의 한 결과를 확정하는 지역 상태를 여러 보조 호출로 전달하지 않도록 유지한다.
+- 분해 검토: 표와 문장 안에서만 제목과 일치하는 후보의 위치 검사를 별도 함수로 분리했다. 40줄 초과를 검토했고, 제외·제목·목차·캡션 처리는 앞 단계의 판정이 다음 단계의 입력을 정하므로 한 함수에서 페이지별 순서와 근거를 관리한다.
 
 ## 범위·전제·실행 환경
 
@@ -35,6 +35,7 @@
 - [../../../01-types/56-parsingrules/design.md](../../../01-types/56-parsingrules/design.md): 규격별 판독 설정.
 
 - [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md): 방향별 줄·읽기 좌표.
+- [../02-_embedded_title/design.md](../02-_embedded_title/design.md)에서 같은 문자열이 표나 문장 안에 놓였는지 판정한다.
 
 - [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md): 필수 지적 값·대상 정렬·ID 계산.
 
@@ -107,6 +108,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 | [../../../01-types/56-parsingrules/design.md](../../../01-types/56-parsingrules/design.md) | 규격별 판독 설정 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md) | 방향별 줄·읽기 좌표 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md) | 실제 호출 결과 대조 | 해당 구현 완료·검증 통과 | 실제 연결 검증 전 |
+| [../02-_embedded_title/design.md](../02-_embedded_title/design.md) | 같은 제목의 표 셀·본문 위치 판정 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../02-_embedded_title/design.md](../02-_embedded_title/design.md) | 동일 페이지의 실제 후보 대조 | 구현·개별 검증 | 연결 검증 전 |
 | [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md) | 필수 지적 값·대상 정렬·ID 계산 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 상세 동작
@@ -133,7 +136,11 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 9. 위쪽 25%의 줄을 N(text).casefold()로 비교한다. contents/table of contents는 섹션 목차, table of figures/list of figures/figures 또는 table of tables/list of tables/tables는 표·그림 목록이다. 위 명시적 표식이 없더라도 printed_label이 로마숫자 문자열이고, 남은 비공백 rotation=0 줄 중 같은 종류의 목차 항목식에 맞는 줄이3개 이상이면서80% 이상이면 그 종류의 목차 시작으로 분류한다. 섹션 항목과 그림·표 목록 항목의 비율은 따로 계산하고, 목록에서 섹션 Hint를 만들지 않는다. 인쇄 번호가 없거나 아라비아 숫자, 항목3개 미만·80% 미만·점 리더가 없는 일반 순번 본문은 이 시작 조건에 해당하지 않는다. 다음 쪽은 직전 쪽이 이 분류이고, 아래 항목식에 맞는 줄이 3개 이상일 때 같은 분류를 잇는다. 섹션 항목식은 `^(\d+(?:\.\d+)*)\s+(.+?)\s*(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$`, 목록 항목식은 `^(Figure|Table)\s+\S+.*?(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$`이며 대소문자를 구분하지 않는다. 섹션 목차의 섹션 항목만 Hint(source="toc")로 만든다. 그 밖의 목록 항목에서 섹션 번호를 만들지 않는다. 해당 페이지의 줄은 reason=toc로 보존하고 lines·table_candidates·image_boxes·edges는 빈 배열로 반환한다. 인쇄 페이지를 물리 페이지로 간주하지 않는다.
    목차 항목의 인쇄 페이지 문자열은 문서의 printed_label과 정확히 비교한다. 유일하게 대응하는 물리 페이지의 동일 번호·N(제목) 본문 줄이 하나일 때만 그 page·line_id를 가진 source="toc" Hint를 만든다. 본문 줄은 번호·제목 정규식 또는 해당 줄의 body/outline 단서로 대응한다. 인쇄 페이지나 본문 줄의 대응이 없거나 여러 개면 목차 제외 원문만 보존하고 Hint를 만들지 않는다. 본문·outline 단서 구성 뒤 이 대응을 계산하고 캡션 후보 판독 전에 반영한다.
 10. 남은 rotation=0 줄에서 rules.heading_pattern과 일치하고 bold=true 또는 size≥페이지의 rotation=0 문자 size 중앙값+1이면 body Hint다. 단, N(text)가 대소문자 무관하게 `\d+\s+(?:bits?|bytes?)` 전체와 일치하는 단순 길이·용량 표기는 자동 body Hint에서 제외한다. 같은 페이지의 명시적 outline 번호·제목과 N(text)가 일치하는 줄은 이 표기 여부와 관계없이 outline Hint다. 제목 비교는 대소문자·구두점을 유지한다.
-11. 이미지 번호 때문에 제목만 남은 경우, number가 null이 아닌 같은 페이지 outline.title과 N(line.text)가 같으면 그 outline.number를 가진 Hint를 만든다. 한 북마크에 줄 여러 개 또는 한 줄에 번호 여러 개면 후보를 모두 남기고 HEADING_AMBIGUOUS 지적이다. 번호 없는 북마크는 섹션 Hint로 바꾸지 않는다. 이미지를 인식하지 않는다.
+11. 번호가 이미지로만 남아 있는 경우도 찾기 위해 같은 페이지의 번호 있는 북마크와 N(줄 내용)이 N(제목)만으로 일치해도 outline 단서를 만든다. 번호 없는 북마크로는 단서를 만들지 않으며 이미지에서 문자나 번호를 읽지 않는다.
+   - 북마크와 줄의 대응을 연결 성분별로 확인한다. 북마크 하나와 두 줄만 연결되고 문서 전체에서 그 번호의 북마크가 유일한 경우에만 아래 검사를 한다.
+   - 그 페이지에서 같은 번호의 body 단서가 정확히 하나이고 제목이 N(북마크 제목)과 같아야 한다. 해당 줄은 두 후보 중 하나이며 굵은 글꼴이고 표·이미지와 양의 면적으로 겹치지 않아야 한다.
+   - 다른 줄은 비어 있지 않은 N(제목)만으로 일치해야 한다. 제목 문자열 자체가 번호 제목식 또는 캡션식에 맞으면 보류한다. 원래의 모든 outline 후보 줄, 번호 제목식 또는 캡션식에 맞는 모든 수평 줄의 ID를 보호한다. 목차로 나중에 확인되는 보통체 제목도 보호하며 다른 성분의 판정 순서에 영향을 받지 않는다.
+   - [../02-_embedded_title/design.md](../02-_embedded_title/design.md)에서 다른 줄이 표 한 칸 안에 있거나 문장 안의 고정폭 식별자로 확인될 때만 그 줄의 해당 outline 단서를 제외한다. 줄과 그 원문 문자는 그대로 남긴다. 나머지 경우에 북마크 하나에 줄 여러 개 또는 줄 하나에 번호 여러 개가 대응하면 후보 전부를 보존하고 HEADING_AMBIGUOUS를 남긴다. 목차의 유일성은 이 판정 후 확인한다.
 12. 남은 줄 중 heading_hints가 참조하거나 문자 중심이 표 후보·image_box 안에 하나라도 있는 줄은 캡션 후보에서 제외한다. 나머지는 (a) 번호 표기식에 맞고 구분자가 있거나 bold=true, 또는 (b) rules.allow_unnumbered_caption=true이고 번호 표기식에 맞지 않고 bold=true이며 N(text)에 공백도 Unicode 일반 범주 P(구두점)도 아닌 문자가 하나 이상 있으면 caption=true다. 번호 없는 제목도 (b)에 포함되지만 `...`·`…`·괄호·대시처럼 구두점과 공백만 있는 줄은 포함되지 않는다. 문자·숫자·수학 기호가 포함된 기존 후보에는 이 제한을 확대하지 않는다. 후보 여부와 무관하게 원문 조각·줄을 소비하지 않으며 연결되지 않으면 본문으로 남는다.
 13. lines는 (top,left,id), heading_hints는 (line 위치,source,number 또는 빈 문자열), excluded는 (page,top,left,reason)순으로 반환한다. 목차·목록 페이지 이외의 표 후보·이미지·도형은 원래 정규 좌표로 전달한다. 실패 페이지는 lines=()이며 실패 지적을 유지한다.
 
@@ -168,6 +175,8 @@ rotation=0 문자가 없는 페이지는 본문 제목·페이지 번호·여백
 | layout_source-07 8단계 여백 번호 | SPDM 여백 21·22·23과 본문 | margin_numbers 3개, 본문 줄·섹션 번호와 분리 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-08 11단계 이미지 번호 | 본문 "Read command" + 33쪽 북마크 3.2.4 | 번호 3.2.4의 outline Hint, 그림 문자 추출 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-09 11단계 다중 대응 | 북마크 한 개에 같은 제목 줄 2개 | HEADING_AMBIGUOUS, 단일 위치로 임의 확정하지 않음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| layout-outline-context | 같은 쪽의 굵은 번호 제목과 단일 표 셀·문장 중간의 동명 식별자 | 번호 제목에만 outline 유지. 실제 표와 문장에는 모든 문자를 보존한다. | Opal 10·36·66·78쪽의 셀·문장·소속과 변경 전후의 원문 문자 ID를 대조한다. |
+| layout-outline-guard | 서로 다른 번호, 반복 북마크, 같은 번호의 본문 제목 둘, 약한 글꼴, 이미지·영역 충돌, 후보 셋, 캡션·단독 문자열·이후 목차로 지지되는 보통체 이웃 제목 | 기존 후보와 충돌 지적을 모두 유지한다. | 후보의 순서·글꼴·위치·개수와 번호의 유일성을 각각 바꿔 비교한다. |
 | layout_source-10 12단계 번호 캡션 | 굵은 "Figure 2: Acronym definitions"·"Table 01 Global Terminology" | caption=true, K=(figure,2)·(table,01), 원문 표기 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-11 12단계 본문 참조 | 보통 글씨 "Table 31 specifies the interactions ..." | K는 있어도 caption=false, 본문 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-12 12단계 번호 없는 캡션 | 섹션 제목이 아닌 굵은 "Generic SPDM message field definitions" | caption=true, K=null, 아직 role=content이며 번호 생성 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |

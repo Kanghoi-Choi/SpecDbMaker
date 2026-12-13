@@ -38,28 +38,29 @@
 | --- | --- | --- | --- |
 | `layout_source` | 원문 문자에서 줄·캡션 후보·제외 근거·제목 단서를 구성한다. | [01-layout_source/design.md](01-layout_source/design.md) | 직접 정의 |
 
-layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 반환한다. 설정은 파서가 제공하고 방향별 줄 생성은 text.build_lines를 사용한다.
+layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 반환한다. 설정은 파서가 제공하고 방향별 줄 생성과 문장 안 식별자의 이웃 확인은 text.build_lines와 text.inline_neighbors를 사용한다.
 
 ## import·참조
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | re; math; statistics; unicodedata | Python 표준 라이브러리 | 항상·실행용 | 문자·좌표·정규화 계산 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
-| Char, SourceDocument, DocumentSpec, Hint, Line, Layout, StructureError, Box, LayoutPage, Excluded, Fragment, TextMap | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| json; hashlib; dataclasses.asdict, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
+| Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue, Layout, LayoutPage, Line, Page, SourceDocument, StructureError, TableCandidate | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | ParsingRules | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 규격별 설정 입력 |
-| build_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 공통 문자·매핑 처리 |
+| build_lines, inline_neighbors | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 방향별 줄과 식별자의 이웃 판독 |
 
 ## 하위 설계
 
 | 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
 | --- | --- | --- | --- | --- |
 | 01 `spec_parser.structure.layout.layout_source` | 함수 | 원문 문자에서 줄·캡션 후보·제외 근거·제목 단서를 구성한다. | [01-layout_source/design.md](01-layout_source/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 02 `spec_parser.structure.layout._embedded_title` | 함수 | 번호 없는 제목 후보가 표 셀이나 문장 안에 놓였는지 판정한다. | [02-_embedded_title/design.md](02-_embedded_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

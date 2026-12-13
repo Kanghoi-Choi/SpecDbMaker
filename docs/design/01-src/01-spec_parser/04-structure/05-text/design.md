@@ -35,13 +35,14 @@
 | --- | --- | --- | --- |
 | `build_lines` | 문자 방향을 보존한 줄·원문 매핑을 생성한다. | [01-build_lines/design.md](01-build_lines/design.md) | 직접 정의 |
 | `join_lines` | 읽기 순서의 줄을 공백으로 연결하고 원문 매핑을 보존한다. | [02-join_lines/design.md](02-join_lines/design.md) | 직접 정의 |
+| `inline_neighbors` | 고정폭 식별자의 앞뒤 공백을 제공하는 본문 줄을 찾는다. | [03-inline_neighbors/design.md](03-inline_neighbors/design.md) | 직접 정의 |
 
 ## import·참조
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | Char, Line, Fragment, TextMap, TextRun, StructureError | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 공통 자료 |
-| median / replace / Literal / json, hashlib | statistics / dataclasses / typing / 표준 라이브러리 | 항상·실행용 | 중앙값·불변 값·타입·C/H 계산 |
+| median / replace / Literal / json, hashlib, math, re | statistics / dataclasses / typing / 표준 라이브러리 | 항상·실행용 | 중앙값·불변 값·타입·C/H 계산·유한성·식별자 판정 |
 
 `from __future__ import annotations`를 사용한다. parsers·layout·compose·structure.__init__를 import하지 않는다.
 
@@ -55,6 +56,7 @@ import 시 선언과 불변 상수만 준비한다. 파일 직접 실행의 별�
 | --- | --- | --- | --- | --- |
 | 01 `build_lines` | 함수 | 문자 방향을 보존한 줄·원문 매핑을 생성한다. | [01-build_lines/design.md](01-build_lines/design.md) | [../../../../../../src/spec_parser/structure/text.py](../../../../../../src/spec_parser/structure/text.py) |
 | 02 `join_lines` | 함수 | 읽기 순서의 줄을 공백으로 연결하고 원문 매핑을 보존한다. | [02-join_lines/design.md](02-join_lines/design.md) | [../../../../../../src/spec_parser/structure/text.py](../../../../../../src/spec_parser/structure/text.py) |
+| 03 `inline_neighbors` | 함수 | 한 행에서 고정폭 식별자 양쪽의 본문 줄을 확인한다. | [03-inline_neighbors/design.md](03-inline_neighbors/design.md) | [../../../../../../src/spec_parser/structure/text.py](../../../../../../src/spec_parser/structure/text.py) |
 
 ## 사용 대상과 선행 조건
 

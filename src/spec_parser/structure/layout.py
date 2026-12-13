@@ -10,11 +10,54 @@ import unicodedata
 from dataclasses import asdict, replace
 from statistics import median
 
-from spec_parser.structure.text import build_lines
+from spec_parser.structure.text import build_lines, inline_neighbors
 from spec_parser.types import (
     Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue,
-    Layout, LayoutPage, Page, ParsingRules, SourceDocument, StructureError, TableCandidate,
+    Layout, LayoutPage, Line, Page, ParsingRules, SourceDocument, StructureError, TableCandidate,
 )
+
+
+def _embedded_title(
+    line: Line, page: Page, lines: tuple[Line, ...], protected_ids: set[str],
+) -> bool:
+    """번호 없는 제목 후보가 한 표 셀이나 앞뒤 공백이 있는 문장 안에 놓였는지 확인한다."""
+
+    if not line.chars or line.rotation != 0 or any(
+        max(line.bbox[0], image.bbox[0]) < min(line.bbox[2], image.bbox[2])
+        and max(line.bbox[1], image.bbox[1]) < min(line.bbox[3], image.bbox[3]) for image in page.images
+    ):
+        return False
+
+    tables = [table for table in page.tables if max(line.bbox[0], table.bbox[0]) < min(line.bbox[2], table.bbox[2])
+              and max(line.bbox[1], table.bbox[1]) < min(line.bbox[3], table.bbox[3])]
+
+    if tables:
+        if len(tables) != 1:
+            return False
+
+        cells = [cell for cell in tables[0].cells if cell is not None]
+        points = [((char.bbox[0] + char.bbox[2]) / 2, (char.bbox[1] + char.bbox[3]) / 2) for char in line.chars]
+        left, top, right, bottom = tables[0].bbox
+
+        if (len({cell[0] for cell in cells}) < 2 or len({cell[1] for cell in cells}) < 2
+                or not all(left < x < right and top < y < bottom for x, y in points)):
+            return False
+
+        occupied = [cell for cell in cells if any(cell[0] <= x <= cell[2] and cell[1] <= y <= cell[3] for x, y in points)]
+
+        return len(occupied) == 1 and all(occupied[0][0] < x < occupied[0][2] and occupied[0][1] < y < occupied[0][3]
+                                          for x, y in points)
+
+    neighbors = inline_neighbors(line, lines)
+
+    if line.bold or not neighbors or any(part.bold or part.id in protected_ids for part in neighbors):
+        return False
+
+    return not any(
+        max(part.bbox[0], region.bbox[0]) < min(part.bbox[2], region.bbox[2])
+        and max(part.bbox[1], region.bbox[1]) < min(part.bbox[3], region.bbox[3])
+        for part in neighbors for region in (*page.tables, *page.images)
+    )
 
 
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
@@ -401,11 +444,16 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
         page_size = median(sizes) if sizes else None
         hints = []
         outline_edges = []
+        protected = set()
 
         for line in horizontal:
             normalized = " ".join(unicodedata.normalize("NFC", line.text).split())
             match = heading_pattern.fullmatch(normalized)
             quantity_label = re.fullmatch(r"\d+\s+(?:bits?|bytes?)", normalized, re.IGNORECASE) is not None
+
+            # 보통체 번호 제목도 뒤에서 목차 단서를 얻을 수 있다.
+            if match is not None or caption_pattern.fullmatch(normalized) is not None:
+                protected.add(line.id)
 
             if match is not None and not quantity_label and (line.bold or page_size is not None and line.size >= page_size + 1):
                 hints.append(Hint(match[1], match[2], line.id, page.number, "body"))
@@ -422,6 +470,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                     hint = Hint(outline.number, outline.title, line.id, page.number, "outline")
                     hints.append(hint)
                     outline_edges.append((outline_index, line.id, hint))
+                    protected.add(line.id)
 
         remaining_edges = list(outline_edges)
 
@@ -440,10 +489,32 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                         remaining_edges.remove(edge)
                         changed = True
 
-            if any(sum(edge[0] == outline_id for edge in component) > 1 for outline_id in {edge[0] for edge in component}) or any(
-                len({edge[2].number for edge in component if edge[1] == line_id}) > 1 for line_id in {edge[1] for edge in component}
+            # 유일한 번호 제목과 표 셀·문장 속의 동명 단어가 대응한 두 줄만 구분한다.
+            if len(component) == 2 and len(outline_ids) == 1 and len(line_ids) == 2:
+                outline = source.outline[component[0][0]]
+                title = " ".join(unicodedata.normalize("NFC", outline.title).split())
+                body = [hint for hint in hints if hint.source == "body" and hint.number == outline.number]
+                pair = [line for line in horizontal if line.id in line_ids]
+
+                if (title and len(body) == 1 and body[0].line_id in line_ids and body[0].title == title
+                        and sum(item.number == outline.number for item in source.outline) == 1):
+                    anchor, other = sorted(pair, key=lambda line: line.id != body[0].line_id)
+                    touches_region = any(
+                        max(anchor.bbox[0], region.bbox[0]) < min(anchor.bbox[2], region.bbox[2])
+                        and max(anchor.bbox[1], region.bbox[1]) < min(anchor.bbox[3], region.bbox[3])
+                        for region in (*page.tables, *page.images))
+
+                    if (anchor.bold and not touches_region and heading_pattern.fullmatch(title) is None
+                            and caption_pattern.fullmatch(title) is None
+                            and " ".join(unicodedata.normalize("NFC", other.text).split()) == title
+                            and _embedded_title(other, page, tuple(lines), protected)):
+                        hints.remove(next(edge[2] for edge in component if edge[1] == other.id))
+                        continue
+
+            if any(sum(edge[0] == outline_id for edge in component) > 1 for outline_id in outline_ids) or any(
+                len({edge[2].number for edge in component if edge[1] == line_id}) > 1 for line_id in line_ids
             ):
-                candidates = [line for line in lines if line.id in {edge[1] for edge in component}]
+                candidates = [line for line in lines if line.id in line_ids]
                 drafts.append(("HEADING_AMBIGUOUS", candidates, tuple(edge[2] for edge in component)))
 
         for number, title, label in toc_entries:

@@ -13,7 +13,7 @@ from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
-from spec_parser.structure.text import build_lines, join_lines
+from spec_parser.structure.text import build_lines, inline_neighbors, join_lines
 from spec_parser.types import (
     Box, Cell, Char, DocumentData, DocumentSpec, Edge, Element, Excluded, FigureContent, Fragment,
     Hint, Issue, Layout, LayoutPage, Line, Merge, PageData, ParsingRules,
@@ -1626,78 +1626,37 @@ def compose_document(
         identifier_ids = set()
         separate_lines = set()
 
+        source_lines = tuple(remaining_lines)
+
         for token in prose:
-            if not re.fullmatch(r"[a-zA-Z_]\w*", token.text) or not all(
-                re.search(r"courier|mono|consolas", char.font, re.IGNORECASE) for char in token.chars
-            ):
+            neighbors = inline_neighbors(token, source_lines)
+
+            if not neighbors or any(line not in prose or ownership[line.bbox] != ownership[token.bbox] for line in neighbors):
                 continue
 
-            x0, y0, x1, y1 = token.bbox
-            neighbors = [line for line in remaining_lines if line is not token and line.text.strip()
-                         and min(y1, line.bbox[3]) - max(y0, line.bbox[1]) >= .6 * min(y1 - y0, line.bbox[3] - line.bbox[1])]
+            parts = (token, *neighbors)
+            ids = {char.id for line in parts for char in line.chars}
 
-            # 양옆 문구가 한 줄에 놓이고 그 안의 두 공백 사이에 식별자만 빠진 경우다.
-            if len(neighbors) == 1 and neighbors[0] in prose and ownership[neighbors[0].bbox] == ownership[token.bbox]:
-                host = neighbors[0]
+            if any(ids & row for row in inline_rows):
+                continue
 
-                # 높이가 엇갈린 식별자 둘이 같은 본문 줄을 각각 유일한 이웃으로 볼 수 있다.
-                if any(line is not token and line is not host and line.text.strip()
-                       and min(host.bbox[3], line.bbox[3]) - max(host.bbox[1], line.bbox[1])
-                       >= .6 * min(host.bbox[3] - host.bbox[1], line.bbox[3] - line.bbox[1])
-                       for line in remaining_lines):
+            inline_rows.append(ids)
+
+            if len(neighbors) == 1:
+                continue
+
+            identifier_ids.update(token.fragment.char_ids)
+
+            # 합치기 전의 짧은 조각과 겹쳐 분리됐던 이웃 줄도 문단 경계를 유지한다.
+            for line in remaining_lines:
+                if line.rotation != 0:
                     continue
 
-                limit = .25 * min(host.size, token.size)
-                gaps = [i for i, (left, right) in enumerate(zip(host.chars, host.chars[1:]))
-                        if left.text.isspace() and right.text.isspace() and left.font == right.font != token.chars[0].font
-                        and -.1 <= x0 - left.bbox[2] <= limit and -.1 <= right.bbox[0] - x1 <= limit]
+                a = line.bbox
 
-                if (len(gaps) == 1 and any(char.text.strip() for char in host.chars[:gaps[0]])
-                        and any(char.text.strip() for char in host.chars[gaps[0] + 2:])):
-                    ids = set(host.fragment.char_ids) | set(token.fragment.char_ids)
-
-                    if not any(ids & row for row in inline_rows):
-                        inline_rows.append(ids)
-
-                continue
-
-            before = [line for line in neighbors if -.1 <= x0 - line.bbox[2] <= .25 * min(line.size, token.size)]
-            after = [line for line in neighbors if -.1 <= line.bbox[0] - x1 <= .25 * min(line.size, token.size)]
-
-            if len(before) != 1 or len(after) != 1:
-                continue
-
-            prefix, suffix = before[0], after[0]
-
-            if (
-                prefix in prose and suffix in prose
-                and ownership[prefix.bbox] == ownership[token.bbox] == ownership[suffix.bbox]
-                and abs(prefix.bbox[1] - suffix.bbox[1]) <= .5
-                and prefix.chars[-1].text.isspace() and suffix.chars[0].text.isspace()
-                and prefix.chars[-1].font == suffix.chars[0].font != token.chars[0].font
-                and not any(line is not prefix and line is not suffix
-                            and line.bbox[0] <= suffix.bbox[2] + .25 * min(line.size, suffix.size)
-                            and prefix.bbox[0] <= line.bbox[2] + .25 * min(line.size, prefix.size) for line in neighbors)
-            ):
-                triple = (prefix, token, suffix)
-                ids = {char.id for line in triple for char in line.chars}
-
-                if any(ids & row for row in inline_rows):
-                    continue
-
-                identifier_ids.update(token.fragment.char_ids)
-                inline_rows.append(ids)
-
-                # 합치기 전의 짧은 조각과 겹쳐 분리됐던 이웃 줄도 문단 경계를 유지한다.
-                for line in remaining_lines:
-                    if line.rotation != 0:
-                        continue
-
-                    a = line.bbox
-
-                    if any(max(a[1], b[1]) < min(a[3], b[3]) and (a[2] < b[0] or b[2] < a[0])
-                           for b in (part.bbox for part in triple)):
-                        separate_lines.add(line.id)
+                if any(max(a[1], b[1]) < min(a[3], b[3]) and (a[2] < b[0] or b[2] < a[0])
+                       for b in (part.bbox for part in parts)):
+                    separate_lines.add(line.id)
 
         # 본문 배경 또는 식별자의 양쪽 경계가 확인된 행을 원래 좌표·문자 순서로 다시 묶는다.
         while inline_rows:
