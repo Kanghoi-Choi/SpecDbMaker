@@ -68,6 +68,67 @@ def _has_cell_border(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...])
     return any(inside) and all(hit or not char.text.strip() for hit, char in zip(inside, chars))
 
 
+def _text_underline(
+    edges: tuple[Edge, ...], lines: tuple[Line, ...], excluded_ids: set[str],
+) -> tuple[Box, set[str]] | None:
+    """같은 줄의 일부 글자 아래에 밀착한 직사각형만 밑줄로 인정한다."""
+    if len(edges) != 4:
+        return None
+
+    left, top = min(edge.bbox[0] for edge in edges), min(edge.bbox[1] for edge in edges)
+    right, bottom = max(edge.bbox[2] for edge in edges), max(edge.bbox[3] for edge in edges)
+
+    if not 0 < bottom - top <= 1 + 1e-9 or right - left < 6 * (bottom - top) - 1e-9:
+        return None
+
+    if set(edges) != {
+        Edge((left, top, right, top), "h"), Edge((left, bottom, right, bottom), "h"),
+        Edge((left, top, left, bottom), "v"), Edge((right, top, right, bottom), "v"),
+    }:
+        return None
+
+    matches = []
+
+    for line in lines:
+        if line.bbox[1] > top or bottom > line.bbox[3]:
+            continue
+
+        chars = [char for char in line.chars if char.text.strip() and left <= (char.bbox[0] + char.bbox[2]) / 2 <= right
+                 and char.bbox[1] <= top and bottom <= char.bbox[3]]
+
+        if chars:
+            matches.append((line, chars))
+
+    if len(matches) != 1:
+        return None
+
+    line, chars = matches[0]
+
+    if line.rotation != 0 or line.caption or not excluded_ids.isdisjoint(line.fragment.char_ids):
+        return None
+
+    visible = [char for char in line.chars if char.text.strip()]
+
+    if len(chars) < 2 or visible[0] == chars[0] or visible[-1] == chars[-1]:
+        return None
+
+    if abs(chars[0].bbox[0] - left) > .1 + 1e-9 or abs(chars[-1].bbox[2] - right) > .1 + 1e-9:
+        return None
+
+    # 문자열 안쪽에서는 글꼴의 자간 조정을 허용하되 밑줄 양끝의 정렬 기준은 유지한다.
+    if any(abs(a.bbox[2] - b.bbox[0]) > .25 + 1e-9 for a, b in zip(chars, chars[1:])):
+        return None
+
+    for char in chars:
+        height = char.bbox[3] - char.bbox[1]
+        gap = char.bbox[3] - bottom
+
+        if char.rotation != 0 or not .1 * height - 1e-9 <= gap <= .2 * height + 1e-9 or char.bbox[3] - top > .3 * height + 1e-9:
+            return None
+
+    return (left, top, right, bottom), {char.id for char in chars}
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -378,6 +439,8 @@ def compose_document(
     asset_requests = {}
     element_geometry = {}
     element_lines = {}
+    background_starts = set()
+    background_ends = set()
     page_targets = {}
     edge_pages = {}
     repeat_threshold = max(3, math.ceil(.6 * len(layout.pages)))
@@ -775,6 +838,7 @@ def compose_document(
             ):
                 drawing_edges.append(edge)
         figures = [{"bbox": image.bbox, "image_ids": [image.id], "edges": []} for image in page.image_boxes]
+        detached_strokes = []
 
         while drawing_edges:
             component = [drawing_edges.pop(0)]
@@ -795,6 +859,9 @@ def compose_document(
 
             if box[0] < box[2] and box[1] < box[3]:
                 figures.append({"bbox": box, "image_ids": [], "edges": component})
+            else:
+                # 단독 그림이 될 수 없는 선도 설명 배경 안의 도식일 수 있다.
+                detached_strokes.extend(component)
 
         changed = True
 
@@ -817,52 +884,123 @@ def compose_document(
                 if changed:
                     break
 
-        informative_backgrounds = []
+        text_decorations = []
+        page_lines = tuple(original_lines)
 
         for figure in figures:
-            # 명시적인 시작·끝 표식과 직교 배경 띠를 가진 설명 본문은 문자로 남긴다.
             box = figure["bbox"]
-            informative_lines = [line for line in original_lines if any(
-                char.text.strip() and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
-                and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3] for char in line.chars)]
-            informative = not figure["image_ids"] and bool(figure["edges"]) and box[2] - box[0] >= .5 * page.width
-            informative = informative and len(informative_lines) >= 3 and all(
-                line.rotation == 0 and not line.caption and all(
-                    char.id in page_chars and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
-                    and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]
-                    for char in line.chars if char.text.strip()) for line in informative_lines)
-            informative = informative and (
-                " ".join(informative_lines[0].text.split()).casefold() == "begin informative content"
-                and " ".join(informative_lines[-1].text.split()).casefold() == "end informative content")
-            informative = informative and not any(
+            strokes = figure["edges"]
+            isolated = not table_failed and not figure["image_ids"] and bool(strokes) and not any(
                 max(box[0], area[0]) < min(box[2], area[2]) and max(box[1], area[1]) < min(box[3], area[3])
                 for area in [region["bbox"] for region in regions]
                 + [image.bbox for image in page.image_boxes]
                 + [section.anchor.bbox for section in section_records if section.anchor.page == page.number])
-            informative = informative and all(
-                edge.orientation == "h" and abs(edge.bbox[0] - box[0]) <= .001 and abs(edge.bbox[2] - box[2]) <= .001
-                or edge.orientation == "v" and min(abs(edge.bbox[0] - box[0]), abs(edge.bbox[0] - box[2])) <= .001
-                for edge in figure["edges"])
-            informative = informative and all(any(edge.orientation == "h" and abs(edge.bbox[1] - y) <= .001
-                                                 for edge in figure["edges"]) for y in (box[1], box[3]))
 
-            if informative:
+            # 캡션의 최종 소속은 이후 단계에서 정하므로 가까운 도형에는 더 강한 근거가 필요하다.
+            can_recover = isolated and not any(
+                edge.bbox[0] < box[2] and box[0] < edge.bbox[2] and edge.bbox[1] < box[3] and box[1] < edge.bbox[3]
+                for edge in detached_strokes)
+            near_caption = can_recover and any(
+                min(a[2], box[2]) - max(a[0], box[0]) >= .5 * min(a[2] - a[0], box[2] - box[0])
+                and -3 <= max(a[1], box[1]) - min(a[3], box[3]) <= 1.5 * max(line.size for line in caption["lines"])
+                for caption in captions for a in (caption["bbox"],))
+
+            # 독립적인 밑줄은 이미 문자를 가진 본문에 위치만 연결한다.
+            if can_recover and not near_caption and box[3] - box[1] <= 1 + 1e-9:
+                underline = _text_underline(tuple(strokes), page_lines, excluded_ids)
+
+                if underline and not any(
+                    area[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= area[2]
+                    and area[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= area[3]
+                    for char_id in underline[1] for char in (page_chars[char_id],)
+                    for other in regions + figures if other is not figure for area in (other["bbox"],)
+                ):
+                    text_decorations.append(underline)
+                    continue
+
+            # 넓은 배경의 문자는 명시적인 설명 표식이나 한 줄 주석과 대조한다.
+            background_lines = [line for line in original_lines if any(
+                char.text.strip() and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3] for char in line.chars)
+            ] if can_recover and box[2] - box[0] >= .5 * page.width else []
+            informative = len(background_lines) >= 3 and (
+                " ".join(background_lines[0].text.split()).casefold() == "begin informative content"
+                and " ".join(background_lines[-1].text.split()).casefold() == "end informative content")
+            note = False
+
+            if not near_caption and len(background_lines) == 1 and len(strokes) == 4:
+                line = background_lines[0]
+                note = (0 <= line.bbox[0] - box[0] <= 3 and line.bbox[2] - line.bbox[0] >= .5 * (box[2] - box[0])
+                        and abs(line.bbox[0] - (page.width - line.bbox[2])) > 12
+                        and .9 * line.size <= box[3] - box[1] <= 1.5 * line.size
+                        and re.fullmatch(r"\*[A-Z]{1,4}[0-9]{1,3}\s*=\s*\S+(?:\s+\S+){3,}", line.text.strip()) is not None)
+
+            background = (informative or note) and all(
+                line.rotation == 0 and not line.caption and all(
+                    char.id in page_chars and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                    and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]
+                    for char in line.chars if char.text.strip()) for line in background_lines)
+            underline = None
+
+            # 안쪽에 남은 선 전체가 한 밑줄일 때만 배경의 외곽 검사에서 뺀다.
+            if background and informative and not near_caption:
+                inner = tuple(edge for edge in strokes if box[0] + .001 < edge.bbox[0] and box[1] + .001 < edge.bbox[1]
+                              and edge.bbox[2] < box[2] - .001 and edge.bbox[3] < box[3] - .001)
+
+                if inner:
+                    underline = _text_underline(inner, page_lines, excluded_ids)
+
+                    if underline:
+                        strokes = [edge for edge in strokes if edge not in inner]
+
+            # 두 좌표를 빼면 0.001포인트 경계가 반올림으로 탈락할 수 있어 허용 구간과 직접 비교한다.
+            background = background and all(
+                edge.orientation == "h" and edge.bbox[0] <= box[0] + .001 and box[2] - .001 <= edge.bbox[2]
+                or edge.orientation == "v" and (edge.bbox[0] <= box[0] + .001 or box[2] - .001 <= edge.bbox[0])
+                for edge in strokes)
+            background = background and all(any(edge.orientation == "h" and y - .001 <= edge.bbox[1] <= y + .001
+                                                 for edge in strokes) for y in (box[1], box[3]))
+
+            if background:
                 for x in (box[0], box[2]):
                     end = box[1]
-                    intervals = sorted((edge.bbox[1], edge.bbox[3]) for edge in figure["edges"]
-                                       if edge.orientation == "v" and abs(edge.bbox[0] - x) <= .001)
+                    intervals = sorted((edge.bbox[1], edge.bbox[3]) for edge in strokes
+                                       if edge.orientation == "v" and x - .001 <= edge.bbox[0] <= x + .001)
 
                     for start, finish in intervals:
                         if start > end + .001:
-                            informative = False
+                            background = False
                             break
 
                         end = max(end, finish)
 
-                    informative = informative and end >= box[3] - .001
+                    background = background and end >= box[3] - .001
 
-            if informative:
-                informative_backgrounds.append((box, {char.id for line in informative_lines for char in line.chars}))
+            # 캡션 위의 설명문은 각 줄을 따로 채운 직사각형 띠가 맞닿을 때만 구분한다.
+            if background and near_caption:
+                heights = [round(edge.bbox[1], 3) for edge in strokes if edge.orientation == "h"]
+                levels = sorted(set(heights))
+                background = len(levels) >= 4 and all(heights.count(y) >= 2 for y in levels[1:-1])
+
+                for top, bottom in zip(levels, levels[1:]):
+                    if not background:
+                        break
+
+                    occupied = any(top <= (line.bbox[1] + line.bbox[3]) / 2 < bottom for line in background_lines)
+                    background = occupied and all(any(
+                        edge.orientation == "v" and x - .001 <= edge.bbox[0] <= x + .001
+                        and top - .001 <= edge.bbox[1] <= top + .001
+                        and bottom - .001 <= edge.bbox[3] <= bottom + .001
+                        for edge in strokes) for x in (box[0], box[2]))
+
+            if background:
+                text_decorations.append((box, {char.id for line in background_lines for char in line.chars}))
+                background_starts.update(background_lines[0].fragment.char_ids)
+                background_ends.update(background_lines[-1].fragment.char_ids)
+
+                if underline:
+                    text_decorations.append(underline)
+
                 continue
 
             # 하나의 정상 격자를 감싼 직교 프레임은 격자를 대체하지 않는다.
@@ -1497,6 +1635,32 @@ def compose_document(
             x0, y0, x1, y1 = token.bbox
             neighbors = [line for line in remaining_lines if line is not token and line.text.strip()
                          and min(y1, line.bbox[3]) - max(y0, line.bbox[1]) >= .6 * min(y1 - y0, line.bbox[3] - line.bbox[1])]
+
+            # 양옆 문구가 한 줄에 놓이고 그 안의 두 공백 사이에 식별자만 빠진 경우다.
+            if len(neighbors) == 1 and neighbors[0] in prose and ownership[neighbors[0].bbox] == ownership[token.bbox]:
+                host = neighbors[0]
+
+                # 높이가 엇갈린 식별자 둘이 같은 본문 줄을 각각 유일한 이웃으로 볼 수 있다.
+                if any(line is not token and line is not host and line.text.strip()
+                       and min(host.bbox[3], line.bbox[3]) - max(host.bbox[1], line.bbox[1])
+                       >= .6 * min(host.bbox[3] - host.bbox[1], line.bbox[3] - line.bbox[1])
+                       for line in remaining_lines):
+                    continue
+
+                limit = .25 * min(host.size, token.size)
+                gaps = [i for i, (left, right) in enumerate(zip(host.chars, host.chars[1:]))
+                        if left.text.isspace() and right.text.isspace() and left.font == right.font != token.chars[0].font
+                        and -.1 <= x0 - left.bbox[2] <= limit and -.1 <= right.bbox[0] - x1 <= limit]
+
+                if (len(gaps) == 1 and any(char.text.strip() for char in host.chars[:gaps[0]])
+                        and any(char.text.strip() for char in host.chars[gaps[0] + 2:])):
+                    ids = set(host.fragment.char_ids) | set(token.fragment.char_ids)
+
+                    if not any(ids & row for row in inline_rows):
+                        inline_rows.append(ids)
+
+                continue
+
             before = [line for line in neighbors if -.1 <= x0 - line.bbox[2] <= .25 * min(line.size, token.size)]
             after = [line for line in neighbors if -.1 <= line.bbox[0] - x1 <= .25 * min(line.size, token.size)]
 
@@ -1683,6 +1847,8 @@ def compose_document(
                     and previous_line.bbox[3] <= box[1] and box[3] <= line.bbox[1] for box in blockers)
                 join_previous = line.rotation is not None and line.rotation == previous_line.rotation
                 join_previous = join_previous and item["kind"] == previous["kind"] and item["owner"] == previous["owner"]
+                join_previous = join_previous and background_starts.isdisjoint(line.fragment.char_ids)
+                join_previous = join_previous and background_ends.isdisjoint(previous_line.fragment.char_ids)
                 join_previous = join_previous and not item["marker"] and not item["column"] and not previous["column"] and not blocked
                 join_previous = join_previous and b[1] - a[3] <= 1.5 * min(line.size, previous_line.size) and abs(b[0] - a[0]) <= 3
 
@@ -1707,7 +1873,7 @@ def compose_document(
             fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
                                for box, native_ids in inline_backgrounds if native_ids <= group_ids)
             fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
-                               for box, native_ids in informative_backgrounds if native_ids & group_ids)
+                               for box, native_ids in text_decorations if native_ids & group_ids)
             identifier = "element:" + hashlib.sha256(json.dumps(
                 {"doc_id": layout.doc_id, "kind": item["kind"], "first_page": page.number,
                  "first_bbox": first.bbox, "first_char_ids": first.fragment.char_ids}, ensure_ascii=False,
@@ -1833,6 +1999,8 @@ def compose_document(
             last_line, first_line = left_lines[-1], right_lines[0]
             zero_direction = all(fragment.rotation == 0 for fragment in pair_fragments if fragment.role == "content")
             merge_allowed = zero_direction and left.section_id is not None and left.ownership == "section"
+            merge_allowed = merge_allowed and background_ends.isdisjoint(last_line.fragment.char_ids)
+            merge_allowed = merge_allowed and background_starts.isdisjoint(first_line.fragment.char_ids)
             merge_allowed = merge_allowed and last_line.bbox[3] >= .8 * left_page.height and first_line.bbox[1] <= .2 * right_page.height
             merge_allowed = merge_allowed and abs(last_line.bbox[0] - first_line.bbox[0]) <= 3 and abs(last_line.size - first_line.size) <= .5
             merge_allowed = merge_allowed and not re.search(r"[.!?:;]$", left.content.text.rstrip())

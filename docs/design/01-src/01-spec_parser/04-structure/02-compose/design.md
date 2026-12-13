@@ -44,9 +44,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
-| re; collections | Python 표준 라이브러리 | 항상·실행용 | 후보·관계·병합 계산 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
-| DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, Hint, Line, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableContent, Cell, TextMap, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| re, unicodedata, math, statistics.median | Python 표준 라이브러리 | 항상·실행용 | 문자·표식 대조, 좌표 검사, 글자 크기와 행의 중앙값 계산 |
+| copy, json, hashlib, dataclasses.asdict·fields·is_dataclass·replace | Python 표준 라이브러리 | 항상·실행용 | 후보의 독립 사본, 정규 JSON, 해시와 불변 값 구성 |
+| types.UnionType, typing.Literal·TypeAliasType·Union·get_args·get_origin·get_type_hints | Python 표준 라이브러리 | 항상·실행용 | 중첩 입력 타입 해석과 검사 |
+| DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, Hint, Issue, Line, LayoutPage, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableContent, Cell, TextMap, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -54,7 +55,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | --- | --- | --- | --- |
 | ParsingRules | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 규격별 설정 입력 |
 | build_lines, join_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 공통 문자·매핑 처리 |
-| Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸의 좌표·원문 문자·선 대조 |
+| Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
 
@@ -62,6 +63,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | --- | --- | --- | --- | --- |
 | 01 `spec_parser.structure.compose.compose_document` | 함수 | 섹션·요소·캡션 소유권·원문 매핑·페이지 간 병합을 구성한다. | [01-compose_document/design.md](01-compose_document/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 02 `spec_parser.structure.compose._has_cell_border` | 함수 | 누락 칸을 뒷받침하는 원문 직사각형과 문자를 대조한다. | [02-_has_cell_border/design.md](02-_has_cell_border/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 03 `spec_parser.structure.compose._text_underline` | 함수 | 얇은 직사각형과 같은 줄의 본문 글자를 대조해 밑줄 위치와 문자 ID를 반환한다. | [03-_text_underline/design.md](03-_text_underline/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -78,6 +80,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | `spec_parser.types.DocumentData`: [../../01-types/27-documentdata/design.md](../../01-types/27-documentdata/design.md) | 원문 대응을 가진 파싱 문서 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Hint`: [../../01-types/28-hint/design.md](../../01-types/28-hint/design.md) | 배치 분석의 제목 단서 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Line`: [../../01-types/29-line/design.md](../../01-types/29-line/design.md) | 배치 분석의 줄 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../../01-types/04-issue/design.md](../../01-types/04-issue/design.md) | 원문·배치 단계의 지적과 구조 판독 근거 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../../01-types/30-layoutpage/design.md](../../01-types/30-layoutpage/design.md) | 쪽별 줄·선·이미지·제외 영역 | 계약 확정·선언 준비 | 구현 착수 전 |
 | `spec_parser.types.Layout`: [../../01-types/31-layout/design.md](../../01-types/31-layout/design.md) | 구조 구성에 전달하는 배치 자료 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `StructureError`: [../../01-types/51-structureerror/design.md](../../01-types/51-structureerror/design.md) | code·details로 전달하는 StructureError 예외 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.structure.layout.layout_source`: [../01-layout/01-layout_source/design.md](../01-layout/01-layout_source/design.md) | 원문 문자에서 줄·캡션 후보·제외 근거·제목 단서를 구성한다. | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
