@@ -54,18 +54,23 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | --- | --- | --- | --- |
 | ParsingRules | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 규격별 설정 입력 |
 | build_lines, join_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 공통 문자·매핑 처리 |
+| Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
 
 | 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
 | --- | --- | --- | --- | --- |
 | 01 `spec_parser.structure.compose.compose_document` | 함수 | 섹션·요소·캡션 소유권·원문 매핑·페이지 간 병합을 구성한다. | [01-compose_document/design.md](01-compose_document/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 02 `spec_parser.structure.compose._has_cell_border` | 함수 | 누락 칸을 뒷받침하는 원문 직사각형과 문자를 대조한다. | [02-_has_cell_border/design.md](02-_has_cell_border/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
 | `spec_parser.types.DocumentSpec`: [../../01-types/14-documentspec/design.md](../../01-types/14-documentspec/design.md) | 호출자가 선언한 규격 정보 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../../01-types/02-box/design.md](../../01-types/02-box/design.md) | 격자 칸과 선의 좌표 | 계약·선언 | 구현 착수 전 |
+| [../../01-types/05-char/design.md](../../01-types/05-char/design.md) | 원문 문자 중심·방향 | 계약·선언 | 구현 착수 전 |
+| [../../01-types/06-edge/design.md](../../01-types/06-edge/design.md) | 수평·수직선과 분할선 | 계약·선언 | 구현 착수 전 |
 | `spec_parser.types.ScopePolicy`: [../../01-types/15-scopepolicy/design.md](../../01-types/15-scopepolicy/design.md) | 규격 파싱 범위 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Fragment`: [../../01-types/16-fragment/design.md](../../01-types/16-fragment/design.md) | 출력과 연결하는 원문 조각 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Element`: [../../01-types/25-element/design.md](../../01-types/25-element/design.md) | 파싱한 문단·그림·표 등 요소 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |

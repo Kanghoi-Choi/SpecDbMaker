@@ -15,10 +15,57 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 
 from spec_parser.structure.text import build_lines, join_lines
 from spec_parser.types import (
-    Cell, DocumentData, DocumentSpec, Element, Excluded, FigureContent, Fragment,
+    Box, Cell, Char, DocumentData, DocumentSpec, Edge, Element, Excluded, FigureContent, Fragment,
     Hint, Issue, Layout, LayoutPage, Line, Merge, PageData, ParsingRules,
     RegionRequest, ScopePolicy, Section, StructureError, TableContent, TextContent, TextMap,
 )
+
+
+def _has_cell_border(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """누락된 한 칸의 원문 테두리와 문자가 서로 일치하는지 확인한다."""
+    if not chars or any(char.rotation != 0 for char in chars):
+        return False
+
+    left, top, right, bottom = box
+    tolerance = .01 + 1e-9
+    horizontal = {edge.bbox for edge in edges if edge.orientation == "h"
+                  and abs(edge.bbox[0] - left) <= 5 and abs(edge.bbox[2] - right) <= 5
+                  and edge.bbox[2] - edge.bbox[0] >= .85 * (right - left)}
+    vertical = {edge.bbox for edge in edges if edge.orientation == "v"
+                and abs(edge.bbox[1] - top) <= 5 + tolerance and abs(edge.bbox[3] - bottom) <= 5 + tolerance}
+    rectangles = set()
+
+    for x0, y0, x1, _ in horizontal:
+        if abs(y0 - top) > 5:
+            continue
+
+        for start, y1, end, _ in horizontal:
+            if abs(y1 - bottom) > 5 or y1 - y0 < .75 * (bottom - top):
+                continue
+
+            if abs(start - x0) > tolerance or abs(end - x1) > tolerance:
+                continue
+
+            if all(any(abs(x - vx) <= tolerance and abs(lower - vx) <= tolerance
+                       and abs(y0 - vy) <= tolerance and abs(y1 - vy1) <= tolerance
+                       for vx, vy, _, vy1 in vertical) for x, lower in ((x0, start), (x1, end))):
+                rectangles.add((x0, y0, x1, y1))
+
+    if len(rectangles) != 1:
+        return False
+
+    x0, y0, x1, y1 = rectangles.pop()
+
+    # 외곽의 겹쳐 그린 획과 내부를 가르는 선을 구분한다.
+    if any(edge.orientation == "h" and y0 + .1 < b < y1 - .1 and a <= x0 + tolerance and c >= x1 - tolerance
+           or edge.orientation == "v" and x0 + .1 < a < x1 - .1 and b <= y0 + tolerance and d >= y1 - tolerance
+           for edge in edges for a, b, c, d in (edge.bbox,)):
+        return False
+
+    inside = [x0 < (char.bbox[0] + char.bbox[2]) / 2 < x1 and y0 < (char.bbox[1] + char.bbox[3]) / 2 < y1
+              for char in chars]
+
+    return any(inside) and all(hit or not char.text.strip() for hit, char in zip(inside, chars))
 
 
 def compose_document(
@@ -124,7 +171,6 @@ def compose_document(
             raise StructureError("INVALID_INPUT", {})
 
         pending.extend((item, item_type, ancestors | {id(value)}) for item, item_type in reversed(children))
-
 
     if not spec.name.strip() or not spec.version.strip():
         raise StructureError("INVALID_INPUT", {})
@@ -353,6 +399,8 @@ def compose_document(
         consumed_caption_ids = set()
         consumed_region_ids = set()
         caption_blocks = []
+        table_failed = any(issue.code == "TABLE_CANDIDATE_FAILED"
+                           and any(target.get("page") == page.number for target in issue.targets) for issue in layout.issues)
 
         for line in original_lines:
             if not line.caption or line.rotation != 0 or set(line.fragment.char_ids) & excluded_ids:
@@ -861,8 +909,7 @@ def compose_document(
             edge_values.sort(key=lambda value: json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
             candidate = {"page": page.number, "bbox": figure["bbox"],
                          "image_ids": sorted(set(figure["image_ids"])), "edges": edge_values}
-            unknown = not figure["image_ids"] or any(issue.code == "TABLE_CANDIDATE_FAILED"
-                and any(target.get("page") == page.number for target in issue.targets) for issue in layout.issues)
+            unknown = not figure["image_ids"] or table_failed
             regions.append({"bbox": figure["bbox"], "cells": (), "kind": "figure", "unknown": unknown,
                             "uncertain": unknown, "parent": None, "candidates": [candidate]})
 
@@ -937,22 +984,51 @@ def compose_document(
                 region["xs"] = xs
                 region["ys"] = ys
 
-                if not grid_failed:
+                region["unknown"] = grid_failed or region["rows"] == region["columns"] == 1 or any(
+                    edge.orientation == "other" and edge.bbox not in corner_edges
+                    and box[0] <= edge.bbox[0] and box[1] <= edge.bbox[1]
+                    and edge.bbox[2] <= box[2] and edge.bbox[3] <= box[3] for edge in page.edges)
+
+                if not grid_failed and len(occupied) < region["rows"] * region["columns"]:
+                    # 다른 누락 칸을 복원한 결과를 이웃 칸의 근거로 쓰지 않는다.
+                    units = [cell for cell in region["grid"] if cell["rowspan"] == cell["colspan"] == 1]
+                    supported_rows = {cell["row"] for cell in units}
+                    supported_columns = {cell["column"] for cell in units}
+                    caption_ids = {char.id for block in caption_blocks for line in block for char in line.chars}
+                    isolated = not region["unknown"] and not table_failed and not any(
+                        other is not region and max(box[0], other["bbox"][0]) < min(box[2], other["bbox"][2])
+                        and max(box[1], other["bbox"][1]) < min(box[3], other["bbox"][3]) for other in regions
+                    )
+                    centers = [(char, (char.bbox[0] + char.bbox[2]) / 2, (char.bbox[1] + char.bbox[3]) / 2)
+                               for char in page_chars.values()]
+
                     for row in range(len(ys) - 1):
                         for column in range(len(xs) - 1):
-                            if (row, column) not in occupied:
-                                region["grid"].append({"row": row, "column": column, "rowspan": 1, "colspan": 1,
-                                                       "bbox": (xs[column], ys[row], xs[column + 1], ys[row + 1]), "missing": True})
+                            if (row, column) in occupied:
+                                continue
+
+                            gap = (xs[column], ys[row], xs[column + 1], ys[row + 1])
+                            missing = True
+
+                            if isolated and row in supported_rows and column in supported_columns:
+                                inside = [(char, x, y) for char, x, y in centers
+                                          if gap[0] <= x <= gap[2] and gap[1] <= y <= gap[3]]
+
+                                # 경계에 걸려 다른 셀에 배정되거나 캡션으로 소비될 문자를 근거로 삼지 않는다.
+                                if inside and all(
+                                    gap[0] < x < gap[2] and gap[1] < y < gap[3] and char.id not in caption_ids
+                                    and not any(cell and cell[0] <= x <= cell[2] and cell[1] <= y <= cell[3]
+                                                for cell in region["cells"]) for char, x, y in inside
+                                ):
+                                    missing = not _has_cell_border(gap, tuple(char for char, _, _ in inside), page.edges)
+
+                            region["grid"].append({"row": row, "column": column, "rowspan": 1, "colspan": 1,
+                                                   "bbox": gap, "missing": missing})
 
                 if grid_failed or any(cell["missing"] for cell in region["grid"]):
                     draft_issues.append(("TABLE_GRID", (Fragment(page.number, box, (), "", "evidence", None),),
                                          copy.deepcopy(tuple(region["candidates"])), ()))
                     region["uncertain"] = True
-
-                region["unknown"] = grid_failed or region["rows"] == region["columns"] == 1 or any(
-                    edge.orientation == "other" and edge.bbox not in corner_edges
-                    and box[0] <= edge.bbox[0] and box[1] <= edge.bbox[1]
-                    and edge.bbox[2] <= box[2] and edge.bbox[3] <= box[3] for edge in page.edges)
 
             if region["unknown"]:
                 region["uncertain"] = True
@@ -1133,6 +1209,66 @@ def compose_document(
                            and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
                            and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3])
             region["chars"] = native
+            caption = region["caption"]
+
+            # 선과 표 후보가 충돌한 임시 표만 재판정한다. 원래 후보와 종류 확인 지적은 유지한다.
+            if (
+                region["kind"] == "table" and region["unknown"] and not region["cells"]
+                and caption is not None and region["parent"] is None
+                and not any(child["parent"] == region_index for child in regions)
+                and any(candidate.get("cells") for candidate in region["candidates"])
+                and any(candidate.get("edges") for candidate in region["candidates"])
+                and not any(candidate.get("image_ids") for candidate in region["candidates"])
+                and not table_failed
+                and native and all(char.rotation == 0 for char in native)
+            ):
+                title = caption["run"].text
+                key = caption["key"]
+                labels = [line for line in build_lines(page.number, native) if line.text.strip()]
+                example = re.search(r"\bexample\s*:\s*([a-z]\w*)\s*=\s*\d+\b", title, re.IGNORECASE)
+
+                if key and key[0] == "figure" and example and len(labels) >= 3:
+                    # 눈금 위의 수열과 아래에 반복되는 구간 이름이 캡션의 변수와 대응해야 한다.
+                    ticks = labels[0].text.split()
+                    numbers = [int(token) for token in ticks if re.fullmatch(r"[0-9]{1,20}", token)]
+                    spans = [word for line in labels[1:] for word in line.text.split() if word not in (".", "...", "…")]
+
+                    if (
+                        len(numbers) >= 4 and len(numbers) < len(ticks)
+                        and all(re.fullmatch(r"[0-9]{1,20}|\.{1,3}|…", token) for token in ticks)
+                        and all(a < b for a, b in zip(numbers, numbers[1:]))
+                        and len(spans) >= 2 and set(spans) == {example[1]}
+                        and all(line.bbox[1] >= labels[0].bbox[3] for line in labels[1:])
+                        and max(line.bbox[1] for line in labels[1:]) - min(line.bbox[1] for line in labels[1:]) <= 1
+                    ):
+                        region["kind"] = "figure"
+
+                if (
+                    (key is None or key[0] == "figure") and re.search(r"\b(flow|sequence)\b", title, re.IGNORECASE)
+                    and len(labels) >= 6 and [line.text.strip().casefold() for line in labels[:2]] == ["requester", "responder"]
+                    and abs(labels[0].bbox[1] - labels[1].bbox[1]) <= 1
+                ):
+                    left, right = [(line.bbox[0] + line.bbox[2]) / 2 for line in labels[:2]]
+                    messages = [line.bbox for line in labels[2:] if re.fullmatch(r"[A-Z][A-Z0-9_]+", line.text.strip())
+                                and left < line.bbox[0] < line.bbox[2] < right]
+                    slants = [edge.bbox for edge in page.edges if edge.orientation == "other"
+                              and box[0] <= edge.bbox[0] < edge.bbox[2] <= box[2]
+                              and box[1] <= edge.bbox[1] < edge.bbox[3] <= box[3]
+                              and edge.bbox[2] - edge.bbox[0] <= .1 * (right - left)
+                              and .25 * (edge.bbox[2] - edge.bbox[0]) <= edge.bbox[3] - edge.bbox[1]
+                              <= .75 * (edge.bbox[2] - edge.bbox[0])]
+
+                    # 사선 쌍의 접점과 메시지가 같은 높이에 놓이는지 두 참여자 쪽에서 각각 확인한다.
+                    heads = [(a, c, d) for a, b, c, d in slants
+                             if any(abs(a - x) <= .1 and abs(c - z) <= .1 and abs(d - y) <= .1 and b < y and d < end
+                                    for x, y, z, end in slants)]
+
+                    if all(len({message[1] for message in messages
+                                if any(a - .05 * (right - left) <= side <= c + .05 * (right - left)
+                                       and message[1] <= y <= message[3] for a, c, y in heads)}) >= 2
+                           for side in (left, right)):
+                        region["kind"] = "figure"
+
             char_ids = () if region["kind"] == "figure" else tuple(char.id for char in native)
             region["id"] = "element:" + hashlib.sha256(json.dumps(
                 {"doc_id": layout.doc_id, "kind": region["kind"], "first_page": page.number,
@@ -1344,7 +1480,62 @@ def compose_document(
             else:
                 remaining_lines.extend(build_lines(page.number, chars))
 
-        # 본문 배경이 확인된 같은 행만 원래 좌표·문자 순서로 다시 묶는다.
+        # 본문 안에서 고정폭 식별자만 글꼴 기준선 차이로 별도 줄이 된 경우를 찾는다.
+        original_ids = {line.id for line in original_lines}
+        prose = [line for line in remaining_lines if line.id in original_ids and not line.caption
+                 and line.rotation == 0 and line.text.strip() and ownership[line.bbox][1] == "section"
+                 and ownership[line.bbox][2] is not None]
+        identifier_ids = set()
+        separate_lines = set()
+
+        for token in prose:
+            if not re.fullmatch(r"[a-zA-Z_]\w*", token.text) or not all(
+                re.search(r"courier|mono|consolas", char.font, re.IGNORECASE) for char in token.chars
+            ):
+                continue
+
+            x0, y0, x1, y1 = token.bbox
+            neighbors = [line for line in remaining_lines if line is not token and line.text.strip()
+                         and min(y1, line.bbox[3]) - max(y0, line.bbox[1]) >= .6 * min(y1 - y0, line.bbox[3] - line.bbox[1])]
+            before = [line for line in neighbors if -.1 <= x0 - line.bbox[2] <= .25 * min(line.size, token.size)]
+            after = [line for line in neighbors if -.1 <= line.bbox[0] - x1 <= .25 * min(line.size, token.size)]
+
+            if len(before) != 1 or len(after) != 1:
+                continue
+
+            prefix, suffix = before[0], after[0]
+
+            if (
+                prefix in prose and suffix in prose
+                and ownership[prefix.bbox] == ownership[token.bbox] == ownership[suffix.bbox]
+                and abs(prefix.bbox[1] - suffix.bbox[1]) <= .5
+                and prefix.chars[-1].text.isspace() and suffix.chars[0].text.isspace()
+                and prefix.chars[-1].font == suffix.chars[0].font != token.chars[0].font
+                and not any(line is not prefix and line is not suffix
+                            and line.bbox[0] <= suffix.bbox[2] + .25 * min(line.size, suffix.size)
+                            and prefix.bbox[0] <= line.bbox[2] + .25 * min(line.size, prefix.size) for line in neighbors)
+            ):
+                triple = (prefix, token, suffix)
+                ids = {char.id for line in triple for char in line.chars}
+
+                if any(ids & row for row in inline_rows):
+                    continue
+
+                identifier_ids.update(token.fragment.char_ids)
+                inline_rows.append(ids)
+
+                # 합치기 전의 짧은 조각과 겹쳐 분리됐던 이웃 줄도 문단 경계를 유지한다.
+                for line in remaining_lines:
+                    if line.rotation != 0:
+                        continue
+
+                    a = line.bbox
+
+                    if any(max(a[1], b[1]) < min(a[3], b[3]) and (a[2] < b[0] or b[2] < a[0])
+                           for b in (part.bbox for part in triple)):
+                        separate_lines.add(line.id)
+
+        # 본문 배경 또는 식별자의 양쪽 경계가 확인된 행을 원래 좌표·문자 순서로 다시 묶는다.
         while inline_rows:
             row_ids = inline_rows.pop(0)
             changed = True
@@ -1397,6 +1588,10 @@ def compose_document(
             row_line = Line(identifier, text, box, chars, fragment, tuple(maps), float(median(char.size for char in chars)),
                             sum("bold" in char.font.lower() for char in chars) * 2 >= len(chars), False, 0)
             ownership[box] = ownership[row_lines[0].bbox]
+
+            if row_ids & identifier_ids:
+                separate_lines.add(row_line.id)
+
             replaced_ids = {line.id for line in row_lines}
             remaining_lines = [line for line in remaining_lines if line.id not in replaced_ids] + [row_line]
 
@@ -1434,7 +1629,7 @@ def compose_document(
                            180: (-right, -bottom, -left, -top), 270: (top, -right, bottom, -left),
                            None: (left, top, right, bottom)}[line.rotation]
             text_candidates.append({"line": line, "kind": kind, "marker": marker, "owner": owner_data,
-                                    "reading": reading_box, "column": False})
+                                    "reading": reading_box, "column": line.id in separate_lines})
 
         column_edges = []
 
@@ -1463,6 +1658,11 @@ def compose_document(
                         changed = True
 
             component_lines = [text_candidates[index]["line"] for index in component]
+
+            # 공백 줄의 원문과 분리는 유지하되 읽기 순서를 비교할 두 줄이 있어야 지적한다.
+            if sum(bool(line.text.strip()) for line in component_lines) < 2:
+                continue
+
             draft_issues.append(("COLUMN_LAYOUT", tuple(line.fragment for line in component_lines),
                                  tuple(asdict(line) for line in component_lines), ()))
 

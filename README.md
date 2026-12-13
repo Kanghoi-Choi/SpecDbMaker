@@ -62,6 +62,14 @@ assets = render_regions(source.source_bytes, document.asset_requests)
 
 `parse_document`는 규격별 구성과 무결성 검사를 포함한다. 반환된 `document.issues`와 요소·셀의 상태를 함께 확인한다. 영역 생성의 부분 실패는 각 `AssetResult`의 `data`·`issue`에 남으며, 이 호출은 결과를 파일로 저장하지 않는다.
 
+## 표와 그림 검토
+
+- 표 후보에서 빠진 칸은 같은 행·열의 단일 셀, 닫힌 테두리, 원문 문자가 함께 확인될 때 복원한다. PDF에 공백 문자만 있는 칸도 `present`가 될 수 있다. 추출 문자가 없는 정상 칸은 `empty`, 판독 근거가 부족한 칸은 `unread`다.
+- 표와 선 도형이 겹쳐 격자를 정할 수 없는 경우에는 캡션과 원문 배치를 함께 본다. 요청·응답 흐름도와 숫자 눈금 그림의 근거가 있으면 그림으로 저장하고, `ELEMENT_KIND_CONFIRM`을 남긴다. 그림의 영역 PDF·PNG와 `role="evidence"`인 원문 조각을 대조할 수 있다.
+- 본문에 삽입된 고정폭 식별자 때문에 갈라진 행은 양쪽 공백·글꼴·좌표가 맞을 때 다시 연결한다. 공백만 있는 줄도 보존하며, 읽기 순서를 비교할 비공백 줄이 두 개 이상인 경우에 다단 검토 지적을 남긴다.
+
+자세한 판정 기준은 [docs/design/01-src/01-spec_parser/04-structure/02-compose/01-compose_document/design.md](docs/design/01-src/01-spec_parser/04-structure/02-compose/01-compose_document/design.md)에 있다.
+
 ## 대상 규격
 
 | 규격 | 지원 시작 버전 |
