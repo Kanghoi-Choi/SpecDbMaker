@@ -90,6 +90,7 @@ StoredSnapshot.source_bytes에는 load_bundle이 읽고 검증한 원본 바이�
 
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
+| [../../../01-types/58-check_snapshot_records/design.md](../../../01-types/58-check_snapshot_records/design.md) | 기록 형식 검사 | 계약·선언 준비 후 구현 및 검증 통과 | 착수 전에는 계약·선언, 실제 연결 검증 전에는 검증 통과 |
 | `spec_parser.types.AssetResult`: [../../../01-types/13-assetresult/design.md](../../../01-types/13-assetresult/design.md) | 영역 한 형식의 생성 결과 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Snapshot`: [../../../01-types/44-snapshot/design.md](../../../01-types/44-snapshot/design.md) | 한 버전의 문서와 검수 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.StoredSnapshot`: [../../../01-types/45-storedsnapshot/design.md](../../../01-types/45-storedsnapshot/design.md) | 저장 계층이 읽거나 게시한 버전 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
@@ -106,6 +107,8 @@ StoredSnapshot.source_bytes에는 load_bundle이 읽고 검증한 원본 바이�
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 
 ## 상세 동작
+
+1단계 문서 검사 후 공통 검사를 수행한다. 실패는 STORE_INTEGRITY로 변환한다.
 
 1. 인자 조합·JSON 직렬화 가능성·AssetResult 중복 키를 검사한다. validate_document(snapshot.document)를 호출하고 StructureError면 STORE_INTEGRITY다. Snapshot의 필드와 기록은 읽기 계약의 필드·타입을 검사한다. 지적 반환은 여기서 내용을 바꾸지 않는다.
 2. 생성이면 부모가 존재하고 bundle_dir가 없는지 확인한 뒤 mkdir(exist_ok=False)한다. snapshots·assets·.pending을 만든다. 기존 결과면 해당 폴더가 존재해야 한다. 경로의 링크·reparse point와 묶음 밖 이동은 거부한다.

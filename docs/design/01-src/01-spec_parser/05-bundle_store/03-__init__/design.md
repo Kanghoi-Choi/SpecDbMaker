@@ -41,10 +41,10 @@
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | pathlib.Path | Python 3.12 표준 라이브러리 | 항상·실행용 | 경로 타입·입력 검사 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
+| hashlib | Python 표준 라이브러리 | 항상·실행용 | 최초 원본 해시 검사 |
 | load_bundle | `spec_parser.bundle_store.load`: [../01-load/design.md](../01-load/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | publish_bundle | `spec_parser.bundle_store.publish`: [../02-publish/design.md](../02-publish/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
-| StoredSnapshot, AssetResult, Snapshot, SourceDocument, StoreError | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| AssetResult, DocumentData, Snapshot, SourceDocument, StoreError, StoredSnapshot | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 

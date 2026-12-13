@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../src/spec_parser/types.py](../../../../../src/spec_parser/types.py)
 - 역할: 공통 자료형·예외 선언 및 직렬화 계산 계약
 - 모듈: `spec_parser.types`.
-- 직접 구현하는 범위: 하위 선언의 배치·import·파일 계약.
+- 직접 구현하는 범위: 자료형과 공통 기록 검사 함수의 배치·import·파일 계약.
 - 하위가 담당하는 범위: 아래 함수·자료형·클래스의 계약과 내부 처리.
 
 ## 범위·전제·실행 환경
@@ -94,12 +94,14 @@ C·H·N·K는 설계의 계산식 표기이며 그 이름의 함수 선언을 �
 | `ApprovalError` | code·details로 전달하는 ApprovalError 예외 | [55-approvalerror/design.md](55-approvalerror/design.md) | 직접 정의 |
 | `ParsingRules` | 규격별 파서가 공통 구조 처리에 전달하는 불변 판독 설정 | [56-parsingrules/design.md](56-parsingrules/design.md) | 직접 정의 |
 | `TextRun` | 공통 줄 연결이 생성하는 문자열·원문 조각·매핑 | [57-textrun/design.md](57-textrun/design.md) | 직접 정의 |
+| `check_snapshot_records` | 스냅숏의 지적·검수·사람 처리 기록 형식 검사 | [58-check_snapshot_records/design.md](58-check_snapshot_records/design.md) | 직접 정의 |
 
 ## import·참조
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | dataclasses.dataclass; pathlib.Path; typing.Literal, TypedDict, NotRequired | Python 3.12 표준 라이브러리 | 항상·실행용 | 자료 선언 |
+| hashlib, json, math, re, urllib.parse.urlsplit | Python 3.12 표준 라이브러리 | 항상·실행용 | 지적 해시·유한수·정책 형식 검사 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -205,6 +207,7 @@ bytes·Path는 JSON 값이 아니므로 직접 직렬화하지 않는다. 원본
 | 55 `ApprovalError` | 클래스 | code·details로 전달하는 ApprovalError 예외 | [55-approvalerror/design.md](55-approvalerror/design.md) | [../../../../../src/spec_parser/types.py](../../../../../src/spec_parser/types.py) |
 | 56 `ParsingRules` | 자료형(dataclass) | 규격별 파서가 공통 구조 처리에 전달하는 불변 판독 설정 | [56-parsingrules/design.md](56-parsingrules/design.md) | [../../../../../src/spec_parser/types.py](../../../../../src/spec_parser/types.py) |
 | 57 `TextRun` | 자료형(dataclass) | 공통 줄 연결이 생성하는 문자열·원문 조각·매핑 | [57-textrun/design.md](57-textrun/design.md) | [../../../../../src/spec_parser/types.py](../../../../../src/spec_parser/types.py) |
+| 58 `check_snapshot_records` | 함수 | 저장과 상태 계산이 공유하는 기록 형식 검사 | [58-check_snapshot_records/design.md](58-check_snapshot_records/design.md) | [../../../../../src/spec_parser/types.py](../../../../../src/spec_parser/types.py) |
 
 ## 검증
 

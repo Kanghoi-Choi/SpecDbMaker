@@ -70,6 +70,7 @@ def evaluate(snapshot: Snapshot) -> Assessment:
 
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
+| [../../../01-types/58-check_snapshot_records/design.md](../../../01-types/58-check_snapshot_records/design.md) | 기록 형식 검사 | 계약·선언 준비 후 구현 및 검증 통과 | 착수 전에는 계약·선언, 실제 연결 검증 전에는 검증 통과 |
 | `spec_parser.types.Issue`: [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md) | 확인이 필요한 항목 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Section`: [../../../01-types/24-section/design.md](../../../01-types/24-section/design.md) | 문서 섹션과 전체 경로 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.PageData`: [../../../01-types/26-pagedata/design.md](../../../01-types/26-pagedata/design.md) | 구조화한 페이지 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
@@ -88,11 +89,13 @@ def evaluate(snapshot: Snapshot) -> Assessment:
 
 ## 상세 동작
 
+1단계 필드 검사에서 공통 검사를 수행한다. 실패는 ReviewError의 INTEGRITY로 변환한다.
+
 1. 필드 타입·고유 Issue ID를 검사하고 spec_parser.structure.validate_document(document)를 호출한다. 이 호출은 무결성 위반 시 StructureError이며 미확정 상태는 Issue 튜플을 반환한다. 무결성 위반은 ReviewError("INTEGRITY",details)로 변환한다. 반환 지적은 snapshot.issues와 합쳐 판정에만 사용하며 원본을 바꾸지 않는다.
 2. 내용 D는 document에서 issues만 제거한 정규 JSON 객체다. document_hash=H(D). 지적·응답이 새로 생겼다는 이유로 문서 내용 해시를 바꾸지 않는다.
 3. element의 원문 페이지 집합은 자신의 fragments·caption에 사용한 fragments·셀 fragments를 모두 합친 것이다. 중첩 표 부모·자식과 related_ids를 양방향 인접 관계로 만든다. ID 오름차순 BFS로 방문 집합이 더 늘지 않을 때까지 관계 폐쇄를 구한다. 없는 과거 ID는 폐쇄에 넣지 않는다.
 4. target=true인 모든 Page마다 page:{number} 단위를 만든다. 시작 요소는 그 페이지에 원문 조각이 하나라도 있는 요소다. merge≠null이고 원문 페이지가 2개 이상인 요소마다 merge:{id} 단위도 만든다. 중첩 표도 자신의 merge가 있으면 별도 단위다.
-5. 각 단위는 시작 요소의 관계 폐쇄를 포함한다. Unit.pages는 시작 페이지와 폐쇄 요소의 원문 페이지의 합집합, element_ids는 폐쇄 ID 오름차순이다. payload={doc_id,spec,scope,pages,sections,elements,asset_requests}다. pages는 해당 PageData 전체, sections는 요소 소속과 그 path의 모든 Section, elements는 폐쇄 전체, asset_requests는 해당 그림의 요청이다. 섹션 support에 포함된 다른 페이지의 목차·북마크 근거도 sections 안에 남는다.
+5. 각 단위는 시작 요소의 관계 폐쇄를 포함한다. Unit.pages는 시작 페이지와 폐쇄 요소의 원문 페이지의 합집합, element_ids는 폐쇄 ID 오름차순이다. payload={doc_id,spec,scope,pages,sections,elements,asset_requests}다. pages는 해당 PageData 전체, sections는 요소 소속과 그 path의 모든 Section, elements는 폐쇄 전체, asset_requests는 해당 그림의 요청이다. payload의 각 배열은 DocumentData의 원래 순서를 유지한다. 섹션 support에 포함된 다른 페이지의 목차·북마크 근거도 sections 안에 남는다.
 6. Unit.content_hash=H(payload). page 단위는 번호순, merge 단위는 ID순으로 뒤에 붙인다. 단위 payload는 한 페이지의 글자만 잘라 버리지 않으며 합쳐진 요소·관계의 전체 정보를 포함한다.
 7. policy_hash=H(review_policy)이며 null이면 유효 성공은 없다. 단위마다 (unit_id,content_hash,policy_hash)가 같은 status=success 기록 중 배열 인덱스가 가장 큰 것을 선택한다. 성공은 failure_code=null,response가 객체이며 findings가 snapshot.issues에 같은 내용으로 존재해야 한다. 모순이면 ReviewError("INTEGRITY"). 성공이 없으면 missing_unit_ids에 넣는다. 같은 키의 failed 기록이 있으면 "review_failed:"+H({unit_id,content_hash,policy_hash})를 열린 실패 ID로 넣는다. 과거 내용·정책에만 해당하는 실패는 현재 실패로 세지 않는다.
 8. 각 Issue의 영향 단위는 targets의 페이지를 포함하거나 대상 ID를 element_ids·section ID에 포함하는 Unit들이다. 삭제된 ID의 경우 Issue.evidence.fragments와 같은 지적에 기록된 원문 위치의 페이지를 사용한다. 아무 단위에도 대응하지 않으면 전체 Unit을 영향 범위로 삼는다. binding(issue)=H({issue_id,units:[{id,content_hash}],targets:[대상 ID의 현재 객체 또는 null],scope}). 배열은 ID순이다.
@@ -104,7 +107,7 @@ def evaluate(snapshot: Snapshot) -> Assessment:
 
 ### 공통 오류 처리·자원 정리
 
-- 입력·참조·성공 기록 모순은 ReviewError("INTEGRITY"). 미검수·실패·미확정·미승인은 예외가 아니라 Assessment다.
+- 입력·참조·성공 기록 모순, UTF-8 변환 실패와 중첩 깊이로 인한 정규 JSON 구성 실패는 ReviewError("INTEGRITY")로 전달한다. 미검수·실패·미확정·미승인은 Assessment에 반영한다.
 - 순회는 유한 배열이며 관계 폐쇄는 방문 ID가 더 늘지 않을 때 종료한다. 입력의 과거 기록은 삭제하지 않는다.
 
 ## 검증

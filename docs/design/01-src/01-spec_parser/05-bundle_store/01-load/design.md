@@ -38,11 +38,11 @@
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
-| pathlib.Path; json; hashlib; stat; os | Python 표준 라이브러리 | 항상·실행용 | 저장 읽기·경로·해시 검사 |
-| pathlib.Path | Python 3.12 표준 라이브러리 | 항상·실행용 | 경로 타입·입력 검사 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
+| check_snapshot_records | [../../01-types/58-check_snapshot_records/design.md](../../01-types/58-check_snapshot_records/design.md) | 항상·실행용 | 스냅숏 기록 형식 검사 |
+| pathlib.Path, json, hashlib, re, stat | Python 표준 라이브러리 | 항상·실행용 | 파일 종류·경로·정규 바이트·해시 검사 |
+| dataclasses.fields, is_dataclass, types.UnionType, typing.TypeAliasType, get_args, get_origin, get_type_hints | Python 표준 라이브러리 | 항상·실행용 | 필드 선언에 따른 자료형 복원 |
 | validate_document | `spec_parser.structure`: [../../04-structure/04-__init__/design.md](../../04-structure/04-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
-| Issue, Snapshot, StoredSnapshot, Envelope, StoreError, AssetEntry, Current | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| DocumentData, Element, FigureContent, TableContent, TextContent, Snapshot, StoredSnapshot, StoreError, StructureError | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 

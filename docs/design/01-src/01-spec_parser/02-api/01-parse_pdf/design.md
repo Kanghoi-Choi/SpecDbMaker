@@ -117,13 +117,15 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 2. stage=input에서 structure.resolve_profile(spec)를 호출하고 반환 튜플의 두 번째 값인 scope를 사용한다. 미등록 버전이면 PDF를 읽기 전에 INVALID_INPUT으로 반환한다.
 3. pdf_source.read_pdf(source_path)를 호출해 source에 저장한다.
 4. structure.parse_document(source, spec, scope)를 호출해 document에 저장한다.
-5. document.asset_requests를 pdf_source.render_regions(source.source_bytes, ...)에 전달한다. document.issues와 자료 실패의 issue를 최초 Snapshot.issues에 결합한다.
+5. document.asset_requests를 pdf_source.render_regions(source.source_bytes, ...)에 전달한다. document.issues와 자료 실패의 issue를 최초 Snapshot.issues에 ID순으로 결합한다. 같은 ID와 내용은 한 번만 남긴다. 같은 ID에 다른 내용이 있으면 assets 단계에서 STRUCTURE_FAILED로 반환하고 저장하지 않는다.
 6. document와 지적, 빈 검수·사람 처리 기록, approval=null, review_policy=null로 최초 Snapshot을 만든다. review.state_of(snapshot)를 저장 전에 계산한다.
 7. bundle_store.create_bundle(output_dir, source, snapshot, assets)를 호출한다.
-8. 미리 계산한 상태와 저장 결과를 반환한다. 미해결 지적이 있으면 partial, 없으면 ok다. 검수 전이므로 최종 approved가 아니다.
+8. 미리 계산한 상태와 저장 후 다시 읽은 버전 ID·문서·묶음 경로를 반환한다. 최초 상태가 needs_correction이면 partial, needs_review이면 ok다. 검수 전이므로 최종 approved가 아니다.
 9. 메모리의 source·렌더링 자료 참조를 해제하고 종료한다.
 
 ### 공통 오류 처리·자원 정리
+
+- 하위 계약의 예외는 Error.details의 code와 details에 하위 코드·세부 정보를 담는다. 게시 여부가 불명확하면 Error.details의 commit_state에도 unknown을 기록한다. 예상 밖의 예외는 예외 문자열을 노출하지 않고 INTERNAL_ERROR와 빈 세부 정보로 반환한다.
 
 - PDF·페이지·비트맵·파일·HTTP 연결은 소유한 하위 작업의 finally에서 닫는다. 부모는 열린 자원 대신 값과 바이트를 전달한다.
 - 부모의 base·source·document·delta·candidate는 호출 지역 상태이며 다른 호출과 공유하지 않는다.
