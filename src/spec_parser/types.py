@@ -348,6 +348,31 @@ class Assessment:
 
 
 @dataclass(frozen=True, slots=True)
+class Change:
+    collection: Literal["sections", "elements", "pages", "asset_requests"]
+    op: Literal["put", "delete"]
+    key: str | int
+    value: Section | Element | PageData | RegionRequest | None
+
+
+@dataclass(frozen=True, slots=True)
+class Resolution:
+    issue_id: str
+    action: Literal["fixed", "rejected"]
+    reason: str
+    evidence: tuple[Fragment, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CorrectionSet:
+    schema_version: Literal[1]
+    expected_snapshot_id: str
+    actor: str
+    changes: tuple[Change, ...]
+    resolutions: tuple[Resolution, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Snapshot:
     document: DocumentData
     issues: tuple[Issue, ...]
@@ -431,6 +456,16 @@ class StoreError(Exception):
 
 
 class ReviewError(Exception):
+    code: str
+    details: dict[str, JsonValue]
+
+    def __init__(self, code: str, details: dict[str, JsonValue]) -> None:
+        self.code = code
+        self.details = details
+        super().__init__(code)
+
+
+class CorrectionError(Exception):
     code: str
     details: dict[str, JsonValue]
 

@@ -99,6 +99,8 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 | `api.py`: [../design.md](../design.md) | 파싱·검수·수정·승인 공개 함수 연결 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Error`: [../../01-types/46-error/design.md](../../01-types/46-error/design.md) | 공개 작업 실패 정보 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `types.py`: [../../01-types/design.md](../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../05-_error_outcome/design.md](../05-_error_outcome/design.md) | 하위 예외를 공개 실패 결과로 변환 | 계약과 선언 | 구현 착수 전 |
+| [../05-_error_outcome/design.md](../05-_error_outcome/design.md) | 오류 단계·공개 코드·저장 불명 표시 대조 | 구현 완료·검증 통과 | 실제 연결 검증 전 |
 | `spec_parser.structure.resolve_profile`: [../../04-structure/06-parsers/09-resolve_profile/design.md](../../04-structure/06-parsers/09-resolve_profile/design.md) | 등록된 처리 범위 조회 | 계약 확정·선언 준비 | 구현 착수 전 |
 | `spec_parser.structure.resolve_profile`: [../../04-structure/06-parsers/09-resolve_profile/design.md](../../04-structure/06-parsers/09-resolve_profile/design.md) | 실제 조회 반환·오류 대조 | 구현 완료·검증 통과 | 실제 연결 검증 전 |
 

@@ -66,6 +66,9 @@
 | --- | --- | --- | --- |
 | pdf_source, structure, bundle_store, review | from . import pdf_source, structure, bundle_store, review | 항상·실행용 | 공개 작업 연결 |
 | pathlib.Path | Python 3.12 표준 라이브러리 | 항상·실행용 | 경로 타입·입력 검사 |
+| math, types.UnionType, typing.Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints | Python 3.12 표준 라이브러리 | 항상·실행용 | 수정 JSON의 유한수 및 중첩 필드 복원 |
+| Change, PageData, RegionRequest, Section, Element, TextContent, TableContent, FigureContent | [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 컬렉션과 요소 종류에 따른 수정 값 복원 |
+| Change, Section, Element, PageData, RegionRequest, FigureContent, TableContent, TextContent | [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 수정 컬렉션과 요소 종류에 따른 계약 선택 |
 | json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
 | DocumentSpec, Snapshot, Outcome, Error, ReviewConfig, ApprovalRequest, ScopePolicy, CorrectionSet, StructureError, StoreError, ReviewError, CorrectionError, ApprovalError | `spec_parser.types`: [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | read_pdf, render_regions | `spec_parser.pdf_source`: [../03-pdf_source/03-__init__/design.md](../03-pdf_source/03-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
@@ -84,6 +87,7 @@
 | 02 `spec_parser.api.review_pdf` | 함수 | review_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [02-review_pdf/design.md](02-review_pdf/design.md) | [../../../../../src/spec_parser/api.py](../../../../../src/spec_parser/api.py) |
 | 03 `spec_parser.api.apply_corrections` | 함수 | apply_corrections 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [03-apply_corrections/design.md](03-apply_corrections/design.md) | [../../../../../src/spec_parser/api.py](../../../../../src/spec_parser/api.py) |
 | 04 `spec_parser.api.approve_pdf` | 함수 | approve_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [04-approve_pdf/design.md](04-approve_pdf/design.md) | [../../../../../src/spec_parser/api.py](../../../../../src/spec_parser/api.py) |
+| 05 `spec_parser.api._error_outcome` | 함수 | 공통 오류 변환 계약에 따라 실패 결과를 구성한다. | [05-_error_outcome/design.md](05-_error_outcome/design.md) | [../../../../../src/spec_parser/api.py](../../../../../src/spec_parser/api.py) |
 
 ## 사용 대상과 선행 조건
 

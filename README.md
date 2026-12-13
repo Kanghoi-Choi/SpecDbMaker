@@ -10,7 +10,7 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 
 방향별 줄·원문 매핑, 배치·문서 구성·무결성 검사와 7종 규격 파서를 [src/spec_parser/structure](src/spec_parser/structure)에 구현했다. resolve_profile은 등록된 56개 규격·버전 조합의 규칙·범위를 조회하고, parse_document는 그 범위로 구조를 구성하며, validate_document는 구조 무결성과 현재 미확정 상태를 검사한다. 별도 에이전트가 하위 계약과 대표 7종 1,303쪽의 공개 파싱·무결성을 검증했다. 원문 상세 대조·영역 생성 결과와 미확정 항목은 `.work/`의 로컬 검토 자료에 기록한다. 이 검증은 모든 지원판이나 전체 페이지의 의미 정확성을 보증하지 않는다.
 
-[src/spec_parser/api.py](src/spec_parser/api.py)의 `parse_pdf`는 원문 추출과 구조 구성, 영역 생성, 검수 상태 계산, 첫 저장을 연결한다. [src/spec_parser/bundle_store](src/spec_parser/bundle_store)는 저장과 재읽기를, [src/spec_parser/review](src/spec_parser/review)는 문서와 기록에 따른 검수 상태 계산을 담당한다. AI 검수 실행, 사람 수정·승인 요청 처리, requirement 선별·분리·ID 부여는 후속 범위다.
+[src/spec_parser/api.py](src/spec_parser/api.py)의 `parse_pdf`는 원문 추출과 구조 구성, 영역 생성, 검수 상태 계산, 첫 저장을 연결한다. `apply_corrections`는 사람이 검토한 수정 파일을 저장 묶음의 다음 세대에 반영한다. [src/spec_parser/bundle_store](src/spec_parser/bundle_store)는 저장과 재읽기를, [src/spec_parser/review](src/spec_parser/review)는 검수 상태 계산과 수정 검사를 담당한다. AI 검수 실행, 사람 승인, requirement 선별·분리·ID 부여는 후속 범위다.
 
 ## PDF 파싱과 저장
 
@@ -41,6 +41,37 @@ else:
 - `error`이면 반환된 버전·문서·상태는 비어 있다. 저장 실패 시 새 폴더가 남을 수 있다. `error.details.get("commit_state") == "unknown"`이면 게시 여부가 불확실하므로 해당 폴더의 `read_bundle` 결과를 먼저 확인한다.
 - `CURRENT`는 현재 세대의 `snapshots/` 아래 JSON을 가리킨다. `read_bundle`은 이 포인터와 `source.pdf`, 스냅숏, `assets/` 자료의 경로와 해시를 검사한다. 읽기 실패는 `StoreError`로 전달한다.
 - 기존 묶음에 추가 저장할 때는 `commit_snapshot`에 읽어 둔 버전 ID를 전달한다. 쓰기 잠금 경합은 `STORE_BUSY`, 기준 버전 불일치는 `STALE_SNAPSHOT`으로 구분한다. 이전 세대는 보존한다.
+
+## 사람의 수정 반영
+
+저장 묶음의 `snapshot_id`를 기준으로 [docs/design/01-src/01-spec_parser/01-types/42-correctionset/design.md](docs/design/01-src/01-spec_parser/01-types/42-correctionset/design.md)에 맞춘 UTF-8 JSON 파일을 작성한다. 아래 예시는 사람이 원문과 대조한 첫 쪽의 인쇄 번호를 변경한다. 실제 값과 작업자 이름을 확인한 뒤 실행한다.
+
+```python
+import json
+from dataclasses import asdict, replace
+from pathlib import Path
+
+from spec_parser.api import apply_corrections
+from spec_parser.bundle_store import read_bundle
+from spec_parser.types import Change, CorrectionSet
+
+bundle = Path(".work/opal-result").resolve()
+base = read_bundle(bundle)
+page = replace(base.snapshot.document.pages[0], printed_label="i")
+change = Change("pages", "put", page.number, page)
+request = CorrectionSet(1, base.snapshot_id, "검토자 이름", (change,), ())
+path = Path(".work/page-correction.json").resolve()
+
+with path.open("x", encoding="utf-8") as file:
+    json.dump(asdict(request), file, ensure_ascii=False, allow_nan=False, indent=2)
+
+result = apply_corrections(bundle, path)
+print(result.outcome, result.snapshot_id, result.state, result.error)
+```
+
+- `put`은 전체 객체를 받고 `delete`의 값은 `null`이다. 페이지·섹션·요소·영역 요청과 지적 처리 중 하나라도 잘못되면 파일 전체를 반영하지 않는다. 새 ID와 그림·표 전환, 병합·분리 예시는 [docs/design/01-src/01-spec_parser/06-review/03-correct/01-apply_changes/design.md](docs/design/01-src/01-spec_parser/06-review/03-correct/01-apply_changes/design.md)에 따른다.
+- `STALE_SNAPSHOT`이면 현재 버전과 수정 파일을 다시 대조한다. 같은 영역 요청의 `put`은 PDF·PNG를 다시 만들며, 그 밖의 변경 없는 요청은 기존 세대를 유지한다. 자료 재생성만으로 지적이 해결되지는 않는다.
+- 지적을 처리할 때는 `resolutions`에 지적 ID·처리 방식·이유와 원문 근거를 넣는다. `partial`은 미해결 지적이 남은 상태다. 내용이나 사람 처리 기록을 변경하면 기존 승인이 해제된다.
 
 ## 하위 패키지 사용
 

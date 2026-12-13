@@ -1,12 +1,49 @@
-"""규격 PDF를 파싱하고 최초 검수 상태와 저장 결과를 반환한다."""
+"""규격 PDF를 파싱하고 저장된 문서에 대한 작업을 조정한다."""
 
 from __future__ import annotations
 
+import json
+import math
+from dataclasses import is_dataclass
 from pathlib import Path
+from types import UnionType
+from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
 from . import bundle_store, pdf_source, review, structure
 from .pdf_source.read import SourceError
-from .types import DocumentSpec, Error, Outcome, ReviewError, Snapshot, StoreError, StructureError
+from .types import (
+    Change, CorrectionError, CorrectionSet, DocumentSpec, Element, Error, FigureContent, Outcome,
+    PageData, RegionRequest, ReviewError, Section, Snapshot, StoreError, StructureError,
+    TableContent, TextContent,
+)
+
+
+def _error_outcome(operation: str, stage: str, bundle_dir: str | None, exc: Exception) -> Outcome:
+    """공개 작업마다 같은 오류 코드와 저장 불명 표시를 사용한다."""
+    code = "INTERNAL_ERROR"
+    details = {}
+
+    if isinstance(exc, (SourceError, StructureError, ReviewError, StoreError, CorrectionError)):
+        details = {"code": exc.code, "details": exc.details}
+
+        if isinstance(exc, SourceError):
+            code = "ASSET_FAILED" if stage == "assets" else "SOURCE_FAILED"
+        elif isinstance(exc, StructureError):
+            code = "INVALID_INPUT" if stage == "input" and exc.code == "INVALID_INPUT" else "STRUCTURE_FAILED"
+        elif isinstance(exc, ReviewError):
+            code = "REVIEW_CONFIG_ERROR" if exc.code == "CONFIG" else "STRUCTURE_FAILED"
+        elif isinstance(exc, CorrectionError):
+            code = exc.code
+        else:
+            code = "STALE_SNAPSHOT" if exc.code == "STALE_SNAPSHOT" else "STORE_FAILED"
+
+            if exc.details.get("commit_state") == "unknown":
+                details["commit_state"] = "unknown"
+
+    # 예상 밖의 예외 문자열에는 원문·인증 정보가 들어갈 수 있다.
+    error = Error(code, stage, "요청한 작업을 완료하지 못했습니다.", details)
+
+    return Outcome(operation, "error", bundle_dir, None, None, None, error)
 
 
 def parse_pdf(source_path: Path, output_dir: Path, spec: DocumentSpec) -> Outcome:
@@ -60,24 +97,154 @@ def parse_pdf(source_path: Path, output_dir: Path, spec: DocumentSpec) -> Outcom
         outcome = "partial" if state == "needs_correction" else "ok"
 
         return Outcome(operation, outcome, str(stored.bundle_dir), stored.snapshot_id, state, stored.snapshot.document, None)
-    except (SourceError, StructureError, ReviewError, StoreError) as exc:
-        details = {"code": exc.code, "details": exc.details}
+    except Exception as exc:
+        return _error_outcome(operation, stage, bundle_dir, exc)
 
-        if isinstance(exc, SourceError):
-            code = "ASSET_FAILED" if stage == "assets" else "SOURCE_FAILED"
-        elif isinstance(exc, StructureError):
-            code = "INVALID_INPUT" if stage == "input" and exc.code == "INVALID_INPUT" else "STRUCTURE_FAILED"
-        elif isinstance(exc, ReviewError):
-            code = "REVIEW_CONFIG_ERROR" if exc.code == "CONFIG" else "STRUCTURE_FAILED"
-        else:
-            code = "STALE_SNAPSHOT" if exc.code == "STALE_SNAPSHOT" else "STORE_FAILED"
 
-            if exc.details.get("commit_state") == "unknown":
-                details["commit_state"] = "unknown"
+def apply_corrections(bundle_dir: Path, correction_path: Path) -> Outcome:
+    """사람이 지정한 버전에 수정 파일 전체를 반영하고 필요한 자료만 다시 만든다."""
+    operation = "correct"
+    stage = "input"
+    directory = None
 
-        error = Error(code, stage, message, details)
-    except Exception:
-        # 예상 밖의 예외 문자열에는 경로 등 호출자에게 노출할 수 없는 값이 들어갈 수 있다.
-        error = Error("INTERNAL_ERROR", stage, message, {})
+    try:
+        if isinstance(bundle_dir, Path) and bundle_dir.is_absolute() and "\x00" not in str(bundle_dir):
+            directory = str(bundle_dir)
 
-    return Outcome(operation, "error", bundle_dir, None, None, None, error)
+        if (
+            directory is None or not isinstance(correction_path, Path)
+            or not correction_path.is_absolute() or "\x00" in str(correction_path)
+        ):
+            error = Error("INVALID_INPUT", stage, "요청한 작업을 완료하지 못했습니다.", {})
+
+            return Outcome(operation, "error", directory, None, None, None, error)
+
+        stage = "store"
+        base = bundle_store.read_bundle(bundle_dir)
+        stage = "correct"
+
+        try:
+            # JSON 객체와 배열을 구분한 채 중복 키와 표준 밖의 수를 검사한다.
+            root = [json.loads(correction_path.read_bytes().decode("utf-8"), object_pairs_hook=tuple)]
+            pending = [(root, 0)]
+
+            while pending:
+                parent, key = pending.pop()
+                value = parent[key]
+
+                if type(value) is tuple:
+                    obj = dict(value)
+
+                    if len(obj) != len(value):
+                        raise ValueError
+
+                    parent[key] = obj
+
+                    for name in obj:
+                        name.encode("utf-8")
+                        pending.append((obj, name))
+                elif type(value) is list:
+                    pending.extend((value, index) for index in range(len(value)))
+                elif type(value) is str:
+                    value.encode("utf-8")
+                elif type(value) is float and not math.isfinite(value):
+                    raise ValueError
+
+            # 완전 객체만 허용한다. 판별 필드가 정하는 자료형을 선택하고 자식부터 복원한다.
+            schemas = {}
+            collections = {"pages": PageData, "sections": Section, "elements": Element, "asset_requests": RegionRequest}
+            stack = [(root, 0, CorrectionSet, False)]
+
+            while stack:
+                parent, key, expected, finish = stack.pop()
+                value = parent[key]
+
+                if finish:
+                    parent[key] = tuple(value) if expected is tuple else expected(**value)
+                    continue
+
+                if get_origin(expected) in (Union, UnionType) and type(None) in get_args(expected):
+                    if value is None:
+                        continue
+
+                    expected, = (part for part in get_args(expected) if part is not type(None))
+
+                if isinstance(expected, TypeAliasType):
+                    expected = expected.__value__
+
+                origin = get_origin(expected)
+                args = get_args(expected)
+
+                if is_dataclass(expected):
+                    if expected not in schemas:
+                        schemas[expected] = get_type_hints(expected)
+
+                    fields = schemas[expected]
+
+                    if type(value) is not dict or value.keys() != fields.keys():
+                        raise ValueError
+
+                    stack.append((parent, key, expected, True))
+
+                    for name, field in fields.items():
+                        if expected is Change and name == "key":
+                            field = int if value["collection"] == "pages" else str
+                        elif expected is Change and name == "value":
+                            field = type(None) if value["op"] == "delete" else collections[value["collection"]]
+                        elif expected is Element and name == "content":
+                            field = {"figure": FigureContent, "table": TableContent}.get(value["kind"], TextContent)
+
+                        stack.append((value, name, field, False))
+                elif origin is tuple:
+                    repeated = args[-1] is Ellipsis
+
+                    if type(value) is not list or not repeated and len(value) != len(args):
+                        raise ValueError
+
+                    stack.append((parent, key, tuple, True))
+                    stack.extend((value, i, args[0] if repeated else args[i], False) for i in range(len(value)))
+                elif origin is dict:
+                    if type(value) is not dict:
+                        raise ValueError
+                elif origin is Literal:
+                    if not any(type(value) is type(option) and value == option for option in args):
+                        raise ValueError
+                elif type(value) is not expected and not (expected is float and type(value) is int):
+                    raise ValueError
+
+            corrections = root[0]
+        except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError, RecursionError) as exc:
+            raise CorrectionError("INVALID_CORRECTION", {"path": "corrections", "reason": "SCHEMA"}) from exc
+
+        candidate = review.correct(base.snapshot, base.snapshot_id, corrections)
+        explicit_ids = {change.key for change in corrections.changes
+                        if change.collection == "asset_requests" and change.op == "put"}
+        previous = {request.asset_id: request for request in base.snapshot.document.asset_requests}
+        requests = tuple(request for request in candidate.document.asset_requests
+                         if request.asset_id in explicit_ids or previous.get(request.asset_id) != request)
+        assets = ()
+
+        if requests:
+            stage = "assets"
+            assets = pdf_source.render_regions(base.source_bytes, requests)
+            expected_assets = [(request.asset_id, fmt) for request in requests for fmt in request.formats]
+
+            if (
+                [(asset.asset_id, asset.format) for asset in assets] != expected_assets
+                or any(asset.issue is not None or type(asset.data) is not bytes or not asset.data for asset in assets)
+            ):
+                raise SourceError("ASSET_FAILED", {})
+
+        stage = "review"
+        state = review.state_of(candidate)
+        stored = base
+
+        if requests or candidate != base.snapshot:
+            stage = "store"
+            stored = bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, candidate, assets)
+
+        outcome = "partial" if state == "needs_correction" else "ok"
+
+        return Outcome(operation, outcome, str(stored.bundle_dir), stored.snapshot_id, state, stored.snapshot.document, None)
+    except Exception as exc:
+        return _error_outcome(operation, stage, directory, exc)

@@ -104,8 +104,8 @@ def apply_changes(snapshot: Snapshot, current_id: str, corrections: CorrectionSe
 5. 기존 Section·Element는 같은 ID를 유지한다. 새 Section의 key_seed={number:value.number,anchor:value.anchor}, 새 Element의 key_seed={kind:value.kind,first_fragment:value.fragments[0]}다. 새 key와 value.id는 정확히 "manual:"+H({expected_snapshot_id:current_id,collection,key_seed})여야 한다. 신규 Fragment는 하나 이상이다. 같은 원문 위치·종류의 새 객체 중복은 오류다.
 6. 새 asset_request의 key=value.asset_id="region:"+H({doc_id:candidate.document.doc_id,page:value.page,bbox:value.bbox})다. 기존 요청의 page·bbox가 바뀌면 기존 요청 삭제와 새 ID의 요청 추가로 표현한다. formats는 pdf·png이며 같은 요청 put도 명시적 자료 재생성 요청이다. Snapshot 값이 같아도 이 요청은 유효하다. 상위는 검증된 changes에서 요청을 읽어 렌더링·저장한다.
 7. 섹션·요소·표 셀 변경은 구조 자료 계약의 전체 객체를 받는다. content는 Element.kind에 대응해야 하며 일부 필드만 덮어쓰는 방식으로 보완하지 않는다. 표·그림 종류를 바로잡을 때도 기존 요소 ID는 유지하고 캡션 원문·fragments·maps·uncertain, 필요한 asset_requests와 pages.excluded를 함께 제출한다. 확정 그림이면 미확정 시 보관했던 내부 문자 evidence를 위치만 남기는 figure_internal 표현으로 바꾼다. 표로 고치면 잘못된 figure_internal 제외를 제거하고 셀과 원문 매핑을 제출한다. 프로그램이 캡션 명칭으로 종류를 다시 바꾸지 않는다.
-8. 병합은 이전 요소들을 delete하고 새 요소를 put한다. 새 merge.source_ids에는 삭제한 요소 ID를 원문 위치순으로 넣고 evidence에는 "human_merge"를 넣는다. 분리는 이전 요소 delete와 새 요소 여러 개 put이며 각 새 merge는 null이다. split·merge 과정에서도 원문 fragments와 정확한 text map을 제출해야 한다. 다른 요소의 related_ids·nested_table_ids·section 경로는 파일 안에서 함께 수정한다. 프로그램이 빠진 참조를 임의로 고치지 않는다.
-9. 자료 배열을 정렬한다: pages는 number,sections는 (anchor.page,top,left,id),elements는 (첫 page,top,left,id),asset_requests는 (page,bbox,asset_id). validate_document(candidate.document)를 호출하고 무결성 위반이면 파일 전체 INVALID_CORRECTION이다. 반환 지적은 candidate.document.issues와 candidate.issues에 ID순으로 합친다. 과거 지적은 삭제하지 않는다.
+8. 병합은 이전 요소들을 delete하고 새 요소를 put한다. 새 merge.source_ids에는 삭제한 요소 ID를 원문 위치순으로 넣는다. 이미 병합된 입력은 [../../../01-types/23-merge/design.md](../../../01-types/23-merge/design.md)에 따라 원래 ID로 펼친다. evidence에는 "human_merge"를 넣는다. 분리는 이전 요소 delete와 새 요소 여러 개 put이며 각 새 merge는 null이다. 표 셀을 포함해 원문 문자 ID·문자열·페이지·방향과 순서를 보존한다. 통째로 옮긴 조각은 원래 좌표도 유지한다. 다른 요소의 related_ids·nested_table_ids·section 경로와 text map도 파일 안에서 함께 수정한다. 프로그램이 빠진 참조를 임의로 고치지 않는다.
+9. pages는 number, sections는 (anchor.page,top,left,id), elements는 (첫 page,top,left,id), asset_requests는 (page,bbox,asset_id) 순으로 정렬한다. validate_document(candidate.document)를 호출하고 무결성 위반이면 파일 전체 INVALID_CORRECTION이다. 그림이나 내부 제외가 바뀐 위치는 두 자료를 함께 확인한다. 확정 그림에는 문자 없는 위치 제외가 하나 있어야 하며 미확정 그림만 있는 곳에 새 제외를 넣거나 삭제된 그림의 제외를 남길 수 없다. 반환 지적은 candidate.document.issues와 candidate.issues에 ID순으로 합친다. before에서 처음 계산한 미확정 지적도 원래 문서에서 복원해 기록한다. 과거 지적은 삭제하지 않는다.
 10. after=evaluate(candidate)를 계산한다. Resolution마다 원래 snapshot.issues 또는 before의 현재 미확정 지적에 존재하는 issue_id인지 검사한다. reason·evidence를 검사한다. evidence의 페이지·좌표는 실제 원문 안이어야 하며 char_ids는 문자열 배열이다.
 11. rejected는 AI 지적·구조 후보 지적의 잘못된 판정을 설명하는 처리다. 현재 UNRESOLVED_STRUCTURE·ASSET_FAILED에 대해서는 허용하지 않는다. fixed는 before.issue_bindings[id]≠after.issue_bindings[id]여야 한다. 예외는 ASSET_FAILED의 대상 asset_id를 asset_requests put에 포함한 경우다. 이 예외는 상위의 실제 재생성 성공 전에는 저장되지 않는다.
 12. HumanDecision.content_hash=after.issue_bindings[issue_id],actor=수정자,action·reason·evidence=검증한 입력으로 만든다. 기존 동일 기록이 있으면 추가하지 않고, 다른 유효 처리면 배열 끝에 issue_id순으로 추가한다. 지적 처리 입력만으로 AI 기록을 만들거나 성공으로 바꾸지 않는다.
@@ -115,6 +115,8 @@ def apply_changes(snapshot: Snapshot, current_id: str, corrections: CorrectionSe
 
 - 모든 검증은 메모리 복사본에서 수행한다. 실패 시 원본 Snapshot은 불변이며 파일·원본 PDF·API에 변화가 없다.
 - STALE_SNAPSHOT 외의 타입·ID·원문 위치·참조·수정 의미 오류는 CorrectionError("INVALID_CORRECTION",{path,reason})다. reason은 SCHEMA/DUPLICATE/NOT_FOUND/IMMUTABLE/NEW_ID/REFERENCE/RESOLUTION 순으로 해당 첫 조건을 사용한다. StructureError·ReviewError는 REFERENCE로 변환한다.
+- SCHEMA에는 중첩 자료형·유한수·UTF-8 제약도 포함한다. 위치 중복은 종류·페이지·첫 영역으로 판단한다. 새 객체끼리의 중복은 NEW_ID이고, 전체 교체 후 남아 있는 기존 객체와 새 객체의 중복은 REFERENCE다. 기존 객체끼리는 이 검사에서 제외한다. 잘못된 키를 포함한 변경은 입력 배열 인덱스로 표시한다.
+- 8단계에서 한 행의 가로 문단을 합칠 때 글꼴마다 위쪽 좌표가 달라도 왼쪽부터 읽은 순서를 허용한다. 같은 페이지·0도·본문 조각의 세로 범위가 모두 겹치고 각 조각의 문자·좌표·방향이 그대로일 때만 적용한다. 같은 요청으로 삭제한 섹션의 anchor가 페이지에서 해제한 section_heading 조각과 완전히 일치하고 해당 문자 ID가 다른 제외에도 남아 있지 않으면 그 한 행에 한 번 되살릴 수 있다. merge.source_ids에는 삭제한 요소의 계보만 남는다.
 - 여기서 반환한 candidate는 아직 저장된 버전이 아니다. 상위는 요청된 자료 재생성과 기준 ID 재검사 후 새 버전을 저장한다. 그 중 하나라도 실패하면 수정 파일 전체가 반영되지 않는다.
 
 ## 검증
@@ -133,6 +135,9 @@ def apply_changes(snapshot: Snapshot, current_id: str, corrections: CorrectionSe
 | apply_changes-10 7단계 그림 종류 수정 | 임시 table을 확정 figure로 수정하면서 내부 문자 evidence도 정리 | 내부 문자 출력 없음, 원본 영역 자료·캡션 유지. 상위의 자료 생성 성공 후 저장 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | apply_changes-11 11단계 미확정 기각 | 종류 미확정 요소를 바꾸지 않고 관련 지적만 rejected | 현재 UNRESOLVED_STRUCTURE가 남으므로 승인 불가 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | apply_changes-12 3단계 중복 키 | 동일 (collection,key) 두 번 | DUPLICATE, 입력 순서에 따라 덮어쓰기 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| apply_changes-13 7단계 그림 제외 | 페이지만 고쳐 그림 제외를 지우거나 그림을 삭제하면서 제외 유지 | REFERENCE, 전체 미반영 | 정상 전환과 페이지 단독 변경을 대조한다. |
+| apply_changes-14 8단계 문자 보존 | 표 셀 병합, 분리 도중 빠진 글자, 바뀐 원문과 뒤집힌 페이지 순서 | 올바른 계보·원문만 허용 | 원래 셀과 본문의 조각을 직접 대조한다. |
+| apply_changes-15 8단계 본문 복원 | 같은 행의 글꼴별 높이 차와 본문을 잘못 분리한 제목 | 삭제한 섹션과 해제한 제외가 모두 일치하면 한 파일로 복원, 위변조는 거부 | 수정 전후 문자 ID·원문·좌표와 소속 절을 대조한다. |
 
 배열 순서를 바꾼 동일 수정 파일에서 같은 최종 내용·ID가 나오는지, 이전 Snapshot의 정규 바이트가 그대로인지 확인한다.
 

@@ -89,6 +89,8 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 | `api.py`: [../design.md](../design.md) | 파싱·검수·수정·승인 공개 함수 연결 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Error`: [../../01-types/46-error/design.md](../../01-types/46-error/design.md) | 공개 작업 실패 정보 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `types.py`: [../../01-types/design.md](../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../05-_error_outcome/design.md](../05-_error_outcome/design.md) | 하위 예외를 공개 실패 결과로 변환 | 계약과 선언 | 구현 착수 전 |
+| [../05-_error_outcome/design.md](../05-_error_outcome/design.md) | 오류 단계·공개 코드·저장 불명 표시 대조 | 구현 완료·검증 통과 | 실제 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 
@@ -102,11 +104,11 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 ### 작업 순서
 
 1. bundle_store.read_bundle(bundle_dir)로 base를 읽는다.
-2. correction_path를 UTF-8 JSON으로 읽는다. 잘못된 JSON·계약이면 INVALID_CORRECTION으로 반환한다.
+2. correction_path를 UTF-8 JSON으로 읽는다. 객체와 배열을 구분한 채 모든 깊이의 중복 키·비유한 수·UTF-8로 표현할 수 없는 문자열을 거부한다. [../../01-types/42-correctionset/design.md](../../01-types/42-correctionset/design.md)의 중첩 선언을 따라 필수 키와 타입을 검사하고 자식부터 조립한다. collection과 op로 key·value 타입을, kind로 content 타입을 결정한다. 누락·추가 필드, 정수 대신 전달된 참·거짓, 읽기·복원 실패는 stage=correct에서 INVALID_CORRECTION으로 반환한다.
 3. review.correct(base.snapshot, base.snapshot_id, corrections)를 호출해 전체 검증이 끝난 candidate를 얻는다. CorrectionError이면 렌더링·저장 없이 종료한다.
 4. 검증된 changes 중 collection=asset_requests이고 op=put인 key의 집합을 explicit_ids로 만든다. candidate.document.asset_requests에서 (a) asset_id가 explicit_ids에 있거나 (b) base.snapshot.document.asset_requests에 같은 ID의 요청이 없거나 값이 다른 요청을 선택한다. 선택한 render_requests는 candidate의 원래 요청 순서로 유지하고 중복 선택하지 않는다.
 5. candidate==base.snapshot이고 render_requests가 비었을 때만 새 저장 없이 base를 반환한다. 같은 asset_requests의 put만 있어도 이 종료 조건을 만족하지 않는다.
-6. render_requests가 비었으면 assets=()다. 아니면 pdf_source.render_regions(base.source_bytes, render_requests)를 호출한다. 하나라도 생성에 실패하면 ASSET_FAILED로 종료하며 CURRENT·기존 스냅숏·자료를 변경하지 않는다.
+6. render_requests가 비었으면 assets=()다. 아니면 pdf_source.render_regions(base.source_bytes, render_requests)를 호출한다. 요청 순서와 형식별로 정확히 한 건의 비어 있지 않은 성공 바이트가 있어야 한다. 하나라도 생성에 실패하면 ASSET_FAILED로 종료하며 CURRENT·기존 스냅숏·자료를 변경하지 않는다.
 7. candidate의 상태를 계산한 뒤 bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, candidate, assets)를 호출한다. 재생성만 요청한 경우에도 새 세대를 게시한다. 이전 자료와 바이트가 같으면 파일을 재사용할 수 있지만 게시를 생략하지 않는다.
 8. 미리 계산한 상태에 미해결 지적이 남으면 partial, 아니면 ok다. 자료 재생성은 지적을 자동 해결하거나 사람 승인 기록을 만들지 않는다. 내용·근거가 같은 경우의 검수·승인 유효성은 기존 해시 규칙을 따른다. 변경 부분의 AI 재검수는 별도 review_pdf 호출로 수행한다.
 
@@ -129,4 +131,5 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 | apply_corrections-04 작업 순서 6 | 명시적 재생성 실패 | ASSET_FAILED; 수정 전체 미게시·기존 CURRENT 유지 | 고정 하위 반환·실패를 주입하고 호출 순서·인자·게시 여부·최종 값을 대조한다. |
 | apply_corrections-05 작업 순서 5 | 후보 동일·자료 요청 없음 | 렌더링·게시 없이 기존 버전 | 고정 하위 반환·실패를 주입하고 호출 순서·인자·게시 여부·최종 값을 대조한다. |
 | apply_corrections-06 작업 순서 7 | 게시 전 다른 호출이 현재 버전 변경 | STALE_SNAPSHOT; 최신 버전 유지 | 고정 하위 반환·실패를 주입하고 호출 순서·인자·게시 여부·최종 값을 대조한다. |
+| apply_corrections-07 작업 순서 2 | 중복 키·잘못된 회전·숫자 범위 초과·배열 대신 객체·잘못된 UTF-8 | INVALID_CORRECTION, 렌더링·게시 0회 | 중첩 위치별 실패를 주입하고 정상 회전·null·0도와 구별한다. |
 | source-bytes-01 원본 전달 | read_bundle의 source_bytes가 B인 고정 base | 하위 작업에 정확히 B 전달; 원본 재읽기 없음; 읽기 실패 뒤 후속 호출 0회 | 고정 자료·실패 주입으로 값·순서·입력 불변을 대조한다. |

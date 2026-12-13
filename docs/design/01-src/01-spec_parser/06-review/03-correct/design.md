@@ -39,6 +39,10 @@
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | copy; dataclasses | Python 표준 라이브러리 | 항상·실행용 | 입력 보존·새 값 생성 |
+| math, re | Python 표준 라이브러리 | 항상·실행용 | 좌표와 기준 해시 검사 |
+| types.UnionType, typing.Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints | Python 3.12 표준 라이브러리 | 항상·실행용 | 직접 전달한 중첩 자료형과 필드 선언 대조 |
+| JsonValue | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 열린 근거 사전의 값과 문자열 키 검사 |
+| PageData, RegionRequest, FigureContent, TableContent, Fragment, StructureError, ReviewError | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 수정 대상·원문 근거 검사와 오류 변환 |
 | json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
 | evaluate | `spec_parser.review.state`: [../01-state/design.md](../01-state/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | validate_document | `spec_parser.structure`: [../../04-structure/04-__init__/design.md](../../04-structure/04-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
