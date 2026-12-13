@@ -129,6 +129,191 @@ def _text_underline(
     return (left, top, right, bottom), {char.id for char in chars}
 
 
+def _restore_row(row_lines: tuple[Line, ...]) -> Line:
+    """같은 행으로 판독한 원문 조각을 가로 위치순으로 재조립한다."""
+
+    page = row_lines[0].fragment.page
+    chars = tuple(sorted((char for line in row_lines for char in line.chars),
+                         key=lambda char: (char.bbox[0], char.bbox[1], char.id)))
+    char_ids = tuple(char.id for char in chars)
+    box = (min(char.bbox[0] for char in chars), min(char.bbox[1] for char in chars),
+           max(char.bbox[2] for char in chars), max(char.bbox[3] for char in chars))
+    text, raw_text, maps = "", "", []
+
+    for index, char in enumerate(chars):
+        if index:
+            previous = chars[index - 1]
+
+            if char.text and previous.text and not previous.text[-1].isspace() and not char.text[0].isspace() and (
+                char.bbox[0] > previous.bbox[2] + .25 * min(previous.size, char.size)
+            ):
+                maps.append(TextMap("text", len(text), len(text) + 1, None, None, None, True))
+                text += " "
+
+        if char.text:
+            maps.append(TextMap("text", len(text), len(text) + len(char.text), 0,
+                                len(raw_text), len(raw_text) + len(char.text), False))
+
+        text += char.text
+        raw_text += char.text
+
+    identifier = "line:" + hashlib.sha256(json.dumps(
+        {"page": page, "char_ids": char_ids}, ensure_ascii=False,
+        sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+    fragment = Fragment(page, box, char_ids, raw_text, "content", 0)
+
+    return Line(identifier, text, box, chars, fragment, tuple(maps), float(median(char.size for char in chars)),
+                sum("bold" in char.font.lower() for char in chars) * 2 >= len(chars), False, 0)
+
+
+def _value_continues(value: Line, tail: Line, lines: tuple[Line, ...], sections: dict[str, str]) -> bool:
+    """등호 뒤의 값 또는 들여쓴 숫자 설명이 다음 줄까지 이어지는지 확인한다."""
+
+    if value.id not in sections or sections.get(tail.id) != sections[value.id] or tail.bold:
+        return False
+
+    if re.match(r"\s*[a-zA-Z][.)]\s+", tail.text):
+        return False
+
+    split = value.text.startswith("=")
+    size = min(value.size, tail.size)
+    eps = 1e-9
+
+    if split:
+        if not re.search(r"\s(?:and|or)\s*$", value.text) or not tail.text.lstrip()[:1].islower():
+            return False
+    elif value.bbox[2] - value.bbox[0] < 32 * size - eps or not re.match(r"\s*[A-Za-z]", tail.text):
+        return False
+
+    chars = value.chars[1:] if split else value.chars
+    start = next((char for char in chars if char.text.strip()), None)
+    first = next((char for char in tail.chars if char.text.strip()), None)
+
+    if (not start or not first or start.font != first.font or abs(start.size - first.size) > .5 + eps
+            or abs(start.bbox[0] - first.bbox[0]) > .5 + eps or not -eps <= tail.bbox[1] - value.bbox[3] <= .5 * size + eps):
+        return False
+
+    return not any(other is not tail and min(tail.bbox[3], other.bbox[3]) - max(tail.bbox[1], other.bbox[1])
+                   >= .5 * min(tail.bbox[3] - tail.bbox[1], other.bbox[3] - other.bbox[1]) - eps for other in lines)
+
+
+def _assignment_rows(lines: tuple[Line, ...], sections: dict[str, str]) -> tuple[tuple[Line, ...], ...]:
+    """같은 위치에 글머리표와 등호가 반복되는 목록의 이름과 값을 연결한다."""
+
+    rows, batch = [], []
+    next_index = -1
+    eps = 1e-9
+
+    for index, (label, value) in enumerate(zip(lines, lines[1:])):
+        if (label.id not in sections or sections.get(value.id) != sections[label.id]
+                or not label.chars or not value.chars
+                or not re.fullmatch(r"[•◦▪]\s+[A-Za-z][^=]*\s", label.text) or not re.match(r"=\s+\S", value.text)
+                or label.bold or value.bold or not label.chars[-1].text.isspace() or value.chars[0].text != "="):
+            continue
+
+        left, right = label.chars[-1], value.chars[0]
+        size = min(label.size, value.size)
+
+        if (left.font != right.font or abs(left.size - right.size) > .5 + eps or label.bbox[1] > value.bbox[1]
+                or abs(left.bbox[1] - right.bbox[1]) > .5 + eps or abs(label.bbox[3] - value.bbox[3]) > .5 + eps
+                or not size - eps <= value.bbox[0] - label.bbox[2] <= 18 * size + eps
+                or any(other is not label and other is not value
+                       and min(other.bbox[3], max(label.bbox[3], value.bbox[3])) - max(other.bbox[1], label.bbox[1]) > eps
+                       for other in lines)):
+            continue
+
+        if batch and (index != next_index or sections[label.id] != sections[batch[0][0].id]
+                      or label.text[0] != batch[0][0].text[0] or abs(label.bbox[0] - batch[0][0].bbox[0]) > .5 + eps
+                      or abs(value.bbox[0] - batch[0][1].bbox[0]) > .5 + eps
+                      or abs(value.size - batch[0][1].size) > .5 + eps or value.chars[0].font != batch[0][1].chars[0].font
+                      or not -eps <= label.bbox[1] - batch[-1][-1].bbox[3] <= .5 * size + eps):
+            if len(batch) >= 3:
+                rows.extend(batch)
+
+            batch = []
+
+        row = (label, value)
+
+        if index + 2 < len(lines) and _value_continues(value, lines[index + 2], lines, sections):
+            row += (lines[index + 2],)
+
+        batch.append(row)
+        next_index = index + len(row)
+
+    if len(batch) >= 3:
+        rows.extend(batch)
+
+    return tuple(rows)
+
+
+def _option_marker(value: Line, marker: Line, lines: tuple[Line, ...]) -> bool:
+    """숫자 설명 앞의 독립된 고정폭 o와 실제 공백의 위치를 대조한다."""
+
+    if (marker.text != "o" or len(marker.chars) != 1 or not value.chars or value.bold or marker.bold
+            or not re.search(r"courier|mono|consolas", marker.chars[0].font, re.IGNORECASE)
+            or not value.chars[0].text.isspace() or marker.chars[0].font == value.chars[0].font):
+        return False
+
+    a, b = marker.bbox, value.bbox
+    eps = 1e-9
+    first = next((char for char in value.chars if char.text.strip()), None)
+    size = min(marker.size, value.size)
+
+    if (not first or first.font != value.chars[0].font or abs(marker.size - value.size) > .5 + eps
+            or not -eps <= b[0] - a[2] <= .1 + eps or not size - eps <= first.bbox[0] - a[0] <= 3 * size + eps
+            or min(a[3], b[3]) - max(a[1], b[1]) < .6 * min(a[3] - a[1], b[3] - b[1]) - eps):
+        return False
+
+    return not any(other is not value and other is not marker and min(b[3], other.bbox[3]) - max(b[1], other.bbox[1])
+                   >= .5 * min(b[3] - b[1], other.bbox[3] - other.bbox[1]) - eps for other in lines)
+
+
+def _option_rows(
+    lines: tuple[Line, ...], sections: dict[str, str], assignments: tuple[tuple[Line, ...], ...],
+) -> tuple[tuple[Line, ...], ...]:
+    """상위 항목을 설명하는 숫자별 하위 목록에서 분리된 작은 원 표식을 찾는다."""
+
+    parents = {row[0].id: len(row) for row in assignments}
+    number = r"(?:0[xX][0-9a-fA-F]+|\d+)"
+    pattern = re.compile(rf"\s+{number}(?:\s*[-–]\s*{number})?\s+=\s+\S")
+    rows = []
+    eps = 1e-9
+
+    for index, parent in enumerate(lines):
+        if parent.id not in sections or not (parent.id in parents or re.match(r"[•◦▪]\s+[^\s=][^=]*\s+=\s+\S", parent.text)):
+            continue
+
+        position = index + parents.get(parent.id, 1)
+        previous = lines[position - 1]
+        batch = []
+
+        while position + 1 < len(lines):
+            value, marker = lines[position:position + 2]
+            size = min(value.size, marker.size)
+
+            if (sections.get(value.id) != sections[parent.id] or sections.get(marker.id) != sections[parent.id]
+                    or not _option_marker(value, marker, lines) or not pattern.match(value.text)
+                    or not size - eps <= marker.bbox[0] - parent.bbox[0] <= 5 * size + eps
+                    or not -.25 * size - eps <= value.bbox[1] - previous.bbox[3] <= .5 * size + eps
+                    or batch and abs(marker.bbox[0] - batch[0][0].bbox[0]) > .5 + eps):
+                break
+
+            row = (marker, value)
+            position += 2
+
+            if position < len(lines) and _value_continues(value, lines[position], lines, sections):
+                row += (lines[position],)
+                position += 1
+
+            batch.append(row)
+            previous = row[-1]
+
+        if len(batch) >= 2:
+            rows.extend(batch)
+
+    return tuple(rows)
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -1658,6 +1843,8 @@ def compose_document(
                        for b in (part.bbox for part in parts)):
                     separate_lines.add(line.id)
 
+        restored_ids = set()
+
         # 본문 배경 또는 식별자의 양쪽 경계가 확인된 행을 원래 좌표·문자 순서로 다시 묶는다.
         while inline_rows:
             row_ids = inline_rows.pop(0)
@@ -1680,37 +1867,9 @@ def compose_document(
             if len(row_lines) < 2:
                 continue
 
-            chars = tuple(sorted((char for line in row_lines for char in line.chars),
-                                 key=lambda char: (char.bbox[0], char.bbox[1], char.id)))
-            char_ids = tuple(char.id for char in chars)
-            box = (min(char.bbox[0] for char in chars), min(char.bbox[1] for char in chars),
-                   max(char.bbox[2] for char in chars), max(char.bbox[3] for char in chars))
-            text, raw_text, maps = "", "", []
-
-            for index, char in enumerate(chars):
-                if index:
-                    previous = chars[index - 1]
-
-                    if char.text and previous.text and not previous.text[-1].isspace() and not char.text[0].isspace() and (
-                        char.bbox[0] - previous.bbox[2] > .25 * min(previous.size, char.size)
-                    ):
-                        maps.append(TextMap("text", len(text), len(text) + 1, None, None, None, True))
-                        text += " "
-
-                if char.text:
-                    maps.append(TextMap("text", len(text), len(text) + len(char.text), 0,
-                                        len(raw_text), len(raw_text) + len(char.text), False))
-
-                text += char.text
-                raw_text += char.text
-
-            identifier = "line:" + hashlib.sha256(json.dumps(
-                {"page": page.number, "char_ids": char_ids}, ensure_ascii=False,
-                sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
-            fragment = Fragment(page.number, box, char_ids, raw_text, "content", 0)
-            row_line = Line(identifier, text, box, chars, fragment, tuple(maps), float(median(char.size for char in chars)),
-                            sum("bold" in char.font.lower() for char in chars) * 2 >= len(chars), False, 0)
-            ownership[box] = ownership[row_lines[0].bbox]
+            row_line = _restore_row(tuple(row_lines))
+            restored_ids.add(row_line.id)
+            ownership[row_line.bbox] = ownership[row_lines[0].bbox]
 
             if row_ids & identifier_ids:
                 separate_lines.add(row_line.id)
@@ -1718,12 +1877,44 @@ def compose_document(
             replaced_ids = {line.id for line in row_lines}
             remaining_lines = [line for line in remaining_lines if line.id not in replaced_ids] + [row_line]
 
+        centered = {line.id for line in remaining_lines if any(symbol in line.text for symbol in "=≤≥∑∫√")
+                    and abs(line.bbox[0] - (page.width - line.bbox[2])) <= 12}
+
+        # 같은 쪽과 확정 섹션에서 반복되는 목록만 일반 다단 판정보다 먼저 연결한다.
+        ordered = tuple(sorted((line for line in remaining_lines if line.text.strip()),
+                               key=lambda line: (line.bbox[1], line.bbox[0], line.id)))
+        list_rows = ()
+        options = ()
+
+        if sum("=" in line.text for line in ordered) >= 3 and not table_failed:
+            obstacles = [region["bbox"] for region in regions]
+            obstacles.extend(caption["bbox"] for caption in captions)
+            obstacles.extend(section.anchor.bbox for section in section_records if section.anchor.page == page.number)
+            obstacles.extend(edge.bbox for edge in page.edges if edge.orientation == "v")
+            list_sections = {
+                line.id: ownership[line.bbox][0] for line in ordered
+                if (line.id in original_ids or line.id in restored_ids)
+                and not line.caption and line.rotation == 0 and line.chars and line.size > 0
+                and (line.id not in centered or line.text.startswith(("•", "◦", "▪")))
+                and ownership[line.bbox][1] == "section" and ownership[line.bbox][2] is not None
+                and not ownership[line.bbox][3] and not any(
+                    max(line.bbox[1], box[1]) < min(line.bbox[3], box[3]) for box in obstacles)
+            }
+            list_rows = _assignment_rows(ordered, list_sections)
+            options = _option_rows(ordered, list_sections, list_rows)
+
+        assigned_ids = {line.id for row in list_rows + options for line in row}
+        assigned_boxes = [line.bbox for row in list_rows + options for line in row]
+
         # 원문 방향의 읽기 좌표에서 종류·소속·간격이 같은 줄만 연결한다.
         text_candidates = []
         sizes = [char.size for line in original_lines for char in line.chars]
         page_size = median(sizes) if sizes else 0
 
         for line in remaining_lines:
+            if line.id in assigned_ids:
+                continue
+
             box = line.bbox
             owner_data = ownership.get(box)
 
@@ -1744,15 +1935,19 @@ def compose_document(
                     kind, marker = "footnote", footnote_match[0].rstrip()
                 elif list_match:
                     kind, marker = "list", list_match[0].rstrip()
-                elif any(symbol in line.text for symbol in "=≤≥∑∫√") and abs(line.bbox[0] - (page.width - line.bbox[2])) <= 12:
+                elif line.id in centered:
                     kind = "math"
 
             left, top, right, bottom = box
             reading_box = {0: (left, top, right, bottom), 90: (-bottom, left, -top, right),
                            180: (-right, -bottom, -left, -top), 270: (top, -right, bottom, -left),
                            None: (left, top, right, bottom)}[line.rotation]
+
+            # 목록과 겹쳐 원래 분리됐던 이웃의 공백을 다음 문단에 새로 붙이지 않는다.
+            separate = line.id in separate_lines or line.rotation == 0 and any(
+                max(top, b[1]) < min(bottom, b[3]) and (right < b[0] or b[2] < left) for b in assigned_boxes)
             text_candidates.append({"line": line, "kind": kind, "marker": marker, "owner": owner_data,
-                                    "reading": reading_box, "column": line.id in separate_lines})
+                                    "reading": reading_box, "column": separate})
 
         column_edges = []
 
@@ -1815,6 +2010,13 @@ def compose_document(
                 groups[-1].append(item)
             else:
                 groups.append([item])
+
+        # 항목명과 값의 원래 조각은 따로 보존한다. 작은 원만 낮은 기준선 때문에 먼저 같은 행으로 복원한다.
+        for row in list_rows + options:
+            head = row[0]
+            lines = (_restore_row(row[:2]), *row[2:]) if head.text == "o" else row
+            groups.append([{"line": line, "kind": "list", "marker": head.text[0], "owner": ownership[head.bbox]}
+                           for line in lines])
 
         for group in groups:
             item = group[0]

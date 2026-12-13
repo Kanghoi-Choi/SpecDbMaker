@@ -64,6 +64,11 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 01 `spec_parser.structure.compose.compose_document` | 함수 | 섹션·요소·캡션 소유권·원문 매핑·페이지 간 병합을 구성한다. | [01-compose_document/design.md](01-compose_document/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 02 `spec_parser.structure.compose._has_cell_border` | 함수 | 누락 칸을 뒷받침하는 원문 직사각형과 문자를 대조한다. | [02-_has_cell_border/design.md](02-_has_cell_border/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 03 `spec_parser.structure.compose._text_underline` | 함수 | 얇은 직사각형과 같은 줄의 본문 글자를 대조해 밑줄 위치와 문자 ID를 반환한다. | [03-_text_underline/design.md](03-_text_underline/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 04 `spec_parser.structure.compose._restore_row` | 함수 | 같은 물리 행으로 확인된 줄의 문자를 가로 위치순으로 복원한다. | [04-_restore_row/design.md](04-_restore_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 05 `spec_parser.structure.compose._value_continues` | 함수 | 등호 뒤의 값이나 숫자별 설명에 이어지는 한 줄을 판독한다. | [05-_value_continues/design.md](05-_value_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 06 `spec_parser.structure.compose._assignment_rows` | 함수 | 나란히 반복되는 목록의 항목명과 값을 같은 항목으로 연결한다. | [06-_assignment_rows/design.md](06-_assignment_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 07 `spec_parser.structure.compose._option_marker` | 함수 | 들여쓴 숫자 설명 앞의 작은 원 표식을 공백과 대조한다. | [07-_option_marker/design.md](07-_option_marker/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 08 `spec_parser.structure.compose._option_rows` | 함수 | 상위 항목 아래 반복되는 숫자별 하위 목록을 확인한다. | [08-_option_rows/design.md](08-_option_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
