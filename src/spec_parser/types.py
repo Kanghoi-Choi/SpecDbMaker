@@ -396,6 +396,12 @@ class CorrectionSet:
 
 
 @dataclass(frozen=True, slots=True)
+class ApprovalRequest:
+    expected_snapshot_id: str
+    actor: str
+
+
+@dataclass(frozen=True, slots=True)
 class Snapshot:
     document: DocumentData
     issues: tuple[Issue, ...]
@@ -489,6 +495,16 @@ class ReviewError(Exception):
 
 
 class CorrectionError(Exception):
+    code: str
+    details: dict[str, JsonValue]
+
+    def __init__(self, code: str, details: dict[str, JsonValue]) -> None:
+        self.code = code
+        self.details = details
+        super().__init__(code)
+
+
+class ApprovalError(Exception):
     code: str
     details: dict[str, JsonValue]
 

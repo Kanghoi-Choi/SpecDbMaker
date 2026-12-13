@@ -79,3 +79,4 @@ def _error_outcome(operation: str, stage: str, bundle_dir: str | None, exc: Exce
 | ERROR-01 하위 연결 | 하위 예외 및 단계 조합 | 공개 계약의 코드·단계와 상세를 반환 | 공개 호출에 실패를 주입해 반환값을 대조한다. |
 | ERROR-02 저장 불명 | commit_state가 unknown인 저장 예외 | 상세 표시와 버전·상태·문서 None | 추가 저장과 재시도가 없는지 관찰한다. |
 | ERROR-03 예외 은닉 | 비밀값이 든 예상 밖의 예외 | INTERNAL_ERROR와 빈 상세 | 전체 반환값에서 예외 문자열 노출 여부를 확인한다. |
+| ERROR-04 승인 차단 | NOT_READY·INTEGRITY·오래된 버전 | 미완료 목록 유지, 무결성은 STRUCTURE_FAILED, 버전 충돌은 STALE_SNAPSHOT | 하위 승인 예외별 공개 코드와 상세를 대조한다. |

@@ -66,6 +66,7 @@
 | --- | --- | --- | --- |
 | pdf_source, structure, bundle_store, review | from . import pdf_source, structure, bundle_store, review | 항상·실행용 | 공개 작업 연결 |
 | pathlib.Path | Python 3.12 표준 라이브러리 | 항상·실행용 | 경로 타입·입력 검사 |
+| re | Python 3.12 표준 라이브러리 | 항상·실행용 | 승인 대상 버전 ID 형식 검사 |
 | math, types.UnionType, typing.Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints | Python 3.12 표준 라이브러리 | 항상·실행용 | 수정 JSON의 유한수 및 중첩 필드 복원 |
 | Change, PageData, RegionRequest, Section, Element, TextContent, TableContent, FigureContent | [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 컬렉션과 요소 종류에 따른 수정 값 복원 |
 | Change, Section, Element, PageData, RegionRequest, FigureContent, TableContent, TextContent | [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 수정 컬렉션과 요소 종류에 따른 계약 선택 |

@@ -38,10 +38,9 @@
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
-| copy; dataclasses | Python 표준 라이브러리 | 항상·실행용 | 승인 후보 생성 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
+| copy, re, dataclasses.replace | Python 표준 라이브러리 | 항상·실행용 | 버전 ID 검사와 승인 후보 생성 |
 | evaluate | `spec_parser.review.state`: [../01-state/design.md](../01-state/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
-| ApprovalRequest, Snapshot, ApprovalError, Approval | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| ApprovalRequest, Snapshot, ApprovalError, Approval, ReviewError | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 승인 요청·기록·후보 생성과 검수 예외 변환 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -58,6 +57,7 @@
 | `spec_parser.types.ApprovalRequest`: [../../01-types/43-approvalrequest/design.md](../../01-types/43-approvalrequest/design.md) | 실제 사람이 전달한 승인 요청 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Snapshot`: [../../01-types/44-snapshot/design.md](../../01-types/44-snapshot/design.md) | 한 버전의 문서와 검수 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `ApprovalError`: [../../01-types/55-approvalerror/design.md](../../01-types/55-approvalerror/design.md) | code·details로 전달하는 ApprovalError 예외 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `ReviewError`: [../../01-types/53-reviewerror/design.md](../../01-types/53-reviewerror/design.md) | 검수 무결성 오류를 승인 오류로 변환 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.review.state.evaluate`: [../01-state/01-evaluate/design.md](../01-state/01-evaluate/design.md) | 검수 단위·기록 유효성·영향 해시·현재 상태를 계산한다. | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.review.state.evaluate`: [../01-state/01-evaluate/design.md](../01-state/01-evaluate/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
 | `spec_parser.types.Approval`: [../../01-types/37-approval/design.md](../../01-types/37-approval/design.md) | 사람의 최종 승인 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |

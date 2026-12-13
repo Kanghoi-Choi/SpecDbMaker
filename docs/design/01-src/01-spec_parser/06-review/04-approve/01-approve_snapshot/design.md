@@ -75,6 +75,7 @@ def approve_snapshot(snapshot: Snapshot, current_id: str, approval: ApprovalRequ
 | `spec_parser.types.ApprovalRequest`: [../../../01-types/43-approvalrequest/design.md](../../../01-types/43-approvalrequest/design.md) | 실제 사람이 전달한 승인 요청 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Snapshot`: [../../../01-types/44-snapshot/design.md](../../../01-types/44-snapshot/design.md) | 한 버전의 문서와 검수 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `ApprovalError`: [../../../01-types/55-approvalerror/design.md](../../../01-types/55-approvalerror/design.md) | code·details로 전달하는 ApprovalError 예외 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `ReviewError`: [../../../01-types/53-reviewerror/design.md](../../../01-types/53-reviewerror/design.md) | 검수 무결성 오류를 승인 오류로 변환 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.review.state.evaluate`: [../../01-state/01-evaluate/design.md](../../01-state/01-evaluate/design.md) | 검수 단위·기록 유효성·영향 해시·현재 상태를 계산한다. | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.review.state.evaluate`: [../../01-state/01-evaluate/design.md](../../01-state/01-evaluate/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
 | `spec_parser.types.Approval`: [../../../01-types/37-approval/design.md](../../../01-types/37-approval/design.md) | 사람의 최종 승인 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
@@ -84,11 +85,11 @@ def approve_snapshot(snapshot: Snapshot, current_id: str, approval: ApprovalRequ
 
 ## 상세 동작
 
-1. 입력 타입·추가 키·해시 형식·actor를 검사한다. 실패하면 ApprovalError("INVALID_INPUT",details)다. 외부 변화는 없다.
+1. 입력 타입·추가 키·해시 형식·actor를 검사한다. actor는 UTF-8로 표현할 수 있고 공백을 제거한 뒤 비어 있지 않아야 한다. 실패하면 ApprovalError("INVALID_INPUT",details)다. 외부 변화는 없다.
 2. expected_snapshot_id!=current_id이면 ApprovalError("STALE_SNAPSHOT")다. 이미 승인된 내용이라도 오래된 기준을 무시하지 않는다.
 3. assessment=evaluate(snapshot)를 한 번 호출한다. ReviewError는 ApprovalError("INTEGRITY")로 변환한다.
 4. state=approved이면 입력과 같은 Snapshot을 반환한다. 다른 actor가 같은 이미 승인된 상태를 다시 승인해도 최초 승인 기록을 덮어쓰지 않는다.
-5. state!=ready_for_approval이면 ApprovalError("NOT_READY",{open_issue_ids,missing_unit_ids})다. 지적 0건만으로 미검수 상태를 승인하지 않는다.
+5. state!=ready_for_approval이면 ApprovalError("NOT_READY",{open_issue_ids,missing_unit_ids})다. 두 필드는 현재 평가 순서를 유지한 JSON 문자열 배열이다. 지적 0건만으로 미검수 상태를 승인하지 않는다.
 6. Snapshot을 깊은 복사하고 candidate.approval={actor:approval.actor.strip(),document_hash:assessment.document_hash,evidence_hash:assessment.evidence_hash}로 설정한다. 날짜·새 난수·snapshot_id를 승인 해시에 넣지 않는다.
 7. evaluate(candidate).state==approved인지 확인한다. 다르면 INTEGRITY이며 후보를 반환하지 않는다. 같으면 candidate를 반환한다. 원래 Snapshot과 문서·지적·검수·사람 처리 기록은 불변이다.
 

@@ -10,7 +10,16 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 
 방향별 줄·원문 매핑, 배치·문서 구성·무결성 검사와 7종 규격 파서를 [src/spec_parser/structure](src/spec_parser/structure)에 구현했다. resolve_profile은 등록된 56개 규격·버전 조합의 규칙·범위를 조회하고, parse_document는 그 범위로 구조를 구성하며, validate_document는 구조 무결성과 현재 미확정 상태를 검사한다. 별도 에이전트가 하위 계약과 대표 7종 1,303쪽의 공개 파싱·무결성을 검증했다. 원문 상세 대조·영역 생성 결과와 미확정 항목은 `.work/`의 로컬 검토 자료에 기록한다. 이 검증은 모든 지원판이나 전체 페이지의 의미 정확성을 보증하지 않는다.
 
-[src/spec_parser/api.py](src/spec_parser/api.py)의 `parse_pdf`는 원문 추출과 구조 구성, 영역 생성, 검수 상태 계산, 첫 저장을 연결한다. `review_pdf`는 원문과 파싱 결과를 대조한 검수 기록을 추가한다. `apply_corrections`는 사람이 검토한 수정 파일을 저장 묶음의 다음 세대에 반영한다. [src/spec_parser/bundle_store](src/spec_parser/bundle_store)는 저장과 재읽기를, [src/spec_parser/review](src/spec_parser/review)는 검수 실행과 상태 계산, 수정 검사를 담당한다. 사람 승인, requirement 선별·분리·ID 부여는 후속 범위다.
+[src/spec_parser/api.py](src/spec_parser/api.py)에서 문서를 파싱한 뒤 검수와 수정을 반복하고, 사람이 확인한 버전을 승인할 수 있다. [src/spec_parser/bundle_store](src/spec_parser/bundle_store)는 저장과 재읽기를, [src/spec_parser/review](src/spec_parser/review)는 검수·수정·승인과 상태 계산을 담당한다.
+
+| 작업 | 공개 함수 | 저장 결과 |
+| --- | --- | --- |
+| 최초 파싱 | `parse_pdf` | 원본 PDF, 문서와 영역 자료, 첫 세대 |
+| AI 검수 | `review_pdf` | 성공·실패 기록과 지적, 검수 정책 |
+| 사람 수정 | `apply_corrections` | 변경된 문서, 필요한 영역 자료와 지적 처리 이력 |
+| 최종 승인 | `approve_pdf` | 사람이 확인한 문서와 검수 근거의 해시, 승인자 |
+
+requirement 선별·분리와 ID 부여는 후속 범위다.
 
 ## PDF 파싱과 저장
 
@@ -114,6 +123,36 @@ print(result.outcome, result.snapshot_id, result.state, result.error)
 - `put`은 전체 객체를 받고 `delete`의 값은 `null`이다. 페이지·섹션·요소·영역 요청과 지적 처리 중 하나라도 잘못되면 파일 전체를 반영하지 않는다. 새 ID와 그림·표 전환, 병합·분리 예시는 [docs/design/01-src/01-spec_parser/06-review/03-correct/01-apply_changes/design.md](docs/design/01-src/01-spec_parser/06-review/03-correct/01-apply_changes/design.md)에 따른다.
 - `STALE_SNAPSHOT`이면 현재 버전과 수정 파일을 다시 대조한다. 같은 영역 요청의 `put`은 PDF·PNG를 다시 만들며, 그 밖의 변경 없는 요청은 기존 세대를 유지한다. 자료 재생성만으로 지적이 해결되지는 않는다.
 - 지적을 처리할 때는 `resolutions`에 지적 ID·처리 방식·이유와 원문 근거를 넣는다. `partial`은 미해결 지적이 남은 상태다. 내용이나 사람 처리 기록을 변경하면 기존 승인이 해제된다.
+
+## 최종 승인
+
+`outcome`은 호출 결과이고 `state`는 문서의 현재 상태다. 검수와 수정을 마친 뒤 사람이 실제로 확인한 버전 ID로 승인을 요청한다. 호출한 프로그램이 승인자의 신원과 의사를 확인해야 한다.
+
+| `state` | 다음 작업 |
+| --- | --- |
+| `needs_correction` | 미해결 지적을 확인한다. 단위 검수 실패는 원인을 해소한 뒤 검수를 다시 실행한다. |
+| `needs_review` | 유효한 정책과 성공 기록이 없는 단위를 검수한다. |
+| `ready_for_approval` | 검수 근거와 문서를 사람이 확인한다. |
+| `approved` | 현재 문서와 근거에 유효한 승인이 있다. |
+
+```python
+from pathlib import Path
+
+from spec_parser.api import approve_pdf
+from spec_parser.types import ApprovalRequest
+
+bundle = Path(".work/opal-result").resolve()
+reviewed_id = input("직접 검토한 버전 ID를 입력하세요. ").strip()
+actor = input("승인자 이름을 입력하세요. ").strip()
+
+if input("이 버전을 최종 승인하려면 승인이라고 입력하세요. ") == "승인":
+    result = approve_pdf(bundle, ApprovalRequest(reviewed_id, actor))
+    print(result.outcome, result.snapshot_id, result.state, result.error)
+```
+
+- `NOT_READY`이면 `result.error.details["details"]`의 `open_issue_ids`와 `missing_unit_ids`에서 남은 작업을 확인한다.
+- `STALE_SNAPSHOT`이면 다른 버전이 게시된 상태다. 새 버전을 확인한 뒤 다시 요청한다. 이미 승인한 현재 버전에 대한 재요청은 기존 승인자와 세대를 유지한다.
+- 내용·지적 처리·검수 정책이나 유효 근거가 달라지면 이전 승인을 사용할 수 없다. 변경에 영향을 받는 단위를 다시 검수하고 사람이 승인한다.
 
 ## 하위 패키지 사용
 

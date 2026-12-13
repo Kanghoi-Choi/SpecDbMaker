@@ -88,6 +88,8 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 | `api.py`: [../design.md](../design.md) | 파싱·검수·수정·승인 공개 함수 연결 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Error`: [../../01-types/46-error/design.md](../../01-types/46-error/design.md) | 공개 작업 실패 정보 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `types.py`: [../../01-types/design.md](../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../05-_error_outcome/design.md](../05-_error_outcome/design.md) | 하위 예외를 공개 실패 결과로 변환 | 계약과 선언 | 구현 착수 전 |
+| [../05-_error_outcome/design.md](../05-_error_outcome/design.md) | 오류 단계·공개 코드·저장 불명 표시 대조 | 구현 완료·검증 통과 | 실제 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 
@@ -101,8 +103,8 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 ### 작업 순서
 
 1. bundle_store.read_bundle(bundle_dir)로 base를 읽는다.
-2. approval.expected_snapshot_id가 base.snapshot_id와 다르면 STALE_SNAPSHOT으로 반환한다.
-3. 현재 상태가 approved이면 base를 그대로 반환한다.
+2. stage=approve에서 approval.expected_snapshot_id가 base.snapshot_id와 다르면 STALE_SNAPSHOT으로 반환한다. 이미 승인된 현재 버전의 상태 계산보다 앞선다.
+3. stage=review에서 review.state_of(base.snapshot)를 호출한다. 현재 상태가 approved이면 base를 그대로 반환한다.
 4. review.approve(base.snapshot, base.snapshot_id, approval)를 호출한다. 미해결 지적·미검수·무효 기록이 있으면 NOT_READY로 반환한다.
 5. bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, 승인 snapshot, ())을 호출한다.
 6. state=approved, outcome=ok로 반환한다.
@@ -123,3 +125,4 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 | approve_pdf-03 작업 순서 4 | 열린 지적 0·미검수 단위 있음 | NOT_READY·게시 없음 | 고정 하위 반환·실패를 주입하고 호출 순서·인자·게시 여부·최종 값을 대조한다. |
 | approve_pdf-04 작업 순서 4~6 | 검수·사람 처리 완료·실제 사람 승인 | 승인 후보를 새 버전으로 게시한 뒤 approved·ok | 고정 하위 반환·실패를 주입하고 호출 순서·인자·게시 여부·최종 값을 대조한다. |
 | approve_pdf-05 작업 순서 5 | 후보 생성 후 다른 버전 게시 | STALE_SNAPSHOT; 새 현재 버전에 승인 추가 없음 | 고정 하위 반환·실패를 주입하고 호출 순서·인자·게시 여부·최종 값을 대조한다. |
+| approve_pdf-06 승인 이후 | 동일 영역 재생성, 실제 내용·지적 처리·정책 변경 | 승인 해시 두 값이 모두 유효한 동안만 승인 유지 | 각 세대를 다시 읽어 내용·근거 해시와 승인 기록을 확인한다. |

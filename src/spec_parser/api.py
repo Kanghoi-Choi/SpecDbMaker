@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import asdict, is_dataclass, replace
 from pathlib import Path
 from types import UnionType
@@ -12,7 +13,8 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 from . import bundle_store, pdf_source, review, structure
 from .pdf_source.read import SourceError
 from .types import (
-    Change, CorrectionError, CorrectionSet, DocumentSpec, Element, Error, FigureContent, Outcome,
+    ApprovalError, ApprovalRequest, Change, CorrectionError, CorrectionSet, DocumentSpec,
+    Element, Error, FigureContent, Outcome,
     PageData, RegionRequest, ReviewConfig, ReviewError, Section, Snapshot, StoreError, StructureError,
     TableContent, TextContent,
 )
@@ -23,7 +25,7 @@ def _error_outcome(operation: str, stage: str, bundle_dir: str | None, exc: Exce
     code = "INTERNAL_ERROR"
     details = {}
 
-    if isinstance(exc, (SourceError, StructureError, ReviewError, StoreError, CorrectionError)):
+    if isinstance(exc, (SourceError, StructureError, ReviewError, StoreError, CorrectionError, ApprovalError)):
         details = {"code": exc.code, "details": exc.details}
 
         if isinstance(exc, SourceError):
@@ -34,6 +36,8 @@ def _error_outcome(operation: str, stage: str, bundle_dir: str | None, exc: Exce
             code = "REVIEW_CONFIG_ERROR" if exc.code == "CONFIG" else "STRUCTURE_FAILED"
         elif isinstance(exc, CorrectionError):
             code = exc.code
+        elif isinstance(exc, ApprovalError):
+            code = exc.code if exc.code in ("STALE_SNAPSHOT", "NOT_READY", "INVALID_INPUT") else "STRUCTURE_FAILED"
         else:
             code = "STALE_SNAPSHOT" if exc.code == "STALE_SNAPSHOT" else "STORE_FAILED"
 
@@ -306,5 +310,51 @@ def apply_corrections(bundle_dir: Path, correction_path: Path) -> Outcome:
         outcome = "partial" if state == "needs_correction" else "ok"
 
         return Outcome(operation, outcome, str(stored.bundle_dir), stored.snapshot_id, state, stored.snapshot.document, None)
+    except Exception as exc:
+        return _error_outcome(operation, stage, directory, exc)
+
+
+def approve_pdf(bundle_dir: Path, approval: ApprovalRequest) -> Outcome:
+    """사람이 확인한 버전의 최종 승인을 저장한다. 이미 유효한 승인은 유지한다."""
+    operation = "approve"
+    stage = "input"
+    directory = None
+
+    try:
+        if isinstance(bundle_dir, Path) and bundle_dir.is_absolute() and "\x00" not in str(bundle_dir):
+            directory = str(bundle_dir)
+
+        if (
+            directory is None or type(approval) is not ApprovalRequest
+            or type(approval.expected_snapshot_id) is not str
+            or not re.fullmatch("[0-9a-f]{64}", approval.expected_snapshot_id)
+            or type(approval.actor) is not str or not approval.actor.strip()
+        ):
+            error = Error("INVALID_INPUT", stage, "요청한 작업을 완료하지 못했습니다.", {})
+
+            return Outcome(operation, "error", directory, None, None, None, error)
+
+        try:
+            approval.actor.encode("utf-8")
+        except UnicodeError as exc:
+            raise ApprovalError("INVALID_INPUT", {"path": "actor"}) from exc
+
+        stage = "store"
+        base = bundle_store.read_bundle(bundle_dir)
+        stage = "approve"
+
+        if approval.expected_snapshot_id != base.snapshot_id:
+            raise ApprovalError("STALE_SNAPSHOT", {})
+
+        stage = "review"
+        stored = base
+
+        if review.state_of(base.snapshot) != "approved":
+            stage = "approve"
+            candidate = review.approve(base.snapshot, base.snapshot_id, approval)
+            stage = "store"
+            stored = bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, candidate, ())
+
+        return Outcome(operation, "ok", str(stored.bundle_dir), stored.snapshot_id, "approved", stored.snapshot.document, None)
     except Exception as exc:
         return _error_outcome(operation, stage, directory, exc)
