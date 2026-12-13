@@ -88,6 +88,8 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 | `api.py`: [../design.md](../design.md) | 파싱·검수·수정·승인 공개 함수 연결 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Error`: [../../01-types/46-error/design.md](../../01-types/46-error/design.md) | 공개 작업 실패 정보 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `types.py`: [../../01-types/design.md](../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../05-_error_outcome/design.md](../05-_error_outcome/design.md) | 하위 예외를 공개 실패 결과로 변환 | 계약과 선언 | 구현 착수 전 |
+| [../05-_error_outcome/design.md](../05-_error_outcome/design.md) | 오류 단계·공개 코드·저장 불명 표시 대조 | 구현 완료·검증 통과 | 실제 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 
@@ -100,9 +102,9 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 
 ### 작업 순서
 
-1. bundle_store.read_bundle(bundle_dir)로 base를 읽고 config의 필수 값·인증 환경변수를 검사한다.
+1. bundle_store.read_bundle(bundle_dir)로 base를 읽는다. config의 필수 값·인증 환경변수는 다음 검수 호출의 진입 시 원문 렌더링·전송보다 먼저 검사한다.
 2. review.inspect(base.snapshot, base.source_bytes, config)를 호출해 delta를 얻는다.
-3. 정책이 같고 재사용만 수행했으며 새 기록·지적·실패가 없으면 base를 그대로 반환한다.
+3. 정책의 정규 JSON이 같고 재사용만 수행했으며 새 기록·지적·실패가 없으면 base를 그대로 반환한다. 정규 JSON에서 구별하는 정수·실수·논리형은 정책 해시와 동일하게 구분한다.
 4. delta.policy를 review_policy에 설정하고 새 기록을 순서대로 추가한다. 지적은 ID로 합친다. 검수 정책 또는 유효 근거 해시가 바뀌면 approval=null로 만든다. 새 상태를 저장 전에 계산한다.
 5. bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, 새 snapshot, ())을 호출한다.
 6. 새 기록에 실패 또는 미검수 단위가 남거나 새 상태가 needs_correction이면 partial, 아니면 ok로 반환한다.
@@ -126,4 +128,5 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 | review_pdf-03 작업 순서 4~7 | 첫 단위 실패·둘째 성공 또는 호출 상한 소진 | 실패·미검수 보존·partial; 문서 해시 불변 | 고정 하위 반환·실패를 주입하고 호출 순서·인자·게시 여부·최종 값을 대조한다. |
 | review_pdf-04 진입·오류 변환 | 검수 설정·인증 실패 | REVIEW_CONFIG_ERROR; 외부 요청·게시 0회 | 고정 하위 반환·실패를 주입하고 호출 순서·인자·게시 여부·최종 값을 대조한다. |
 | review_pdf-05 작업 순서 5 | 읽은 뒤 다른 호출이 현재 버전 게시 | STALE_SNAPSHOT; 새 CURRENT 유지 | 고정 하위 반환·실패를 주입하고 호출 순서·인자·게시 여부·최종 값을 대조한다. |
+| review_pdf-06 작업 순서 3~5 | 매개변수의 1과 1.0 또는 true만 다르고 예전 정책의 성공을 모두 재사용 | 전송 0회, 정책 변경과 승인 해제는 한 세대로 게시 | 과거 성공·현행 정책·승인 값을 읽고 되돌리기 전후의 해시를 비교한다. |
 | source-bytes-01 원본 전달 | read_bundle의 source_bytes가 B인 고정 base | 하위 작업에 정확히 B 전달; 원본 재읽기 없음; 읽기 실패 뒤 후속 호출 0회 | 고정 자료·실패 주입으로 값·순서·입력 불변을 대조한다. |

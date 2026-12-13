@@ -288,6 +288,19 @@ class Layout:
 
 
 @dataclass(frozen=True, slots=True)
+class ReviewConfig:
+    provider: str
+    endpoint: str
+    model: str
+    api_key_env: str
+    timeout_seconds: float
+    max_request_bytes: int
+    max_output_tokens: int
+    max_calls: int
+    parameters: dict[str, JsonValue]
+
+
+@dataclass(frozen=True, slots=True)
 class ReviewPolicy:
     provider: str
     endpoint: str
@@ -334,6 +347,16 @@ class Approval:
     actor: str
     document_hash: str
     evidence_hash: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewDelta:
+    policy: ReviewPolicy
+    records: tuple[ReviewRecord, ...]
+    issues: tuple[Issue, ...]
+    failures: tuple[str, ...]
+    calls: int
+    unreviewed: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)

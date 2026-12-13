@@ -10,7 +10,7 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 
 방향별 줄·원문 매핑, 배치·문서 구성·무결성 검사와 7종 규격 파서를 [src/spec_parser/structure](src/spec_parser/structure)에 구현했다. resolve_profile은 등록된 56개 규격·버전 조합의 규칙·범위를 조회하고, parse_document는 그 범위로 구조를 구성하며, validate_document는 구조 무결성과 현재 미확정 상태를 검사한다. 별도 에이전트가 하위 계약과 대표 7종 1,303쪽의 공개 파싱·무결성을 검증했다. 원문 상세 대조·영역 생성 결과와 미확정 항목은 `.work/`의 로컬 검토 자료에 기록한다. 이 검증은 모든 지원판이나 전체 페이지의 의미 정확성을 보증하지 않는다.
 
-[src/spec_parser/api.py](src/spec_parser/api.py)의 `parse_pdf`는 원문 추출과 구조 구성, 영역 생성, 검수 상태 계산, 첫 저장을 연결한다. `apply_corrections`는 사람이 검토한 수정 파일을 저장 묶음의 다음 세대에 반영한다. [src/spec_parser/bundle_store](src/spec_parser/bundle_store)는 저장과 재읽기를, [src/spec_parser/review](src/spec_parser/review)는 검수 상태 계산과 수정 검사를 담당한다. AI 검수 실행, 사람 승인, requirement 선별·분리·ID 부여는 후속 범위다.
+[src/spec_parser/api.py](src/spec_parser/api.py)의 `parse_pdf`는 원문 추출과 구조 구성, 영역 생성, 검수 상태 계산, 첫 저장을 연결한다. `review_pdf`는 원문과 파싱 결과를 대조한 검수 기록을 추가한다. `apply_corrections`는 사람이 검토한 수정 파일을 저장 묶음의 다음 세대에 반영한다. [src/spec_parser/bundle_store](src/spec_parser/bundle_store)는 저장과 재읽기를, [src/spec_parser/review](src/spec_parser/review)는 검수 실행과 상태 계산, 수정 검사를 담당한다. 사람 승인, requirement 선별·분리·ID 부여는 후속 범위다.
 
 ## PDF 파싱과 저장
 
@@ -41,6 +41,48 @@ else:
 - `error`이면 반환된 버전·문서·상태는 비어 있다. 저장 실패 시 새 폴더가 남을 수 있다. `error.details.get("commit_state") == "unknown"`이면 게시 여부가 불확실하므로 해당 폴더의 `read_bundle` 결과를 먼저 확인한다.
 - `CURRENT`는 현재 세대의 `snapshots/` 아래 JSON을 가리킨다. `read_bundle`은 이 포인터와 `source.pdf`, 스냅숏, `assets/` 자료의 경로와 해시를 검사한다. 읽기 실패는 `StoreError`로 전달한다.
 - 기존 묶음에 추가 저장할 때는 `commit_snapshot`에 읽어 둔 버전 ID를 전달한다. 쓰기 잠금 경합은 `STORE_BUSY`, 기준 버전 불일치는 `STALE_SNAPSHOT`으로 구분한다. 이전 세대는 보존한다.
+
+## AI 검수와 이어서 실행하기
+
+`review_pdf`를 호출하면 **설정한 주소로 원문 페이지 전체 이미지와 해당 단위의 파싱 데이터가 전송**된다. 전송을 허용한 자료와 제공자만 사용한다. 호출 비용이 발생할 수 있다. 파싱과 수정은 이 작업을 자동으로 실행하지 않는다.
+
+가상환경에 프로젝트를 설치한 뒤 이미지 입력을 지원하는 모델과 [docs/design/01-src/01-spec_parser/06-review/02-inspect/01-inspect_units/design.md](docs/design/01-src/01-spec_parser/06-review/02-inspect/01-inspect_units/design.md)의 요청·응답 형식에 맞는 HTTPS 주소를 지정한다. 아래 예시는 주소와 모델 이름을 별도 환경변수에서 읽어 한 번만 요청한다. 인증 키는 `SPEC_REVIEW_KEY` 환경변수에만 설정한다.
+
+```python
+import os
+from pathlib import Path
+
+from spec_parser.api import review_pdf
+from spec_parser.bundle_store import read_bundle
+from spec_parser.review.state import evaluate
+from spec_parser.types import ReviewConfig
+
+bundle = Path(".work/opal-result").resolve()
+config = ReviewConfig(
+    provider="지정한 제공자",
+    endpoint=os.environ["SPEC_REVIEW_ENDPOINT"],
+    model=os.environ["SPEC_REVIEW_MODEL"],
+    api_key_env="SPEC_REVIEW_KEY",
+    timeout_seconds=60.0,
+    max_request_bytes=16_000_000,
+    max_output_tokens=4096,
+    max_calls=1,
+    parameters={},
+)
+result = review_pdf(bundle, config)
+
+if result.error is not None:
+    print(result.error.stage, result.error.code)
+else:
+    stored = read_bundle(bundle)
+    assessment = evaluate(stored.snapshot)
+    print(result.outcome, assessment.state)
+    print(len(assessment.missing_unit_ids), len(assessment.open_issue_ids))
+```
+
+- 각 요청에는 한 검수 단위에 필요한 모든 페이지가 들어간다. 크기를 넘으면 자르지 않고 `REQUEST_SIZE`로 기록한다. 시간 초과나 서버 오류 때에는 같은 실행에서 자동으로 재전송하지 않는다. 시간 초과 전에 서버가 요청을 받았을 수 있다.
+- 미검수 단위·실패·미해결 지적이 있으면 `partial`이다. 다시 호출하면 같은 내용·정책의 성공은 건너뛰고 미검수 단위를 처리한다. 실행 한도만 바꿔도 기존 성공을 재사용한다. 제공자·주소·모델·모델 옵션·출력 토큰 상한·검수 지침·렌더 배율은 정책에 포함된다.
+- 새 지적은 `stored.snapshot.issues`에 `AI_FINDING`으로, 단위별 결과와 실패 코드는 `stored.snapshot.review_records`에 남는다. 원문과 파싱 결과는 보존한다. 지적을 해소하려면 아래 수정 파일을 사용한다.
 
 ## 사람의 수정 반영
 

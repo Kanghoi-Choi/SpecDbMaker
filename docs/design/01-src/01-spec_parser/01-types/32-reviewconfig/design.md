@@ -62,7 +62,7 @@ class ReviewConfig:
 
 ## 필드 간 제약
 
-parameters는 model/messages/stream/max_tokens/max_completion_tokens를 덮어쓰지 않으며 n은 지정 시 1만 허용한다. 비밀키 값은 이 객체·정책·오류·기록에 저장하지 않는다. 실제 모델 지원은 호출자의 전제이며 제공자 이름만으로 호환성을 보장하지 않는다.
+parameters는 model/messages/stream/max_tokens/max_completion_tokens를 덮어쓰지 않으며 n은 지정 시 1만 허용한다. 비밀키는 api_key_env가 지정한 환경변수에서 읽는다. 제공자·모델·요청 주소 또는 매개변수의 중첩 문자열과 키에 비밀키 값이 들어 있으면 검수 전에 거부한다. 정책·오류·기록에도 비밀키를 저장하지 않는다. 실제 모델 지원은 호출자의 전제이며 제공자 이름만으로 호환성을 보장하지 않는다.
 
 ## 생성·변경 규칙
 

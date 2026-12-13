@@ -129,7 +129,7 @@ user.content는 첫 항목 {type:"text",text:C({unit_id,content_hash,kind,payloa
 
 1. records=[],issues=[],failures=[],calls=0으로 시작한다. evaluate의 단위를 순서대로 방문한다. 유효 성공이 있는 단위는 새 요청·기록 없이 건너뛴다.
 2. calls==max_calls이면 이후 요청을 중단한다. 아직 처리하지 않은 단위는 unreviewed에 남긴다.
-3. Unit.pages의 전체 가시 영역 PNG를 render_regions로 생성한다. size=0 또는 렌더링 실패이면 failure_code="RENDER" 기록을 추가하고 다음 단위로 간다. 같은 호출 안에서는 같은 페이지 PNG를 재사용하며 종료 시 해제한다.
+3. Unit.pages의 전체 가시 영역 PNG를 render_regions로 생성한다. size=0 또는 렌더링 실패이면 failure_code="RENDER" 기록을 추가하고 다음 단위로 간다. 같은 호출 안에서는 같은 페이지 PNG를 재사용한다. 남은 단위가 해당 페이지를 더 쓰지 않으면 캐시에서 꺼내고 호출 종료 때 나머지를 해제한다.
 4. 고정 요청을 C로 직렬화해 바이트 길이를 검사한다. max_request_bytes를 초과하면 failure_code="REQUEST_SIZE"를 기록하고 전송하지 않는다. 자료를 임의로 자르거나 이미지를 누락하지 않는다.
 5. calls를 1 증가시키고 deadline=time.monotonic()+timeout_seconds로 설정한다. HTTP 작업 프로세스를 subprocess.Popen([sys.executable,"-m","spec_parser.review.http_worker"],stdin=PIPE,stdout=PIPE,stderr=PIPE)로 시작한다. Windows에서는 CREATE_NO_WINDOW를 적용한다. 작업 프로세스의 입력 프레임·출력 객체는 담당 소스의 외부 형식을 따른다. response_limit=32×max_output_tokens+1048576이며 body_base64는 직렬화 요청 바이트의 표준 Base64다.
 6. 부모는 communicate(input=프로토콜 바이트,timeout=max(0,deadline-time.monotonic()))로 작업 완료를 기다린다. 시간 초과면 worker.kill() 후 communicate로 파이프·자원을 회수하고 TIMEOUT 기록을 만든다. API 작업의 제한 시간은 프로세스 시작부터 결과 대기까지이며 종료 정리 시간은 제외한다. worker는 정상·예외 모두 응답 연결을 닫는다. 서버가 이미 요청을 처리했을 가능성이 있어도 자동 재전송하지 않는다.
@@ -145,6 +145,9 @@ user.content는 첫 항목 {type:"text",text:C({unit_id,content_hash,kind,payloa
 설정·자료 계약 위반은 ReviewError로 호출을 종료한다. 단위 전송·응답 실패는 실패 기록으로 남기고 다음 단위를 처리한다. 작업 프로세스와 파이프는 정상·시간 초과·예외 경로 모두 회수하며 인증 값을 오류에 넣지 않는다.
 
 작업 프로세스 비정상 종료·파이프 실패·잘못된 내부 응답 프레임은 NETWORK 단위 실패로 처리한다. 외부 응답 JSON의 형식 실패는 RESPONSE_SHAPE·RESPONSE_SCHEMA와 구분한다.
+
+- 작업 프로세스의 출력, 외부 응답, content를 순서대로 읽는다. 세 경계 모두 객체의 중복 키·비유한 수·잘못된 유니코드를 거부한다. 외부 응답이나 content를 온전한 JSON으로 읽지 못하면 RESPONSE_SHAPE, 읽은 content의 필드·값·근거가 요청과 다르면 RESPONSE_SCHEMA다. 검증을 마친 단위만 기록과 지적을 함께 반영한다.
+- AI 요청의 targets는 해당 단위의 요소·섹션 `{"id": ...}` 또는 `{"page": ..., "bbox": ...}`다. 페이지 전체를 가리키는 대상에는 null 좌표를 허용한다. evidence에는 항상 유효한 좌표와 설명이 있어야 한다. 대상은 정규 JSON 바이트 순으로 중복을 제거한다. 인증 값을 되돌려 준 모델 출력은 보존하지 않는다.
 
 ## 검증
 
@@ -162,6 +165,8 @@ user.content는 첫 항목 {type:"text",text:C({unit_id,content_hash,kind,payloa
 | inspect_units-10 대조 8~9단계 응답 검사 | complete=false·해시 불일치·존재하지 않는 ID | 실패 기록, 정상 대조로 인정하지 않음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | inspect_units-11 대조 10단계 지적 | AI가 수정안 한 개 반환 | Issue 1개,document 해시 불변 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | inspect_units-12 대조 5~6단계 시간 제한 | worker 시간 초과 | kill·자원 회수,TIMEOUT,같은 요청 재전송 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| inspect_units-13 중복과 충돌 | 같은 근거·다른 설명 또는 뒤쪽 지적의 잘못된 좌표 | 한 단위 전체 실패, 지적 0건 | 앞선 단위의 성공만 남고 다음 단위가 이어지는지 확인한다. |
+| inspect_units-14 페이지 재사용 | 페이지 단위 둘과 같은 두 페이지의 병합 단위 | 페이지별 PNG 한 번씩 생성 | 실제 전송 전 본문의 페이지 순서와 생성 횟수를 대조한다. |
 
 HTTP worker는 고정 응답 서버로 테스트하고 실제 API의 정확도 평가는 원문 전체 대조로 별도 수행한다.
 

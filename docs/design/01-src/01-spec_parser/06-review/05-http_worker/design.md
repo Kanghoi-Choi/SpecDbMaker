@@ -39,9 +39,7 @@
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
-| sys; urllib.request; urllib.error; base64; json; email.message; typing.IO | Python 표준 라이브러리 | 항상·실행용 | 파이프·HTTP·타입 계약 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
-| spec_parser.types | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| sys, urllib.request, urllib.error, urllib.parse, base64, json, email.message, typing.IO | Python 표준 라이브러리 | 항상·실행용 | 파이프·HTTPS 주소·HTTP·타입 계약과 정규 JSON |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -79,7 +77,7 @@ HTTP·표준 입출력·종료 코드는 main이 소유한다. 부모 inspect_un
 
 ## 상세 동작
 
-1. 표준 라이브러리·공통 선언을 불러오고 NoRedirect와 main을 선언한다.
+1. 표준 라이브러리를 불러오고 NoRedirect와 main을 선언한다.
 2. __name__가 __main__이면 main을 한 번 실행하고 반환 정수로 SystemExit한다. 그렇지 않으면 선언 준비로 종료한다.
 
 ## 검증

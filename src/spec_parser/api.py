@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import is_dataclass
+from dataclasses import asdict, is_dataclass, replace
 from pathlib import Path
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
@@ -13,7 +13,7 @@ from . import bundle_store, pdf_source, review, structure
 from .pdf_source.read import SourceError
 from .types import (
     Change, CorrectionError, CorrectionSet, DocumentSpec, Element, Error, FigureContent, Outcome,
-    PageData, RegionRequest, ReviewError, Section, Snapshot, StoreError, StructureError,
+    PageData, RegionRequest, ReviewConfig, ReviewError, Section, Snapshot, StoreError, StructureError,
     TableContent, TextContent,
 )
 
@@ -99,6 +99,66 @@ def parse_pdf(source_path: Path, output_dir: Path, spec: DocumentSpec) -> Outcom
         return Outcome(operation, outcome, str(stored.bundle_dir), stored.snapshot_id, state, stored.snapshot.document, None)
     except Exception as exc:
         return _error_outcome(operation, stage, bundle_dir, exc)
+
+
+def review_pdf(bundle_dir: Path, config: ReviewConfig) -> Outcome:
+    """저장본의 검수 기록을 이어 가되 문서와 원문 파일은 바꾸지 않는다."""
+    operation = "review"
+    stage = "input"
+    directory = None
+
+    try:
+        if isinstance(bundle_dir, Path) and bundle_dir.is_absolute() and "\x00" not in str(bundle_dir):
+            directory = str(bundle_dir)
+
+        if directory is None or type(config) is not ReviewConfig:
+            error = Error("INVALID_INPUT", stage, "요청한 작업을 완료하지 못했습니다.", {})
+
+            return Outcome(operation, "error", directory, None, None, None, error)
+
+        stage = "store"
+        base = bundle_store.read_bundle(bundle_dir)
+        snapshot = base.snapshot
+        stage = "review"
+        delta = review.inspect(snapshot, base.source_bytes, config)
+        # 정책 해시와 같은 기준으로 JSON의 정수·실수·논리형을 구분한다.
+        encoder = json.JSONEncoder(ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        changed_policy = (
+            snapshot.review_policy is None
+            or encoder.encode(asdict(snapshot.review_policy)) != encoder.encode(asdict(delta.policy))
+        )
+        stored = base
+
+        if not changed_policy and not (delta.records or delta.issues or delta.failures or delta.calls):
+            state = review.state_of(snapshot)
+        else:
+            issues = {issue.id: issue for issue in snapshot.issues}
+
+            for issue in delta.issues:
+                if issue.id in issues and issues[issue.id] != issue:
+                    raise ReviewError("INTEGRITY", {"path": "issues"})
+
+                issues[issue.id] = issue
+
+            candidate = replace(
+                snapshot, review_policy=delta.policy, review_records=snapshot.review_records + delta.records,
+                issues=tuple(issues[key] for key in sorted(issues)),
+                approval=None if changed_policy else snapshot.approval,
+            )
+            state = review.state_of(candidate)
+
+            if candidate.approval is not None and state != "approved":
+                candidate = replace(candidate, approval=None)
+
+            stage = "store"
+            stored = bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, candidate, ())
+
+        partial = delta.failures or delta.unreviewed or state in ("needs_correction", "needs_review")
+        outcome = "partial" if partial else "ok"
+
+        return Outcome(operation, outcome, str(stored.bundle_dir), stored.snapshot_id, state, stored.snapshot.document, None)
+    except Exception as exc:
+        return _error_outcome(operation, stage, directory, exc)
 
 
 def apply_corrections(bundle_dir: Path, correction_path: Path) -> Outcome:

@@ -69,7 +69,7 @@
 | math, types.UnionType, typing.Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints | Python 3.12 표준 라이브러리 | 항상·실행용 | 수정 JSON의 유한수 및 중첩 필드 복원 |
 | Change, PageData, RegionRequest, Section, Element, TextContent, TableContent, FigureContent | [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 컬렉션과 요소 종류에 따른 수정 값 복원 |
 | Change, Section, Element, PageData, RegionRequest, FigureContent, TableContent, TextContent | [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 수정 컬렉션과 요소 종류에 따른 계약 선택 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
+| json, dataclasses.asdict, is_dataclass, replace | Python 표준 라이브러리 | 항상·실행용 | 검수 정책의 정규 JSON 비교·수정 자료형 복원·새 후보 구성 |
 | DocumentSpec, Snapshot, Outcome, Error, ReviewConfig, ApprovalRequest, ScopePolicy, CorrectionSet, StructureError, StoreError, ReviewError, CorrectionError, ApprovalError | `spec_parser.types`: [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | read_pdf, render_regions | `spec_parser.pdf_source`: [../03-pdf_source/03-__init__/design.md](../03-pdf_source/03-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | parse_document, resolve_profile | `spec_parser.structure`: [../04-structure/04-__init__/design.md](../04-structure/04-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |

@@ -38,12 +38,13 @@
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
-| subprocess; sys; time; os; base64; urllib.parse; json; hashlib; dataclasses | Python 표준 라이브러리 | 항상·실행용 | 검수 프로세스·설정·정규화 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
+| subprocess, sys, time, os, base64, urllib.parse.urlsplit, math | Python 표준 라이브러리 | 항상·실행용 | 검수 프로세스·파이프·설정 검사 |
+| copy, collections.Counter, json, hashlib, dataclasses.asdict, replace | Python 표준 라이브러리 | 항상·실행용 | 정책 복사, 페이지 재사용, 정규 JSON·해시·후보 생성 |
+| SourceError | [../../03-pdf_source/01-read/01-sourceerror/design.md](../../03-pdf_source/01-read/01-sourceerror/design.md) | 항상·실행용 | 페이지 생성 실패를 검수 단위에 기록 |
 | render_regions | `spec_parser.pdf_source`: [../../03-pdf_source/03-__init__/design.md](../../03-pdf_source/03-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | spec_parser.review.http_worker | `spec_parser.review.http_worker`: [../05-http_worker/design.md](../05-http_worker/design.md) | -m 프로세스 실행; 직접 import하지 않음 | 계약·선언 또는 실제 하위 호출 |
 | evaluate | `spec_parser.review.state`: [../01-state/design.md](../01-state/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
-| Fragment, ReviewConfig, Unit, ReviewDelta, Snapshot, ReviewError, ReviewPolicy, ReviewRecord | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| DocumentData, Issue, RegionRequest, ReviewConfig, ReviewDelta, Snapshot, ReviewError, ReviewPolicy, ReviewRecord | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 입력·페이지 요청·검수 정책·지적과 증분 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 

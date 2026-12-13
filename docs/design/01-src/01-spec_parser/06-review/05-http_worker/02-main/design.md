@@ -65,8 +65,8 @@ stdin·stdout과 HTTP 연결을 사용한다. 프로세스가 소유한 연결�
 1. sys.stdin.buffer에서 8바이트 길이를 정확히 읽는다. 중간 EOF면 실패 응답을 만든다. unsigned big-endian 길이만큼 반복해서 읽고 누적 길이가 같아지면 종료한다. 프레임은 UTF-8 엄격 JSON으로 복원한다.
 2. endpoint·headers·body_base64·response_limit 키와 타입을 확인한다. body_base64를 엄격한 표준 Base64로 복원한다. endpoint는 HTTPS host가 있고 userinfo·fragment가 없어야 한다. response_limit는 bool이 아닌 양의 정수다. 입력 프로토콜 실패는 status=0,error=NETWORK,body_base64=빈 문자열로 처리한다.
 3. urllib.request.build_opener(NoRedirect())로 생성한 opener에서 urllib.request.Request(endpoint,data=요청 바이트,headers=headers,method="POST")를 한 번 연다. 인증 값·URL·본문은 출력하거나 로그에 남기지 않는다.
-4. 응답에서 response_limit+1바이트까지 읽는다. 상한을 초과하면 error=RESPONSE_SIZE이고 body_base64는 빈 문자열이다. 비2xx와 HTTPError는 error=HTTP·해당 status·빈 body_base64다. 네트워크 예외는 error=NETWORK·status=0·빈 body_base64다. 2xx·상한 이내이면 error=None, status=응답 상태, body_base64=응답 바이트의 표준 Base64다.
-5. HTTP 응답을 finally에서 닫는다. 정상·실패 응답 모두 C({status,body_base64,error}) 하나만 sys.stdout.buffer에 기록하고 flush한다. stderr에는 헤더·예외 본문을 기록하지 않는다. stdout 기록 자체에 실패하면 1, 출력 완료면 0을 반환한다.
+4. 응답에서 response_limit+1바이트까지 읽는다. 상한을 초과하면 error=RESPONSE_SIZE이고 실제 2xx status와 빈 body_base64를 반환한다. 비2xx와 HTTPError는 error=HTTP·해당 status·빈 body_base64다. 네트워크 예외는 error=NETWORK·status=0·빈 body_base64다. 2xx·상한 이내이면 error=None, status=응답 상태, body_base64=응답 바이트의 표준 Base64다.
+5. HTTP 응답을 finally에서 닫는다. 정상·실패 응답 모두 C({status,body_base64,error}) 하나만 sys.stdout.buffer에 기록하고 flush한다. stderr에는 헤더·예외 본문을 기록하지 않는다. 쓰기 길이가 다르거나 출력·flush가 실패하면 1, 출력 완료면 0을 반환한다.
 6. 시간 제한·kill은 호출한 inspect_units가 소유한다. worker는 자동 재시도·후속 리다이렉트 요청을 하지 않는다.
 
 ## 검증
@@ -77,3 +77,4 @@ stdin·stdout과 HTTP 연결을 사용한다. 프로세스가 소유한 연결�
 | main-02 상세 동작·사용 조건과 보장 | 302와 다른 주소 Location | 최초 요청만, 후속 요청 0회, error=HTTP | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | main-03 상세 동작·사용 조건과 보장 | 상한+1바이트 응답 | RESPONSE_SIZE, 본문 반환 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | main-04 상세 동작·사용 조건과 보장 | 연결 실패·입력 중간 EOF | NETWORK·status=0, 비밀값 출력 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| main-05 출력 실패 | 일부 바이트만 기록하거나 flush 실패 | 종료 코드 1, 재요청 0회 | 출력 스트림 대역과 실제 자식 프로세스의 종료 결과를 확인한다. |
