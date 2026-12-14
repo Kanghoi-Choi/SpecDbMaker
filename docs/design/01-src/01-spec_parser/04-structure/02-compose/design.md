@@ -74,6 +74,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 11 `spec_parser.structure.compose._identifier_spacing` | 함수 | 양쪽 맞춤의 반복 간격과 실제 공백이 긴 단 경계를 이루는지 대조한다. | [11-_identifier_spacing/design.md](11-_identifier_spacing/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 12 `spec_parser.structure.compose._explanatory_equality` | 함수 | 등호가 긴 주석이나 괄호 속 값의 일부이고 다음 줄까지 설명이 이어지는지 확인한다. | [12-_explanatory_equality/design.md](12-_explanatory_equality/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 13 `spec_parser.structure.compose._region_identifier_lines` | 함수 | 단일 셀의 원문 문자 순서가 뒤바뀐 식별자 행을 복원한다. | [13-_region_identifier_lines/design.md](13-_region_identifier_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 14 `spec_parser.structure.compose._source_sequence` | 함수 | 한 페이지 안에서 실제 원문 문자 번호의 연속성을 검사한다. | [14-_source_sequence/design.md](14-_source_sequence/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 15 `spec_parser.structure.compose._tabbed_line` | 함수 | 항목명 뒤에 공백으로 나타나는 탭 위치와 같은 행의 조각을 모은다. | [15-_tabbed_line/design.md](15-_tabbed_line/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 16 `spec_parser.structure.compose._tabbed_assignments` | 함수 | 앞뒤 항목의 실제 공백 위치와 맞는 단독 등호 설명을 연결한다. | [16-_tabbed_assignments/design.md](16-_tabbed_assignments/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 17 `spec_parser.structure.compose._field_continues` | 함수 | 목록 이름 뒤의 If와 다음 쪽의 같은 이름으로 시작하는 조건문을 확인한다. | [17-_field_continues/design.md](17-_field_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

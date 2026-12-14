@@ -314,10 +314,10 @@ def _option_rows(
     return tuple(rows)
 
 
-def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
-    """문자 번호와 실제 공백·구두점이 고정폭 단어의 가로 순서를 뒷받침하는지 확인한다."""
+def _source_sequence(chars: tuple[Char, ...]) -> bool:
+    """같은 페이지에서 원문 문자 번호가 끊김 없이 순서대로 이어지는지 확인한다."""
 
-    if not chars or any(len(c.text) != 1 or c.rotation != 0 or c.size <= 0 for c in chars):
+    if not chars:
         return False
 
     first = re.fullmatch(r"(p[1-9][0-9]*:c)([0-9]{1,19})", chars[0].id)
@@ -327,7 +327,16 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
 
     start = int(first[2])
 
-    if any(char.id != f"{first[1]}{start + i}" for i, char in enumerate(chars)):
+    return all(char.id == f"{first[1]}{start + i}" for i, char in enumerate(chars))
+
+
+def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
+    """문자 번호와 실제 공백·구두점이 고정폭 단어의 가로 순서를 뒷받침하는지 확인한다."""
+
+    if not chars or any(len(c.text) != 1 or c.rotation != 0 or c.size <= 0 for c in chars):
+        return False
+
+    if not _source_sequence(chars):
         return False
 
     fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.IGNORECASE)) and not c.text.isspace() for c in chars]
@@ -537,6 +546,125 @@ def _region_identifier_lines(lines: tuple[Line, ...]) -> tuple[Line, ...]:
         return lines
 
     return tuple(restored.get(line.id, line) for line in lines if line.id not in skipped)
+
+
+def _tabbed_line(label: Line, lines: tuple[Line, ...], sections: dict[str, str]) -> tuple[Line, ...]:
+    """단순한 항목명 뒤의 빈 탭 위치를 포함해 한 행의 실제 조각을 모은다."""
+
+    if (label.id not in sections or label.bold or len(label.chars) < 3
+            or not re.fullmatch(r"[•◦▪]\s+[A-Za-z][A-Za-z0-9_]+\s+", label.text)):
+        return ()
+
+    row = tuple(sorted((item for item in lines
+                        if max(item.bbox[1], label.bbox[1]) < min(item.bbox[3], label.bbox[3])),
+                       key=lambda item: (item.bbox[0], item.bbox[1], item.id)))
+    eps = 1e-9
+
+    if len(row) < 3 or row[0] is not label or any(
+        (not item.text.strip() and not all(char.text.isspace() for char in item.chars))
+        or item.id not in sections or sections[item.id] != sections[label.id] or not item.chars or item.bold
+        or item.rotation != 0 or item.caption or abs(item.bbox[3] - label.bbox[3]) > .5 + eps for item in row
+    ):
+        return ()
+
+    # 실제 공백은 x순으로 배치된 독립 조각만 쓴다.
+    if any(a.bbox[2] >= b.bbox[0] for a, b in zip(row, row[1:])):
+        return ()
+
+    chars = tuple(char for item in row for char in item.chars)
+
+    if (chars[0].text != label.text[0] or not label.chars[-1].text.isspace() or any(
+        char.font != chars[1].font or abs(char.size - chars[1].size) > .5 + eps
+        or abs(char.bbox[1] - chars[1].bbox[1]) > .5 + eps for char in chars[1:]
+    )):
+        return ()
+
+    return row
+
+
+def _tabbed_assignments(lines: tuple[Line, ...], sections: dict[str, str]) -> tuple[tuple[Line, ...], ...]:
+    """앞뒤 항목의 실제 공백들과 등호가 일치하는 단독 설명을 연결한다."""
+
+    ordered = sorted((line for line in lines if line.text.strip()), key=lambda a: (a.bbox[1], a.bbox[0], a.id))
+    rows = []
+    eps = 1e-9
+
+    for prev, label, value, tail in zip(ordered, ordered[1:], ordered[2:], ordered[3:]):
+        if (value.id not in sections or not re.fullmatch(r"=\s+[A-Za-z]{2,}\b[^=]*", value.text)
+                or re.search(r"\w\(|[+*/^<>]", value.text) or len(re.findall(r"[A-Za-z]{2,}", value.text)) < 3):
+            continue
+
+        labels = prev, label, tail
+        groups = tuple(_tabbed_line(item, lines, sections) for item in labels)
+
+        if not all(groups) or [[s.id for s in group if s.text.strip()] for group in groups] != [
+            [prev.id], [label.id, value.id], [tail.id]
+        ]:
+            continue
+
+        if any(sections[item.id] != sections[label.id] or item.text[0] != label.text[0]
+               or item.chars[0].font != label.chars[0].font
+               or item.chars[1].font != label.chars[1].font or abs(item.bbox[0] - label.bbox[0]) > .5 + eps
+               or abs(item.size - label.size) > .5 + eps for item in labels):
+            continue
+
+        if any(not -eps <= b.bbox[1] - a.bbox[3] <= .5 * label.size + eps for a, b in zip(labels, labels[1:])):
+            continue
+
+        middle = groups[1][:groups[1].index(value) + 1]
+
+        if len(middle) < 4 or value.bbox[0] - label.bbox[2] > 18 * label.size + eps:
+            continue
+
+        # 같은 행도 join_lines가 위쪽 좌표부터 정렬하므로 공백 조각이 바뀌는 배열을 피한다.
+        if any(a.bbox[1] > b.bbox[1] for a, b in zip(middle, middle[1:])):
+            continue
+
+        x, y, z = (item.bbox[0] for item in middle[-3:])
+
+        if (y - x < label.size - eps or abs((z - y) - (y - x)) > .5 + eps
+                or any(not any(abs(item.bbox[0] - stop) <= .5 + eps for item in other[1:])
+                       for other in (groups[0], groups[2]) for stop in (y, z))):
+            continue
+
+        chars = tuple(char for group in groups for item in group for char in item.chars)
+
+        if _source_sequence(chars):
+            rows.append(middle)
+
+    return tuple(rows)
+
+
+def _field_continues(labels: tuple[Line, ...], previous: Line, following: Line) -> bool:
+    """쪽 끝 If 바로 앞의 목록 이름과 다음 쪽의 참·거짓 조건이 일치하는지 확인한다."""
+
+    if (previous.rotation != 0 or following.rotation != 0 or previous.bold or following.bold
+            or previous.caption or following.caption or not previous.chars or not following.chars
+            or previous.fragment.page + 1 != following.fragment.page
+            or not re.search(r"\.\s+If\s*$", previous.text) or not _source_sequence(following.chars)):
+        return False
+
+    match = re.match(r"([A-Z][A-Za-z0-9_]+)\s+is\s+(?:TRUE|FALSE),\s+[a-z]", following.text)
+    eps = 1e-9
+
+    if not match or abs(previous.bbox[0] - following.bbox[0]) > .5 + eps:
+        return False
+
+    candidates = []
+
+    for line in labels:
+        if (line.fragment.page != previous.fragment.page or line.rotation != 0 or not line.bold
+                or not re.fullmatch(r"[•◦▪]\s+" + re.escape(match[1]) + r"\s*", line.text)
+                or abs(line.size - previous.size) > .5 + eps
+                or not -eps <= previous.bbox[1] - line.bbox[3] <= .5 * previous.size + eps):
+            continue
+
+        start = next((char for char in line.chars[1:] if char.text.strip()), None)
+
+        if start and abs(start.bbox[0] - previous.bbox[0]) <= .5 + eps and _source_sequence(line.chars + previous.chars):
+            candidates.append(line)
+
+    return len(candidates) == 1
 
 
 def compose_document(
@@ -849,6 +977,7 @@ def compose_document(
     asset_requests = {}
     element_geometry = {}
     element_lines = {}
+    column_line_ids = set()
     background_starts = set()
     background_ends = set()
     page_targets = {}
@@ -2149,10 +2278,11 @@ def compose_document(
                                key=lambda line: (line.bbox[1], line.bbox[0], line.id)))
         list_rows = ()
         options = ()
+        assignment_count = sum("=" in line.text for line in ordered)
 
-        if sum("=" in line.text for line in ordered) >= 3 and not table_failed:
+        if assignment_count and not table_failed:
             list_sections = {
-                line.id: ownership[line.bbox][0] for line in ordered
+                line.id: ownership[line.bbox][0] for line in remaining_lines
                 if (line.id in original_ids or line.id in restored_ids)
                 and not line.caption and line.rotation == 0 and line.chars and line.size > 0
                 and (line.id not in centered or line.text.startswith(("•", "◦", "▪")))
@@ -2160,8 +2290,12 @@ def compose_document(
                 and not ownership[line.bbox][3] and not any(
                     max(line.bbox[1], box[1]) < min(line.bbox[3], box[3]) for box in obstacles)
             }
-            list_rows = _assignment_rows(ordered, list_sections)
-            options = _option_rows(ordered, list_sections, list_rows)
+
+            if assignment_count >= 3:
+                list_rows = _assignment_rows(ordered, list_sections)
+                options = _option_rows(ordered, list_sections, list_rows)
+
+            list_rows += _tabbed_assignments(tuple(remaining_lines), list_sections)
 
         assigned_ids = {line.id for row in list_rows + options for line in row}
         assigned_boxes = [line.bbox for row in list_rows + options for line in row]
@@ -2244,6 +2378,7 @@ def compose_document(
             draft_issues.append(("COLUMN_LAYOUT", tuple(line.fragment for line in component_lines),
                                  tuple(asdict(line) for line in component_lines), ()))
 
+        column_line_ids.update(item["line"].id for item in text_candidates if item["column"])
         reading_order = sorted(text_candidates, key=lambda item: (
             360 if item["line"].rotation is None else item["line"].rotation, item["reading"][1], item["reading"][0], item["line"].id))
         note_starts = set()
@@ -2458,7 +2593,15 @@ def compose_document(
             merge_allowed = merge_allowed and last_line.bbox[3] >= .8 * left_page.height and first_line.bbox[1] <= .2 * right_page.height
             merge_allowed = merge_allowed and abs(last_line.bbox[0] - first_line.bbox[0]) <= 3 and abs(last_line.size - first_line.size) <= .5
             merge_allowed = merge_allowed and not re.search(r"[.!?:;]$", left.content.text.rstrip())
-            merge_allowed = merge_allowed and bool(right.content.text.lstrip()) and right.content.text.lstrip()[0].islower()
+
+            if merge_allowed and not (right.content.text.lstrip() and right.content.text.lstrip()[0].islower()):
+                labels = tuple(element_lines[item.id][0] for item in left_candidates
+                               if item.kind == "list" and not item.uncertain and item.caption is None
+                               and item.ownership == "section" and item.section_id == left.section_id
+                               and len(element_lines[item.id]) == 1 and element_lines[item.id][0].id not in column_line_ids)
+                merge_allowed = (not left.uncertain and not right.uncertain and len(left_lines) == 1
+                                 and not any(line.id in column_line_ids for line in left_lines + right_lines)
+                                 and _field_continues(labels, last_line, first_line))
 
             if merge_allowed:
                 merged_text = left.content.text
