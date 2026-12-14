@@ -401,6 +401,27 @@ def join_lines(
     return TextRun(text, tuple(fragments), tuple(maps))
 
 
+def has_wide_space(chars: tuple[Char, ...]) -> bool:
+    """가로로 정렬한 실제 공백이 한 단의 경계보다 넓게 이어지는지 확인한다."""
+
+    if not chars:
+        return False
+
+    threshold = max(18, 2 * median(char.size for char in chars))
+    start = None
+
+    for char in sorted(chars, key=lambda item: (item.bbox[0], item.bbox[1], item.id)):
+        if not char.text.isspace():
+            start = None
+        elif start is None:
+            start = char.bbox[0]
+
+        if start is not None and char.bbox[2] - start > threshold + 1e-9:
+            return True
+
+    return False
+
+
 def inline_neighbors(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
     """같은 행에서 고정폭 식별자의 양쪽 공백 경계를 제공하는 줄을 찾는다."""
 
@@ -432,7 +453,7 @@ def inline_neighbors(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
 
         if (len(gaps) == 1 and any(c.text.strip() for c in host.chars[:gaps[0]])
                 and any(c.text.strip() for c in host.chars[gaps[0] + 2:])):
-            return (host,)
+            return () if has_wide_space(host.chars + token.chars) else (host,)
 
         return ()
 
@@ -452,6 +473,6 @@ def inline_neighbors(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
             and not any(line is not prefix and line is not suffix
                         and line.bbox[0] <= suffix.bbox[2] + .25 * min(line.size, suffix.size) + eps
                         and prefix.bbox[0] <= line.bbox[2] + .25 * min(line.size, prefix.size) + eps for line in neighbors)):
-        return prefix, suffix
+        return () if has_wide_space(prefix.chars + token.chars + suffix.chars) else (prefix, suffix)
 
     return ()

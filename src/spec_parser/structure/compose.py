@@ -13,7 +13,7 @@ from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
-from spec_parser.structure.text import build_lines, inline_neighbors, join_lines
+from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
     Box, Cell, Char, DocumentData, DocumentSpec, Edge, Element, Excluded, FigureContent, Fragment,
     Hint, Issue, Layout, LayoutPage, Line, Merge, PageData, ParsingRules,
@@ -312,6 +312,138 @@ def _option_rows(
             rows.extend(batch)
 
     return tuple(rows)
+
+
+def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
+    """문자 번호와 실제 공백·구두점이 고정폭 단어의 가로 순서를 뒷받침하는지 확인한다."""
+
+    if not chars or any(len(c.text) != 1 or c.rotation != 0 or c.size <= 0 for c in chars):
+        return False
+
+    first = re.fullmatch(r"(p[1-9][0-9]*:c)([0-9]{1,19})", chars[0].id)
+
+    if not first:
+        return False
+
+    start = int(first[2])
+
+    if any(char.id != f"{first[1]}{start + i}" for i, char in enumerate(chars)):
+        return False
+
+    fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.IGNORECASE)) and not c.text.isspace() for c in chars]
+    bullet = chars[0].text in "•◦▪" and len(chars) > 1 and chars[1].text.isspace()
+    body = [c for c, mono in zip(chars, fixed) if not mono and c.text.strip() and c.text not in "•◦▪"]
+    tokens = [c for c, mono in zip(chars, fixed) if mono]
+    eps = 1e-9
+
+    if not tokens or not (bullet or sum(c.text.isalpha() for c in body) >= 3):
+        return False
+
+    # 글꼴별 기준선을 대조해 다른 행의 문자가 섞이지 않게 한다.
+    main = body[0] if body else chars[1]
+
+    if (any(c.text.isspace() and c.bbox[2] - c.bbox[0] > .8 * c.size + eps for c in chars)
+            or any(c.font != main.font or abs(c.bbox[1] - main.bbox[1]) > .5 + eps for c in body)
+            or any(c.font != tokens[0].font or abs(c.bbox[1] - tokens[0].bbox[1]) > .5 + eps for c in tokens)
+            or not .1 * main.size - eps <= tokens[0].bbox[1] - main.bbox[1] <= .5 * main.size + eps):
+        return False
+
+    for index, (left, right) in enumerate(zip(chars, chars[1:])):
+        scale = 1.5 if bullet and index == 1 else .8 if left.text.isspace() else .25
+        limit = scale * min(left.size, right.size) + (eps if left.text.isspace() or right.text.isspace() else 0)
+
+        if not -.5 - eps <= right.bbox[0] - left.bbox[2] <= limit:
+            return False
+
+    word = ""
+
+    for index, (c, mono) in enumerate(zip(chars, fixed)):
+        if mono:
+            word += c.text
+
+        if word and (index == len(chars) - 1 or not fixed[index + 1]):
+            left = chars[index - len(word)].text if index >= len(word) else " "
+            right = chars[index + 1].text if index + 1 < len(chars) else " "
+
+            if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]+", word) or not (
+                (left.isspace() or left in "([/") and (right.isspace() or right in ",.;:)]/")
+            ):
+                return False
+
+            word = ""
+
+    return True
+
+
+def _identifier_spacing(chars: tuple[Char, ...]) -> bool:
+    """공백이 실제 단 경계를 가리지 않는지, 넓은 단어 간격이 반복되는지 대조한다."""
+
+    if not chars or has_wide_space(chars):
+        return False
+
+    eps = 1e-9
+
+    # 넓은 간격은 양쪽 맞춤으로 일반 어절에서도 같은 크기가 반복되는지 확인한다.
+    gaps = [(a, b, b.bbox[0] - a.bbox[2]) for i, (a, b) in enumerate(zip(chars, chars[1:]))
+            if a.text.isspace() and not b.text.isspace() and not (i == 1 and chars[0].text in "•◦▪")]
+    justified = False
+
+    for a, b, gap in gaps:
+        if gap <= .25 * min(a.size, b.size) + eps:
+            continue
+
+        if re.search(r"courier|mono|consolas", a.font, re.IGNORECASE) or sum(
+            left.font == right.font == a.font and abs(distance - gap) <= .25 + eps
+            for left, right, distance in gaps if left is not a
+        ) < 3:
+            return False
+
+        justified = True
+
+    # 일반 공백이 고정폭 단어에 걸치는 경우 기존 하한을 유지한다.
+    for a, b in zip(chars, chars[1:]):
+        if justified or a.text.isspace() == b.text.isspace() or b.bbox[0] - a.bbox[2] >= -.1 - eps:
+            continue
+
+        space, letter = (a, b) if a.text.isspace() else (b, a)
+
+        if (space is not chars[-1] and not re.search(r"courier|mono|consolas", space.font, re.IGNORECASE)
+                and re.search(r"courier|mono|consolas", letter.font, re.IGNORECASE)):
+            return False
+
+    return True
+
+
+def _identifier_row(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
+    """원래 문자 번호가 좌표와 일치하는 완전한 한 행만 선택한다."""
+
+    if not token.text.strip() or not all(char.text.isspace() or re.search(
+        r"courier|mono|consolas", char.font, re.IGNORECASE) for char in token.chars
+    ):
+        return ()
+
+    # 높이가 엇갈린 두 이웃이 서로 다른 후보 행에 끼는 것을 허용하지 않는다.
+    top, bottom = token.bbox[1], token.bbox[3]
+    group = tuple(line for line in lines if min(bottom, line.bbox[3]) - max(top, line.bbox[1])
+                  >= .6 * min(bottom - top, line.bbox[3] - line.bbox[1]) - 1e-9)
+
+    if len(group) < 2 or any(line.rotation != 0 or line.caption or not line.chars for line in group):
+        return ()
+
+    members = {line.id for line in group}
+
+    for current in group:
+        a = current.bbox
+
+        if any((min(a[3], line.bbox[3]) - max(a[1], line.bbox[1])
+                >= .6 * min(a[3] - a[1], line.bbox[3] - line.bbox[1]) - 1e-9) != (line.id in members)
+               for line in lines):
+            return ()
+
+    chars = tuple(sorted((char for line in group for char in line.chars),
+                         key=lambda c: (c.bbox[0], c.bbox[1], c.id)))
+
+    return group if _identifier_sequence(chars) and _identifier_spacing(chars) else ()
 
 
 def compose_document(
@@ -1809,6 +1941,7 @@ def compose_document(
                  and line.rotation == 0 and line.text.strip() and ownership[line.bbox][1] == "section"
                  and ownership[line.bbox][2] is not None]
         identifier_ids = set()
+        column_parts = []
         separate_lines = set()
 
         source_lines = tuple(remaining_lines)
@@ -1831,17 +1964,49 @@ def compose_document(
                 continue
 
             identifier_ids.update(token.fragment.char_ids)
+            column_parts.extend(parts)
 
-            # 합치기 전의 짧은 조각과 겹쳐 분리됐던 이웃 줄도 문단 경계를 유지한다.
-            for line in remaining_lines:
-                if line.rotation != 0:
-                    continue
+        # 단어와 문장 조각이 여러 개로 갈렸을 때는 한 행 전체의 원문 문자 번호를 대조한다.
+        obstacles = [region["bbox"] for region in regions]
+        obstacles.extend(caption["bbox"] for caption in captions)
+        obstacles.extend(section.anchor.bbox for section in section_records if section.anchor.page == page.number)
+        obstacles.extend(edge.bbox for edge in page.edges if edge.orientation == "v")
+        examined = set()
 
-                a = line.bbox
+        for token in prose:
+            if table_failed or token.id in examined or ownership[token.bbox][3]:
+                continue
 
-                if any(max(a[1], b[1]) < min(a[3], b[3]) and (a[2] < b[0] or b[2] < a[0])
-                       for b in (part.bbox for part in parts)):
-                    separate_lines.add(line.id)
+            row = _identifier_row(token, source_lines)
+
+            if not row:
+                continue
+
+            examined.update(line.id for line in row)
+
+            if any(line.id not in original_ids or ownership[line.bbox] != ownership[token.bbox]
+                   or any(max(line.bbox[1], box[1]) < min(line.bbox[3], box[3]) for box in obstacles) for line in row):
+                continue
+
+            ids = {char.id for line in row for char in line.chars}
+
+            if any(ids & current for current in inline_rows):
+                continue
+
+            inline_rows.append(ids)
+            identifier_ids.update(ids)
+            column_parts.extend(row)
+
+        # 행을 복원해도 원래 분리된 이웃 문단의 경계는 넘지 않는다.
+        for line in remaining_lines:
+            if line.rotation != 0:
+                continue
+
+            a = line.bbox
+
+            if any(max(a[1], b[1]) < min(a[3], b[3]) and (a[2] < b[0] or b[2] < a[0])
+                   for b in (part.bbox for part in column_parts)):
+                separate_lines.add(line.id)
 
         restored_ids = set()
 
@@ -1887,10 +2052,6 @@ def compose_document(
         options = ()
 
         if sum("=" in line.text for line in ordered) >= 3 and not table_failed:
-            obstacles = [region["bbox"] for region in regions]
-            obstacles.extend(caption["bbox"] for caption in captions)
-            obstacles.extend(section.anchor.bbox for section in section_records if section.anchor.page == page.number)
-            obstacles.extend(edge.bbox for edge in page.edges if edge.orientation == "v")
             list_sections = {
                 line.id: ownership[line.bbox][0] for line in ordered
                 if (line.id in original_ids or line.id in restored_ids)

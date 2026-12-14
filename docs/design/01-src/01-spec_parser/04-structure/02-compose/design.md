@@ -54,7 +54,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | ParsingRules | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 규격별 설정 입력 |
-| build_lines, inline_neighbors, join_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 공통 문자·매핑 처리와 식별자 위치 검사 |
+| build_lines, has_wide_space, inline_neighbors, join_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 공통 문자·매핑 처리와 식별자 위치 검사 |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
@@ -69,6 +69,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 06 `spec_parser.structure.compose._assignment_rows` | 함수 | 나란히 반복되는 목록의 항목명과 값을 같은 항목으로 연결한다. | [06-_assignment_rows/design.md](06-_assignment_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 07 `spec_parser.structure.compose._option_marker` | 함수 | 들여쓴 숫자 설명 앞의 작은 원 표식을 공백과 대조한다. | [07-_option_marker/design.md](07-_option_marker/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 08 `spec_parser.structure.compose._option_rows` | 함수 | 상위 항목 아래 반복되는 숫자별 하위 목록을 확인한다. | [08-_option_rows/design.md](08-_option_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 09 `spec_parser.structure.compose._identifier_sequence` | 함수 | 가로순 문자 ID와 글꼴·간격이 같은 행의 식별자 순서를 지지하는지 확인한다. | [09-_identifier_sequence/design.md](09-_identifier_sequence/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 10 `spec_parser.structure.compose._identifier_row` | 함수 | 다른 줄과 섞이지 않는 한 행의 본문·식별자·공백 조각을 모은다. | [10-_identifier_row/design.md](10-_identifier_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 11 `spec_parser.structure.compose._identifier_spacing` | 함수 | 양쪽 맞춤의 반복 간격과 실제 공백이 긴 단 경계를 이루는지 대조한다. | [11-_identifier_spacing/design.md](11-_identifier_spacing/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

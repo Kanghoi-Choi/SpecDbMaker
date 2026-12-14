@@ -36,6 +36,7 @@
 | `build_lines` | 문자 방향을 보존한 줄·원문 매핑을 생성한다. | [01-build_lines/design.md](01-build_lines/design.md) | 직접 정의 |
 | `join_lines` | 읽기 순서의 줄을 공백으로 연결하고 원문 매핑을 보존한다. | [02-join_lines/design.md](02-join_lines/design.md) | 직접 정의 |
 | `inline_neighbors` | 고정폭 식별자의 앞뒤 공백을 제공하는 본문 줄을 찾는다. | [03-inline_neighbors/design.md](03-inline_neighbors/design.md) | 직접 정의 |
+| `has_wide_space` | 수평 행 안에서 단 경계보다 넓은 연속 공백을 찾는다. | [04-has_wide_space/design.md](04-has_wide_space/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -57,6 +58,7 @@ import 시 선언과 불변 상수만 준비한다. 파일 직접 실행의 별�
 | 01 `build_lines` | 함수 | 문자 방향을 보존한 줄·원문 매핑을 생성한다. | [01-build_lines/design.md](01-build_lines/design.md) | [../../../../../../src/spec_parser/structure/text.py](../../../../../../src/spec_parser/structure/text.py) |
 | 02 `join_lines` | 함수 | 읽기 순서의 줄을 공백으로 연결하고 원문 매핑을 보존한다. | [02-join_lines/design.md](02-join_lines/design.md) | [../../../../../../src/spec_parser/structure/text.py](../../../../../../src/spec_parser/structure/text.py) |
 | 03 `inline_neighbors` | 함수 | 한 행에서 고정폭 식별자 양쪽의 본문 줄을 확인한다. | [03-inline_neighbors/design.md](03-inline_neighbors/design.md) | [../../../../../../src/spec_parser/structure/text.py](../../../../../../src/spec_parser/structure/text.py) |
+| 04 `has_wide_space` | 함수 | 단일·복수 식별자 경로의 연속 공백 폭을 같은 기준으로 검사한다. | [04-has_wide_space/design.md](04-has_wide_space/design.md) | [../../../../../../src/spec_parser/structure/text.py](../../../../../../src/spec_parser/structure/text.py) |
 
 ## 사용 대상과 선행 조건
 
