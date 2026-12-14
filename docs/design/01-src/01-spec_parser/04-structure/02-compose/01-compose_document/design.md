@@ -149,6 +149,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../10-_identifier_row/design.md](../10-_identifier_row/design.md) | 연속된 원문과 어긋난 반례의 결과를 대조한다. | 구현 완료·검증 통과 | 실제 연결 검증 전 |
 | [../12-_explanatory_equality/design.md](../12-_explanatory_equality/design.md) | 등호가 있는 설명문과 수식의 구별 | 계약·선언 | 호출부 작성 전 |
 | [../12-_explanatory_equality/design.md](../12-_explanatory_equality/design.md) | 실제 수식·주석 및 후속 줄의 원문을 대조한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../13-_region_identifier_lines/design.md](../13-_region_identifier_lines/design.md) | 한 셀에 배정된 줄에서만 식별자 순서를 복원한다. | 계약·선언 | 호출부 작성 전 |
+| [../13-_region_identifier_lines/design.md](../13-_region_identifier_lines/design.md) | 셀 안과 밖의 줄·머리글·회전·중첩 보존을 대조한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
@@ -253,7 +255,9 @@ ParsingRules의 타입·정규식 그룹 수·bool 필드를 첫 입력 검사�
 ### 셀·본문의 방향과 원문 매핑
 
 1. 셀의 소유 문자 배정과 중첩 표 문자 제외를 먼저 끝낸다. 빈 셀은 기존 empty 계약을 따른다. 이때 채울 문자 집합은 페이지 Line.chars의 ID로 역색인하며 같은 ID는 한 번만 사용한다.
-2. 배정된 문자의 rotation이 같은 하나의 확정값이면 build_lines→join_lines(lines,"content","text") 순서로 연결한다. 방향이 90도인 제목의 글자는 원문 아래→위, 제목의 복수 줄은 읽기 좌표 v순으로 결합한다. 셀 bbox·행/열·span은 원문 격자 좌표를 유지한다. 270도·180도도 [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md)의 좌표를 적용한다.
+2. 배정된 문자의 rotation이 같은 하나의 확정값이면 build_lines로 셀 안의 줄을 만든 뒤 아래의 조건에 따라 같은 행의 순서를 복원하고 join_lines(lines,"content","text")로 연결한다. 방향이 90도인 제목의 글자는 원문 아래→위, 제목의 복수 줄은 읽기 좌표 v순으로 결합한다. 셀 bbox·행/열·span은 원문 격자 좌표를 유지한다. 270도·180도도 [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md)의 좌표를 적용한다.
+   - 미독·빈 셀은 기존 규칙을 유지한다. 연결할 문자가 전부 0°이고 첫 행이 아닌 rowspan=colspan=1 셀이며 굵은 글꼴(글꼴 이름에 대소문자 무관하게 bold 포함)이 없어야 한다. 부모 표가 있는 중첩 표나 자식 표가 있는 셀에는 적용하지 않는다.
+   - 이 조건을 모두 만족하면 [../13-_region_identifier_lines/design.md](../13-_region_identifier_lines/design.md)에 해당 셀에서 만든 줄만 전달한다. 다른 셀의 문자와 페이지 전체의 줄은 후보에 넣지 않는다. 행 순서가 같거나 문자가 연속되지 않는 경우에는 기존 조각을 유지한다. 수정한 셀의 원문 위치와 텍스트 매핑은 다른 셀을 참조하지 않는다.
 3. None 또는 서로 다른 방향이 한 셀에 있으면 value_state="unread",text=null,maps=()로 두고 build_lines의 각 fragment를 role=evidence로 보존한다. 해당 표 uncertain=true와 CELL_TEXT_ORIENTATION 지적을 만든다. 자동으로 셀을 추가 분할하거나 방향별 문자열을 임의 순서로 붙이지 않는다. 서로 다른 셀의 방향 차이는 허용한다.
 4. 표 밖의 rotation=None Line은 한 Line당 paragraph로 보존하고 uncertain=true로 둔다. 이 경우 join_lines를 호출하지 않고 그 Line의 text·fragment·maps를 그대로 사용한다. list·footnote·math·캡션·제목으로 자동 분류하지 않는다. 원문 단계 TEXT_ORIENTATION 지적을 유지하며 check_document가 UNRESOLVED_STRUCTURE를 추가한다.
 5. 지원 방향의 표 밖 줄은 같은 방향끼리만 구성한다. 페이지 간 문단 자동 병합은 rotation=0만 허용하고 다른 방향의 경계 후보에는 기존 CONTINUATION_CONFIRM을 남긴다. 표의 페이지 간 병합은 정렬된 셀 text·span을 대조하므로 각 셀의 회전 방향 자체가 병합 금지 조건은 아니다.
@@ -351,6 +355,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-map-body 3절 3~4단계 본문 연결 | 같은 페이지·0도이며 같은 paragraph로 묶이는 A,B 두 줄 | 본문 text="A B"; 출력 맵은 A (0,1), 공백 (1,2), B (2,3); field=text, 원문 맵은 최종 Element.fragments의 해당 조각을 참조 | compose 반환에서 문자열·구간·원문 참조를 확인하고 check_document가 ()를 반환하는지 검사한다. |
 | compose-map-caption 2절 1·7단계와 3절 4단계 캡션 연결 | 정상 표와 단일 연결된 두 줄짜리 굵은 번호 없는 캡션 A,B; 소유 Element에는 내용 근거 조각도 존재 | caption.text="A B"; 같은 출력 구간에 field=caption.text, 원문 맵은 최종 Element.fragments의 role=caption인 A/B 조각을 참조; 공백 참조는 None | 내용 근거를 캡션 원문으로 잘못 참조하거나 출력 구간을 다시 이동하지 않는지 검사한 뒤 check_document의 () 반환을 확인한다. |
 | compose-map-cell 2절 8단계와 셀 읽기 계약 | 정상 2×2 표의 셀 하나에 같은 방향의 A,B 두 줄; 다른 셀은 독립 문자. rotation=0과 90을 각각 실행 | 해당 Cell.text="A B",value_state=present; 같은 출력 구간에 field=text, 원문 맵은 그 Cell.fragments만 참조; 캡션·다른 셀 문자 혼합 없음 | 셀 구성 뒤 행/열·방향·원문 위치와 맵을 대조하고 check_document의 () 반환을 확인한다. |
+| compose-cell-identifier | 같은 셀의 일반 문장과 고정폭 이름, 바로 옆 열의 글자·반복 머리글·회전·중첩·미독 | 셀 안에서만 이름을 제자리로 옮긴다. 셀 격자·병합·상태·다른 셀은 유지한다. | Opal 10·11·23쪽 네 셀의 원문 문자 순서, 합성 반례 및 7종 표의 매핑·회전·머리글·연결·캡션을 전후 대조한다. |
 | compose-map-invalid 최종 매핑 위반 검출 | 정상 compose-map-body 반환을 깊은 복사한 뒤 B의 출력 구간만 (1,2)로 바꿈 | 공백과 중복되고 실제 B가 빠진 결과를 check_document가 StructureError로 거부 | 정상 결과와 고의로 손상한 결과를 각각 검사해 문자열 일치만으로 통과하지 않는지 확인한다. |
 | compose_document-version-scope 범위 | SIIS 1.11의 5·9.3과 1.20의 6·10.3·11, 각 보조 절·타 인터페이스 절 | 등록된 scope만 적용하고 상위 경로 보존·다른 인터페이스 요소 제외 | 버전별 고정 Layout과 ScopePolicy로 분류 결과를 대조한다. |
 

@@ -504,6 +504,41 @@ def _explanatory_equality(line: Line, following: Line, page_width: float) -> boo
     return len(words) >= 8 and len(connectors.intersection(words)) >= 2
 
 
+def _region_identifier_lines(lines: tuple[Line, ...]) -> tuple[Line, ...]:
+    """한 영역 안에서 순서가 바뀐 식별자 행만 제자리에 다시 놓는다."""
+
+    if len(lines) < 2 or any(line.rotation != 0 or line.caption for line in lines):
+        return lines
+
+    positions = {line.id: index for index, line in enumerate(lines)}
+    restored = {}
+    skipped = set()
+
+    for token in lines:
+        if token.id in skipped or token.id in restored:
+            continue
+
+        row = _identifier_row(token, lines)
+
+        if not row or positions[row[-1].id] - positions[row[0].id] + 1 != len(row):
+            continue
+
+        # 각 조각 사이에 다른 줄이 끼거나 이미 원문 순서인 경우에는 줄 경계를 보존한다.
+        original = tuple(char.id for line in row for char in line.chars)
+        replacement = _restore_row(row)
+
+        if original == replacement.fragment.char_ids:
+            continue
+
+        restored[row[0].id] = replacement
+        skipped.update(line.id for line in row[1:])
+
+    if not restored:
+        return lines
+
+    return tuple(restored.get(line.id, line) for line in lines if line.id not in skipped)
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -1890,6 +1925,12 @@ def compose_document(
                     elif not chars:
                         cell_fragments, cell_text, cell_maps, state = (), "", (), "empty"
                     else:
+                        # 셀 배정과 방향 판정이 끝난 수평 본문에서만 원문 순서를 복원한다.
+                        if (cell["row"] > 0 and cell["rowspan"] == cell["colspan"] == 1
+                                and not child_ids and region["parent"] is None and rotations == {0}
+                                and not any("bold" in char.font.lower() for char in chars)):
+                            cell_lines = _region_identifier_lines(cell_lines)
+
                         run = join_lines(cell_lines, "content", "text")
                         cell_fragments, cell_text, cell_maps = run.fragments, run.text, run.maps
                         state = "present" if run.text else "empty"

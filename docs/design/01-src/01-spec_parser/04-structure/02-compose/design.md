@@ -73,6 +73,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 10 `spec_parser.structure.compose._identifier_row` | 함수 | 다른 줄과 섞이지 않는 한 행의 본문·식별자·공백 조각을 모은다. | [10-_identifier_row/design.md](10-_identifier_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 11 `spec_parser.structure.compose._identifier_spacing` | 함수 | 양쪽 맞춤의 반복 간격과 실제 공백이 긴 단 경계를 이루는지 대조한다. | [11-_identifier_spacing/design.md](11-_identifier_spacing/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 12 `spec_parser.structure.compose._explanatory_equality` | 함수 | 등호가 긴 주석이나 괄호 속 값의 일부이고 다음 줄까지 설명이 이어지는지 확인한다. | [12-_explanatory_equality/design.md](12-_explanatory_equality/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 13 `spec_parser.structure.compose._region_identifier_lines` | 함수 | 단일 셀의 원문 문자 순서가 뒤바뀐 식별자 행을 복원한다. | [13-_region_identifier_lines/design.md](13-_region_identifier_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
