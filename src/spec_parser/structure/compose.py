@@ -2650,7 +2650,9 @@ def compose_document(
             elif element.kind in ("math", "list") and index > 0:
                 previous = page_elements[index - 1]
 
-                if previous.kind == "paragraph" and previous.section_id == element.section_id:
+                # 공백만 있는 문단은 원문 위치에 남기되 내용 참조로 사용하지 않는다.
+                if (previous.kind == "paragraph" and previous.section_id == element.section_id
+                        and (previous.content.text.strip() or any(f.raw_text.strip() for f in previous.fragments))):
                     related = [previous.id]
 
             if related:
