@@ -446,6 +446,64 @@ def _identifier_row(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
     return group if _identifier_sequence(chars) and _identifier_spacing(chars) else ()
 
 
+def _explanatory_equality(line: Line, following: Line, page_width: float) -> bool:
+    """별표 주석이나 문장 속 상수 설명이 다음 줄로 이어지는지 확인한다."""
+
+    a, b, eps = line.bbox, following.bbox, 1e-9
+
+    if (line.rotation != 0 or following.rotation != 0 or line.caption or following.caption
+            or not line.chars or not following.chars or min(page_width, line.size, following.size) <= 0
+            or a[2] - a[0] < .75 * page_width - eps or abs(a[0] - b[0]) > 1 + eps
+            or abs(line.size - following.size) > .5 + eps or not -eps <= b[1] - a[3] <= .5 * line.size + eps):
+        return False
+
+    # 아래첨자·수식 글꼴 또는 크기가 다른 문자가 있는 행은 판정을 바꾸지 않는다.
+    if any(char.rotation != 0 or abs(char.size - line.size) > .5 + eps
+           or re.search(r"math|symbol", char.font, re.I) for char in line.chars + following.chars if char.text.strip()):
+        return False
+
+    text, continuation = line.text.strip(), following.text.strip()
+    combined = text.removeprefix("*") + " " + continuation
+
+    # 수식 기호를 빠뜨리지 않도록 설명에 필요한 문자만 허용한다.
+    if (text.count("=") != 1 or re.search(r"\w\(|[^A-Za-z0-9_\s.,:;()=“”’'!?]", combined)
+            or text.endswith(tuple(".!?;:")) or re.match(r"(?:Table|Figure|Fig\.?)\s+[0-9]", continuation, re.I)
+            or not re.match(r"(?:[A-Za-z]|[0-9]+(?:\.[0-9]+)*\s+[a-z])", continuation)):
+        return False
+
+    note = re.match(r"\*[A-Z]{1,4}[0-9]{1,3}\s*=\s*", text)
+    pattern = re.compile(r"(?<!\S)\((?:i\.e\.,?\s+)?[A-Za-z][A-Za-z0-9_]+\s*=\s*"
+                         r"(?:TRUE|FALSE|[0-9]+(?:\s+[0-9]{2})*)(?=[,)]|$)")
+    detail = pattern.search(text)
+
+    ending = r"(?:,\s*see\s+[0-9]+(?:\.[0-9]+)*)?\)"
+    tail = pattern.search(continuation)
+
+    if (combined.count("(") != int(detail is not None) + int(tail is not None)
+            or re.search(r"\b(?:[A-Z][a-z]\w*|[A-Za-z])\s+\((?!i\.e\.)", combined)
+            or continuation.count("=") != int(tail is not None)
+            or (tail and not re.match(ending + r"|$", continuation[tail.end():]))):
+        return False
+
+    if note:
+        prose = text[note.end():]
+
+        if not re.match(r"[A-Z][a-z]+\b", prose):
+            return False
+    elif detail:
+        prose = text[:detail.start()]
+
+        if not re.match(ending + r"| for [^()=]{1,80}\)", text[detail.end():] + " " + continuation):
+            return False
+    else:
+        return False
+
+    words = [word.lower() for word in re.findall(r"\b[A-Za-z]{2,}\b", prose)]
+    connectors = {"the", "to", "of", "in", "for", "on", "and", "is", "are", "by", "does", "any", "shall", "be"}
+
+    return len(words) >= 8 and len(connectors.intersection(words)) >= 2
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -2145,10 +2203,42 @@ def compose_document(
             draft_issues.append(("COLUMN_LAYOUT", tuple(line.fragment for line in component_lines),
                                  tuple(asdict(line) for line in component_lines), ()))
 
+        reading_order = sorted(text_candidates, key=lambda item: (
+            360 if item["line"].rotation is None else item["line"].rotation, item["reading"][1], item["reading"][0], item["line"].id))
+        note_starts = set()
+
+        # 아래쪽 설명부터 판정해야 두 줄에 등호가 있어도 같은 문단임을 확인할 수 있다.
+        for index in range(len(reading_order) - 2, -1, -1):
+            current, following = reading_order[index:index + 2]
+
+            if (current["kind"] != "math" or following["kind"] != "paragraph" or table_failed
+                    or current["column"] or following["column"] or current["owner"] != following["owner"]
+                    or current["owner"][1] != "section" or current["owner"][3]):
+                continue
+
+            line, tail = current["line"], following["line"]
+
+            if not _explanatory_equality(line, tail, page.width) or tail.id in note_starts:
+                continue
+
+            # 설명 배경으로 이미 확인한 좌우 경계선만 같은 배경 안에서 허용한다.
+            borders = {x for box, ids in text_decorations if ids.issuperset(line.fragment.char_ids)
+                       and ids.issuperset(tail.fragment.char_ids) for x in (box[0], box[2])}
+
+            if (not background_starts.isdisjoint(tail.fragment.char_ids)
+                    or not background_ends.isdisjoint(line.fragment.char_ids)
+                    or any(max(line.bbox[1], box[1]) < min(tail.bbox[3], box[3])
+                           and not (box[0] == box[2] and box[0] in borders) for box in obstacles)):
+                continue
+
+            current["kind"] = "paragraph"
+
+            if line.text.lstrip().startswith("*"):
+                note_starts.add(line.id)
+
         groups = []
 
-        for item in sorted(text_candidates, key=lambda item: (
-            360 if item["line"].rotation is None else item["line"].rotation, item["reading"][1], item["reading"][0], item["line"].id)):
+        for item in reading_order:
             join_previous = False
 
             if groups:
@@ -2163,6 +2253,7 @@ def compose_document(
                 join_previous = line.rotation is not None and line.rotation == previous_line.rotation
                 join_previous = join_previous and item["kind"] == previous["kind"] and item["owner"] == previous["owner"]
                 join_previous = join_previous and background_starts.isdisjoint(line.fragment.char_ids)
+                join_previous = join_previous and line.id not in note_starts
                 join_previous = join_previous and background_ends.isdisjoint(previous_line.fragment.char_ids)
                 join_previous = join_previous and not item["marker"] and not item["column"] and not previous["column"] and not blocked
                 join_previous = join_previous and b[1] - a[3] <= 1.5 * min(line.size, previous_line.size) and abs(b[0] - a[0]) <= 3
