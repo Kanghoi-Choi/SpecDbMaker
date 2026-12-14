@@ -78,6 +78,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 15 `spec_parser.structure.compose._tabbed_line` | 함수 | 항목명 뒤에 공백으로 나타나는 탭 위치와 같은 행의 조각을 모은다. | [15-_tabbed_line/design.md](15-_tabbed_line/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 16 `spec_parser.structure.compose._tabbed_assignments` | 함수 | 앞뒤 항목의 실제 공백 위치와 맞는 단독 등호 설명을 연결한다. | [16-_tabbed_assignments/design.md](16-_tabbed_assignments/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 17 `spec_parser.structure.compose._field_continues` | 함수 | 목록 이름 뒤의 If와 다음 쪽의 같은 이름으로 시작하는 조건문을 확인한다. | [17-_field_continues/design.md](17-_field_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 18 `spec_parser.structure.compose._cover_groups` | 함수 | 첫 쪽에서 서로 다른 굵기와 반복된 빈 줄로 구분된 발행 정보의 시작점을 찾는다. | [18-_cover_groups/design.md](18-_cover_groups/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -667,6 +667,45 @@ def _field_continues(labels: tuple[Line, ...], previous: Line, following: Line) 
     return len(candidates) == 1
 
 
+def _cover_groups(lines: tuple[Line, ...]) -> tuple[int, ...]:
+    """첫 쪽에서 왼쪽이 같은 짧은 정보 묶음 사이의 반복된 빈 줄을 찾는다."""
+
+    if not lines or any(
+        line.fragment.page != 1 or line.rotation != 0 or not line.chars or line.size <= 0
+        or abs(line.bbox[0] - lines[0].bbox[0]) > 3 + 1e-9 for line in lines
+    ):
+        return ()
+
+    previous = None
+    starts = []
+
+    for index, line in enumerate(lines):
+        if not line.text.strip():
+            if not all(char.text.isspace() for char in line.chars):
+                return ()
+
+            continue
+
+        # 두 줄 이상 비운 간격과 실제 세로 거리가 모두 일치해야 한다.
+        if previous is not None and index - previous >= 3:
+            before = lines[previous]
+
+            if line.bbox[1] - before.bbox[3] >= 2 * min(before.size, line.size) - 1e-9:
+                starts.append(index)
+
+        previous = index
+
+    if len(starts) < 2 or len({line.bold for line in lines if line.text.strip()}) < 2:
+        return ()
+
+    # 여러 문장이 이어지는 서문은 그대로 두고 짧은 표지 정보만 구분한다.
+    for a, b in zip([0, *starts], [*starts, len(lines)]):
+        if sum(bool(line.text.strip()) for line in lines[a:b]) > 3:
+            return ()
+
+    return tuple(starts)
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -2445,6 +2484,28 @@ def compose_document(
             lines = (_restore_row(row[:2]), *row[2:]) if head.text == "o" else row
             groups.append([{"line": line, "kind": "list", "marker": head.text[0], "owner": ownership[head.bbox]}
                            for line in lines])
+
+        # 표지에서 공백만 있는 줄이 멀리 떨어진 발행 정보를 한 문단으로 잇지 않게 한다.
+        if page.number == 1:
+            first_page_groups = []
+
+            for group in groups:
+                owner = group[0]["owner"]
+                cuts = ()
+
+                if (group[0]["kind"] == "paragraph" and owner[1] == "frontmatter" and owner[2] == "auxiliary"
+                        and not owner[3] and not any(entry["column"] for entry in group)):
+                    cuts = _cover_groups(tuple(entry["line"] for entry in group))
+
+                start = 0
+
+                for pos in cuts:
+                    first_page_groups.append(group[start:pos])
+                    start = pos
+
+                first_page_groups.append(group[start:])
+
+            groups = first_page_groups
 
         for group in groups:
             item = group[0]
