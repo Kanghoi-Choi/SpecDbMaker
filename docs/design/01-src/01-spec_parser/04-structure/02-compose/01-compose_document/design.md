@@ -157,6 +157,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../17-_field_continues/design.md](../17-_field_continues/design.md) | 실제 결과와 호출부 연결 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 | [../18-_cover_groups/design.md](../18-_cover_groups/design.md) | 첫 쪽의 발행 정보 분리 | 계약·선언 | 호출부 작성 전 |
 | [../18-_cover_groups/design.md](../18-_cover_groups/design.md) | 발행 정보의 시작점과 빈 줄의 원문 번호를 대조한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../20-_frame_identifier_lines/design.md](../20-_frame_identifier_lines/design.md) | 그림 근거의 원문 순서 확인 | 계약·선언 | 호출부 작성 전 |
+| [../20-_frame_identifier_lines/design.md](../20-_frame_identifier_lines/design.md) | 테두리·글자·근거·캡션·검수 단위 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
@@ -201,6 +203,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 8. 종류가 미확정인 표는 해당 bbox의 1×1 unread 셀(text=null,maps=(),header_rows=())로 보존한다. 원래 후보·격자·문자는 evidence에 남기며 하위 표를 중복 생성하지 않는다. 나머지 표는 문자 중심으로 셀에 배정한다. consumed_caption_ids·제목·제외 문자는 먼저 뺀다. 경계는 위쪽·왼쪽 셀, 중복 배정은 더 작은 면적 셀을 택하고 그래도 여러 후보면 unread다. 실제 문자 없음만 empty와 text=""다. 셀별 문자 집합에 build_lines(page,chars)를 새로 호출하고 아래 셀 읽기 계약으로 text·fragments·maps를 만든다. 페이지 전체 Line을 단순 잘라 붙이지 않는다.
 9. 정상 중첩 후보가 셀 하나에 완전히 포함되면 별도 table Element와 nested_table_ids로 연결하고 그 문자·영역을 부모 셀 text에서 제외한다. 셀 여러 개에 걸치면 NESTED_TABLE과 uncertain=true를 남기고 자식 요소를 만들지 않는다. 상하위 표는 같은 section_id다. 정상 표에서 첫 행의 비어 있지 않은 모든 셀 문자가 과반 bold이면 그 행과 뒤의 같은 조건을 만족하는 연속 행을 header_rows로 지정하고 TABLE_HEADER_CONFIRM을 남긴다.
 10. 그림 후보는 영역 자료를 갖는 figure로 만든다. 종류·연결이 미확정이면 uncertain=true로 보존한다. 종류 미확정 영역의 직접 추출 문자는 role=evidence 조각에만 넣고 figure_internal로 제외하지 않는다. 종류가 확정된 그림은 위치만 figure_internal로 기록하며 char_ids=(),raw_text="",role=evidence다. 두 경우 모두 영역 안의 캡션·제목·기존 제외 문자를 뺀 문자 ID를 consumed_region_ids에 넣어 본문으로 다시 내보내지 않는다. 이미지 인식은 하지 않는다. 캡션 없는 그림 후보는 caption=null과 CAPTION_MISSING이다.
+   - 원문 참조용이 아닌 종류 미확정 그림의 근거 줄에 한해 [../20-_frame_identifier_lines/design.md](../20-_frame_identifier_lines/design.md)로 문자 순서를 확인한다. 번호 있는 Figure 캡션이 배정되고 표 추출에 실패하지 않았으며 부모·자식 영역이 모두 없을 때만 적용한다. 그림에 속한 후보에 표의 칸이나 이미지가 있어도 보류한다.
+   - 빈 테두리 안에서 같은 고정폭 식별자가 두 줄 이상 원래 위치와 다르게 놓인 경우 전체 문자 번호와 위치가 일치해야 한다. 복원한 줄은 evidence 조각만 대체한다. 캡션 매핑과 지적은 최종 조각에 따라 구성한다. 그림의 종류·불확정 상태·영역·자산 요청·캡션 내용과 본문은 유지한다.
 11. 6단계에서 적격 영역 후보가 0개인 번호 있는 캡션이 있으면, 그 페이지에 원문 확인용 전체 페이지 figure 하나만 만든다. 동률·다중 제안만으로 보류한 경우에는 추가하지 않는다. caption=null,uncertain=true와 FIGURE_REGION이며 지적에 캡션 후보의 원문 위치를 남긴다. 전체 페이지 자료는 다른 요소와 공존하는 참고 자료로서 문자 소비·figure_internal 제외를 하지 않는다. 여러 미연결 캡션에도 페이지당 하나만 만든다.
 12. figure의 자료 ID="region:"+H({doc_id,page,bbox}), 요청 formats=("pdf","png")다. 같은 ID의 요청은 한 번만 만든다. 종류 미확정·연결 충돌·격자 실패의 지적은 해당 {page,bbox}를 대상으로 하고 evidence.fragments에 원문 조각, evidence.candidates에는 아래 코드별 생성표와 공통 근거 정렬 계약의 후보 값을 남긴다. 확정 그림 내부 문자는 지적에도 복사하지 않는다.
 
@@ -393,6 +397,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-tab-label | 앞뒤 항목과 탭을 맞춘 단독 등호 값, 이웃 부재·열 불일치·다른 섹션 | 일치하는 한 항목만 연결하고 남은 공백·열·이웃 목록을 보존한다. | Opal 24쪽의 실제 공백과 ID, 14·15·17·18쪽의 이전 판독 및 7종을 대조한다. |
 | compose-field-if | 굵은 목록의 필드명을 다시 쓰는 조건문, 유사한 다른 이름·다른 문장·이름 또는 문단의 다단 배치·경계 실패 | 근거가 충분한 조건문의 두 문단만 병합한다. | Opal 66·67쪽의 ID·실제 공백·페이지 위치·앞뒤 관련 요소와 병합 검수 단위, 기존 경계 반례를 대조한다. |
 | compose-cover | 첫 쪽의 발행 정보와 비슷한 본문·긴 서문·다른 소속·다단 | 표지에서만 정보별 문단을 나눈다. 원문 위치와 공백·검수 이력의 규칙은 유지한다. | Opal·Core의 표지와 7종의 쪽별 결과, 첫 쪽의 검수 입력과 해시를 대조한다. |
+| compose-frame-order | 그림 안에서 반복된 고정폭 식별자와 본문 조각, 다른 칸·이미지·화살표·도표·확정 그림·미배정 캡션 | 한 그림의 순서가 확인된 근거만 복원한다. 분류와 저장된 그림을 유지한다. | Opal 78·79쪽 6행과 나머지 그림의 ID·조각·문자·자산과 지적, 7종 회귀 및 합성 경계 대조 |
 | compose-identifier-order | 한 줄에 여러 개의 식별자·실제 쉼표와 슬래시·글머리표·문장 양끝의 단어 | 문자 ID가 가로순으로 연속될 때만 해당 행을 복원하며 실제 공백과 원문 철자를 보존한다. | Opal 26·36·73·75·77·78·79쪽의 원문 ID와 어절 순서, 검수 조각, 글머리표와 7종의 새 지적·누락·중복을 대조한다. |
 | compose-identifier-block | 다른 섹션, 표·캡션·그림·선 간섭, 다른 줄의 문자 또는 기존 복원 행 중복 | 일부 단어만 새로 끼우지 않고 앞선 단계의 결과를 유지한다. | 합성 반례에서 입력과 반환값 전체를 대조한다. |
 | compose-explanation | Opal의 긴 주석·괄호 속 값, 같은 배경의 이어진 문장 | 등호가 있어도 뒤따르는 설명과 같은 문단으로 복원한다. 별표 주석은 별도 문단으로 시작한다. | 18·61·67·69·73쪽의 6개 줄과 이웃, 원문 조각·장식·매핑·소속 대조 |

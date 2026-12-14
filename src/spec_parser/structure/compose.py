@@ -706,6 +706,88 @@ def _cover_groups(lines: tuple[Line, ...]) -> tuple[int, ...]:
     return tuple(starts)
 
 
+def _plain_frame(box: Box, edges: tuple[Edge, ...]) -> bool:
+    """네 변이 닫혀 있고 내부에 다른 획이 없는 단순 테두리인지 확인한다."""
+
+    left, top, right, bottom = box
+    tol = 1 + 1e-9
+    sides = set()
+
+    if right <= left + 2 * tol or bottom <= top + 2 * tol:
+        return False
+
+    for edge in edges:
+        x0, y0, x1, y1 = edge.bbox
+
+        if x1 < left or right < x0 or y1 < top or bottom < y0:
+            continue
+
+        # PDF가 테두리를 얇은 사각형 여러 개로 그릴 수 있어 모서리의 짧은 획도 허용한다.
+        if (edge.orientation not in ("h", "v") or x0 < left - 1e-9 or x1 > right + 1e-9
+                or y0 < top - 1e-9 or y1 > bottom + 1e-9
+                or (x1 > left + tol and x0 < right - tol and y1 > top + tol and y0 < bottom - tol)):
+            return False
+
+        if edge.orientation == "h" and x0 <= left + tol and x1 >= right - tol:
+            sides.add("top" if y1 <= top + tol else "bottom")
+
+        if edge.orientation == "v" and y0 <= top + tol and y1 >= bottom - tol:
+            sides.add("left" if x1 <= left + tol else "right")
+
+    return sides == {"top", "bottom", "left", "right"}
+
+
+def _frame_identifier_lines(lines: tuple[Line, ...], box: Box, edges: tuple[Edge, ...]) -> tuple[Line, ...]:
+    """테두리 안에서 같은 식별자가 반복되는 문장의 원문 순서를 복원한다."""
+
+    if len(lines) < 4:
+        return lines
+
+    restored = _region_identifier_lines(lines)
+    original = {line.id for line in lines}
+    changed = [line for line in restored if line.id not in original]
+
+    if len(changed) < 2 or not _plain_frame(box, edges):
+        return lines
+
+    chars = tuple(char for line in restored for char in line.chars)
+
+    # 근거 전체가 한 페이지에서 이어지는지 확인해 일부만 들어온 도표를 제외한다.
+    if not _source_sequence(chars):
+        return lines
+
+    for line in restored:
+        for char in line.chars:
+            left, top, right, bottom = char.bbox
+
+            if left <= box[0] or top <= box[1] or right >= box[2] or (top + bottom) / 2 >= box[3]:
+                return lines
+
+            # 손대지 않는 아래쪽 설명 줄의 글자 박스만 최대 0.5포인트 걸칠 수 있다.
+            if bottom >= box[3] and (line.id not in original or bottom > box[3] + .5 + 1e-9):
+                return lines
+
+    signatures = set()
+
+    for line in changed:
+        indexes = [i for i, char in enumerate(line.chars) if char.text.strip()
+                   and re.search(r"courier|mono|consolas", char.font, re.I)]
+
+        if not indexes:
+            return lines
+
+        start, end = indexes[0], indexes[-1] + 1
+        text = line.fragment.raw_text
+
+        if (end - start != len(indexes) or not text[:start].strip() or not text[end:].strip()
+                or not text[start - 1].isspace() or not text[end].isspace()):
+            return lines
+
+        signatures.add((line.chars[start].font, text[start:end]))
+
+    return restored if len(signatures) == 1 else lines
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -2133,7 +2215,15 @@ def compose_document(
                     consumed_region_ids.update(char.id for char in region["chars"])
 
                     if region["unknown"]:
-                        fragments.extend(replace(line.fragment, role="evidence") for line in build_lines(page.number, region["chars"]))
+                        evidence_lines = build_lines(page.number, region["chars"])
+
+                        if (caption and caption["key"] and caption["key"][0] == "figure"
+                                and not table_failed and region["parent"] is None
+                                and not any(child["parent"] == region_index for child in regions)
+                                and not any(c.get("cells") or c.get("image_ids") for c in region["candidates"])):
+                            evidence_lines = _frame_identifier_lines(evidence_lines, box, page.edges)
+
+                        fragments.extend(replace(line.fragment, role="evidence") for line in evidence_lines)
                     else:
                         excluded_by_page[page.number].append(Excluded("figure_internal", fragments[0]))
 

@@ -179,6 +179,27 @@ assets = render_regions(source.source_bytes, document.asset_requests)
 - 표 후보에서 빠진 칸은 같은 행·열의 단일 셀, 닫힌 테두리, 원문 문자가 함께 확인될 때 복원한다. PDF에 공백 문자만 있는 칸도 `present`가 될 수 있다. 추출 문자가 없는 정상 칸은 `empty`, 판독 근거가 부족한 칸은 `unread`다.
 - 표와 선 도형이 겹쳐 격자를 정할 수 없는 경우에는 캡션과 원문 배치를 함께 본다. 요청·응답 흐름도와 숫자 눈금 그림의 근거가 있으면 그림으로 저장하고, `ELEMENT_KIND_CONFIRM`을 남긴다. 그림의 영역 PDF·PNG와 `role="evidence"`인 원문 조각을 대조할 수 있다.
 - 본문에 삽입된 고정폭 식별자 때문에 갈라진 행은 양쪽 공백·글꼴·좌표가 맞을 때 다시 연결한다. 공백만 있는 줄도 보존하며, 읽기 순서를 비교할 비공백 줄이 두 개 이상인 경우에 다단 검토 지적을 남긴다.
+- 한 칸에 배정된 글자 안에서 고정폭 이름의 순서가 뒤바뀌면 문자 번호와 가로 위치를 확인해 복원한다. 첫 행, 굵은 글자, 병합·중첩·회전된 셀에는 이 보정을 적용하지 않는다.
+- 본문 밑줄이나 설명 배경은 해당 글자와 함께 확인한다. 그림으로 저장된 단순한 테두리 안에서도 같은 고정폭 이름이 여러 줄에 반복되면 원문 근거의 글자 순서를 확인한다. 그림 자체와 캡션, 검토가 필요한 상태는 유지한다.
+
+위 파싱 예시에서 저장에 성공했다면 다음과 같이 Opal 2.01의 그림 속 글자를 읽을 수 있다. 쪽 번호는 PDF의 첫 쪽부터 센다. 69쪽의 그림 1·2는 정렬 조건이고, 78·79쪽의 그림 4~6은 메서드에 따라 적용되는 조건이다.
+
+```python
+for element in stored.snapshot.document.elements:
+    if element.kind != "figure" or element.caption is None:
+        continue
+
+    if element.fragments[0].page not in (69, 78, 79):
+        continue
+
+    print(element.caption.text.strip())
+
+    for fragment in element.fragments:
+        if fragment.role == "evidence" and fragment.char_ids:
+            print(fragment.raw_text)
+```
+
+직접 추출한 문자가 있는 근거 조각만 출력한다. 글자가 이미지에만 있거나 그림 내부 문자가 제외된 경우에는 저장된 영역 PDF·PNG를 확인한다. 의사코드의 실행 결과나 해석은 제공하지 않는다.
 
 자세한 판정 기준은 [docs/design/01-src/01-spec_parser/04-structure/02-compose/01-compose_document/design.md](docs/design/01-src/01-spec_parser/04-structure/02-compose/01-compose_document/design.md)에 있다.
 
