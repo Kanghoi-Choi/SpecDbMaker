@@ -159,6 +159,14 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../18-_cover_groups/design.md](../18-_cover_groups/design.md) | 발행 정보의 시작점과 빈 줄의 원문 번호를 대조한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../20-_frame_identifier_lines/design.md](../20-_frame_identifier_lines/design.md) | 그림 근거의 원문 순서 확인 | 계약·선언 | 호출부 작성 전 |
 | [../20-_frame_identifier_lines/design.md](../20-_frame_identifier_lines/design.md) | 테두리·글자·근거·캡션·검수 단위 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../21-_cell_note/design.md](../21-_cell_note/design.md) | 같은 열의 제목과 본문을 대조해 값과 주석 번호를 구분한다. | 계약·선언 | 호출부 작성 전 |
+| [../21-_cell_note/design.md](../21-_cell_note/design.md) | 셀 본문·근거·매핑과 재읽기 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../22-_closed_row_continues/design.md](../22-_closed_row_continues/design.md) | 닫힌 표의 이어진 데이터 행인지 확인한다. | 계약·선언 | 호출부 작성 전 |
+| [../22-_closed_row_continues/design.md](../22-_closed_row_continues/design.md) | 반복 제목과 데이터 행·값·좌표·격자 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../23-_wrapped_token/design.md](../23-_wrapped_token/design.md) | 명칭의 합성 공백을 판별할 원문 표기 집합을 준비한다. | 계약·선언 | 호출부 작성 전 |
+| [../23-_wrapped_token/design.md](../23-_wrapped_token/design.md) | 문서 안의 표기와 줄 끝의 대응 확인 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../24-_join_content/design.md](../24-_join_content/design.md) | 각 셀과 일반 문단·목록의 줄을 원문에 대응시킨다. | 계약·선언 | 호출부 작성 전 |
+| [../24-_join_content/design.md](../24-_join_content/design.md) | 원문 문자와 합성 공백·매핑·예외 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
@@ -234,11 +242,12 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - 첫 쪽의 paragraph 중 소속이 frontmatter, 역할이 auxiliary로 확정되고 다단 후보가 하나도 없는 묶음에만 [../18-_cover_groups/design.md](../18-_cover_groups/design.md)을 적용한다. 실제 캡션과 다른 요소로 배정한 줄은 사용하지 않는다.
    - 반복된 긴 공백과 짧은 정보·굵기 변화가 확인될 때만 반환한 인덱스에서 새 문단을 시작한다. 빈 줄은 직전 문단 끝에 남기고 맨 앞의 공백도 첫 묶음에 둔다. 이 시점의 묶음별로 원래 규칙에 따라 ID·조각·매핑과 지적을 만든다.
    2절에서 확정한 설명 배경과 한 줄 주석은 바깥 문단과 연결하지 않는다. 첫 줄의 원래 문자 ID를 하나라도 가진 줄 앞, 끝 줄의 원래 문자 ID를 하나라도 가진 줄 뒤에서 문단을 나눈다. 한 줄 주석에는 양쪽을 모두 적용한다. 배경 안쪽의 문단 구성과 밑줄만 있는 줄에는 기존 조건을 적용한다.
-4. 같은 요소로 정한 같은 페이지의 줄은 join_lines(lines,"content","text")로 연결한다. 캡션 블록은 join_lines(lines,"caption","caption.text")를 사용한다. 반환 조각·맵의 인덱스를 소유 Element/Cell 기준으로 이동한다. 여러 페이지 요소의 병합은 4절에서 원래 조각·매핑을 이어 붙인다.
+4. 같은 요소로 정한 같은 페이지의 줄은 join_lines(lines,"content","text")로 연결하고 일반 문단과 목록에는 아래의 명칭 공백 보정을 함께 적용한다. 캡션 블록은 join_lines(lines,"caption","caption.text")를 사용한다. 반환 조각·맵의 인덱스를 소유 Element/Cell 기준으로 이동한다. 여러 페이지 요소의 병합은 4절에서 원래 조각·매핑을 이어 붙인다.
 5. footnote의 표식을 같은 페이지 본문에서 찾는다. 정확히 한 요소면 related_ids로 양쪽 연결, 없거나 여러 개면 FOOTNOTE_LINK 지적이다. 수식·목록은 같은 페이지에서 섹션 ID가 같은 바로 앞 paragraph를 related_ids에 연결한다. 단, 내용 text와 모든 원문 조각의 raw_text가 모두 공백을 제거하면 비는 경우는 제외한다.
    - Python str.strip으로 빈 문자열과 공백뿐인 문자열을 확인한다. 문단 내용이나 원문에 비공백 문자가 있으면 원래 연결 규칙을 적용한다. 공백뿐인 문단을 건너뛰어 더 앞의 요소를 참조하지 않는다.
    - 참조만 보류한다. 공백뿐인 문단과 문자·좌표·매핑은 유지한다. 새 지적을 만들지 않고 각주 양방향 연결이나 다른 요소의 병합 후 참조 치환은 바꾸지 않는다.
 6. 일반 요소 ID="element:"+H({doc_id,kind,first_page,first_bbox,first_char_ids}). 표·그림의 first_bbox는 캡션을 제외한 내용 후보 영역이고, figure의 ID 계산에는 char_ids=()를 사용한다. 같은 위치에 같은 종류가 겹치면 CONTENT_OVERLAP 지적을 만들고 하나만 남긴다. Element.uncertain은 미확정 소속·종류·형상·캡션 연결·TABLE_LAYOUT_CONFIRM·unread 셀이 있으면 true다. 앞 단계가 설정한 true를 false로 덮어쓰지 않는다. related_ids는 연결 근거가 없으면 (),merge는 병합 전 null이다. caption은 연결된 블록의 text와 marker=null이며 없으면 null이다. 줄 연결의 삽입 공백까지 매핑하고 field를 caption.text로 바꾸며 Element.fragments의 캡션 조각 인덱스로 이동한다. 셀·본문의 field는 text이며 각각 자신의 fragments를 참조한다.
+   - 원문 전체에서 방향이 확정된 줄의 표시 문자열에 있는 ASCII 영숫자·밑줄·하이픈의 최장 연속 구간 중 밑줄이나 하이픈을 가진 표기를 집합으로 모은다. 대소문자를 유지한다. 일반 문단·목록과 판독 가능한 셀의 각 연결에는 이 집합과 함께 [../24-_join_content/design.md](../24-_join_content/design.md)를 사용한다. 수식·각주·캡션과 방향 미상 줄은 기존 연결을 유지한다.
 
 ### 4. 페이지 간 병합
 
@@ -257,7 +266,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 
    연속 근거는 4단계의 반복 머리글 일치 또는 5단계의 열린 행·셀 조건 충족이다. 판정은 행·셀을 바꾸기 전에 수행한다. 번호 없는 캡션의 제목이 다르면 열 배치·반복 머리글이 같아도 병합하지 않는다.
 4. 앞 표의 header_rows와 뒤 첫 같은 수의 행에서 셀 span·N(text)·중첩 표 유무가 같으면 뒤 반복 머리글을 제거한다. 해당 Fragment.role=repeated_header로 보존한다. 머리글 추정이 비어 있으면 첫 행끼리 같은 조건을 만족할 때 한 행만 반복 머리글 후보로 제거하고 TABLE_HEADER_CONFIRM을 남긴다.
-5. 앞 표 마지막 행의 아래, 뒤 첫 비머리글 행의 위에 각각 폭의 95% 이상을 덮는 수평 선이 없고 양쪽 셀의 column·colspan이 같으며 rowspan=1이면 같은 행·셀로 병합한다. 셀 text는 줄 연결 규칙으로 합치고 원문 매핑을 이동한다. 한쪽 unread면 병합 셀도 unread이며 추출된 원문은 fragments에 남긴다. 이 조건이 안 되면 행을 이어 붙이되 열린 선이 한쪽에만 있으면 TABLE_ROW_CONTINUATION 지적이다.
+5. 앞 표 마지막 행의 아래, 뒤 첫 비머리글 행의 위에 각각 폭의 95% 이상을 덮는 수평 선이 없고 양쪽 셀의 column·colspan이 같으며 rowspan=1이면 같은 행·셀로 병합한다. 셀 text는 줄 연결 규칙으로 합치고 원문 매핑을 이동한다. 한쪽 unread면 병합 셀도 unread이며 추출된 원문은 fragments에 남긴다. 양쪽 선이 모두 닫힌 경우에는 반복 머리행을 확인한 뒤 [../22-_closed_row_continues/design.md](../22-_closed_row_continues/design.md)가 참일 때만 같은 결합을 적용한다. 이 조건들이 안 되면 행을 이어 붙이되 열린 선이 한쪽에만 있으면 TABLE_ROW_CONTINUATION 지적이다.
 6. 표 행을 이어 붙일 때 뒤 row는 앞 행 수에서 제거한 머리글 수·합친 행 수를 반영해 이동한다. nested_table_ids는 원문 순서로 보존한다. 출력 caption과 caption.text 매핑은 앞 표의 것만 유지한다. 뒤 캡션은 같은 내용이어도 role=evidence의 원문 조각으로 보존하며 뒤 caption.text 매핑은 출력에 합치지 않는다. K가 같은데 N(caption.text)가 다르면 CAPTION_VARIANT 지적을 남긴다.
 7. 병합 결과 ID="merged:"+H({doc_id,kind,source_ids}). source_ids는 이미 병합된 입력의 원래 source_ids를 펼친 순서다. 원래 요소는 별도 출력하지 않으며 모든 fragments·maps·근거를 새 요소에 보존한다. 후속 페이지와 다시 비교해 더 긴 병합을 만들고 페이지 수를 넘으면 종료한다.
 
@@ -273,9 +282,10 @@ ParsingRules의 타입·정규식 그룹 수·bool 필드를 첫 입력 검사�
 ### 셀·본문의 방향과 원문 매핑
 
 1. 셀의 소유 문자 배정과 중첩 표 문자 제외를 먼저 끝낸다. 빈 셀은 기존 empty 계약을 따른다. 이때 채울 문자 집합은 페이지 Line.chars의 ID로 역색인하며 같은 ID는 한 번만 사용한다.
-2. 배정된 문자의 rotation이 같은 하나의 확정값이면 build_lines로 셀 안의 줄을 만든 뒤 아래의 조건에 따라 같은 행의 순서를 복원하고 join_lines(lines,"content","text")로 연결한다. 방향이 90도인 제목의 글자는 원문 아래→위, 제목의 복수 줄은 읽기 좌표 v순으로 결합한다. 셀 bbox·행/열·span은 원문 격자 좌표를 유지한다. 270도·180도도 [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md)의 좌표를 적용한다.
+2. 배정된 문자의 rotation이 같은 하나의 확정값이면 build_lines로 셀 안의 줄을 만든 뒤 아래의 조건에 따라 같은 행의 순서를 복원하고 [../24-_join_content/design.md](../24-_join_content/design.md)로 연결한다. 방향이 90도인 제목의 글자는 원문 아래→위, 제목의 복수 줄은 읽기 좌표 v순으로 결합한다. 셀 bbox·행/열·span은 원문 격자 좌표를 유지한다. 270도·180도도 [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md)의 좌표를 적용한다.
    - 미독·빈 셀은 기존 규칙을 유지한다. 연결할 문자가 전부 0°이고 첫 행이 아닌 rowspan=colspan=1 셀이며 굵은 글꼴(글꼴 이름에 대소문자 무관하게 bold 포함)이 없어야 한다. 부모 표가 있는 중첩 표나 자식 표가 있는 셀에는 적용하지 않는다.
    - 이 조건을 모두 만족하면 [../13-_region_identifier_lines/design.md](../13-_region_identifier_lines/design.md)에 해당 셀에서 만든 줄만 전달한다. 다른 셀의 문자와 페이지 전체의 줄은 후보에 넣지 않는다. 행 순서가 같거나 문자가 연속되지 않는 경우에는 기존 조각을 유지한다. 수정한 셀의 원문 위치와 텍스트 매핑은 다른 셀을 참조하지 않는다.
+   - 셀에 배정된 줄을 격자 순서대로 먼저 구한다. 행·열 병합이나 자식·부모 표가 없는 첫 행 이외의 수평 셀에는 글꼴 굵기와 무관하게 식별자 복원 전에 [../21-_cell_note/design.md](../21-_cell_note/design.md)를 적용한다. 같은 열의 미병합 첫 행이 판독 가능하고 한 줄인 경우만 제목으로 쓴다. 번호가 확인되면 그 문자만 뺀 셀에서 줄을 다시 만들고 나머지 처리를 진행한다. 번호의 문자 ID·원래 쪽과 좌표·글자·방향은 해당 셀 끝에 별도 evidence 조각으로 남긴다. 본문 매핑과 머리행 판정에 쓰는 원문은 서로 구분하며 후자는 모든 글자를 유지한다.
 3. None 또는 서로 다른 방향이 한 셀에 있으면 value_state="unread",text=null,maps=()로 두고 build_lines의 각 fragment를 role=evidence로 보존한다. 해당 표 uncertain=true와 CELL_TEXT_ORIENTATION 지적을 만든다. 자동으로 셀을 추가 분할하거나 방향별 문자열을 임의 순서로 붙이지 않는다. 서로 다른 셀의 방향 차이는 허용한다.
 4. 표 밖의 rotation=None Line은 한 Line당 paragraph로 보존하고 uncertain=true로 둔다. 이 경우 join_lines를 호출하지 않고 그 Line의 text·fragment·maps를 그대로 사용한다. list·footnote·math·캡션·제목으로 자동 분류하지 않는다. 원문 단계 TEXT_ORIENTATION 지적을 유지하며 check_document가 UNRESOLVED_STRUCTURE를 추가한다.
 5. 지원 방향의 표 밖 줄은 같은 방향끼리만 구성한다. 페이지 간 문단 자동 병합은 rotation=0만 허용하고 다른 방향의 경계 후보에는 기존 CONTINUATION_CONFIRM을 남긴다. 표의 페이지 간 병합은 정렬된 셀 text·span을 대조하므로 각 셀의 회전 방향 자체가 병합 금지 조건은 아니다.
@@ -337,6 +347,7 @@ ParsingRules의 타입·정규식 그룹 수·bool 필드를 첫 입력 검사�
 | compose_document-06 4절 1~2단계 병합 제외 | 다른 섹션 또는 앞 문단이 마침표로 끝남 | 자동 병합 없음; 같은 섹션 경계만 확인 지적 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | compose_document-07 4절 4단계 반복 머리글 | 2열 표의 헤더 A/B 반복, 본문 1/2와 3/4 | 헤더 한 행, 본문 두 행; 반복 헤더 원문 위치 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | compose_document-08 4절 5단계 열린 셀 | 열린 행의 셀 "one"과 다음 쪽 "two" | 해당 셀 "one two", 같은 row, 두 원문 조각 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| compose-closed-row | 연속된 두 경계에서 열 목록과 UID가 각각 나뉜 표, 머리글만 있는 표, 독립된 숫자 행 | 닫힌 선과 반복 머리글이 있어도 확인된 조각만 한 행으로 연결한다. | Opal 표 30이 머리 포함 47행인지, 각 칸의 문자 ID·원문 위치·매핑이 보존되는지와 다른 규격의 미해당 경계를 대조한다. |
 | compose_document-09 2절 종류·캡션 분리 | Figure 캡션 + 행·열 후보 | kind=table, 원래 Figure 캡션 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | compose_document-10 2절 6~8단계 문자 소유 | 번호 없는 굵은 제목 + 인접한 정상 표 | 제목 전체가 caption, 임의 번호 없음, 같은 문자로 만든 paragraph 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | compose_document-11 2절 1·7단계 캡션 블록 | 캡션을 두 줄로 나눈 정상 표 | caption.text에 두 줄을 연결, 삽입 공백·두 원문 조각의 매핑 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
@@ -374,6 +385,8 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-map-caption 2절 1·7단계와 3절 4단계 캡션 연결 | 정상 표와 단일 연결된 두 줄짜리 굵은 번호 없는 캡션 A,B; 소유 Element에는 내용 근거 조각도 존재 | caption.text="A B"; 같은 출력 구간에 field=caption.text, 원문 맵은 최종 Element.fragments의 role=caption인 A/B 조각을 참조; 공백 참조는 None | 내용 근거를 캡션 원문으로 잘못 참조하거나 출력 구간을 다시 이동하지 않는지 검사한 뒤 check_document의 () 반환을 확인한다. |
 | compose-map-cell 2절 8단계와 셀 읽기 계약 | 정상 2×2 표의 셀 하나에 같은 방향의 A,B 두 줄; 다른 셀은 독립 문자. rotation=0과 90을 각각 실행 | 해당 Cell.text="A B",value_state=present; 같은 출력 구간에 field=text, 원문 맵은 그 Cell.fragments만 참조; 캡션·다른 셀 문자 혼합 없음 | 셀 구성 뒤 행/열·방향·원문 위치와 맵을 대조하고 check_document의 () 반환을 확인한다. |
 | compose-cell-identifier | 같은 셀의 일반 문장과 고정폭 이름, 바로 옆 열의 글자·반복 머리글·회전·중첩·미독 | 셀 안에서만 이름을 제자리로 옮긴다. 셀 격자·병합·상태·다른 셀은 유지한다. | Opal 10·11·23쪽 네 셀의 원문 문자 순서, 합성 반례 및 7종 표의 매핑·회전·머리글·연결·캡션을 전후 대조한다. |
+| compose-cell-note | 표 19·31·32·35의 UID, PIN, 숫자 뒤 위첨자와 실제 두 자리 수·거듭제곱 | 번호는 별도 근거 한 조각, 나머지 문자는 본문과 매핑에 한 번씩 보존 | 7종의 원문 ID와 표 위치·열 제목·주석·저장 후 복원 결과를 대조한다. |
+| compose-name-break | 줄 사이의 합성 공백과 원문 공백, 같은 모양의 불연속 식별자, 캡션과 수식 | 다른 표기 또는 열거 근거가 있는 명칭의 합성 공백만 제외 | Opal 18·33·77쪽과 7종의 해당 경계 및 밑줄 양옆의 실제 공백·원문 매핑을 대조한다. |
 | compose-map-invalid 최종 매핑 위반 검출 | 정상 compose-map-body 반환을 깊은 복사한 뒤 B의 출력 구간만 (1,2)로 바꿈 | 공백과 중복되고 실제 B가 빠진 결과를 check_document가 StructureError로 거부 | 정상 결과와 고의로 손상한 결과를 각각 검사해 문자열 일치만으로 통과하지 않는지 확인한다. |
 | compose_document-version-scope 범위 | SIIS 1.11의 5·9.3과 1.20의 6·10.3·11, 각 보조 절·타 인터페이스 절 | 등록된 scope만 적용하고 상위 경로 보존·다른 인터페이스 요소 제외 | 버전별 고정 Layout과 ScopePolicy로 분류 결과를 대조한다. |
 

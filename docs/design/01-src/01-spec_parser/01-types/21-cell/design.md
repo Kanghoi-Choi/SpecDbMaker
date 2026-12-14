@@ -65,6 +65,8 @@ class Cell:
 
 empty이면 text="", present이면 비어 있지 않은 문자열, unread이면 text=None·maps=()다. unread의 fragments는 보존한다. 중첩 표 문자는 부모 text에 중복 출력하지 않는다.
 
+판독한 셀의 text는 본문 값이다. 본문과 구분한 위첨자 번호는 같은 셀의 fragments에 role=evidence인 한 글자 조각으로 남긴다. 이 조각은 본문 maps에 포함하지 않으며 다른 쪽 주석과의 연결을 확정하지 않는다.
+
 회전된 셀도 같은 자료형을 사용한다. fragments.rotation이 원문 방향을 보존하고 text는 그 방향의 읽기 순서다. 방향 혼합·판정 불가의 자동 추출은 unread·text=None·maps=()와 근거 조각을 남긴다. 사람이 방향·읽기 순서를 확정해 수정하는 경우 완전한 text·fragments·maps 및 처리 근거를 제출한다.
 
 ## 생성·변경 규칙

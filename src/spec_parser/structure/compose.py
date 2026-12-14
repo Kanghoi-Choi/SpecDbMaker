@@ -17,7 +17,7 @@ from spec_parser.structure.text import build_lines, has_wide_space, inline_neigh
 from spec_parser.types import (
     Box, Cell, Char, DocumentData, DocumentSpec, Edge, Element, Excluded, FigureContent, Fragment,
     Hint, Issue, Layout, LayoutPage, Line, Merge, PageData, ParsingRules,
-    RegionRequest, ScopePolicy, Section, StructureError, TableContent, TextContent, TextMap,
+    RegionRequest, ScopePolicy, Section, StructureError, TableContent, TextContent, TextMap, TextRun,
 )
 
 
@@ -788,6 +788,180 @@ def _frame_identifier_lines(lines: tuple[Line, ...], box: Box, edges: tuple[Edge
     return restored if len(signatures) == 1 else lines
 
 
+def _cell_note(lines: tuple[Line, ...], heading: str, page: LayoutPage, box: Box) -> Char | None:
+    """값과 구별되는 번호 하나를 셀의 원문 근거로 분리할 수 있는지 확인한다."""
+
+    if not lines or not heading or any(line.rotation != 0 for line in lines):
+        return None
+
+    marks = []
+
+    for line in lines:
+        chars = tuple(char for char in line.chars if char.text.strip())
+
+        if len(chars) < 2 or not re.fullmatch(r"[1-9]", chars[-1].text):
+            continue
+
+        base, mark = chars[-2:]
+
+        if (.55 <= mark.size / base.size <= .75 and line.fragment.raw_text.rstrip().endswith(base.text + mark.text)
+                and .25 <= (base.bbox[3] - mark.bbox[3]) / base.size <= .5
+                and abs(base.bbox[1] - mark.bbox[1]) <= .15 * base.size
+                and abs(mark.bbox[0] - base.bbox[2]) <= .15 * base.size
+                and _source_sequence((base, mark))):
+            marks.append(mark)
+
+    if len(marks) != 1:
+        return None
+
+    mark = marks[0]
+    text = " ".join(line.text.strip() for line in lines)
+    digit = mark.text
+    visible = [char for line in lines for char in line.chars if char.text.strip()]
+
+    if heading == "UID" and len(visible) >= 4 and visible[-4] == mark and re.fullmatch(
+        rf"(?:[0-9A-F]{{2}} ){{8}}\(\+[A-Z]{{2}}(?: [A-Z]{{2}})?\){digit} \(O\)", text,
+    ):
+        return mark
+
+    if visible[-1] != mark:
+        return None
+
+    if re.fullmatch(rf"[A-Z][A-Z0-9_]+ or [A-Z][A-Z0-9_]+{digit}", text) and heading == "PIN":
+        return mark
+
+    if not re.fullmatch(rf"[0-9]+{digit}", text) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", heading):
+        return None
+
+    # 거듭제곱과 혼동하지 않도록 숫자는 표 아래의 열 이름과 상·하한까지 대조한다.
+    note = re.compile(rf"{digit}\.\s+(?:The\s+)?{heading}\s+column\b.*\b(?:minimum|maximum) of {text[:-1]}(?![\w.])")
+
+    return mark if any(line.rotation == 0 and 0 <= line.bbox[1] - box[3] <= 72
+                       and note.match(line.text.strip()) for line in page.lines) else None
+
+
+def _closed_row_continues(
+    table: TableContent, last: list[Cell], first: list[Cell],
+) -> bool:
+    """닫힌 표의 쪽 경계에서 뒷줄의 유일한 값을 앞 행의 한 칸에 연결할 근거를 찾는다."""
+
+    if table.header_rows != (0,) or table.rows < 2 or len(last) != table.columns or len(first) != table.columns:
+        return False
+
+    if any(cell.rowspan != 1 or cell.colspan != 1 or cell.nested_table_ids or cell.value_state == "unread"
+           or any(fragment.rotation != 0 or fragment.role != "content" for fragment in cell.fragments)
+           for cell in last + first):
+        return False
+
+    tails = [cell for cell in first if cell.text.strip()]
+
+    if len(tails) != 1 or sum(bool(cell.text.strip()) for cell in last) < 2:
+        return False
+
+    column = tails[0].column
+    prefix = " ".join(last[column].text.split())
+    suffix = " ".join(tails[0].text.split())
+    headings = {c.column: (c.text or "").strip() for c in table.cells if c.row == 0 and c.colspan == 1}
+    heading = headings.get(column)
+
+    if not prefix or not heading:
+        return False
+
+    value = prefix + " " + suffix
+
+    if heading == "UID":
+        return bool(re.fullmatch(r"(?:[0-9A-Fa-f]{2} ){7}[0-9A-Fa-f]{2}", value))
+
+    if heading == "Columns" and prefix.endswith(",") and "UID" in headings.values():
+        if not re.fullmatch(r"[A-Za-z_]\w*(?:, [A-Za-z_]\w*)+", value, re.ASCII):
+            return False
+
+        return any(c.column == column and 0 < c.row < last[0].row and c.rowspan == c.colspan == 1
+                   and " ".join((c.text or "").split()) == value for c in table.cells)
+
+    return False
+
+
+def _wrapped_token(before: Line, after: Line, forms: set[str], text: str) -> bool:
+    """줄 끝과 다음 줄 시작이 같은 명칭을 이루는지 문서 안의 다른 표기로 확인한다."""
+
+    a, b = before.chars[-1], after.chars[0]
+
+    if (before.rotation != 0 or after.rotation != 0 or not _source_sequence((a, b))
+            or a.font != b.font or abs(a.size - b.size) > .5
+            or not -.2 * a.size <= b.bbox[1] - a.bbox[3] <= .6 * a.size
+            or b.bbox[0] >= a.bbox[0]):
+        return False
+
+    left = re.search(r"(?<![\w-])[\w-]+$", before.text, re.ASCII)
+    right = re.match(r"[\w-]+", after.text, re.ASCII)
+
+    if not left or not right:
+        return False
+
+    head, tail = left[0], right[0]
+
+    if not re.fullmatch(r"[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*", tail):
+        return False
+
+    if not head.endswith("-"):
+        return ("_" in head and head[-1].isupper() and tail[0].islower()
+                and head + tail in forms)
+
+    if not head[:-1] or not head[-2].isalnum() or not tail[0].isalpha():
+        return False
+
+    if head + tail in forms:
+        return True
+
+    # 열거된 상태 이름은 같은 어근이 다른 값의 하이픈 앞에도 나타나야 한다.
+    return bool(re.search(r"\b[0-9]+ = " + re.escape(head) + r"$", before.text)
+                and re.search(r"\b[0-9]+ = " + re.escape(head) + r"[a-z]+(?:-[a-z]+)*,", text)
+                and re.match(r"[a-z]+(?:-[a-z]+)*, [0-9]+(?:-[0-9]+)? = ", after.text))
+
+
+def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
+    """일반 줄 연결 결과에서 이름의 내부로 확인된 줄 경계 공백만 제외한다."""
+
+    run = join_lines(lines, "content", "text")
+
+    if len(lines) < 2 or lines[0].rotation != 0:
+        return run
+
+    indexed = {line.fragment.char_ids: line for line in lines}
+    cuts = set()
+
+    for i, mapping in enumerate(run.maps):
+        if not mapping.inserted or not 0 < i < len(run.maps) - 1:
+            continue
+
+        left = run.maps[i - 1].fragment
+        right = run.maps[i + 1].fragment
+
+        if left is None or right != left + 1:
+            continue
+
+        before = indexed[run.fragments[left].char_ids]
+        after = indexed[run.fragments[right].char_ids]
+
+        if _wrapped_token(before, after, forms, run.text):
+            cuts.add(mapping.start)
+
+    if not cuts:
+        return run
+
+    maps = []
+    shift = 0
+
+    for mapping in run.maps:
+        if mapping.start in cuts:
+            shift += 1
+        else:
+            maps.append(replace(mapping, start=mapping.start - shift, end=mapping.end - shift))
+
+    return TextRun("".join(c for i, c in enumerate(run.text) if i not in cuts), run.fragments, tuple(maps))
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -1103,6 +1277,8 @@ def compose_document(
     background_ends = set()
     page_targets = {}
     edge_pages = {}
+    forms = {word for line in lines_by_id.values() if line.rotation is not None
+             for word in re.findall(r"[A-Za-z0-9_-]+", line.text) if "-" in word or "_" in word}
     repeat_threshold = max(3, math.ceil(.6 * len(layout.pages)))
     parity_thresholds = {parity: max(3, math.ceil(.6 * sum(page.number % 2 == parity for page in layout.pages)))
                          for parity in (0, 1)}
@@ -2150,11 +2326,19 @@ def compose_document(
                                                   (pair[1]["bbox"][2] - pair[1]["bbox"][0]) * (pair[1]["bbox"][3] - pair[1]["bbox"][1])))
                     assignments[matches[0][0]].append(char)
 
+                lines_by_cell = {index: build_lines(page.number, tuple(chars)) for index, chars in assignments.items()}
+                headings = {
+                    cell["column"]: lines_by_cell[index][0].text.strip()
+                    for index, cell in enumerate(region["grid"])
+                    if cell["row"] == 0 and cell["rowspan"] == cell["colspan"] == 1
+                    and not cell["missing"] and index not in ambiguous_cells and len(lines_by_cell[index]) == 1
+                    and lines_by_cell[index][0].rotation is not None
+                }
                 row_bold = {}
 
                 for cell_index, cell in enumerate(region["grid"]):
                     chars = tuple(assignments[cell_index])
-                    cell_lines = build_lines(page.number, chars)
+                    cell_lines = lines_by_cell[cell_index]
                     rotations = {char.rotation for char in chars}
                     child_ids = tuple(child["id"] for child in child_regions
                                       if child["parent_cell"] == (cell["row"], cell["column"]))
@@ -2175,14 +2359,23 @@ def compose_document(
                     elif not chars:
                         cell_fragments, cell_text, cell_maps, state = (), "", (), "empty"
                     else:
+                        simple = (cell["row"] > 0 and cell["rowspan"] == cell["colspan"] == 1
+                                  and not child_ids and region["parent"] is None and rotations == {0})
+                        mark = _cell_note(cell_lines, headings.get(cell["column"], ""), page, box) if simple else None
+
+                        if mark is not None:
+                            cell_lines = build_lines(page.number, tuple(char for char in chars if char.id != mark.id))
+
                         # 셀 배정과 방향 판정이 끝난 수평 본문에서만 원문 순서를 복원한다.
-                        if (cell["row"] > 0 and cell["rowspan"] == cell["colspan"] == 1
-                                and not child_ids and region["parent"] is None and rotations == {0}
-                                and not any("bold" in char.font.lower() for char in chars)):
+                        if simple and not any("bold" in char.font.lower() for char in chars):
                             cell_lines = _region_identifier_lines(cell_lines)
 
-                        run = join_lines(cell_lines, "content", "text")
+                        run = _join_content(cell_lines, forms)
                         cell_fragments, cell_text, cell_maps = run.fragments, run.text, run.maps
+
+                        if mark is not None:
+                            cell_fragments += (Fragment(page.number, mark.bbox, (mark.id,), mark.text, "evidence", 0),)
+
                         state = "present" if run.text else "empty"
 
                     cells.append(Cell(cell["row"], cell["column"], cell["rowspan"], cell["colspan"], state,
@@ -2606,7 +2799,11 @@ def compose_document(
             if first.rotation is None:
                 text, fragments, maps = first.text, (first.fragment,), first.maps
             else:
-                run = join_lines(lines, "content", "text")
+                if item["kind"] in ("paragraph", "list"):
+                    run = _join_content(lines, forms)
+                else:
+                    run = join_lines(lines, "content", "text")
+
                 text, fragments, maps = run.text, run.fragments, run.maps
 
             group_ids = {char.id for line in lines for char in line.chars}
@@ -2841,6 +3038,9 @@ def compose_document(
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header)
 
             if merge_allowed:
+                if repeated and all(closed) and _closed_row_continues(left_table, last_cells, first_cells):
+                    open_row = True
+
                 cells = [cell for cell in left_table.cells if not open_row or cell.row != left_table.rows - 1]
                 extra_fragments = []
 

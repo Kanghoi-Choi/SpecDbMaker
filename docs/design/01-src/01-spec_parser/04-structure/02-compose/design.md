@@ -47,7 +47,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | re, unicodedata, math, statistics.median | Python 표준 라이브러리 | 항상·실행용 | 문자·표식 대조, 좌표 검사, 글자 크기와 행의 중앙값 계산 |
 | copy, json, hashlib, dataclasses.asdict·fields·is_dataclass·replace | Python 표준 라이브러리 | 항상·실행용 | 후보의 독립 사본, 정규 JSON, 해시와 불변 값 구성 |
 | types.UnionType, typing.Literal·TypeAliasType·Union·get_args·get_origin·get_type_hints | Python 표준 라이브러리 | 항상·실행용 | 중첩 입력 타입 해석과 검사 |
-| DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, Hint, Issue, Line, LayoutPage, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableContent, Cell, TextMap, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| Box, Char, Edge, DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, Hint, Issue, Line, LayoutPage, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableContent, Cell, TextMap, TextRun, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -81,6 +81,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 18 `spec_parser.structure.compose._cover_groups` | 함수 | 첫 쪽에서 서로 다른 굵기와 반복된 빈 줄로 구분된 발행 정보의 시작점을 찾는다. | [18-_cover_groups/design.md](18-_cover_groups/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 19 `spec_parser.structure.compose._plain_frame` | 함수 | 글자 영역의 테두리에 네 변이 있고 내부의 다른 획이 없는지 확인한다. | [19-_plain_frame/design.md](19-_plain_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 20 `spec_parser.structure.compose._frame_identifier_lines` | 함수 | 단순한 그림 테두리 안에서 반복된 식별자의 글자 순서를 복원한다. | [20-_frame_identifier_lines/design.md](20-_frame_identifier_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 21 `spec_parser.structure.compose._cell_note` | 함수 | 숫자·UID·PIN 값에 붙은 작은 주석 번호 한 글자를 찾는다. | [21-_cell_note/design.md](21-_cell_note/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 22 `spec_parser.structure.compose._closed_row_continues` | 함수 | 반복 머리행이 있는 표에서 닫힌 쪽 경계의 UID와 열 목록을 대조한다. | [22-_closed_row_continues/design.md](22-_closed_row_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 23 `spec_parser.structure.compose._wrapped_token` | 함수 | 줄 끝과 다음 줄 첫 부분이 하나의 이름을 이루는지 다른 표기와 대조한다. | [23-_wrapped_token/design.md](23-_wrapped_token/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 24 `spec_parser.structure.compose._join_content` | 함수 | 문장과 셀을 연결한 뒤 낱말 내부의 합성 공백만 매핑과 함께 제거한다. | [24-_join_content/design.md](24-_join_content/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -111,6 +115,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | `spec_parser.types.TableContent`: [../../01-types/22-tablecontent/design.md](../../01-types/22-tablecontent/design.md) | 표의 의미 구조 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Cell`: [../../01-types/21-cell/design.md](../../01-types/21-cell/design.md) | 병합·중첩을 표현하는 표 셀 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.TextMap`: [../../01-types/18-textmap/design.md](../../01-types/18-textmap/design.md) | 출력 문자와 원문의 대응 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../../01-types/57-textrun/design.md](../../01-types/57-textrun/design.md) | 줄을 연결한 본문·원문 조각·출력 매핑 | 계약 확정·선언 준비 | 구현 착수 전 |
 | `spec_parser.types.Excluded`: [../../01-types/17-excluded/design.md](../../01-types/17-excluded/design.md) | 본문 제외의 원문 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Merge`: [../../01-types/23-merge/design.md](../../01-types/23-merge/design.md) | 페이지·사람 병합의 계보 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 
