@@ -91,6 +91,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 27 `spec_parser.structure.compose._row_overflows` | 함수 | 반복된 세로 열 이름 아래의 데이터 행이 앞쪽에 들어가는지 판정한다. | [27-_row_overflows/design.md](27-_row_overflows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 28 `spec_parser.structure.compose._bit_header` | 함수 | 바이트 순번과 비트 위치를 쓰는 표의 첫 행을 확인한다. | [28-_bit_header/design.md](28-_bit_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 29 `spec_parser.structure.compose._revision_history` | 함수 | 두 개정 이력 표의 판본과 실제 날짜 순서를 확인한다. | [29-_revision_history/design.md](29-_revision_history/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 30 `spec_parser.structure.compose._legend_bounds` | 함수 | 선 표본과 설명이 맞는 오른쪽 범례의 영역을 확인한다. | [30-_legend_bounds/design.md](30-_legend_bounds/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -1123,6 +1123,58 @@ def _revision_history(left: TableContent, right: TableContent) -> bool:
     return True
 
 
+def _legend_bounds(figure: Box, cells: tuple[Box, ...], lines: tuple[Line, ...]) -> Box | None:
+    """그림 오른쪽에서 선 표본과 한 줄 설명이 짝을 이루는 범례를 확인한다."""
+
+    if not 2 <= len(cells) <= 6:
+        return None
+
+    left, top, right, _ = cells[0]
+    width = right - left
+
+    if (not 6 <= width <= 18 or not 0 < left - figure[2] <= 2 * width
+            or not figure[1] <= top <= figure[1] + 2 * width or cells[-1][3] > figure[3]):
+        return None
+
+    title = [line for line in lines if abs(line.bbox[0] - left) <= 4 * width
+             and figure[2] < line.bbox[0] and figure[1] <= line.bbox[1] < line.bbox[3] <= top
+             and top - line.bbox[3] <= .5 * width]
+
+    if (not title or abs(title[0].bbox[0] - left) > 1
+            or "".join(line.text.strip() for line in title) != "Legend:"):
+        return None
+
+    labels = []
+
+    for index, (a, b, c, d) in enumerate(cells):
+        if (abs(a - left) > 1 or abs(c - right) > 1 or not .75 * width <= d - b <= 1.25 * width
+                or index and abs(b - cells[index - 1][3]) > 1):
+            return None
+
+        row = [line for line in lines if 0 < line.bbox[0] - c <= .5 * width and b <= line.bbox[1] < line.bbox[3] <= d]
+
+        if len(row) != 1 or not any(char.isalpha() for char in row[0].text):
+            return None
+
+        labels.append(row[0])
+
+    selected = title + labels
+    end = max(line.bbox[2] for line in selected)
+
+    if (end - figure[2] > .5 * (figure[2] - figure[0]) or len({line.text.strip() for line in labels}) != len(cells)
+            or any(line.rotation != 0 or line.caption or not line.chars for line in selected)
+            or not _source_sequence(tuple(char for line in selected for char in line.chars))):
+        return None
+
+    allowed = {line.id for line in selected}
+
+    if any(line.id not in allowed and max(figure[2], line.bbox[0]) < min(end, line.bbox[2])
+           and max(figure[1], line.bbox[1]) < min(figure[3], line.bbox[3]) for line in lines):
+        return None
+
+    return figure[0], figure[1], end, figure[3]
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -2169,8 +2221,6 @@ def compose_document(
 
             if region["unknown"]:
                 region["uncertain"] = True
-                draft_issues.append(("ELEMENT_KIND_CONFIRM", (Fragment(page.number, box, (), "", "evidence", None),),
-                                     copy.deepcopy(tuple(region["candidates"])), ()))
 
                 if region["kind"] == "table":
                     region["rows"] = region["columns"] = 1
@@ -2279,6 +2329,58 @@ def compose_document(
 
                 if not caption["eligible"]:
                     unbound_without_region.extend(caption["lines"])
+
+        # 캡션이 정해진 뒤, 그림 바로 옆의 작은 격자가 선 표본인지 판정한다.
+        if not table_failed and not unbound_without_region:
+            for index, sample in enumerate(regions):
+                if (sample["kind"] != "table" or sample["unknown"] or sample["uncertain"] or sample["caption"]
+                        or sample["parent"] is not None or sample["columns"] != 1 or not 2 <= sample["rows"] <= 6
+                        or "frame_bbox" in sample or any(other["parent"] == index for other in regions)
+                        or not any(candidate.get("cells") for candidate in sample["candidates"])
+                        or any(cell["missing"] or cell["rowspan"] != 1 for cell in sample["grid"])):
+                    continue
+
+                boxes = tuple(cell["bbox"] for cell in sorted(sample["grid"], key=lambda cell: cell["row"]))
+                matches = []
+
+                for figure in regions:
+                    caption = figure["caption"]
+
+                    if (figure["kind"] != "figure" or not figure["unknown"] or figure["parent"] is not None
+                            or not caption or not caption["key"] or caption["key"][0] != "figure"
+                            or any(c.get("image_ids") or c.get("cells") for c in figure["candidates"])):
+                        continue
+
+                    frame = figure["bbox"]
+                    outer = tuple(char for line in original_lines for char in line.chars
+                                  if (char.bbox[0] + char.bbox[2]) / 2 > frame[2]
+                                  and frame[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= frame[3])
+                    enlarged = _legend_bounds(frame, boxes, build_lines(page.number, outer))
+
+                    if enlarged is None or any(
+                        char.id not in page_chars or char.id in consumed_caption_ids
+                        for char in outer if (char.bbox[0] + char.bbox[2]) / 2 <= enlarged[2]
+                    ) or any(
+                        max(enlarged[0], other["bbox"][0]) < min(enlarged[2], other["bbox"][2])
+                        and max(enlarged[1], other["bbox"][1]) < min(enlarged[3], other["bbox"][3])
+                        for other in regions if other is not sample and other is not figure
+                    ):
+                        continue
+
+                    matches.append((figure, enlarged))
+
+                if len(matches) == 1:
+                    figure, enlarged = matches[0]
+                    figure["legend_start"] = figure["bbox"][2]
+                    figure["bbox"] = enlarged
+                    figure["samples"] = boxes
+                    figure["candidates"].extend(sample["candidates"])
+                    sample["legend_only"] = True
+
+        for region in regions:
+            if region["unknown"]:
+                fragment = Fragment(page.number, region["bbox"], (), "", "evidence", None)
+                draft_issues.append(("ELEMENT_KIND_CONFIRM", (fragment,), copy.deepcopy(tuple(region["candidates"])), ()))
 
         if unbound_without_region and page.width > 0 and page.height > 0:
             box = (0, 0, page.width, page.height)
@@ -2412,7 +2514,7 @@ def compose_document(
                  "first_bbox": box, "first_char_ids": char_ids}, ensure_ascii=False, sort_keys=True,
                 separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
             region["owner"] = ownership[box]
-            region["skip"] = False
+            region["skip"] = region.get("legend_only", False)
 
         for region_index, region in enumerate(regions):
             parent_index = region["parent"]
@@ -2460,6 +2562,9 @@ def compose_document(
 
             if "frame_bbox" in region:
                 fragments.append(Fragment(page.number, region["frame_bbox"], (), "", "evidence", None))
+
+            for sample in region.get("samples", ()):
+                fragments.append(Fragment(page.number, sample, (), "", "evidence", None))
 
             maps = []
             uncertain = region["uncertain"] or ownership_uncertain
@@ -2576,7 +2681,13 @@ def compose_document(
                     consumed_region_ids.update(char.id for char in region["chars"])
 
                     if region["unknown"]:
-                        evidence_lines = build_lines(page.number, region["chars"])
+                        if "legend_start" in region:
+                            edge = region["legend_start"]
+                            inside = tuple(c for c in region["chars"] if (c.bbox[0] + c.bbox[2]) / 2 <= edge)
+                            legend = tuple(c for c in region["chars"] if (c.bbox[0] + c.bbox[2]) / 2 > edge)
+                            evidence_lines = build_lines(page.number, inside) + build_lines(page.number, legend)
+                        else:
+                            evidence_lines = build_lines(page.number, region["chars"])
 
                         if (caption and caption["key"] and caption["key"][0] == "figure"
                                 and not table_failed and region["parent"] is None
