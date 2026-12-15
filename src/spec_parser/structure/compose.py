@@ -962,6 +962,73 @@ def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
     return TextRun("".join(c for i, c in enumerate(run.text) if i not in cuts), run.fragments, tuple(maps))
 
 
+def _flow_continues(previous: Line, following: Line, width: float, marker: str | None) -> bool:
+    """연속한 본문 두 줄이 들여 쓴 항목 또는 같은 문장의 일부인지 확인한다."""
+
+    if (previous.rotation != 0 or following.rotation != 0 or not previous.text.strip()
+            or not following.text.strip() or not _source_sequence((previous.chars[-1], following.chars[0]))):
+        return False
+
+    left, _, right, bottom = previous.bbox
+    start, top = following.bbox[:2]
+    size = min(previous.size, following.size)
+
+    if (not -.2 * size <= top - bottom <= .3 * size or abs(previous.size - following.size) > 1
+            or right - left < .45 * width or right < .7 * width or following.bold and not previous.bold):
+        return False
+
+    if marker is None:
+        return (abs(start - left) <= 3 and not re.search(r"[.!?:;]$", previous.text.rstrip())
+                and bool(re.match(r"""[\w“"‘'(]""", following.text.lstrip())))
+
+    if not marker or not 8 <= start - left <= 36 or previous.text.rstrip().endswith((":", ";")):
+        return False
+
+    body = [c for c in previous.chars if c.text.strip()]
+
+    if len(body) <= len(marker) or "".join(c.text for c in body[:len(marker)]) != marker:
+        return False
+
+    return abs(start - body[len(marker)].bbox[0]) <= 3
+
+
+def _item_continues(
+    left: tuple[Line, ...], right: tuple[Line, ...], following: Line, marker: str, next_marker: str,
+) -> bool:
+    """다음 쪽 첫 문단이 이어진 목록 표식 사이에서 이전 항목의 뒷부분을 이루는지 확인한다."""
+
+    if len(left) < 2 or not right:
+        return False
+
+    head, end = left[0], right[-1]
+    start = right[0].text.lstrip()
+    bullet = marker == next_marker and marker in ("•", "◦", "▪")
+
+    if bullet:
+        complete = end.text.rstrip().endswith(("; and", "; or"))
+    elif re.fullmatch(r"[a-yA-Y][.)]", marker) and next_marker == chr(ord(marker[0]) + 1) + marker[1]:
+        complete = end.text.rstrip().endswith((".", "!", "?"))
+    else:
+        return False
+
+    if (not start or not start[0].islower() or not complete
+            or any(line.rotation != 0 or not line.text.strip() for line in (*left, *right, following))):
+        return False
+
+    if (abs(head.bbox[0] - following.bbox[0]) > 3 or abs(head.size - following.size) > .5
+            or any(abs(line.bbox[0] - left[1].bbox[0]) > 3 for line in (*left[1:], *right))):
+        return False
+
+    body = [char for char in following.chars if char.text.strip()]
+
+    if (len(body) <= len(next_marker) or "".join(c.text for c in body[:len(next_marker)]) != next_marker
+            or abs(body[len(next_marker)].bbox[0] - left[1].bbox[0]) > 3):
+        return False
+
+    return (-.2 * end.size <= following.bbox[1] - end.bbox[3] <= (.3 if bullet else .8) * end.size
+            and _source_sequence((end.chars[-1], following.chars[0])))
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -1273,6 +1340,8 @@ def compose_document(
     element_geometry = {}
     element_lines = {}
     column_line_ids = set()
+    list_blocked_lines = set()
+    continued_lists = set()
     background_starts = set()
     background_ends = set()
     page_targets = {}
@@ -2660,10 +2729,11 @@ def compose_document(
                            None: (left, top, right, bottom)}[line.rotation]
 
             # 목록과 겹쳐 원래 분리됐던 이웃의 공백을 다음 문단에 새로 붙이지 않는다.
-            separate = line.id in separate_lines or line.rotation == 0 and any(
+            parallel = line.rotation == 0 and any(
                 max(top, b[1]) < min(bottom, b[3]) and (right < b[0] or b[2] < left) for b in assigned_boxes)
             text_candidates.append({"line": line, "kind": kind, "marker": marker, "owner": owner_data,
-                                    "reading": reading_box, "column": separate})
+                                    "reading": reading_box, "parallel": parallel,
+                                    "column": parallel or line.id in separate_lines})
 
         column_edges = []
 
@@ -2676,6 +2746,7 @@ def compose_document(
                     a[2] < b[0] or b[2] < a[0]
                 ):
                     item["column"] = other["column"] = True
+                    item["parallel"] = other["parallel"] = True
                     column_edges.append((index, other_index))
 
         while column_edges:
@@ -2700,7 +2771,9 @@ def compose_document(
             draft_issues.append(("COLUMN_LAYOUT", tuple(line.fragment for line in component_lines),
                                  tuple(asdict(line) for line in component_lines), ()))
 
+        # 복원한 한 줄 자체의 분리 표시는 실제로 옆에 놓인 다른 단과 구분한다.
         column_line_ids.update(item["line"].id for item in text_candidates if item["column"])
+        list_blocked_lines.update(item["line"].id for item in text_candidates if item["parallel"])
         reading_order = sorted(text_candidates, key=lambda item: (
             360 if item["line"].rotation is None else item["line"].rotation, item["reading"][1], item["reading"][0], item["line"].id))
         note_starts = set()
@@ -2734,6 +2807,12 @@ def compose_document(
             if line.text.lstrip().startswith("*"):
                 note_starts.add(line.id)
 
+        paragraph_starts = {
+            item["line"].id for item in reading_order
+            if item["kind"] == "paragraph" and item["owner"][1] == "section" and not item["owner"][3]
+            and item["line"].rotation == 0 and re.match(r"^(?:\[[1-9][0-9]*\]\.\s+|\*[A-Z]+[0-9]+\s*=\s*)\S",
+                                                       item["line"].text)
+        }
         groups = []
 
         for item in reading_order:
@@ -2748,13 +2827,51 @@ def compose_document(
                 blockers.extend(caption["bbox"] for caption in captions if caption["bound"] is not None)
                 blocked = line.rotation == 0 and any(max(box[0], line.bbox[0], previous_line.bbox[0]) < min(box[2], line.bbox[2], previous_line.bbox[2])
                     and previous_line.bbox[3] <= box[1] and box[3] <= line.bbox[1] for box in blockers)
+                margin = b[1] - a[3]
+                size = min(line.size, previous_line.size)
                 join_previous = line.rotation is not None and line.rotation == previous_line.rotation
-                join_previous = join_previous and item["kind"] == previous["kind"] and item["owner"] == previous["owner"]
+                join_previous = join_previous and item["owner"] == previous["owner"]
                 join_previous = join_previous and background_starts.isdisjoint(line.fragment.char_ids)
                 join_previous = join_previous and line.id not in note_starts
                 join_previous = join_previous and background_ends.isdisjoint(previous_line.fragment.char_ids)
-                join_previous = join_previous and not item["marker"] and not item["column"] and not previous["column"] and not blocked
-                join_previous = join_previous and b[1] - a[3] <= 1.5 * min(line.size, previous_line.size) and abs(b[0] - a[0]) <= 3
+                join_previous = join_previous and not item["marker"] and not blocked
+                ordinary = (item["kind"] == previous["kind"] and not item["column"] and not previous["column"]
+                            and margin <= 1.5 * size and abs(b[0] - a[0]) <= 3)
+                continuous = False
+
+                if (join_previous and not table_failed and item["kind"] == "paragraph"
+                        and previous["kind"] in ("paragraph", "list") and item["owner"][1] == "section"
+                        and not item["owner"][3] and line.rotation == 0):
+                    head = groups[-1][0]
+                    reference = re.match(r"^\[[1-9][0-9]*\]\.(?=\s)", previous_line.text)
+                    marker = reference[0] if reference else previous["marker"]
+                    restored = previous_line.id in restored_ids or line.id in restored_ids
+
+                    # 실제로 단이 나뉜 곳과 격자·제목·다른 항목의 경계를 넘지 않는다.
+                    if ((marker or restored) and not previous["parallel"] and not item["parallel"]
+                            and _flow_continues(previous_line, line, page.width, marker)):
+                        borders = {x for box, ids in text_decorations if ids.issuperset(line.fragment.char_ids)
+                                   and ids.issuperset(previous_line.fragment.char_ids) for x in (box[0], box[2])}
+                        underlines = [area for area, ids in text_decorations if ids and area[3] - area[1] <= 1 + 1e-9
+                                      and (ids.issubset(line.fragment.char_ids)
+                                           or ids.issubset(previous_line.fragment.char_ids))]
+                        continuous = not any(
+                            max(a[1], box[1]) < min(b[3], box[3]) and not (
+                                box[0] == box[2] and (box[0] in borders or any(
+                                    area[0] <= box[0] <= area[2] and area[1] <= box[1] <= box[3] <= area[3]
+                                    for area in underlines
+                                ))
+                            ) for box in obstacles
+                        )
+
+                    if margin > .3 * size and line.text.strip() and (
+                        head["kind"] == "list" or head["line"].id in paragraph_starts
+                        or margin >= .65 * size and previous_line.text.rstrip().endswith((".", "!", "?"))
+                        and line.text.lstrip()[0].isupper()
+                    ):
+                        ordinary = False
+
+                join_previous = join_previous and line.id not in paragraph_starts and (ordinary or continuous)
 
             if join_previous:
                 groups[-1].append(item)
@@ -2819,6 +2936,10 @@ def compose_document(
                               None, fragments, maps, (), None, ownership_uncertain or first.rotation is None)
             page_elements.append(element)
             element_lines[identifier] = lines
+
+            if item["kind"] == "list" and len(group) > 1 and group[1]["kind"] == "paragraph":
+                continued_lists.add(identifier)
+
             element_geometry[identifier] = {"page": page.number, "bbox": first.bbox}
             snapshot = asdict(element)
             snapshot = {key: snapshot[key] for key in ("id", "kind", "section_id", "ownership", "fragments", "caption", "content", "uncertain")}
@@ -2847,6 +2968,27 @@ def compose_document(
             elif element.kind in ("math", "list") and index > 0:
                 previous = page_elements[index - 1]
 
+                # 앞 항목 아래에 들여 쓴 독립 문단은 다음 항목의 설명이 아니다.
+                if (element.kind == "list" and previous.kind == "paragraph" and index >= 2
+                        and page_elements[index - 2].id in continued_lists
+                        and page_elements[index - 2].section_id == previous.section_id == element.section_id
+                        and abs(page_elements[index - 2].fragments[0].bbox[0] - element.fragments[0].bbox[0]) <= 3
+                        and previous.fragments[0].bbox[0] > element.fragments[0].bbox[0] + 3
+                        and element_lines[previous.id][-1].bbox[3] <= element_lines[element.id][0].bbox[1]
+                        and previous.content.text.rstrip().endswith((".", "!", "?"))):
+                    continue
+
+                # 열 이름의 뒤에 그 설명이 있으면 직전 열의 설명은 참조하지 않는다.
+                if (element.kind == "list" and previous.kind == "paragraph" and index + 1 < len(page_elements)
+                        and re.fullmatch(r"[•◦▪]\s+[A-Za-z][A-Za-z0-9_]*\s*", element.content.text)
+                        and any(f.role == "content" and f.raw_text.lstrip().startswith("This column ")
+                                for f in previous.fragments)):
+                    following = page_elements[index + 1]
+
+                    if (following.kind == "paragraph" and following.section_id == element.section_id
+                            and following.content.text.lstrip().startswith("This column ")):
+                        continue
+
                 # 공백만 있는 문단은 원문 위치에 남기되 내용 참조로 사용하지 않는다.
                 if (previous.kind == "paragraph" and previous.section_id == element.section_id
                         and (previous.content.text.strip() or any(f.raw_text.strip() for f in previous.fragments))):
@@ -2864,6 +3006,7 @@ def compose_document(
 
     # 같은 위치의 중복은 정규 후보 값으로 하나만 선택하고 버린 근거도 남긴다.
     replacements = {}
+    list_tails = set()
     duplicates = {}
 
     for element in elements:
@@ -2933,7 +3076,18 @@ def compose_document(
         left_box = left_geometry.get("end_bbox", left_geometry["bbox"])
         right_box = right_geometry["bbox"]
 
-        if left.kind == right.kind == "paragraph":
+        closing_item = False
+
+        if left.id in continued_lists and right.kind == "paragraph" and len(right_candidates) >= 2:
+            following = sorted(right_candidates, key=lambda e: (e.fragments[0].bbox[1], e.fragments[0].bbox[0], e.id))[1]
+
+            if (following.kind == "list" and following.section_id == left.section_id
+                    and not any(e.uncertain or e.caption is not None for e in (left, right, following))
+                    and not any(line.id in list_blocked_lines for e in (left, right, following) for line in element_lines[e.id])):
+                closing_item = _item_continues(element_lines[left.id], element_lines[right.id],
+                                               element_lines[following.id][0], left.content.marker, following.content.marker)
+
+        if (left.kind == "paragraph" or closing_item) and right.kind == "paragraph":
             left_lines, right_lines = element_lines[left.id], element_lines[right.id]
             last_line, first_line = left_lines[-1], right_lines[0]
             zero_direction = all(fragment.rotation == 0 for fragment in pair_fragments if fragment.role == "content")
@@ -2965,9 +3119,12 @@ def compose_document(
                 merged_maps.extend(replace(mapping, start=mapping.start + offset, end=mapping.end + offset,
                                            fragment=None if mapping.inserted else mapping.fragment + len(left.fragments))
                                    for mapping in right.maps)
-                merged_content = TextContent(merged_text + right.content.text, None)
+                merged_content = TextContent(merged_text + right.content.text, left.content.marker)
+
+                if closing_item:
+                    list_tails.add(right.id)
             else:
-                draft_issues.append(("PARAGRAPH_CONTINUATION" if zero_direction else "CONTINUATION_CONFIRM",
+                draft_issues.append(("PARAGRAPH_CONTINUATION" if zero_direction and not closing_item else "CONTINUATION_CONFIRM",
                                      pair_fragments, snapshots, ()))
         elif left.kind == right.kind == "table":
             left_table, right_table = left.content, right.content
@@ -3109,7 +3266,7 @@ def compose_document(
         element_geometry[identifier] = {**left_geometry, "end_bbox": right_geometry.get("end_bbox", right_box),
                                         "end_xs": right_geometry.get("end_xs", right_geometry.get("xs", []))}
 
-        if left.kind == "paragraph":
+        if left.kind in ("paragraph", "list"):
             element_lines[identifier] = element_lines[left.id] + element_lines[right.id]
 
     # 병합 계보를 끝까지 따라 최종 참조만 남긴다.
@@ -3117,6 +3274,10 @@ def compose_document(
 
     for element in elements:
         updated_refs = {}
+
+        if element.kind == "list" and not list_tails.isdisjoint(element.related_ids):
+            element = replace(element, related_ids=tuple(ref for ref in element.related_ids if ref not in list_tails))
+
         references = list(element.related_ids)
 
         if isinstance(element.content, TableContent):

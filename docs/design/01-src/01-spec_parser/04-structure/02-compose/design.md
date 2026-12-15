@@ -85,6 +85,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 22 `spec_parser.structure.compose._closed_row_continues` | 함수 | 반복 머리행이 있는 표에서 닫힌 쪽 경계의 UID와 열 목록을 대조한다. | [22-_closed_row_continues/design.md](22-_closed_row_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 23 `spec_parser.structure.compose._wrapped_token` | 함수 | 줄 끝과 다음 줄 첫 부분이 하나의 이름을 이루는지 다른 표기와 대조한다. | [23-_wrapped_token/design.md](23-_wrapped_token/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 24 `spec_parser.structure.compose._join_content` | 함수 | 문장과 셀을 연결한 뒤 낱말 내부의 합성 공백만 매핑과 함께 제거한다. | [24-_join_content/design.md](24-_join_content/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 25 `spec_parser.structure.compose._flow_continues` | 함수 | 한 쪽의 연속한 문장과 들여 쓴 항목을 확인한다. | [25-_flow_continues/design.md](25-_flow_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 26 `spec_parser.structure.compose._item_continues` | 함수 | 쪽을 넘긴 항목과 다음 표식의 정렬을 확인한다. | [26-_item_continues/design.md](26-_item_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
