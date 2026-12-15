@@ -87,6 +87,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 24 `spec_parser.structure.compose._join_content` | 함수 | 문장과 셀을 연결한 뒤 낱말 내부의 합성 공백만 매핑과 함께 제거한다. | [24-_join_content/design.md](24-_join_content/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 25 `spec_parser.structure.compose._flow_continues` | 함수 | 한 쪽의 연속한 문장과 들여 쓴 항목을 확인한다. | [25-_flow_continues/design.md](25-_flow_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 26 `spec_parser.structure.compose._item_continues` | 함수 | 쪽을 넘긴 항목과 다음 표식의 정렬을 확인한다. | [26-_item_continues/design.md](26-_item_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 27 `spec_parser.structure.compose._row_overflows` | 함수 | 반복된 세로 열 이름 아래의 데이터 행이 앞쪽에 들어가는지 판정한다. | [27-_row_overflows/design.md](27-_row_overflows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 28 `spec_parser.structure.compose._bit_header` | 함수 | 바이트 순번과 비트 위치를 쓰는 표의 첫 행을 확인한다. | [28-_bit_header/design.md](28-_bit_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

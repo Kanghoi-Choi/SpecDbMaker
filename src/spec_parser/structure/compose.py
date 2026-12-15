@@ -1029,6 +1029,55 @@ def _item_continues(
             and _source_sequence((end.chars[-1], following.chars[0])))
 
 
+def _row_overflows(
+    left: TableContent, right: TableContent, end: float, height: float, ys: list[float], next_height: float,
+) -> bool:
+    """같은 세로 머리행을 되풀이한 표가 큰 데이터 행을 다음 쪽으로 넘겼는지 확인한다."""
+
+    if (left.columns < 3 or left.columns != right.columns or left.header_rows != (0,)
+            or right.header_rows not in ((), (0,)) or right.rows < 2 or len(ys) != right.rows + 1):
+        return False
+
+    top = ys[0] / next_height
+    body_height = ys[2] - ys[1]
+
+    if not (0 <= top <= .1 and .7 * height <= end < .8 * height
+            and body_height > 0 and end + body_height > (1 - top) * height):
+        return False
+
+    for table in (left, right):
+        head = [cell for cell in table.cells if cell.row == 0]
+
+        if (len(head) != table.columns or len({" ".join((c.text or "").split()) for c in head}) != len(head)
+                or any(c.rowspan != 1 or c.colspan != 1 or c.nested_table_ids or not (c.text or "").strip()
+                       or not c.fragments or any(f.rotation != 90 or f.role != "content" for f in c.fragments)
+                       for c in head)):
+            return False
+
+    first = [cell for cell in right.cells if cell.row == 1]
+
+    return (bool(first) and not any(c.value_state == "unread" or c.nested_table_ids for c in first)
+            and any((c.text or "").strip() for c in first))
+
+
+def _bit_header(cells: list[Cell]) -> bool:
+    """숫자 눈금과 구분되는 바이트 순번과 비트 위치의 머리행을 확인한다."""
+
+    labels = [cell for cell in cells if cell.row == 0 or cell.column == 0 and cell.row in (1, 2)]
+
+    if len(labels) != 11 or any(
+        c.value_state != "present" or c.rowspan != 1 or c.colspan != 1 or c.nested_table_ids
+        or not c.fragments or any(f.rotation != 0 or f.role != "content" for f in c.fragments)
+        for c in labels
+    ):
+        return False
+
+    values = {(c.row, c.column): " ".join(c.text.split()) for c in labels}
+
+    return (values.get((0, 0)) == "Bit Byte" and values.get((1, 0)) == "0" and values.get((2, 0)) == "1"
+            and all(values.get((0, column)) == str(8 - column) for column in range(1, 9)))
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -2462,6 +2511,11 @@ def compose_document(
                         else:
                             break
 
+                if (not header_rows and not region["unknown"] and region["columns"] == 9 and region["rows"] >= 3
+                        and caption and caption["key"] and caption["key"][0] == "table" and not child_regions
+                        and region["parent"] is None and _bit_header(cells)):
+                    header_rows.append(0)
+
                 header_estimated = bool(header_rows)
                 content = TableContent(region["rows"], region["columns"], tuple(header_rows),
                                        tuple(sorted(cells, key=lambda cell: (cell.row, cell.column))))
@@ -3192,7 +3246,11 @@ def compose_document(
                 cell.value_state != "unread" for table in (left_table, right_table)
                 for cell in table.cells if cell.row < header_count
             ) and any(cell.text is not None and cell.text.strip() for cell in left_table.cells if cell.row < header_count)
-            merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header)
+            long_row = (merge_allowed and repeated and all(closed) and keys[0] is not None and keys[0][0] == "table"
+                        and right.caption is None and not left.uncertain and not right.uncertain
+                        and _row_overflows(left_table, right_table, left_box[3], left_page.height,
+                                           right_geometry["ys"], right_page.height))
+            merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
 
             if merge_allowed:
                 if repeated and all(closed) and _closed_row_continues(left_table, last_cells, first_cells):
