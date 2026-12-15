@@ -21,6 +21,7 @@
 - [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md)의 줄과 [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 원문 문자·글꼴·위치를 사용한다.
 - [../09-_identifier_sequence/design.md](../09-_identifier_sequence/design.md)의 _identifier_sequence 계약을 따른다.
 - [../11-_identifier_spacing/design.md](../11-_identifier_spacing/design.md)의 _identifier_spacing 계약을 따른다.
+- [../14-_source_sequence/design.md](../14-_source_sequence/design.md)에서 들여쓰기 공백과 첫 본문 문자 사이의 번호를 확인한다.
 
 ## 사용 조건과 보장
 
@@ -65,13 +66,17 @@ def _identifier_row(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
 | [../09-_identifier_sequence/design.md](../09-_identifier_sequence/design.md) | 실제 반환값 대조 | 구현 완료·개별 검증 | 연결 검증 전 |
 | [../11-_identifier_spacing/design.md](../11-_identifier_spacing/design.md) | 양쪽 맞춤의 반복 간격과 실제 공백이 긴 단 경계를 이루는지 대조한다. | 계약·선언 | 구현 착수 전 |
 | [../11-_identifier_spacing/design.md](../11-_identifier_spacing/design.md) | 실제 반환값 대조 | 구현 완료·개별 검증 | 연결 검증 전 |
+| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 공백 뒤 첫 문자까지의 연속성 확인 | 계약·선언 | 호출부 작성 전 |
+| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 공백 원문 번호 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
 1. 후보에 비공백 문자가 있어야 하고, 각 문자가 공백이거나 대소문자 무관하게 courier·mono·consolas 중 한 이름을 포함한 글꼴이어야 한다.
 2. 후보와 수직으로 겹치는 높이가 두 줄 중 작은 높이의 60% 이상인 모든 줄을 모은다. 공백 줄도 포함한다. 원문 문자가 있는 0° 비캡션 줄만 두 개 이상으로 구성돼야 한다.
 3. 그중 어느 줄에서 같은 검사를 해도 겹치는 줄 ID의 집합이 같아야 한다. 높이가 조금씩 달라 이웃 행까지 걸치거나 일부 조각만 포함하면 거짓으로 본다.
-4. 모든 문자를 왼쪽, 위쪽, ID 순으로 정렬한다. _identifier_sequence가 전체 문자열의 순서를 확인하지 못하면 보류한다.
+4. 모든 문자를 왼쪽, 위쪽, ID 순으로 정렬한다. 아래의 단독 공백을 제외하고 _identifier_sequence가 전체 문자열의 순서를 확인하지 못하면 보류한다.
+   - 줄이 3개 이상이고 첫 글자가 별도 줄인 ASCII 공백 하나이며 다음 문자와 글꼴이 같고 위쪽 차이가 0.5포인트 이내인지 확인한다. 두 글자의 왼쪽 좌표 차이는 36포인트에서 0.5포인트 이내여야 한다. 이어지는 내용은 이름과 공백 한 칸, 등호, 공백 한 칸, 0x 또는 0X로 시작하는 ASCII 16진수 1~16자리, ASCII 공백 0개 이상이다. 이름은 ASCII 영문자로 시작하는 ASCII 영숫자·밑줄 낱말 1~3개를 공백 한 칸씩으로 구분한 것이다. [../14-_source_sequence/design.md](../14-_source_sequence/design.md)로 처음 두 문자의 순서를 확인한다.
+   - 같은 쪽에서 이 행 밖에 같은 형태의 이름과 공백 한 칸, 등호, 공백 한 칸으로 된 이웃 줄이 있어야 한다. 이 줄은 수평 0도이며 캡션이 아니다. 왼쪽 좌표와 크기는 첫 본문 문자와 각각 0.5포인트 이내이고 두 위쪽 좌표 차이는 이웃 줄 크기의 0.8~1.5배다. 현재 행 밖에서 수평 0도의 비캡션 줄로 고정폭 16진수 하나가 이웃 줄과 이어져야 한다. 그 값은 0x 또는 0X 뒤 ASCII 16진수 1~16자리이며 글꼴 이름에 대소문자 구분 없이 courier·mono·consolas 중 하나가 들어 있다. 이웃의 이름 줄과 값 줄의 문자 배열을 그 순서로 이어 _identifier_sequence와 _identifier_spacing이 모두 참이어야 한다. 이 경우에만 독립된 첫 공백 한 줄을 판정할 행과 반환값에서 제외한다. 이 줄은 호출자에게 남긴다.
 5. _identifier_spacing으로 연속 공백의 폭, 양쪽 맞춤과 이웃 단어의 경계까지 확인한 경우에만 모은 줄을 반환한다.
 
 ## 검증
@@ -81,3 +86,5 @@ def _identifier_row(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
 | identifier-row | 양끝의 단어, 두 공백 사이의 분리된 여러 식별자, 공백 줄과 기호 | 같은 행의 모든 줄만 반환 | 순서를 뒤섞어도 같은 줄 집합을 선택하는지 확인한다. |
 | identifier-neighbor | 세로 위치가 어긋난 추가 줄, 낮은 겹침, 회전·캡션·불연속 문자 | 빈 결과 | 60%와 양방향 겹침 및 배열 순서를 대조한다. |
 | identifier-spacing | 한 곳만 25% 초과, 양쪽 맞춤이 있는 행과 글꼴·거리 차이 | 일반 어절의 같은 간격 세 곳 이상에서만 확장 허용 | 25%와 80%, 0.25포인트 경계와 양옆, 일반 어절 수를 바꿔 비교한다. |
+| identifier-hex | 본문과 기준선이 다른 16진수, 표식 뒤 실제 공백, 다른 행의 숫자 | 같은 행의 글꼴·간격·이웃 검사를 통과한 줄만 반환한다. | 일반 문장·순번 목록·표 셀·별도 열을 대조한다. |
+| identifier-tab | 두 행에서 각각 독립된 왼쪽 공백과 16진수 대입문, 이웃 값 누락·글꼴 변경·간격 차이 | 같은 위치에서 확인한 이웃이 있을 때만 별도 공백을 남기고 본문 열을 반환한다. | Core 67쪽 두 대입 묶음과 원문 시작 좌표·공백 ID를 비교한다. |

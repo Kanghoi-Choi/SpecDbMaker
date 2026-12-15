@@ -331,6 +331,75 @@ def _source_sequence(chars: tuple[Char, ...]) -> bool:
     return all(char.id == f"{first[1]}{start + i}" for i, char in enumerate(chars))
 
 
+def _fixed_token(text: str, start: int, stop: int) -> bool:
+    """한 행에서 고정폭 이름 또는 16진수의 문자와 양쪽 경계를 판정한다."""
+
+    word = text[start:stop]
+    left = text[start - 1] if start else " "
+    right = text[stop] if stop < len(text) else " "
+    begins = left.isspace() or left in "([/"
+    ends = right.isspace() or right in ",.;:)]/"
+
+    # 여는 따옴표만 수치와 같은 고정폭 글꼴이어도 닫는 부호와 바깥 단어 경계를 요구한다.
+    if word.startswith('"') and right == '"' and re.fullmatch(r'"0[xX][0-9a-fA-F]{1,16}', word):
+        after = text[stop + 1] if stop + 1 < len(text) else " "
+
+        return begins and (after.isspace() or after in ",.;:)]/")
+
+    if re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]+", word):
+        return begins and ends
+
+    if not re.fullmatch(r"0[xX][0-9a-fA-F]{1,16}", word):
+        return False
+
+    if left in ('"', "“"):
+        closing = '"' if left == '"' else "”"
+        suffix = re.match(r"(?: = [A-Za-z_][A-Za-z0-9_]*)?" + closing, text[stop:])
+
+        if not suffix:
+            return False
+
+        end = stop + suffix.end()
+        before = text[start - 2] if start >= 2 else " "
+        after = text[end] if end < len(text) else " "
+
+        return (before.isspace() or before in "([/") and (after.isspace() or after in ",.;:)]/")
+
+    if left == "-":
+        begins = bool(re.search(r"\bnon-$", text[max(0, start - 5):start]))
+
+    if right in ("'", "’"):
+        ends = bool(re.match(r"['’]s(?:\s|$)", text[stop:stop + 3]))
+
+    if right == "}":
+        ends = not text[stop + 1:].strip() and text.rfind("{", 0, start) > text.rfind("}", 0, start)
+
+    return begins and ends
+
+
+def _hex_spacing(chars: tuple[Char, ...]) -> tuple[bool, set[str]]:
+    """고정폭 16진수 바로 옆의 실제 공백과 같은 행에 정렬된 순번의 탭을 확인한다."""
+
+    fixed = "".join(c.text if len(c.text) == 1 and re.search(r"courier|mono|consolas", c.font, re.IGNORECASE)
+                    else " " for c in chars)
+    numbers = tuple(m for m in re.finditer(r'(?<!\S)"?0[xX][0-9a-fA-F]{1,16}(?!\S)', fixed)
+                    if fixed[m.start()] != '"' or m.end() < len(chars) and chars[m.end()].text == '"')
+    spaces = {chars[index].id for m in numbers for index in (m.start() - 1, m.end())
+              if 0 <= index < len(chars) and chars[index].text.isspace()}
+
+    if not any(m.start() >= 4 for m in numbers) or not re.match(r"[A-Za-z0-9][.)] [A-Za-z]", "".join(c.text for c in chars[:4])):
+        return False, spaces
+
+    first = chars[0]
+    indent = chars[3].bbox[0] - first.bbox[0]
+    tab = (abs(indent - 18) <= .5 and 1.5 * first.size <= indent <= 2 * first.size
+           and not re.search(r"courier|mono|consolas", first.font, re.IGNORECASE)
+           and all(c.font == first.font and abs(c.size - first.size) <= .5
+                   and abs(c.bbox[1] - first.bbox[1]) <= .5 for c in chars[1:4]))
+
+    return tab, spaces
+
+
 def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
     """문자 번호와 실제 공백·구두점이 고정폭 단어의 가로 순서를 뒷받침하는지 확인한다."""
 
@@ -346,7 +415,10 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
     tokens = [c for c, mono in zip(chars, fixed) if mono]
     eps = 1e-9
 
-    if not tokens or not (bullet or sum(c.text.isalpha() for c in body) >= 3):
+    text = "".join(c.text for c in chars)
+    terminal = re.fullmatch(r'(?:"0[xX][0-9a-fA-F]{1,16}"|0[xX][0-9a-fA-F]{1,16})\. *', text)
+
+    if not tokens or not (bullet or terminal and body or sum(c.text.isalpha() for c in body) >= 3):
         return False
 
     # 글꼴별 기준선을 대조해 다른 행의 문자가 섞이지 않게 한다.
@@ -358,29 +430,26 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
             or not .1 * main.size - eps <= tokens[0].bbox[1] - main.bbox[1] <= .5 * main.size + eps):
         return False
 
+    tab, _ = _hex_spacing(chars)
+
     for index, (left, right) in enumerate(zip(chars, chars[1:])):
-        scale = 1.5 if bullet and index == 1 else .8 if left.text.isspace() else .25
+        scale = 1.5 if bullet and index == 1 else 1 if tab and index == 2 else .8 if left.text.isspace() else .25
         limit = scale * min(left.size, right.size) + (eps if left.text.isspace() or right.text.isspace() else 0)
 
         if not -.5 - eps <= right.bbox[0] - left.bbox[2] <= limit:
             return False
 
-    word = ""
+    start = None
 
-    for index, (c, mono) in enumerate(zip(chars, fixed)):
-        if mono:
-            word += c.text
+    for index, mono in enumerate(fixed):
+        if mono and start is None:
+            start = index
 
-        if word and (index == len(chars) - 1 or not fixed[index + 1]):
-            left = chars[index - len(word)].text if index >= len(word) else " "
-            right = chars[index + 1].text if index + 1 < len(chars) else " "
-
-            if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]+", word) or not (
-                (left.isspace() or left in "([/") and (right.isspace() or right in ",.;:)]/")
-            ):
+        if start is not None and (index == len(chars) - 1 or not fixed[index + 1]):
+            if not _fixed_token(text, start, index + 1):
                 return False
 
-            word = ""
+            start = None
 
     return True
 
@@ -394,16 +463,30 @@ def _identifier_spacing(chars: tuple[Char, ...]) -> bool:
     eps = 1e-9
 
     # 넓은 간격은 양쪽 맞춤으로 일반 어절에서도 같은 크기가 반복되는지 확인한다.
+    enumerated = (len(chars) >= 4 and chars[0].text.isascii() and chars[0].text.isalpha()
+                  and chars[1].text in (".", ")") and chars[2].text.isspace() and not chars[3].text.isspace())
+    tab, spaces = _hex_spacing(chars)
+    enumerated = enumerated or tab
     gaps = [(a, b, b.bbox[0] - a.bbox[2]) for i, (a, b) in enumerate(zip(chars, chars[1:]))
-            if a.text.isspace() and not b.text.isspace() and not (i == 1 and chars[0].text in "•◦▪")]
+            if a.text.isspace() and not b.text.isspace() and not (i == 1 and chars[0].text in "•◦▪")
+            and not (i == 2 and enumerated)]
     justified = False
 
     for a, b, gap in gaps:
         if gap <= .25 * min(a.size, b.size) + eps:
             continue
 
-        if re.search(r"courier|mono|consolas", a.font, re.IGNORECASE) or sum(
-            left.font == right.font == a.font and abs(distance - gap) <= .25 + eps
+        font = a.font
+
+        if re.search(r"courier|mono|consolas", font, re.IGNORECASE):
+            if a.id not in spaces or gap > .5 * min(a.size, b.size) + eps:
+                return False
+
+            font = next((c.font for c in chars if c.text.isalpha()
+                         and not re.search(r"courier|mono|consolas", c.font, re.IGNORECASE)), None)
+
+        if font is None or sum(
+            left.font == right.font == font and abs(distance - gap) <= .25 + eps
             for left, right, distance in gaps if left is not a
         ) < 3:
             return False
@@ -452,6 +535,25 @@ def _identifier_row(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
 
     chars = tuple(sorted((char for line in group for char in line.chars),
                          key=lambda c: (c.bbox[0], c.bbox[1], c.id)))
+
+    # 같은 들여쓰기의 대입 행이 반복되면 값 앞의 독립 공백은 제자리에 두고 본문 열만 읽는다.
+    if (len(group) >= 3 and chars[0].text == " " and any(line.chars == chars[:1] for line in group)
+            and chars[0].font == chars[1].font and abs(chars[0].bbox[1] - chars[1].bbox[1]) <= .5
+            and abs(chars[1].bbox[0] - chars[0].bbox[0] - 36) <= .5
+            and re.fullmatch(r" [A-Za-z][A-Za-z0-9_]*(?: [A-Za-z][A-Za-z0-9_]*){0,2} = 0[xX][0-9a-fA-F]{1,16} *",
+                             "".join(c.text for c in chars)) and _source_sequence(chars[:2])):
+        peers = [line for line in lines if line.id not in members and line.rotation == 0 and not line.caption
+                 and abs(line.bbox[0] - chars[1].bbox[0]) <= .5 and abs(line.size - chars[1].size) <= .5
+                 and .8 * line.size <= abs(line.bbox[1] - chars[1].bbox[1]) <= 1.5 * line.size
+                 and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?: [A-Za-z][A-Za-z0-9_]*){0,2} = ", line.text)]
+
+        if any(value.id not in members and value.rotation == 0 and not value.caption
+               and re.fullmatch(r"0[xX][0-9a-fA-F]{1,16}", value.text)
+               and all(re.search(r"courier|mono|consolas", c.font, re.IGNORECASE) for c in value.chars)
+               and _identifier_sequence(peer.chars + value.chars) and _identifier_spacing(peer.chars + value.chars)
+               for peer in peers for value in lines):
+            group = tuple(line for line in group if line.chars != chars[:1])
+            chars = chars[1:]
 
     return group if _identifier_sequence(chars) and _identifier_spacing(chars) else ()
 
@@ -2796,7 +2898,7 @@ def compose_document(
             column_parts.extend(parts)
 
         # 단어와 문장 조각이 여러 개로 갈렸을 때는 한 행 전체의 원문 문자 번호를 대조한다.
-        obstacles = [region["bbox"] for region in regions]
+        obstacles = [region["bbox"] for region in regions if not region.get("reference")]
         obstacles.extend(caption["bbox"] for caption in captions)
         obstacles.extend(section.anchor.bbox for section in section_records if section.anchor.page == page.number)
         obstacles.extend(edge.bbox for edge in page.edges if edge.orientation == "v")
@@ -2813,11 +2915,15 @@ def compose_document(
 
             examined.update(line.id for line in row)
 
-            if any(line.id not in original_ids or ownership[line.bbox] != ownership[token.bbox]
-                   or any(max(line.bbox[1], box[1]) < min(line.bbox[3], box[3]) for box in obstacles) for line in row):
-                continue
-
             ids = {char.id for line in row for char in line.chars}
+            frames = [area for area, native in text_decorations if ids <= native and area[3] - area[1] > 2 * token.size]
+
+            if any(line.id not in original_ids or ownership[line.bbox] != ownership[token.bbox]
+                   or any(max(line.bbox[1], box[1]) < min(line.bbox[3], box[3]) and not (
+                       box[0] == box[2] and any(box[0] in (x0, x1) and y0 <= box[1] <= box[3] <= y1
+                                              for x0, y0, x1, y1 in frames)
+                   ) for box in obstacles) for line in row):
+                continue
 
             if any(ids & current for current in inline_rows):
                 continue
@@ -2825,6 +2931,9 @@ def compose_document(
             inline_rows.append(ids)
             identifier_ids.update(ids)
             column_parts.extend(row)
+
+        # 행 판정을 마친 뒤에는 참조용 전면 이미지도 목록·문단 연결의 장애물로 둔다.
+        obstacles.extend(region["bbox"] for region in regions if region.get("reference"))
 
         # 행을 복원해도 원래 분리된 이웃 문단의 경계는 넘지 않는다.
         for line in remaining_lines:
@@ -3177,6 +3286,29 @@ def compose_document(
                     related = []
             elif element.kind in ("math", "list") and index > 0:
                 previous = page_elements[index - 1]
+
+                # 들여 쓴 설명이 끝나고 상위 순번으로 돌아온 경우 직전 설명을 다음 순번에 붙이지 않는다.
+                if (element.kind == "list" and previous.kind == "paragraph" and index >= 2
+                        and not element.uncertain and not previous.uncertain and element.ownership == "section"
+                        and element.section_id == previous.section_id and previous.content.text.rstrip().endswith((".", "!", "?"))):
+                    head, tail = element_lines[element.id][0], element_lines[previous.id]
+                    start = next((e for e in reversed(page_elements[:index - 1]) if e.kind != "paragraph"), None)
+
+                    if (start and start.kind == "list" and start.section_id == element.section_id and not start.uncertain
+                            and head.id in restored_ids and head.rotation == 0 and head.chars and tail[-1].chars
+                            and all(line.rotation == 0 and line.bbox[0] >= head.bbox[0] + 8 for line in tail)
+                            and -.2 * head.size <= head.bbox[1] - tail[-1].bbox[3] <= head.size
+                            and _source_sequence((tail[-1].chars[-1], head.chars[0]))):
+                        first_line = element_lines[start.id][0]
+                        mark = start.content.marker
+                        ink = [char for char in first_line.chars if char.text.strip()]
+
+                        if (mark and first_line.rotation == 0 and len(ink) > len(mark)
+                                and "".join(c.text for c in ink[:len(mark)]) == mark
+                                and first_line.bbox[0] >= head.bbox[0] - 3
+                                and 8 <= ink[len(mark)].bbox[0] - first_line.bbox[0] <= 36
+                                and abs(ink[len(mark)].bbox[0] - tail[0].bbox[0]) <= 3):
+                            continue
 
                 # 앞 항목 아래에 들여 쓴 독립 문단은 다음 항목의 설명이 아니다.
                 if (element.kind == "list" and previous.kind == "paragraph" and index >= 2

@@ -92,6 +92,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 28 `spec_parser.structure.compose._bit_header` | 함수 | 바이트 순번과 비트 위치를 쓰는 표의 첫 행을 확인한다. | [28-_bit_header/design.md](28-_bit_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 29 `spec_parser.structure.compose._revision_history` | 함수 | 두 개정 이력 표의 판본과 실제 날짜 순서를 확인한다. | [29-_revision_history/design.md](29-_revision_history/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 30 `spec_parser.structure.compose._legend_bounds` | 함수 | 선 표본과 설명이 맞는 오른쪽 범례의 영역을 확인한다. | [30-_legend_bounds/design.md](30-_legend_bounds/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 31 `spec_parser.structure.compose._fixed_token` | 함수 | 고정폭 이름과 16진수의 표기 및 양쪽 구분자를 확인한다. | [31-_fixed_token/design.md](31-_fixed_token/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 32 `spec_parser.structure.compose._hex_spacing` | 함수 | 고정폭 16진수 옆의 공백과 순번 탭을 확인한다. | [32-_hex_spacing/design.md](32-_hex_spacing/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
