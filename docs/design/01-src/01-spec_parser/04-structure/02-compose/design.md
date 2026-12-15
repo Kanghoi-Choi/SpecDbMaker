@@ -45,6 +45,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | re, unicodedata, math, statistics.median | Python 표준 라이브러리 | 항상·실행용 | 문자·표식 대조, 좌표 검사, 글자 크기와 행의 중앙값 계산 |
+| datetime.date | Python 표준 라이브러리 | 항상·실행용 | 발행일의 실재 여부와 시간 순서 비교 |
 | copy, json, hashlib, dataclasses.asdict·fields·is_dataclass·replace | Python 표준 라이브러리 | 항상·실행용 | 후보의 독립 사본, 정규 JSON, 해시와 불변 값 구성 |
 | types.UnionType, typing.Literal·TypeAliasType·Union·get_args·get_origin·get_type_hints | Python 표준 라이브러리 | 항상·실행용 | 중첩 입력 타입 해석과 검사 |
 | Box, Char, Edge, DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, Hint, Issue, Line, LayoutPage, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableContent, Cell, TextMap, TextRun, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
@@ -89,6 +90,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 26 `spec_parser.structure.compose._item_continues` | 함수 | 쪽을 넘긴 항목과 다음 표식의 정렬을 확인한다. | [26-_item_continues/design.md](26-_item_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 27 `spec_parser.structure.compose._row_overflows` | 함수 | 반복된 세로 열 이름 아래의 데이터 행이 앞쪽에 들어가는지 판정한다. | [27-_row_overflows/design.md](27-_row_overflows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 28 `spec_parser.structure.compose._bit_header` | 함수 | 바이트 순번과 비트 위치를 쓰는 표의 첫 행을 확인한다. | [28-_bit_header/design.md](28-_bit_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 29 `spec_parser.structure.compose._revision_history` | 함수 | 두 개정 이력 표의 판본과 실제 날짜 순서를 확인한다. | [29-_revision_history/design.md](29-_revision_history/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

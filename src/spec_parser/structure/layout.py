@@ -60,6 +60,61 @@ def _embedded_title(
     )
 
 
+def _shifted_margins(pages: tuple[Page, ...], lines: dict[int, tuple[Line, ...]], threshold: int) -> set[str]:
+    """앞부분의 머리말과 꼬리말이 같은 거리만큼 옆으로 옮겨졌는지 확인한다."""
+
+    positions = {}
+    margins = {}
+
+    for page in pages:
+        if page.failed or page.number == 1:
+            continue
+
+        for line in lines[page.number]:
+            left, top, right, bottom = line.bbox
+
+            if line.rotation != 0 or top > .07 * page.height and bottom < .93 * page.height:
+                continue
+
+            if any(max(left, a) < min(right, c) and max(top, b) < min(bottom, d)
+                   for a, b, c, d in (area.bbox for area in (*page.tables, *page.images))):
+                continue
+
+            label = " ".join(line.text.split())
+            key = (page.width, page.height, round(top), round(bottom), round(right - left), label)
+            positions.setdefault(key, {}).setdefault(round(left), set()).add(page.number)
+            margins.setdefault(page.number, []).append((key, line, top <= .07 * page.height))
+
+    roman = re.compile(r"Page (?=[IVXLCDM])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})",
+                       re.IGNORECASE | re.ASCII)
+    shifted = set()
+
+    for number, items in margins.items():
+        numbers = [key[-1] for key, _, head in items if not head
+                   and re.search(r"(?:^|(?:^|\s)Page )(?:[ivxlcdm]+|\d+)$", key[-1], re.IGNORECASE)]
+
+        if len(numbers) != 1 or not roman.fullmatch(numbers[0]):
+            continue
+
+        offsets = {}
+
+        for key, line, head in items:
+            for x, seen in positions[key].items():
+                delta = round(line.bbox[0]) - x
+
+                if len(seen) >= threshold and number < min(seen) and 0 < abs(delta) <= .05 * key[0]:
+                    offsets.setdefault(delta, []).append((line.id, key[-1], head, seen))
+
+        for matches in offsets.values():
+            labels = {(value, head) for _, value, head, _ in matches if any(c.isalpha() for c in value)}
+            common = set.intersection(*(seen for _, _, _, seen in matches))
+
+            if len(common) >= threshold and sum(head for _, head in labels) >= 2 and any(not head for _, head in labels):
+                shifted.update(identifier for identifier, _, _, _ in matches)
+
+    return shifted
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -212,6 +267,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             line_keys[line.id] = key
 
     threshold = max(3, math.ceil(.6 * len(source.pages)))
+    shifted = _shifted_margins(source.pages, page_lines, threshold)
     parity_thresholds = {parity: max(3, math.ceil(.6 * sum(page.number % 2 == parity for page in source.pages)))
                          for parity in (0, 1)}
     stages = []
@@ -225,7 +281,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             key = line_keys.get(line.id)
 
             if key is not None and (
-                len(repeat_keys[key]) >= threshold
+                line.id in shifted or len(repeat_keys[key]) >= threshold
                 or sum(number % 2 == page.number % 2 for number in repeat_keys[key]) >= parity_thresholds[page.number % 2]
             ):
                 reason = "header" if line.bbox[1] <= .07 * page.height else "footer"

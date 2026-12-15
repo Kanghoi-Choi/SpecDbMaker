@@ -9,6 +9,7 @@ import math
 import re
 import unicodedata
 from dataclasses import asdict, fields, is_dataclass, replace
+from datetime import date
 from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
@@ -1076,6 +1077,50 @@ def _bit_header(cells: list[Cell]) -> bool:
 
     return (values.get((0, 0)) == "Bit Byte" and values.get((1, 0)) == "0" and values.get((2, 0)) == "1"
             and all(values.get((0, column)) == str(8 - column) for column in range(1, 9)))
+
+
+def _revision_history(left: TableContent, right: TableContent) -> bool:
+    """두 표의 개정 번호와 실제 날짜가 순서대로 증가하는지 확인한다."""
+
+    months = "January February March April May June July August September October November December".split()
+    previous = None
+
+    for table in (left, right):
+        if table.columns != 3 or table.header_rows != (0,) or table.rows < 2 or len(table.cells) != 3 * table.rows:
+            return False
+
+        values = {}
+
+        for cell in table.cells:
+            if (cell.value_state != "present" or cell.colspan != 1 or cell.rowspan != 1 or cell.nested_table_ids
+                    or not cell.fragments or any(f.rotation != 0 or f.role != "content" for f in cell.fragments)):
+                return False
+
+            values[cell.row, cell.column] = " ".join(cell.text.split())
+
+        if [values.get((0, column)) for column in range(3)] != ["Version / Revision", "Date", "Description"]:
+            return False
+
+        for row in range(1, table.rows):
+            version = re.fullmatch(r"Version ([0-9]{1,4})\.([0-9]{2}) Rev ([0-9]{1,4})\.([0-9]{2})", values.get((row, 0), ""))
+            issued = re.fullmatch(r"([0-9]{1,2}) ([A-Za-z]+) ([0-9]{4})", values.get((row, 1), ""))
+
+            if not version or not issued or not values.get((row, 2)):
+                return False
+
+            revision = tuple(int(value) for value in version.groups())
+
+            try:
+                published = date(int(issued[3]), months.index(issued[2]) + 1, int(issued[1]))
+            except ValueError:
+                return False
+
+            if previous is not None and (revision <= previous[0] or published <= previous[1]):
+                return False
+
+            previous = revision, published
+
+    return True
 
 
 def compose_document(
@@ -3251,6 +3296,23 @@ def compose_document(
                         and _row_overflows(left_table, right_table, left_box[3], left_page.height,
                                            right_geometry["ys"], right_page.height))
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
+
+            # 개정 이력은 표제가 바로 위에 있고 두 쪽의 이력이 끊기지 않을 때만 예외로 연결한다.
+            if (left.ownership == "frontmatter" and left.section_id is None and len(left_candidates) == 2
+                    and same_geometry and repeated and all(closed) and len(right_geometry["ys"]) >= 3
+                    and left_box[3] >= .6 * left_page.height and right_box[1] <= .1 * right_page.height
+                    and left_box[3] + right_geometry["ys"][2] - right_geometry["ys"][1]
+                    > (1 - right_box[1] / right_page.height) * left_page.height
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))):
+                title = next(item for item in left_candidates if item.id != left.id)
+                heading = title.fragments[0].bbox
+                merge_allowed = (title.kind == "paragraph" and len(title.fragments) == 1
+                                 and " ".join(title.content.text.split()) == "Change History"
+                                 and title.fragments[0].rotation == 0 and 0 <= left_box[1] - heading[3] <= 18
+                                 and left_box[0] <= heading[0] < heading[2] <= left_box[2]
+                                 and all(e.ownership == "frontmatter" and e.role == "auxiliary" and e.section_id is None
+                                         and not e.uncertain and e.caption is None for e in (title, left, right))
+                                 and _revision_history(left_table, right_table))
 
             if merge_allowed:
                 if repeated and all(closed) and _closed_row_continues(left_table, last_cells, first_cells):
