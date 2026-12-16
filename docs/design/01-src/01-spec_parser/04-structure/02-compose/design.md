@@ -95,6 +95,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 31 `spec_parser.structure.compose._fixed_token` | 함수 | 고정폭 이름과 16진수의 표기 및 양쪽 구분자를 확인한다. | [31-_fixed_token/design.md](31-_fixed_token/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 32 `spec_parser.structure.compose._hex_spacing` | 함수 | 고정폭 16진수 옆의 공백과 순번 탭을 확인한다. | [32-_hex_spacing/design.md](32-_hex_spacing/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 33 `spec_parser.structure.compose._numbered_tail` | 함수 | 앞 문장이 숫자와 마침표에서 이어지는지 검사한다. | [33-_numbered_tail/design.md](33-_numbered_tail/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 34 `spec_parser.structure.compose._separate_item` | 함수 | 같은 글머리표 문구에서 다음 순번이 시작하는지 확인한다. | [34-_separate_item/design.md](34-_separate_item/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

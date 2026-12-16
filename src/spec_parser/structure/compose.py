@@ -1097,6 +1097,7 @@ def _flow_continues(previous: Line, following: Line, width: float, marker: str |
 
 def _item_continues(
     left: tuple[Line, ...], right: tuple[Line, ...], following: Line, marker: str, next_marker: str,
+    following_text: str = "",
 ) -> bool:
     """다음 쪽 첫 문단이 이어진 목록 표식 사이에서 이전 항목의 뒷부분을 이루는지 확인한다."""
 
@@ -1114,7 +1115,15 @@ def _item_continues(
     else:
         return False
 
-    if (not start or not start[0].islower() or not complete
+    # 끊긴 절 번호와 뒤따르는 말이 다음 글머리표 안에 온전히 반복되는 경우다.
+    repeated = False
+
+    if (bullet and head.text.strip() == following.text.strip() and end.text.rstrip().endswith(".")
+            and left[-1].text.rstrip().endswith("(refer to section")):
+        part = re.match(r"([1-9][0-9]*(?:\.[0-9]+){1,7})\),\s+([a-z]+)\b", start)
+        repeated = bool(part and f"(refer to section {part[1]}), {part[2]} " in " ".join(following_text.split()))
+
+    if (not start or not (start[0].islower() and complete or repeated)
             or any(line.rotation != 0 or not line.text.strip() for line in (*left, *right, following))):
         return False
 
@@ -1315,6 +1324,21 @@ def _numbered_tail(previous: Line, following: Line, width: float, marker: str | 
         return bool(re.fullmatch(r"(?:19|20)[0-9]{2}", match[1]))
 
     return bool(re.search(r"\bSHALL be$", prefix) and following.text.strip() == "0.")
+
+
+def _separate_item(head: Line, following: Line) -> bool:
+    """양쪽 글머리표의 같은 위치에 다음 번호가 오는 독립 항목인지 확인한다."""
+
+    if (head.rotation != 0 or following.rotation != 0 or head.bold != following.bold
+            or abs(head.bbox[0] - following.bbox[0]) > 3 or abs(head.size - following.size) > .5):
+        return False
+
+    pattern = r"^([•◦▪] (?:[A-Za-z]+ ){1,4})([0-9]{1,4}) ((?:[A-Za-z]+)\b)"
+    first = re.match(pattern, " ".join(head.text.split()))
+    second = re.match(pattern, " ".join(following.text.split()))
+
+    return bool(first and second and first[1] == second[1] and first[3] == second[3]
+                and int(first[2]) + 1 == int(second[2]))
 
 
 def compose_document(
@@ -2881,6 +2905,8 @@ def compose_document(
             element_geometry[element.id] = {"page": page.number, "bbox": box, "xs": region.get("xs", []),
                                              "ys": region.get("ys", []),
                                              "boundary_decoration": boundary_decoration,
+                                             "numbered": bool(caption and caption["key"]),
+                                             "reference": region.get("reference", False),
                                              "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
             snapshot = asdict(element)
             snapshot = {key: snapshot[key] for key in ("id", "kind", "section_id", "ownership", "fragments", "caption", "content", "uncertain")}
@@ -3494,7 +3520,8 @@ def compose_document(
                     and not any(e.uncertain or e.caption is not None for e in (left, right, following))
                     and not any(line.id in list_blocked_lines for e in (left, right, following) for line in element_lines[e.id])):
                 closing_item = _item_continues(element_lines[left.id], element_lines[right.id],
-                                               element_lines[following.id][0], left.content.marker, following.content.marker)
+                                               element_lines[following.id][0], left.content.marker, following.content.marker,
+                                               following.content.text)
 
         if (left.kind == "paragraph" or closing_item) and right.kind == "paragraph":
             left_lines, right_lines = element_lines[left.id], element_lines[right.id]
@@ -3507,7 +3534,7 @@ def compose_document(
             merge_allowed = merge_allowed and abs(last_line.bbox[0] - first_line.bbox[0]) <= 3 and abs(last_line.size - first_line.size) <= .5
             merge_allowed = merge_allowed and not re.search(r"[.!?:;]$", left.content.text.rstrip())
 
-            if merge_allowed and not (right.content.text.lstrip() and right.content.text.lstrip()[0].islower()):
+            if merge_allowed and not closing_item and not (right.content.text.lstrip() and right.content.text.lstrip()[0].islower()):
                 labels = tuple(element_lines[item.id][0] for item in left_candidates
                                if item.kind == "list" and not item.uncertain and item.caption is None
                                and item.ownership == "section" and item.section_id == left.section_id
@@ -3678,6 +3705,25 @@ def compose_document(
             else:
                 draft_issues.append(("TABLE_CONTINUATION", pair_fragments, snapshots, ()))
         elif left.kind in ("list", "footnote", "math") or right.kind in ("list", "footnote", "math"):
+            # 번호 캡션이 연결된 독립 도해와 참조용 전면 이미지가 가린 다음 순번을 구분한다.
+            if (left.id in continued_lists and not left.uncertain and left.section_id is not None
+                    and left.ownership == "section" and right.kind in ("table", "figure")
+                    and all(line.rotation == 0 and line.id not in list_blocked_lines for line in element_lines[left.id])):
+                if (not right.uncertain and right_geometry["numbered"] and left.content.text.rstrip().endswith((".", "!", "?"))
+                        and any(f.role == "caption" and f.char_ids for f in right.fragments)):
+                    continue
+
+                if (right_geometry["reference"] and len(right_candidates) > 1 and left.content.text.rstrip().endswith(";")
+                        and element_lines[left.id][-1].bbox[3] >= .8 * left_page.height):
+                    following = min((e for e in right_candidates if e.id != right.id),
+                                    key=lambda e: (e.fragments[0].bbox[1], e.fragments[0].bbox[0], e.id))
+
+                    if (following.kind == "list" and following.section_id == left.section_id and not following.uncertain
+                            and following.fragments[0].bbox[1] <= .2 * right_page.height
+                            and all(line.id not in list_blocked_lines for line in element_lines[following.id])
+                            and _separate_item(element_lines[left.id][0], element_lines[following.id][0])):
+                        continue
+
             draft_issues.append(("CONTINUATION_CONFIRM", pair_fragments, snapshots, ()))
 
         if not merge_allowed:
