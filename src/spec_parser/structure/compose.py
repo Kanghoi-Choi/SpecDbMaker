@@ -1341,6 +1341,62 @@ def _separate_item(head: Line, following: Line) -> bool:
                 and int(first[2]) + 1 == int(second[2]))
 
 
+def _distinct_paragraphs(left: Element, right: Element, breaks: dict[str, set[str]]) -> bool:
+    """표지·고지문·이력 제목과 문서 안에서 같은 경계가 반복된 문단을 구별한다."""
+
+    if (left.uncertain or right.uncertain or left.caption or right.caption
+            or any(f.rotation != 0 for item in (left, right) for f in item.fragments if f.role == "content")):
+        return False
+
+    a, b = (" ".join(item.content.text.split()) for item in (left, right))
+
+    if left.ownership == "frontmatter" and left.section_id is None and left.role == right.role == "auxiliary":
+        notice = r"Copyright © ((?:19|20)[0-9]{2}) Trusted Computing Group, Incorporated\. Disclaimers, Notices, and License Terms "
+        page = left.fragments[0].page
+
+        if page == 1 and len(left.fragments) == 1 and a == "Please send comments to info@nvmexpress.org":
+            title = (r"NVM Express® (?:Management Interface revision [0-9]+\.[0-9]+ specification "
+                     r"|Base Specification revision [0-9]+\.[0-9]+ is |NVM Command Set Specification is )"
+                     r"available for download at http://nvmexpress\.org\.(?: |$)")
+
+            return bool(re.match(title, b))
+
+        if page == 1 and (match := re.match(notice, b)):
+            return a == f"PUBLISHED Copyright © TCG {match[1]}" and b.endswith(".")
+
+        return bool(page == 2 and re.match(notice, a) and a.endswith(".") and len(right.fragments) == 1
+                    and b in ("Change History", "Revision History"))
+
+    if (left.ownership != "section" or left.section_id is None or len(a) < 40 or len(b) < 40
+            or not a.endswith((".", "!", "?")) or not b[0].isupper()):
+        return False
+
+    for other in breaks.get(b, ()):
+        if a[-40:] == other[-40:]:
+            return True
+
+        if (min(len(a), len(other)) >= 80 and a[:40] == other[:40]
+                and min(len(a.split()), len(other.split())) >= 8
+                and a.split()[-4:] == other.split()[-4:]):
+            return True
+
+    return False
+
+
+def _separate_assignments(head: Line, following: Line) -> bool:
+    """수치와 괄호 설명을 갖춘 두 글머리표가 서로 다른 항목을 정의하는지 확인한다."""
+
+    if (head.rotation != 0 or following.rotation != 0 or head.bold != following.bold
+            or abs(head.bbox[0] - following.bbox[0]) > 3 or abs(head.size - following.size) > .5):
+        return False
+
+    pattern = r"([•◦▪](?: [A-Za-z][A-Za-z0-9_]*){3}) ((?:[A-Za-z][A-Za-z0-9_]* )+)= [0-9]+ (\([A-Za-z]+(?: [A-Za-z]+)*\))"
+    first = re.fullmatch(pattern, " ".join(head.text.split()))
+    second = re.fullmatch(pattern, " ".join(following.text.split()))
+
+    return bool(first and second and first[1] == second[1] and first[2] != second[2] and first[3] == second[3])
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -1654,6 +1710,7 @@ def compose_document(
     column_line_ids = set()
     list_blocked_lines = set()
     continued_lists = set()
+    breaks: dict[str, set[str]] = {}
     background_starts = set()
     background_ends = set()
     page_targets = {}
@@ -3364,6 +3421,21 @@ def compose_document(
 
         page_elements.sort(key=lambda element: (element.fragments[0].bbox[1], element.fragments[0].bbox[0], element.id))
 
+        # 다른 쪽에서 같은 문구가 나와도 독립 문단으로 읽을 수 있도록 실제 문단 간격을 기록한다.
+        for before, after in zip(page_elements, page_elements[1:]):
+            if (before.kind != "paragraph" or after.kind != "paragraph" or before.uncertain or after.uncertain
+                    or before.ownership != "section" or before.section_id != after.section_id):
+                continue
+
+            end, start = element_lines[before.id][-1], element_lines[after.id][0]
+            size = min(end.size, start.size)
+
+            if (end.chars and start.chars and end.rotation == start.rotation == 0 and abs(end.size - start.size) <= 1
+                    and abs(end.bbox[0] - start.bbox[0]) <= 3 and .65 * size <= start.bbox[1] - end.bbox[3] <= 1.5 * size
+                    and end.id not in list_blocked_lines and start.id not in list_blocked_lines
+                    and _source_sequence((end.chars[-1], start.chars[0]))):
+                breaks.setdefault(" ".join(after.content.text.split()), set()).add(" ".join(before.content.text.split()))
+
         for index, element in enumerate(page_elements):
             related = []
 
@@ -3560,6 +3632,9 @@ def compose_document(
                 if closing_item:
                     list_tails.add(right.id)
             else:
+                if not closing_item and _distinct_paragraphs(left, right, breaks):
+                    continue
+
                 draft_issues.append(("PARAGRAPH_CONTINUATION" if zero_direction and not closing_item else "CONTINUATION_CONFIRM",
                                      pair_fragments, snapshots, ()))
         elif left.kind == right.kind == "table":
@@ -3705,15 +3780,48 @@ def compose_document(
             else:
                 draft_issues.append(("TABLE_CONTINUATION", pair_fragments, snapshots, ()))
         elif left.kind in ("list", "footnote", "math") or right.kind in ("list", "footnote", "math"):
+            # 목록 도입문과 연속한 두 항목의 들여쓰기가 맞고 마지막 항목이 끝난 경우다.
+            list_end = False
+
+            if (left.kind == "list" and left.ownership == "section" and left.section_id is not None and not left.uncertain
+                    and not right.uncertain and left.content.text.rstrip().endswith((".", "!", "?"))):
+                items = sorted(left_candidates, key=lambda e: (e.fragments[0].bbox[1], e.fragments[0].bbox[0], e.id))
+                intro = next((e for e in reversed(items) if e.kind != "list"), None)
+                head = element_lines[left.id][0]
+
+                if (intro and intro.kind == "paragraph" and intro.content.text.rstrip().endswith(":")
+                        and len(items) >= 3 and items[-1].id == left.id and items[-2].kind == "list"
+                        and all(e.section_id == left.section_id and not e.uncertain for e in (intro, items[-2]))
+                        and all(e.kind == "list" and e.section_id == left.section_id for e in items[items.index(intro) + 1:])
+                        and all(line.rotation == 0 and line.id not in list_blocked_lines
+                                for e in (intro, items[-2], left) for line in element_lines[e.id])):
+                    margin = element_lines[intro.id][0].bbox[0]
+                    prior, last = items[-2].content.marker, left.content.marker
+                    peers = (prior == last and prior in ("•", "◦", "▪")
+                             or re.fullmatch(r"[a-y][.)]", prior or "") and last == chr(ord(prior[0]) + 1) + prior[1])
+                    list_end = (bool(peers) and 12 <= head.bbox[0] - margin <= 36
+                                and abs(element_lines[items[-2].id][0].bbox[0] - head.bbox[0]) <= 3)
+
+                    if (list_end and right.kind == "paragraph" and abs(right_box[0] - margin) <= 3
+                            and right.content.text.lstrip()[:1].isupper() and right.content.text.rstrip().endswith((".", "!", "?", ":"))
+                            and all(line.rotation == 0 and line.id not in list_blocked_lines for line in element_lines[right.id])):
+                        continue
+
+            if (left.kind == right.kind == "list" and left.section_id is not None and left.ownership == "section"
+                    and not left.uncertain and not right.uncertain and left.content.marker == right.content.marker
+                    and all(len(element_lines[e.id]) == 1 and element_lines[e.id][0].id not in list_blocked_lines
+                            for e in (left, right)) and _separate_assignments(element_lines[left.id][0], element_lines[right.id][0])):
+                continue
+
             # 번호 캡션이 연결된 독립 도해와 참조용 전면 이미지가 가린 다음 순번을 구분한다.
-            if (left.id in continued_lists and not left.uncertain and left.section_id is not None
+            if ((left.id in continued_lists or list_end) and not left.uncertain and left.section_id is not None
                     and left.ownership == "section" and right.kind in ("table", "figure")
                     and all(line.rotation == 0 and line.id not in list_blocked_lines for line in element_lines[left.id])):
                 if (not right.uncertain and right_geometry["numbered"] and left.content.text.rstrip().endswith((".", "!", "?"))
                         and any(f.role == "caption" and f.char_ids for f in right.fragments)):
                     continue
 
-                if (right_geometry["reference"] and len(right_candidates) > 1 and left.content.text.rstrip().endswith(";")
+                if (left.id in continued_lists and right_geometry["reference"] and len(right_candidates) > 1 and left.content.text.rstrip().endswith(";")
                         and element_lines[left.id][-1].bbox[3] >= .8 * left_page.height):
                     following = min((e for e in right_candidates if e.id != right.id),
                                     key=lambda e: (e.fragments[0].bbox[1], e.fragments[0].bbox[0], e.id))
