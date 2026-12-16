@@ -1277,6 +1277,46 @@ def _legend_bounds(figure: Box, cells: tuple[Box, ...], lines: tuple[Line, ...])
     return figure[0], figure[1], end, figure[3]
 
 
+def _numbered_tail(previous: Line, following: Line, width: float, marker: str | None) -> bool:
+    """줄 첫 숫자와 마침표가 앞 문장의 참조 번호나 필드·날짜·값인지 확인한다."""
+
+    if (previous.rotation != 0 or following.rotation != 0 or not previous.chars or not following.chars
+            or previous.bold != following.bold or abs(previous.size - following.size) > 1
+            or not _source_sequence((previous.chars[-1], following.chars[0]))):
+        return False
+
+    match = re.match(r"([0-9]+)\.\s+", following.text)
+    left, _, right, bottom = previous.bbox
+    start, top = following.bbox[:2]
+    size = min(previous.size, following.size)
+
+    if (not match or not -.2 * size <= top - bottom <= .4 * size or right - left < .45 * width
+            or right < .7 * width or not previous.text[-1:].isspace()):
+        return False
+
+    if marker:
+        ink = [char for char in previous.chars if char.text.strip()]
+
+        if (not 8 <= start - left <= 36 or len(ink) <= len(marker)
+                or "".join(c.text for c in ink[:len(marker)]) != marker or abs(start - ink[len(marker)].bbox[0]) > 3):
+            return False
+    elif abs(start - left) > 3:
+        return False
+
+    prefix = previous.text.rstrip()
+
+    if re.search(r"\b(?:Figure|Table)$", prefix):
+        return bool(re.fullmatch(r"[1-9][0-9]{0,3}", match[1]))
+
+    if re.search(r"\bCommand Dword [0-9]{1,2}, (?:and |or )?Command Dword$", prefix):
+        return bool(re.fullmatch(r"[1-9][0-9]?", match[1]) and re.match(r"[A-Z]", following.text[match.end():]))
+
+    if re.search(r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)$", prefix):
+        return bool(re.fullmatch(r"(?:19|20)[0-9]{2}", match[1]))
+
+    return bool(re.search(r"\bSHALL be$", prefix) and following.text.strip() == "0.")
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -3126,6 +3166,19 @@ def compose_document(
             if line.text.lstrip().startswith("*"):
                 note_starts.add(line.id)
 
+        # 순번이 이어지는 실제 목록은 직전 줄이 표·그림 이름으로 끝나더라도 유지한다.
+        numbered = [item for item in reading_order if item["kind"] == "list"
+                    and re.fullmatch(r"[0-9]{1,5}\.", item["marker"])]
+        sequence_ids = set()
+
+        for first, second in zip(numbered, numbered[1:]):
+            a, b = first["line"], second["line"]
+
+            if (first["owner"] == second["owner"] and a.rotation == b.rotation == 0
+                    and abs(a.bbox[0] - b.bbox[0]) <= 3 and abs(a.size - b.size) <= 1
+                    and int(first["marker"][:-1]) + 1 == int(second["marker"][:-1])):
+                sequence_ids.update((a.id, b.id))
+
         paragraph_starts = {
             item["line"].id for item in reading_order
             if item["kind"] == "paragraph" and item["owner"][1] == "section" and not item["owner"][3]
@@ -3153,10 +3206,24 @@ def compose_document(
                 join_previous = join_previous and background_starts.isdisjoint(line.fragment.char_ids)
                 join_previous = join_previous and line.id not in note_starts
                 join_previous = join_previous and background_ends.isdisjoint(previous_line.fragment.char_ids)
+                numeric_tail = (join_previous and not blocked and not table_failed and item["kind"] == "list"
+                                and line.id not in sequence_ids and previous["kind"] in ("paragraph", "list")
+                                and (item["owner"][1] == "section" and not item["owner"][3]
+                                     or item["owner"][1] == "unresolved" and item["owner"][3]
+                                     and previous["kind"] == "paragraph" and previous_line.text.rstrip().endswith(("Figure", "Table"))
+                                     and line.text.strip() == item["marker"])
+                                and not item["parallel"] and not previous["parallel"]
+                                and _numbered_tail(previous_line, line, page.width, previous["marker"])
+                                and not any(max(a[1], box[1]) < min(b[3], box[3]) and box[0] == box[2]
+                                            and max(a[0], b[0]) < box[0] < min(a[2], b[2]) for box in obstacles))
+
+                if numeric_tail:
+                    item["kind"], item["marker"] = "paragraph", None
+
                 join_previous = join_previous and not item["marker"] and not blocked
                 ordinary = (item["kind"] == previous["kind"] and not item["column"] and not previous["column"]
                             and margin <= 1.5 * size and abs(b[0] - a[0]) <= 3)
-                continuous = False
+                continuous = numeric_tail
 
                 if (join_previous and not table_failed and item["kind"] == "paragraph"
                         and previous["kind"] in ("paragraph", "list") and item["owner"][1] == "section"
