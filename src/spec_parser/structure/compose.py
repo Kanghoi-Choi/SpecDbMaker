@@ -73,6 +73,7 @@ def _text_underline(
     edges: tuple[Edge, ...], lines: tuple[Line, ...], excluded_ids: set[str],
 ) -> tuple[Box, set[str]] | None:
     """같은 줄의 일부 글자 아래에 밀착한 직사각형만 밑줄로 인정한다."""
+
     if len(edges) != 4:
         return None
 
@@ -82,11 +83,10 @@ def _text_underline(
     if not 0 < bottom - top <= 1 + 1e-9 or right - left < 6 * (bottom - top) - 1e-9:
         return None
 
-    if set(edges) != {
+    border = {
         Edge((left, top, right, top), "h"), Edge((left, bottom, right, bottom), "h"),
         Edge((left, top, left, bottom), "v"), Edge((right, top, right, bottom), "v"),
-    }:
-        return None
+    }
 
     matches = []
 
@@ -110,8 +110,30 @@ def _text_underline(
 
     visible = [char for char in line.chars if char.text.strip()]
 
-    if len(chars) < 2 or visible[0] == chars[0] or visible[-1] == chars[-1]:
+    if len(chars) < 2:
         return None
+
+    # 줄 끝까지 이어지는 웹 주소는 앞뒤 낱말과 구분된 도메인 전체가 밑줄 위에 있어야 한다.
+    address = "".join(c.text for c in chars)
+    url = (visible[-1] == chars[-1] and re.fullmatch(r"https?://(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\.)+[A-Za-z]{2,24}/", address)
+           and (line.text.rstrip() == address or line.text.rstrip().endswith(" " + address)))
+
+    if not url and (visible[0] == chars[0] or visible[-1] == chars[-1]):
+        return None
+
+    if set(edges) != border:
+        if not url:
+            return None
+
+        # 웹 주소의 얇은 사각형에서 같은 끝점의 표현 오차만 허용한다.
+        for edge in edges:
+            options = [side for side in border if edge.orientation == side.orientation
+                       and all(abs(x - y) <= 1e-9 for x, y in zip(edge.bbox, side.bbox))]
+
+            if len(options) != 1:
+                return None
+
+            border.remove(options[0])
 
     if abs(chars[0].bbox[0] - left) > .1 + 1e-9 or abs(chars[-1].bbox[2] - right) > .1 + 1e-9:
         return None
@@ -124,7 +146,11 @@ def _text_underline(
         height = char.bbox[3] - char.bbox[1]
         gap = char.bbox[3] - bottom
 
-        if char.rotation != 0 or not .1 * height - 1e-9 <= gap <= .2 * height + 1e-9 or char.bbox[3] - top > .3 * height + 1e-9:
+        if url:
+            if (char.rotation != 0 or not .025 * height - 1e-9 <= gap <= .05 * height + 1e-9
+                    or not .05 * height - 1e-9 <= bottom - top <= .1 * height + 1e-9):
+                return None
+        elif char.rotation != 0 or not .1 * height - 1e-9 <= gap <= .2 * height + 1e-9 or char.bbox[3] - top > .3 * height + 1e-9:
             return None
 
     return (left, top, right, bottom), {char.id for char in chars}
@@ -1460,6 +1486,38 @@ def _nested_lead(head: Line, tail: Line, first: Line, marker: str) -> bool:
                 and re.match(r"i[.)]\s+\S", first.text))
 
 
+def _reference_labels(lines: tuple[Line, ...]) -> dict[str, str]:
+    """참고문헌 절에서 정렬된 대괄호 번호가 하나씩 늘어나는 구간을 찾는다."""
+
+    found = []
+    labels = {}
+
+    for line in lines:
+        match = re.match(r"(\[[1-9][0-9]{0,4}\])\s+\S", line.text)
+
+        if not match or line.rotation != 0 or not line.chars:
+            continue
+
+        ink = [c for c in line.chars if c.text.strip()]
+        label = match[1]
+
+        if (len(ink) <= len(label) or "".join(c.text for c in ink[:len(label)]) != label
+                or not 8 <= ink[len(label)].bbox[0] - line.bbox[0] <= 36
+                or not _source_sequence(line.chars[:line.chars.index(ink[len(label)]) + 1])):
+            continue
+
+        found.append((line, label, ink[len(label)].bbox[0]))
+
+    for (a, first, left), (b, second, right) in zip(found, found[1:]):
+        if (a.fragment.page == b.fragment.page and abs(a.size - b.size) <= .5 and a.bold == b.bold
+                and abs(a.bbox[0] - b.bbox[0]) <= 3 and abs(left - right) <= 3
+                and b.bbox[1] - a.bbox[3] >= .5 * min(a.size, b.size) and int(first[1:-1]) + 1 == int(second[1:-1])):
+            labels[a.id] = first
+            labels[b.id] = second
+
+    return labels
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -1773,6 +1831,12 @@ def compose_document(
     column_line_ids = set()
     list_blocked_lines = set()
     continued_lists = set()
+    reference_labels = {}
+    reference_sections = {
+        section.id for section in section_records if not section.uncertain
+        and " ".join(section.title.lower().split()) in ("references", "approved references", "references under development",
+                                                        "normative references", "informative references")
+    }
     roman_head = None
     roman_pairs = set()
     roman_followers = set()
@@ -3370,12 +3434,26 @@ def compose_document(
                     and int(first["marker"][:-1]) + 1 == int(second["marker"][:-1])):
                 sequence_ids.update((a.id, b.id))
 
+        # 본문 안의 인용은 참고문헌 절에서 번호와 내어쓰기가 확인된 항목과 구분한다.
+        page_labels = {}
+
+        if not table_failed:
+            for section_id in reference_sections:
+                lines = tuple(item["line"] for item in reading_order if item["kind"] == "paragraph"
+                              and item["owner"][0] == section_id and item["owner"][1] == "section"
+                              and not item["owner"][3] and not item["parallel"])
+                page_labels.update(_reference_labels(lines))
+
+        reference_labels.update(page_labels)
+
         paragraph_starts = {
             item["line"].id for item in reading_order
             if item["kind"] == "paragraph" and item["owner"][1] == "section" and not item["owner"][3]
             and item["line"].rotation == 0 and re.match(r"^(?:\[[1-9][0-9]*\]\.\s+|\*[A-Z]+[0-9]+\s*=\s*)\S",
                                                        item["line"].text)
         }
+        paragraph_starts.update(page_labels)
+
         groups = []
 
         for item in reading_order:
@@ -3411,17 +3489,20 @@ def compose_document(
                 if numeric_tail:
                     item["kind"], item["marker"] = "paragraph", None
 
-                join_previous = join_previous and not item["marker"] and not blocked
+                rfc_tail = (previous_line.id in page_labels and previous["kind"] == "paragraph" and item["kind"] == "list"
+                            and not item["parallel"] and not previous["parallel"] and previous_line.text.endswith("(RFC ")
+                            and bool(re.fullmatch(r"[1-9][0-9]{0,4}\)\s*", line.text)))
+                join_previous = join_previous and (not item["marker"] or rfc_tail) and not blocked
                 ordinary = (item["kind"] == previous["kind"] and not item["column"] and not previous["column"]
                             and margin <= 1.5 * size and abs(b[0] - a[0]) <= 3)
                 continuous = numeric_tail
 
-                if (join_previous and not table_failed and item["kind"] == "paragraph"
+                if (join_previous and not table_failed and (item["kind"] == "paragraph" or rfc_tail)
                         and previous["kind"] in ("paragraph", "list") and item["owner"][1] == "section"
                         and not item["owner"][3] and line.rotation == 0):
                     head = groups[-1][0]
                     reference = re.match(r"^\[[1-9][0-9]*\]\.(?=\s)", previous_line.text)
-                    marker = reference[0] if reference else previous["marker"]
+                    marker = reference[0] if reference else page_labels.get(previous_line.id, previous["marker"])
                     restored = previous_line.id in restored_ids or line.id in restored_ids
 
                     # 실제로 단이 나뉜 곳과 격자·제목·다른 항목의 경계를 넘지 않는다.
@@ -3452,6 +3533,9 @@ def compose_document(
                         ordinary = False
 
                 join_previous = join_previous and line.id not in paragraph_starts and (ordinary or continuous)
+
+                if join_previous and rfc_tail:
+                    item["kind"], item["marker"] = "paragraph", None
 
             if join_previous:
                 groups[-1].append(item)
@@ -3751,6 +3835,15 @@ def compose_document(
         if (left.kind == "paragraph" or closing_item) and right.kind == "paragraph":
             left_lines, right_lines = element_lines[left.id], element_lines[right.id]
             last_line, first_line = left_lines[-1], right_lines[0]
+            current_label = reference_labels.get(left_lines[0].id)
+            next_label = reference_labels.get(first_line.id)
+
+            if (not closing_item and current_label and next_label and not left.uncertain and not right.uncertain
+                    and int(current_label[1:-1]) + 1 == int(next_label[1:-1])
+                    and abs(left_lines[0].bbox[0] - first_line.bbox[0]) <= 3 and abs(left_lines[0].size - first_line.size) <= .5
+                    and re.search(r"\(RFC [1-9][0-9]{0,4}\)$", left.content.text.rstrip())):
+                continue
+
             zero_direction = all(fragment.rotation == 0 for fragment in pair_fragments if fragment.role == "content")
             merge_allowed = zero_direction and left.section_id is not None and left.ownership == "section"
             merge_allowed = merge_allowed and background_ends.isdisjoint(last_line.fragment.char_ids)
