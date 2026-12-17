@@ -1109,8 +1109,15 @@ def _flow_continues(
         return False
 
     if marker is None:
+        # 복원한 값이 이전 줄의 필드에 직접 이어지는 경우다.
+        equality = (roman and re.search(r"\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\s+$", previous.text)
+                    and re.match(r"= 0x[0-9A-Fa-f]{2}, 0x[0-9A-Fa-f]{2}, or ", following.text)
+                    and "".join(c.text for c in following.chars[:12]) == following.text[:12]
+                    and all(any(name in c.font.lower() for name in ("courier", "mono", "consolas"))
+                            for c in following.chars[2:6] + following.chars[8:12]))
+
         return (abs(start - left) <= 3 and not re.search(r"[.!?:;]$", previous.text.rstrip())
-                and bool(re.match(r"""[\w“"‘'(]""", following.text.lstrip())))
+                and bool(equality or re.match(r"""[\w“"‘'(]""", following.text.lstrip())))
 
     if not marker or not 8 <= start - left <= 36 or previous.text.rstrip().endswith((":", ";")):
         return False
@@ -1518,6 +1525,33 @@ def _reference_labels(lines: tuple[Line, ...]) -> dict[str, str]:
     return labels
 
 
+def _uid_wrap(previous: Line, value: Line, space: Line, width: float) -> bool:
+    """앞줄의 UID 설명과 다음 줄의 수치·끝 공백이 여덟 바이트를 이루는지 대조한다."""
+
+    if (any(line.rotation != 0 or line.caption or not line.chars for line in (previous, value, space))
+            or space.text != " " or len(space.chars) != 1 or value.bold != space.bold
+            or abs(value.bbox[2] - space.bbox[0]) > .25 or abs(space.size - value.size) > 1
+            or not 0 < value.bbox[1] - space.bbox[1] <= .5 * value.size
+            or not _source_sequence(value.chars + space.chars)
+            or not _flow_continues(previous, value, width, None)):
+        return False
+
+    start = re.search(r"\bUID SHALL be ((?:0x[0-9A-Fa-f]{2} ){1,7})$", previous.text)
+
+    if not start or not re.fullmatch(r"0x[0-9A-Fa-f]{2}(?: 0x[0-9A-Fa-f]{2}){0,6}", value.text):
+        return False
+
+    if len(start[1].split()) + len(value.text.split()) != 8:
+        return False
+
+    digits = previous.chars[-len(start[1]):] + value.chars
+    font = value.chars[0].font
+
+    return (any(part in font.lower() for part in ("courier", "mono", "consolas"))
+            and "".join(c.text for c in digits) == start[1] + value.text and _source_sequence(digits)
+            and all(c.font == font and abs(c.size - value.size) <= .5 for c in digits if c.text.strip()))
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -1831,6 +1865,7 @@ def compose_document(
     column_line_ids = set()
     list_blocked_lines = set()
     continued_lists = set()
+    uid_pairs = set()
     reference_labels = {}
     reference_sections = {
         section.id for section in section_records if not section.uncertain
@@ -3235,6 +3270,33 @@ def compose_document(
             replaced_ids = {line.id for line in row_lines}
             remaining_lines = [line for line in remaining_lines if line.id not in replaced_ids] + [row_line]
 
+        # 수치 줄에 붙은 본문 공백이 별도 열처럼 읽히기 전에 실제 문자 순서를 복원한다.
+        for value in tuple(remaining_lines):
+            if (table_failed or value.id not in original_ids or value.rotation != 0 or value.caption
+                    or not re.fullmatch(r"0x[0-9A-Fa-f]{2}(?: 0x[0-9A-Fa-f]{2}){0,6}", value.text)
+                    or ownership[value.bbox][1] != "section" or ownership[value.bbox][3]):
+                continue
+
+            heads = [line for line in remaining_lines if line.id in restored_ids
+                     and ownership[line.bbox] == ownership[value.bbox] and "UID SHALL be " in line.text
+                     and abs(line.bbox[0] - value.bbox[0]) <= 3 and abs(line.bbox[3] - value.bbox[1]) <= value.size]
+            spaces = [line for line in remaining_lines if line.id in original_ids and line.text == " "
+                      and ownership[line.bbox] == ownership[value.bbox] and abs(line.bbox[0] - value.bbox[2]) <= .25
+                      and abs(line.bbox[1] - value.bbox[1]) <= .5 * value.size]
+
+            if len(heads) != 1 or len(spaces) != 1 or not _uid_wrap(heads[0], value, spaces[0], page.width):
+                continue
+
+            if any(max(heads[0].bbox[1], box[1]) < min(value.bbox[3], box[3]) for box in obstacles):
+                continue
+
+            tail = _restore_row((value, spaces[0]))
+            remaining_lines = [line for line in remaining_lines if line.id not in (value.id, spaces[0].id)] + [tail]
+            ownership[tail.bbox] = ownership[value.bbox]
+            separate_lines.add(tail.id)
+            restored_ids.add(tail.id)
+            uid_pairs.add((heads[0].id, tail.id))
+
         centered = {line.id for line in remaining_lines if any(symbol in line.text for symbol in "=≤≥∑∫√")
                     and abs(line.bbox[0] - (page.width - line.bbox[2])) <= 12}
 
@@ -3509,7 +3571,8 @@ def compose_document(
                     roman = head["line"].id in roman_lines
 
                     if ((marker or restored or roman) and not previous["parallel"] and not item["parallel"]
-                            and _flow_continues(previous_line, line, page.width, marker, roman)):
+                            and ((previous_line.id, line.id) in uid_pairs
+                                 or _flow_continues(previous_line, line, page.width, marker, roman))):
                         borders = {x for box, ids in text_decorations if ids.issuperset(line.fragment.char_ids)
                                    and ids.issuperset(previous_line.fragment.char_ids) for x in (box[0], box[2])}
                         underlines = [area for area, ids in text_decorations if ids and area[3] - area[1] <= 1 + 1e-9
@@ -3814,6 +3877,15 @@ def compose_document(
                 closing_item = _item_continues(element_lines[left.id], element_lines[right.id],
                                                element_lines[following.id][0], left.content.marker, following.content.marker,
                                                following.content.text)
+
+                # 앞 항목의 관사 뒤 약어와 다음 순번 앞의 완전한 UID 예시를 함께 확인한다.
+                if (not closing_item and len(element_lines[right.id]) == 2
+                        and (element_lines[left.id][0].id, element_lines[following.id][0].id) in roman_pairs
+                        and tuple(line.id for line in element_lines[right.id]) in uid_pairs
+                        and re.search(r"\bor an\s+$", left.content.text)
+                        and re.match(r"[AEFHILMNORSX][A-Z]{1,9} for [^.]+\. +For example, ", right.content.text)
+                        and _source_sequence((element_lines[right.id][-1].chars[-1], element_lines[following.id][0].chars[0]))):
+                    closing_item = True
 
         nested_lead = False
 
