@@ -1053,8 +1053,34 @@ def _split_code(before: Line, after: Line, forms: set[str]) -> bool:
             and all(c.rotation == 0 and c.font == a.font and abs(c.size - a.size) <= .01 + 1e-9 for c in chars))
 
 
+def _reference_url(before: Line, after: Line) -> bool:
+    """참고문헌 목록에서 경로 구분자 다음 줄로 넘어간 PDF 주소만 확인한다."""
+
+    label = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    left = re.search(rf" https://(?:{label}\.)+[A-Za-z]{{2,63}}/(?:[\w-]+/)+$", before.text, re.ASCII)
+
+    if (not left or len(before.chars) < len(left[0]) or not after.chars
+            or before.rotation != 0 or after.rotation != 0 or not before.text.startswith(("• ", "◦ ", "▪ "))
+            or not re.fullmatch(r"(?:[\w-]+/)*[\w-]+(?:\.[\w-]+)*\.pdf", after.text, re.ASCII)):
+        return False
+
+    address = left[0][1:] + after.text
+    chars = before.chars[1 - len(left[0]):] + after.chars
+    first = before.chars[1]
+    a, b = before.chars[-1], after.chars[0]
+
+    return (a.font == b.font and a.bbox[0] > b.bbox[0]
+            and .35 * a.size - 1e-9 <= b.bbox[1] - a.bbox[3] <= .65 * a.size + 1e-9
+            and _source_sequence(chars) and "".join(c.text for c in chars) == address
+            and all(c.rotation == 0 and c.font == chars[0].font and abs(c.size - chars[0].size) <= .01 + 1e-9 for c in chars)
+            and abs(first.bbox[0] - after.bbox[0]) <= .002 + 1e-9)
+
+
 def _wrapped_token(before: Line, after: Line, forms: set[str], text: str) -> bool:
     """줄 끝과 다음 줄 시작이 같은 명칭을 이루는지 문서 안의 다른 표기로 확인한다."""
+
+    if before.text.endswith("/") and _reference_url(before, after):
+        return True
 
     if before.text.endswith("-") and _split_code(before, after, forms):
         return True
@@ -1208,6 +1234,28 @@ def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
     return TextRun(text, run.fragments, maps)
 
 
+def _item_number(head: Line, marker: str, numbers: tuple[Fragment, ...]) -> bool:
+    """목록 표식과 첫 본문 문자 사이의 원문 번호가 쪽 여백의 번호와 일치하는지 확인한다."""
+
+    start = re.fullmatch(rf"p{head.fragment.page}:c([0-9]{{1,19}})", head.chars[0].id)
+
+    if not start or len(head.chars) <= len(marker):
+        return False
+
+    length = len(marker)
+    first = int(start[1]) + length
+    prefix = f"p{head.fragment.page}:c"
+
+    if (not _source_sequence(head.chars[:length]) or head.chars[length].id != f"{prefix}{first + 3}"
+            or "".join(c.text for c in head.chars[:length]) != marker):
+        return False
+
+    return any(n.page == head.fragment.page and n.rotation == 0 and n.bbox[2] < head.bbox[0]
+               and n.bbox[1] < head.bbox[3] and n.bbox[3] > head.bbox[1]
+               and re.fullmatch(r"[1-9][0-9]{2}", n.raw_text)
+               and n.char_ids == tuple(f"{prefix}{first + i}" for i in range(3)) for n in numbers)
+
+
 def _inset_item(head: Line, preceding: tuple[Line, ...], numbers: tuple[Fragment, ...]) -> bool:
     """들여쓴 번호에서 분리한 목록이 앞 항목의 설명보다 왼쪽에서 시작하는지 확인한다."""
 
@@ -1218,23 +1266,83 @@ def _inset_item(head: Line, preceding: tuple[Line, ...], numbers: tuple[Fragment
         return False
 
     marker = re.match(r"^(◦|[1-9]\.)\s+", head.text)
-    start = re.fullmatch(rf"p{head.fragment.page}:c([0-9]{{1,19}})", head.chars[0].id)
 
-    if not marker or not start or len(head.chars) <= len(marker[1]):
+    return bool(marker and _item_number(head, marker[1], numbers))
+
+
+def _hanging_item(
+    previous: Line, following: Line, marker: str, width: float, numbers: tuple[Fragment, ...],
+    backgrounds: list[tuple[Box, set[str]]], edges: tuple[Edge, ...],
+) -> bool:
+    """여백 번호가 있는 서식에서 한 줄짜리 목록과 본문 위치가 같은 미완 문장의 나머지를 대조한다."""
+
+    eps = 1e-9
+
+    if (not re.fullmatch(r"[•◦▪]|[1-9][0-9]?\.", marker) or not previous.text.startswith(marker + " ")
+            or previous.rotation != 0 or following.rotation != 0 or previous.bold or following.bold
+            or previous.caption or following.caption or len(previous.chars) <= len(marker) or not following.chars
+            or previous.bbox[2] - previous.bbox[0] < .55 * width - eps or previous.bbox[2] < .70 * width - eps
+            or not re.search(r"[A-Za-z0-9,/]$", previous.text) or not re.match(r"[A-Za-z0-9(]", following.text)):
         return False
 
-    length = len(marker[1])
-    first = int(start[1]) + length
-    prefix = f"p{head.fragment.page}:c"
+    start = previous.chars[len(marker)]
+    end, first = previous.chars[-1], following.chars[0]
+    size = end.size
 
-    if (not _source_sequence(head.chars[:length]) or head.chars[length].id != f"{prefix}{first + 3}"
-            or "".join(c.text for c in head.chars[:length]) != marker[1]):
+    if (not re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI(?:-Italic)?", end.font) or first.font != end.font
+            or first.rotation != 0 or end.rotation != 0 or start.rotation != 0 or abs(first.size - size) > .01 + eps
+            or not .35 * size - eps <= following.bbox[1] - previous.bbox[3] <= .65 * size + eps
+            or not 8 - eps <= first.bbox[0] - previous.bbox[0] <= 36 + eps
+            or "".join(c.text for c in previous.chars[:len(marker)]) != marker
+            or not (_source_sequence(previous.chars[:len(marker) + 1]) or _item_number(previous, marker, numbers))
+            or not _source_sequence(previous.chars[len(marker):] + (first,))
+            or not _inline_gap(previous, following, backgrounds, edges)):
         return False
 
-    return any(n.page == head.fragment.page and n.rotation == 0 and n.bbox[2] < head.bbox[0]
-               and n.bbox[1] < head.bbox[3] and n.bbox[3] > head.bbox[1]
-               and re.fullmatch(r"[1-9][0-9]{2}", n.raw_text)
-               and n.char_ids == tuple(f"{prefix}{first + i}" for i in range(3)) for n in numbers)
+    if end.text == "/" and not _reference_url(previous, following):
+        return False
+
+    if re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", start.font):
+        return (abs(start.bbox[0] - first.bbox[0] - .4 * start.size) <= .002 + eps
+                and any(start.id in ids and ids.issubset(previous.fragment.char_ids)
+                        and abs(box[0] - first.bbox[0]) <= .002 + eps for box, ids in backgrounds))
+
+    return (bool(re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI(?:-Italic)?", start.font))
+            and abs(start.size - size) <= .01 + eps and abs(start.bbox[0] - first.bbox[0]) <= .002 + eps)
+
+
+def _numbered_example(intro: Element, items: tuple[Element, ...], figure: Element) -> bool:
+    """명시한 수만큼 완결된 순번들이 나온 뒤 같은 메시지의 별도 예시 도해가 시작하는지 확인한다."""
+
+    if (intro.kind != "paragraph" or intro.ownership != "section" or not intro.section_id or intro.uncertain
+            or figure.kind != "figure" or figure.ownership != "section" or figure.section_id != intro.section_id
+            or figure.caption is not None or not 2 <= len(items) <= 9):
+        return False
+
+    labels = [f for f in figure.fragments if f.raw_text.strip()]
+    names = ("two", "three", "four", "five", "six", "seven", "eight", "nine")
+    count = names[len(items) - 2]
+
+    if (len(labels) < 5 or any(f.rotation != 0 or f.role != "evidence" or not f.char_ids for f in labels)
+            or not re.search(rf"\b(?:{count}|{len(items)}) [a-z]+s:$", intro.content.text.rstrip())):
+        return False
+
+    title = re.fullmatch(r"([A-Z][A-Z0-9_]{2,}): Example", labels[0].raw_text.strip())
+    words = [f.raw_text.strip() for f in labels]
+
+    if (not title or not re.search(rf"\b{title[1]} message\b", intro.content.text)
+            or words[1:3] != ["Requester", "Responder"] or title[1] not in words or title[1] + "_RSP" not in words
+            or words.index(title[1]) >= words.index(title[1] + "_RSP")):
+        return False
+
+    for position, item in enumerate(items, 1):
+        if (item.kind != "list" or item.section_id != intro.section_id or item.ownership != "section" or item.uncertain
+                or item.content.marker != f"{position}." or not item.content.text.startswith(f"{position}. ")
+                or not item.content.text.rstrip().endswith(".") or not re.search(r"[A-Za-z0-9]", item.content.text[3:-1])
+                or abs(item.fragments[0].bbox[0] - items[0].fragments[0].bbox[0]) > 3):
+            return False
+
+    return True
 
 
 def _distinct_algorithms(
@@ -3976,6 +4084,7 @@ def compose_document(
                     and _message_flow(box, tuple(labels), page.edges,
                                       sum(bool(candidate.get("cells")) for candidate in region["candidates"]) == 1)):
                 region["kind"] = "figure"
+                region["message_flow"] = True
                 enlarged = _flow_bounds(box, tuple(original_lines), excluded_ids | consumed_caption_ids)
 
                 if enlarged != box and not any(
@@ -4307,6 +4416,7 @@ def compose_document(
                                              "ys": region.get("ys", []),
                                              "boundary_decoration": boundary_decoration,
                                              "numbered": bool(caption and caption["key"]),
+                                             "message_flow": region.get("message_flow", False),
                                              "reference": region.get("reference", False),
                                              "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
             snapshot = asdict(element)
@@ -4734,6 +4844,7 @@ def compose_document(
         paragraph_starts.update(page_labels)
 
         groups = []
+        hanging_groups = []
 
         for item in reading_order:
             join_previous = False
@@ -4806,6 +4917,14 @@ def compose_document(
                             ) for box in limits
                         )
 
+                    if (rules.detect_margin_numbers and not continuous and len(groups[-1]) == 1
+                            and previous["kind"] == "list" and previous["marker"] and item["kind"] == "paragraph"
+                            and not previous["parallel"] and not item["parallel"] and not previous["column"] and not item["column"]
+                            and line.id not in paragraph_starts
+                            and _hanging_item(previous_line, line, previous["marker"], page.width, page.margin_numbers,
+                                              inline_backgrounds, page.edges)):
+                        hanging_groups.append(len(groups))
+
                     if (not ordinary and inline_backgrounds and item["kind"] == previous["kind"] == "paragraph"
                             and not item["column"] and not previous["column"]):
                         if b[0] - a[0] > 3:
@@ -4829,6 +4948,11 @@ def compose_document(
                 groups[-1].append(item)
             else:
                 groups.append([item])
+
+        # 뒤 문단 자체의 기존 줄 연결과 새 문단 경계를 보존한 뒤 목록에 붙인다.
+        for index in reversed(hanging_groups):
+            if all(part["kind"] == "paragraph" and not part["parallel"] and not part["column"] for part in groups[index]):
+                groups[index - 1].extend(groups.pop(index))
 
         # 항목명과 값의 원래 조각은 따로 보존한다. 작은 원만 낮은 기준선 때문에 먼저 같은 행으로 복원한다.
         for row in list_rows + options:
@@ -5395,6 +5519,18 @@ def compose_document(
                     and all(len(element_lines[e.id]) == 1 and element_lines[e.id][0].id not in list_blocked_lines
                             for e in (left, right)) and _separate_assignments(element_lines[left.id][0], element_lines[right.id][0])):
                 continue
+
+            # 도해 종류·캡션 확인과 별도로 명시한 항목 수와 예시 제목에 근거가 있으면 페이지 연결만 생략한다.
+            if (left.id in continued_lists and right.kind == "figure" and right_geometry["message_flow"]
+                    and not right_geometry["reference"] and right_box[1] <= .2 * right_page.height):
+                ordered = sorted(left_candidates, key=lambda e: (e.fragments[0].bbox[1], e.fragments[0].bbox[0], e.id))
+                start = next((i for i in reversed(range(len(ordered))) if ordered[i].kind != "list"), None)
+
+                if (start is not None and ordered[-1].id == left.id
+                        and _numbered_example(ordered[start], tuple(ordered[start + 1:]), right)
+                        and all(line.rotation == 0 and line.id not in list_blocked_lines
+                                for e in ordered[start:] for line in element_lines[e.id])):
+                    continue
 
             # 번호 캡션이 연결된 독립 도해와 참조용 전면 이미지가 가린 다음 순번을 구분한다.
             if ((left.id in continued_lists or list_end) and not left.uncertain and left.section_id is not None

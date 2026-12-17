@@ -7,7 +7,7 @@
 - 종류: 함수
 - 이름: `spec_parser.structure.compose._wrapped_token`
 - 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
-- 동작: 줄 경계에서 끊긴 명칭과 문헌 번호 또는 정수 범위의 이음표를 대조한다.
+- 동작: 줄 경계에서 끊긴 명칭·문헌 번호·참고문헌 주소 또는 정수 범위의 이음표를 대조한다.
 - 호출 형태: 모듈 내부 일반 함수
 - 실행 형태: 동기 일반 호출
 
@@ -22,6 +22,7 @@
 - [../14-_source_sequence/design.md](../14-_source_sequence/design.md)의 같은 쪽 문자 번호의 연속성 계약을 따른다.
 - [../46-_integer_range/design.md](../46-_integer_range/design.md)의 정수 범위와 원문 번호 계약을 따른다.
 - [../67-_split_code/design.md](../67-_split_code/design.md)의 나뉜 복합 명칭 판정 계약을 따른다.
+- [../70-_reference_url/design.md](../70-_reference_url/design.md)의 문헌 주소 판정 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -78,10 +79,12 @@ def _wrapped_token(before: Line, after: Line, forms: set[str], text: str) -> boo
 | [../46-_integer_range/design.md](../46-_integer_range/design.md) | 두 줄의 원문·위치·숫자 표기 검사 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../67-_split_code/design.md](../67-_split_code/design.md) | 두 줄에서 나뉜 복합 명칭 대조 | 계약·선언 | 구현 착수 전 |
 | [../67-_split_code/design.md](../67-_split_code/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
+| [../70-_reference_url/design.md](../70-_reference_url/design.md) | 참고문헌 주소의 경로 대조 | 계약·선언 | 구현 착수 전 |
+| [../70-_reference_url/design.md](../70-_reference_url/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
-1. 앞줄이 하이픈으로 끝나고 _split_code에서 명칭이 이어짐을 확인하면 참이다. 그 외에는 다음 조건을 적용한다. 앞줄 마지막 문자와 뒷줄 첫 문자는 같은 쪽의 연속한 원문 문자다. 방향은 모두 0도이고 글꼴이 같으며 크기 차이는 0.5포인트 이하다. 뒷문자의 왼쪽은 앞문자 왼쪽보다 작고, 뒷문자 위에서 앞문자 아래를 뺀 값은 앞문자 크기의 -0.2배 이상 0.6배 이하다. 하나라도 어긋나면 거짓이다.
+1. 앞줄이 슬래시로 끝나고 _reference_url에서 PDF 주소를 확인하면 참이다. 앞줄이 하이픈으로 끝나고 _split_code에서 명칭이 이어짐을 확인하면 참이다. 그 외에는 다음 조건을 적용한다. 앞줄 마지막 문자와 뒷줄 첫 문자는 같은 쪽의 연속한 원문 문자다. 방향은 모두 0도이고 글꼴이 같으며 크기 차이는 0.5포인트 이하다. 뒷문자의 왼쪽은 앞문자 왼쪽보다 작고, 뒷문자 위에서 앞문자 아래를 뺀 값은 앞문자 크기의 -0.2배 이상 0.6배 이하다. 하나라도 어긋나면 거짓이다.
 2. 앞줄 끝과 뒷줄 시작에서 ASCII 영숫자·밑줄·하이픈의 최장 연속 구간을 하나씩 잡는다. 양쪽이 모두 필요하며 뒷부분의 각 하이픈 앞뒤에는 영숫자 또는 밑줄이 있어야 한다.
    - 두 줄의 정수 범위를 확인해 참이면 이어진 표기다. 또는 단어 경계에서 시작하는 NIST Special Publication과 한 칸, 0으로 시작하지 않는 2~4자리 ASCII 십진수 및 이음표로 앞줄이 끝나고, 뒷줄은 양끝 공백을 뺀 전체가 0으로 시작하지 않는 1~4자리 ASCII 십진수와 B~Y 대문자 한 자이면 문헌 번호를 확인한다. 합친 두 부분의 끝 문자를 바로 앞과 뒤의 영문자로 각각 바꾼 두 값이 모두 forms에 있으면 참이고 아니면 거짓이다.
 3. 앞부분이 하이픈으로 끝나지 않으면 밑줄이 포함되고 경계에서 대문자 다음에 소문자가 이어지며 두 부분을 붙인 이름이 forms에 있을 때만 참이다.

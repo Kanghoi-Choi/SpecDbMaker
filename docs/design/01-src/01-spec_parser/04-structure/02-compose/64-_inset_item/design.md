@@ -20,7 +20,7 @@
 - [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md)의 표식·크기·굵기·방향·영역 계약을 따른다.
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 문자와 좌표 계약을 따른다.
 - [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md)의 원문 쪽과 문자 순서 계약을 따른다.
-- [../14-_source_sequence/design.md](../14-_source_sequence/design.md)의 같은 쪽 연속 문자 번호 확인 계약을 따른다.
+- [../69-_item_number/design.md](../69-_item_number/design.md)의 표식과 본문 사이 여백 번호 판정 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -67,13 +67,13 @@ def _inset_item(head: Line, preceding: tuple[Line, ...], numbers: tuple[Fragment
 | [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md) | 표식·크기·굵기·방향·영역 | 계약·선언 | 구현 착수 전 |
 | [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md) | 문자와 좌표 | 계약·선언 | 구현 착수 전 |
 | [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md) | 원문 쪽과 문자 순서 | 계약·선언 | 구현 착수 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 같은 쪽 연속 문자 번호 확인 | 계약·선언 | 구현 착수 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
+| [../69-_item_number/design.md](../69-_item_number/design.md) | 표식과 여백 번호의 문자 대조 | 계약·선언 | 구현 착수 전 |
+| [../69-_item_number/design.md](../69-_item_number/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
 1. 직전 문단이 마침표·느낌표·물음표로 끝나고 모든 줄이 현재 목록보다 8포인트 이상 들여써져 있어야 한다. 좌표 비교에는 10⁻⁹포인트 오차를 허용한다. 앞 문단의 마지막 줄은 목록보다 위에 있고 양쪽 모두 수평이다.
-2. 목록은 ◦ 또는 1~9와 마침표, 공백으로 시작한다. 실제 표식의 글자와 순서 및 문자 ID를 대조한다. 표식과 본문 첫 글자 사이에서 순번 세 개가 비어 있어야 한다.
+2. 목록은 ◦ 또는 1~9와 마침표, 공백으로 시작한다. _item_number로 실제 표식의 글자와 순서 및 문자 ID를 대조한다. 표식과 본문 첫 글자 사이에서 순번 세 개가 비어 있어야 한다.
 3. 해당 세 순번과 정확히 일치하고 0으로 시작하지 않는 세 자리 ASCII 번호가 같은 쪽의 수평 여백 숫자로 남아 있는지 확인한다. 해당 숫자는 목록 줄과 세로로 겹치며 왼쪽에 떨어져 있어야 한다.
 
 ## 검증
