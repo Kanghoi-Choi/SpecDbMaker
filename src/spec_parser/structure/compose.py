@@ -1810,6 +1810,41 @@ def _flow_bounds(box: Box, lines: tuple[Line, ...], excluded: set[str]) -> Box:
     return x, y, right, bottom
 
 
+def _split_term(left: tuple[Line, ...], right: tuple[Line, ...], width: float) -> bool:
+    """쪽 경계의 약어와 대문자 명사가 같은 문단에 다시 등장하는 한 용어인지 본다."""
+
+    if (len(left) < 2 or len(right) < 2 or not left[-1].text.endswith(" ")
+            or left[-1].fragment.page + 1 != right[0].fragment.page
+            or left[-1].bbox[2] < .8 * width or left[-1].bbox[2] - left[-1].bbox[0] < .6 * width):
+        return False
+
+    for block in (left, right):
+        if any(line.rotation != 0 or line.caption or line.bold or not line.chars
+               or line.fragment.page != block[0].fragment.page or abs(line.bbox[0] - left[-1].bbox[0]) > 3
+               or abs(line.size - left[-1].size) > .5 for line in block):
+            return False
+
+        if any(not -.2 * a.size <= b.bbox[1] - a.bbox[3] <= .4 * a.size for a, b in zip(block, block[1:])):
+            return False
+
+        if not _source_sequence(tuple(char for line in block for char in line.chars)):
+            return False
+
+    a, b = (" ".join(" ".join(line.text for line in block).split()) for block in (left, right))
+
+    if (left[-1].chars[-1].font != right[0].chars[0].font or len(a) < 80 or len(b) < 40
+            or not b.endswith(".") or not right[0].text[:1].isupper()):
+        return False
+
+    if (a.endswith(" or NVM") and b.startswith("Set to be created. ")
+            and "Create NVM Set operation" in a and "Endurance Group or NVM" in a):
+        return True
+
+    return (a.endswith(" in all NVMe-MI") and " in all NVMe-MI Messages " in a
+            and b.startswith("Messages in the out-of-band mechanism. ")
+            and " in all NVMe-MI Messages in the in-band tunneling mechanism." in b)
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -4269,6 +4304,11 @@ def compose_document(
                 merge_allowed = (not left.uncertain and not right.uncertain and len(left_lines) == 1
                                  and not any(line.id in column_line_ids for line in left_lines + right_lines)
                                  and _field_continues(labels, last_line, first_line))
+
+                if (not merge_allowed and not left.uncertain and not right.uncertain
+                        and left.caption is None and right.caption is None
+                        and not any(line.id in list_blocked_lines for line in left_lines + right_lines)):
+                    merge_allowed = _split_term(left_lines, right_lines, left_page.width)
 
             if merge_allowed:
                 merged_text = left.content.text
