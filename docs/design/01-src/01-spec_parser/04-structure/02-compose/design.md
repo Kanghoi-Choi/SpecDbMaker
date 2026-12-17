@@ -141,6 +141,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 77 `spec_parser.structure.compose._inline_field` | 함수 | 본문 중간에 배경으로 구별한 필드 값이나 비교와 독립 수식을 구분한다. | [77-_inline_field/design.md](77-_inline_field/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 78 `spec_parser.structure.compose._message_noun` | 함수 | 앞줄의 관사와 메시지 이름 뒤에 필드를 포함한 메시지 설명이 이어지는지 대조한다. | [78-_message_noun/design.md](78-_message_noun/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 79 `spec_parser.structure.compose._list_subscript` | 함수 | 괄호 안에서 별도 줄로 떨어진 목록의 아래첨자를 복원한다. | [79-_list_subscript/design.md](79-_list_subscript/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 80 `spec_parser.structure.compose._word_boundary` | 함수 | 줄을 바꾼 낱말 두 부분의 전체 원문을 대조한다. | [80-_word_boundary/design.md](80-_word_boundary/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 81 `spec_parser.structure.compose._slash_token` | 함수 | 슬래시 다음 행으로 넘어간 약어 쌍이나 웹 주소를 확인한다. | [81-_slash_token/design.md](81-_slash_token/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 82 `spec_parser.structure.compose._compound_parts` | 함수 | 하이픈에 이어지는 반복 단위·접두어와 복합 수식어를 구분한다. | [82-_compound_parts/design.md](82-_compound_parts/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 83 `spec_parser.structure.compose._split_compound` | 함수 | 같은 서체의 두 줄에서 나뉜 약어·주소와 복합어를 판정한다. | [83-_split_compound/design.md](83-_split_compound/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

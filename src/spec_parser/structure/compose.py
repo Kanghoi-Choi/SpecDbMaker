@@ -1218,10 +1218,117 @@ def _reference_url(before: Line, after: Line) -> bool:
             and abs(first.bbox[0] - after.bbox[0]) <= .002 + 1e-9)
 
 
+def _word_boundary(before: Line, after: Line, left: str, right: str) -> bool:
+    """행을 바꾼 단어 두 부분의 원문 전체와 글꼴이 연속하는지 확인한다."""
+
+    if (not left or not right or before.rotation != 0 or after.rotation != 0
+            or len(before.chars) < len(left) or len(after.chars) < len(right)
+            or not before.text.endswith(left) or not after.text.startswith(right)):
+        return False
+
+    chars = before.chars[-len(left):] + after.chars[:len(right)]
+
+    return (_source_sequence(chars) and "".join(c.text for c in chars) == left + right
+            and all(c.rotation == 0 and c.font == chars[0].font and len(c.text) == 1
+                    and abs(c.size - chars[0].size) <= .01 + 1e-9 for c in chars))
+
+
+def _slash_token(before: Line, after: Line, forms: set[str]) -> bool:
+    """행 끝의 슬래시를 온전한 약어 쌍 또는 웹 주소의 경로와 대조한다."""
+
+    prefix = re.search(r"(?<![\w/-])[A-Z][A-Z0-9]{1,7}/$", before.text)
+    suffix = re.match(r"[A-Z][A-Z0-9]{1,7}(?![\w/-])", after.text)
+
+    if prefix and suffix and prefix[0] + suffix[0] in forms:
+        left, right = prefix[0], suffix[0]
+    else:
+        label = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+        address = re.search(rf"(?<!\S)https?://(?:{label}\.)+[A-Za-z]{{2,63}}/(?:[\w-]+/)+$", before.text, re.ASCII)
+        path = re.fullmatch(r"(?:[\w-]+/)+[\w-]+(?:\.[\w-]+)*\.(?:php|html?|pdf)\.?", after.text, re.ASCII)
+
+        if not address or not path:
+            return False
+
+        left, right = address[0], path[0]
+
+    return _word_boundary(before, after, left, right)
+
+
+def _compound_parts(before: Line, after: Line, head: str, tail: str) -> bool:
+    """반복 단위·접두어와 복합 수식어를 보고 독립 접속사와 연산식을 제외한다."""
+
+    if (not _word_boundary(before, after, head + "-", tail)
+            or tail.lower() in ("and", "or", "to", "by", "nor", "but", "yet", "then", "the", "as", "of", "for",
+                                "when", "if", "from")):
+        return False
+
+    if head.isdigit():
+        return tail == "bit" and bool(re.search(
+            r"(?<![\w.+-])[1-9][0-9]{0,4}-bit (?:or|and) [1-9][0-9]{0,4}-$", before.text
+        ))
+
+    if head.lower() in ("meta", "on"):
+        return len(tail) >= 3 and tail[:2].isupper()
+
+    if head.lower() in ("co", "non", "para", "re", "self", "un"):
+        return len(tail) >= 5 and tail.isalpha() and tail.islower()
+
+    return bool(head.isalpha() and len(head) >= 2 and (tail in ("specific", "defined") or re.fullmatch(r"to-[a-z]+", tail))
+                or head.endswith("-in-the") and tail.islower()
+                or re.fullmatch(r"[a-z]{4,}ly", head) and re.fullmatch(r"[a-z]{3,}(?:ive|ed|ing)", tail)
+                or head == "public" and tail == "private" and after.text.startswith("private key ")
+                or head.istitle() and re.fullmatch(r"[A-Z][a-z]+[A-Z][a-z]+(?:-[A-Z][A-Za-z]+)+", tail))
+
+
+def _split_compound(before: Line, after: Line, forms: set[str]) -> bool:
+    """동일 서체 본문에서 위치가 맞는 줄 끝의 약어·복합어를 판별한다."""
+
+    a, b = before.chars[-1], after.chars[0]
+
+    if (a.text not in ("/", "-") or a.font != b.font or a.rotation != 0 or b.rotation != 0
+            or a.size <= 0 or b.bbox[0] >= a.bbox[0] or abs(a.size - b.size) > .01 + 1e-9
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:ArialMT|SegoeUI)", a.font)
+            or not .1 * a.size - 1e-9 <= b.bbox[1] - a.bbox[3] <= .6 * a.size + 1e-9):
+        return False
+
+    # 숫자로 끝나는 표준명은 좁은 칸에서 가운데 정렬된 경우도 있다.
+    acronym = re.search(r"(?<![\w-])[A-Z]{2,8}-$", before.text)
+    number = re.match(r"[0-9]{1,4}(?=$| [A-Za-z]|[.,;:](?: |$)|[)\]])", after.text)
+
+    if acronym and number and acronym[0] + number[0] in forms:
+        return (abs(before.bbox[0] - after.bbox[0]) <= a.size + 1e-9
+                and _word_boundary(before, after, acronym[0], number[0]))
+
+    if (abs(before.bbox[0] - after.bbox[0]) > .02 + 1e-9
+            or before.bbox[2] - before.bbox[0] < 24 * a.size - 1e-9):
+        return False
+
+    if a.text == "/":
+        return _slash_token(before, after, forms)
+
+    year = re.search(r"\bnqn\.((?:19|20)[0-9]{2})-$", before.text)
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    month = re.match(rf"(0[1-9]|1[0-2])\.{label}(?:\.{label})+(?=$|[: ,;)]|\.(?: |$))", after.text)
+
+    if year and month:
+        return year[1] + "-" + month[1] in forms and _word_boundary(before, after, year[0], month[0])
+
+    left = re.search(r"(?<![\w-])([a-zA-Z0-9]+(?:-[A-Za-z]+)*)-$", before.text)
+    right = re.match(r"[A-Za-z]{2,}(?:-[A-Za-z]+)*(?![\w-])", after.text)
+
+    if not left or not right:
+        return False
+
+    return _compound_parts(before, after, left[1], right[0])
+
+
 def _wrapped_token(before: Line, after: Line, forms: set[str], text: str) -> bool:
     """줄 끝과 다음 줄 시작이 같은 명칭을 이루는지 문서 안의 다른 표기로 확인한다."""
 
     if before.text.endswith("/") and _reference_url(before, after):
+        return True
+
+    if before.text.endswith(("-", "/")) and _split_compound(before, after, forms):
         return True
 
     if before.text.endswith("-") and _split_code(before, after, forms):
@@ -3249,6 +3356,8 @@ def compose_document(
     edge_pages = {}
     forms = {word for line in lines_by_id.values() if line.rotation is not None
              for word in re.findall(r"[A-Za-z0-9_-]+", line.text) if "-" in word or "_" in word}
+    forms.update(pair for line in lines_by_id.values() if line.rotation == 0
+                 for pair in re.findall(r"(?<![\w/-])[A-Z][A-Z0-9]{1,7}/[A-Z][A-Z0-9]{1,7}(?![\w/-])", line.text))
     repeat_threshold = max(3, math.ceil(.6 * len(layout.pages)))
     table_failures = {t["page"] for issue in layout.issues if issue.code == "TABLE_CANDIDATE_FAILED"
                       for t in issue.targets if "page" in t}
