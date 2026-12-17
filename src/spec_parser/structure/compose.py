@@ -1552,6 +1552,38 @@ def _uid_wrap(previous: Line, value: Line, space: Line, width: float) -> bool:
             and all(c.font == font and abs(c.size - value.size) <= .5 for c in digits if c.text.strip()))
 
 
+def _inline_reference(previous: Line, line: Line, width: float) -> bool:
+    """앞 문장의 표·그림 참조가 다음 줄의 번호와 구두점에서 끝나는지 확인한다."""
+
+    match = re.match(r"(?:Figure|Table) [1-9][0-9]{0,4} *([.)])(?=[.,; ]|$)", line.text)
+
+    if (not match or not line.caption or previous.caption or previous.bold or line.bold
+            or previous.rotation != 0 or line.rotation != 0 or not previous.chars or not line.chars
+            or abs(previous.size - line.size) > .5 or not _source_sequence((previous.chars[-1], line.chars[0]))):
+        return False
+
+    left, _, right, bottom = previous.bbox
+    size = min(previous.size, line.size)
+
+    if (right - left < .45 * width or right < .8 * width or not -.2 * size <= line.bbox[1] - bottom <= .35 * size
+            or previous.chars[-1].font != line.chars[0].font or not previous.text.endswith(" ")):
+        return False
+
+    if abs(left - line.bbox[0]) > 3:
+        mark = re.match(r"(?:[a-zA-Z]|[1-9][0-9]{0,2})[.)]\s+", previous.text)
+        ink = [c for c in previous.chars if c.text.strip()]
+
+        if (not mark or not 8 <= line.bbox[0] - left <= 36 or len(ink) <= len(mark[0].rstrip())
+                or abs(ink[len(mark[0].rstrip())].bbox[0] - line.bbox[0]) > 3):
+            return False
+
+    if match[1] == ")":
+        return (previous.text.rfind("(") > previous.text.rfind(")")
+                and bool(re.search(r"(?:\(see|\brefer to|\bin) +$", previous.text)))
+
+    return bool(re.search(r"\b(?:in|in (?:Table|Figure) [1-9][0-9]{0,4} and) +$", previous.text))
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -2665,6 +2697,59 @@ def compose_document(
                 caption["proposals"] = [index for gap, index in caption["eligible"] if gap == distance]
             else:
                 caption["proposals"] = []
+
+        # 다른 영역과 연결될 수 없는 번호 후보만 앞 문장의 본문 참조인지 다시 확인한다.
+        if not table_failed:
+            body_refs = set()
+
+            for caption in captions:
+                if caption["eligible"] or not caption["key"] or len(caption["lines"]) > 2:
+                    continue
+
+                line = caption["lines"][0]
+                index = original_lines.index(line)
+
+                if index == 0:
+                    continue
+
+                prior = original_lines[index - 1]
+
+                if not excluded_ids.isdisjoint(prior.fragment.char_ids) or not _inline_reference(prior, line, page.width):
+                    continue
+
+                if len(caption["lines"]) == 2:
+                    second = caption["lines"][1]
+
+                    if (not re.fullmatch(r"(?:Figure|Table) [1-9][0-9]{0,4} *\. *", line.text)
+                            or not second.bold or not re.match(r"a\. +[A-Z]", second.text)
+                            or not 8 <= second.bbox[0] - line.bbox[0] <= 36
+                            or not .65 * line.size <= second.bbox[1] - line.bbox[3] <= line.size
+                            or not second.chars or not _source_sequence((line.chars[-1], second.chars[0]))
+                            or not any(other.bold and other.rotation == 0 and other.bbox[1] > second.bbox[3]
+                                       and abs(other.bbox[0] - second.bbox[0]) <= 3 and abs(other.size - second.size) <= .5
+                                       and re.match(r"b\. +[A-Z]", other.text)
+                                       and excluded_ids.isdisjoint(other.fragment.char_ids) for other in original_lines)):
+                        continue
+
+                left = min(line.bbox[0], prior.bbox[0])
+                right = max(line.bbox[2], prior.bbox[2])
+
+                if any(edge.orientation == "v" and left < edge.bbox[0] < right
+                       and max(prior.bbox[1], edge.bbox[1]) < min(line.bbox[3], edge.bbox[3])
+                       or edge.orientation == "h" and prior.bbox[3] <= edge.bbox[1] <= line.bbox[1]
+                       and max(left, edge.bbox[0]) < min(right, edge.bbox[2]) for edge in page.edges):
+                    continue
+
+                if any(other.id not in (prior.id, line.id) and other.text.strip()
+                       and excluded_ids.isdisjoint(other.fragment.char_ids)
+                       and max(prior.bbox[1], other.bbox[1]) < min(line.bbox[3], other.bbox[3]) for other in original_lines):
+                    continue
+
+                body_refs.update(part.id for part in caption["lines"])
+
+            if body_refs:
+                captions = [entry for entry in captions if entry["lines"][0].id not in body_refs]
+                original_lines = [replace(line, caption=False) if line.id in body_refs else line for line in original_lines]
 
         proposal_owners = {}
 
@@ -4119,6 +4204,26 @@ def compose_document(
                         and all(line.rotation == 0 and line.id not in list_blocked_lines
                                 for e in (intro, items[-2], left) for line in element_lines[e.id])):
                     margin = element_lines[intro.id][0].bbox[0]
+
+                    # 로마 순번으로 끝난 하위 조건 뒤에 같은 문구와 들여쓰기의 상위 조건이 다시 나오는 경우다.
+                    if (right.kind == "paragraph" and len(right_candidates) >= 2
+                            and (element_lines[items[-2].id][0].id, head.id) in roman_pairs
+                            and 36 < head.bbox[0] - margin <= 90 and abs(right_box[0] - margin) <= 3
+                            and right.content.text.rstrip().endswith(":") and intro.content.text.startswith("If ")
+                            and len(intro.content.text) >= 40 and right.content.text.startswith(intro.content.text[:40])):
+                        former = items[items.index(intro) + 1]
+                        following = min((e for e in right_candidates if e.id != right.id),
+                                        key=lambda e: (e.fragments[0].bbox[1], e.fragments[0].bbox[0], e.id))
+
+                        if (former.kind == following.kind == "list" and former.content.marker in ("a.", "a)")
+                                and former.content.marker == following.content.marker
+                                and all(e.section_id == left.section_id and not e.uncertain for e in (former, following))
+                                and all(line.chars and line.rotation == 0 and line.id not in list_blocked_lines
+                                        for e in (former, right, following) for line in element_lines[e.id])
+                                and 12 <= former.fragments[0].bbox[0] - margin <= 36.5
+                                and abs(following.fragments[0].bbox[0] - former.fragments[0].bbox[0]) <= 3
+                                and _source_sequence((element_lines[right.id][-1].chars[-1], element_lines[following.id][0].chars[0]))):
+                            continue
                     prior, last = items[-2].content.marker, left.content.marker
                     peers = (prior == last and prior in ("•", "◦", "▪")
                              or re.fullmatch(r"[a-y][.)]", prior or "") and last == chr(ord(prior[0]) + 1) + prior[1])

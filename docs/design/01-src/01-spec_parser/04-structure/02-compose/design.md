@@ -102,6 +102,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 38 `spec_parser.structure.compose._nested_lead` | 함수 | 상위 항목이 다음 쪽에서 하위 목록을 도입하는지 확인한다. | [38-_nested_lead/design.md](38-_nested_lead/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 39 `spec_parser.structure.compose._reference_labels` | 함수 | 대괄호 번호가 연속인 참고문헌을 구분한다. | [39-_reference_labels/design.md](39-_reference_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 40 `spec_parser.structure.compose._uid_wrap` | 함수 | 두 줄로 갈린 UID와 마지막 공백을 확인한다. | [40-_uid_wrap/design.md](40-_uid_wrap/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 41 `spec_parser.structure.compose._inline_reference` | 함수 | 본문 속에서 줄을 바꾼 표·그림 번호를 구분한다. | [41-_inline_reference/design.md](41-_inline_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
