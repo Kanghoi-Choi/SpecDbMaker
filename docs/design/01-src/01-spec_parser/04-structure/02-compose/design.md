@@ -118,6 +118,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 54 `spec_parser.structure.compose._script_text` | 함수 | 첨자와 밑의 좌표를 나누어 보존하면서 표 셀의 본문과 매핑을 만든다. | [54-_script_text/design.md](54-_script_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 55 `spec_parser.structure.compose._script_cell` | 함수 | 한 셀의 원문 문자 순서와 첨자·줄바꿈 위치를 함께 복원한다. | [55-_script_cell/design.md](55-_script_cell/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 56 `spec_parser.structure.compose._script_grid` | 함수 | 온전한 격자의 한 본문 셀에서 첨자 배경과 원문 전체를 대조한다. | [56-_script_grid/design.md](56-_script_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 57 `spec_parser.structure.compose._field_example` | 함수 | 서술문에 포함된 필드의 선택 값이나 고정된 설정 예시를 구별한다. | [57-_field_example/design.md](57-_field_example/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 58 `spec_parser.structure.compose._field_description` | 함수 | 고정 값을 지정하는 설명이 같은 쪽의 인접한 한 줄과 이어지는지 확인한다. | [58-_field_description/design.md](58-_field_description/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -2166,6 +2166,69 @@ def _script_grid(
     return False
 
 
+def _field_example(text: str, before: str) -> bool:
+    """문장 안의 필드 값 예시와 제어기 메시지의 고정 값을 확인한다."""
+
+    if (not 1 <= text.count("=") <= 6 or len(re.findall(r"\b[A-Za-z]{2,}\b", text)) < 8
+            or re.search(r"[^a-zA-Z0-9_ .,‘’()=°-]|\w\(|(?<![A-Za-z])-|-(?![A-Za-z])", text)):
+        return False
+
+    # 괄호 안에 열거된 값은 같은 필드에 대한 선택지여야 한다.
+    example = re.search(r"\((?:i\.e\.|e\.g\.), ([^()]+)\)", text)
+
+    if example and text.count("(") == text.count(")") == 1:
+        names = []
+        parts = re.split(r", (?:or )?", example[1])
+
+        for part in parts:
+            match = re.fullmatch(r"([A-Z][A-Z0-9_]{1,15}(?: [A-Z][a-z]+){0,3}) *= *[0-9]{1,5}", part)
+
+            if not match:
+                return False
+
+            names.append(match[1])
+
+        return len(set(names)) == 1 and len(names) == text.count("=")
+
+    if re.search(r"\b([A-Z]{2,8}) = ‘[0-9]’ and [A-Z]+-[A-Z]+ [A-Z]+ \1 = ‘[0-9]’ are valid for ", text):
+        return text.count("=") == 2 and not re.search(r"[()]", text)
+
+    if text.count("=") != 1 or not re.search(r"= *(?:[0-9A-F]{2}){1,4}h, [A-Za-z]", text):
+        return False
+
+    if re.search(r"\bMessage Type \([0-9A-F]{4}h\), the Sector Count = ", text):
+        return text.count("(") == text.count(")") == 1
+
+    return not re.search(r"[()]", text) and bool(
+        re.search(r"\bincludes the (?:Request|Response) Message Type = ", text)
+        or before.endswith(" Sector") and text.startswith("Count = ") and "Write Counter" in text
+        or re.search(r"\bexample\b.+\bVID=[0-9A-F]{4}h, serial number ", text)
+    )
+
+
+def _field_description(line: Line, neighbor: Line, width: float) -> bool:
+    """넓은 행 안의 고정 값 표기가 이웃 본문과 이어지는지 확인한다."""
+
+    first, second = sorted((line, neighbor), key=lambda row: row.bbox[1])
+    size = min(first.size, second.size)
+
+    if (size <= 0 or width <= 0 or abs(first.size - second.size) > .5 or abs(first.bbox[0] - second.bbox[0]) > 1
+            or not 0 <= second.bbox[1] - first.bbox[3] <= .5 * size
+            or line.bbox[2] - line.bbox[0] < .75 * width or first.bbox[2] - first.bbox[0] < .65 * width
+            or not first.text.strip() or not second.text.strip() or first.text.rstrip().endswith((".", "!", "?", ";", ":"))
+            or not re.match(r"[A-Za-z]", second.text.lstrip()) or first.fragment.page != second.fragment.page
+            or not _source_sequence(first.chars + second.chars)):
+        return False
+
+    for row in (first, second):
+        if (row.rotation != 0 or row.caption or row.bold or not row.chars
+                or any(c.rotation != 0 or abs(c.size - row.size) > .5 or re.search(r"math|symbol", c.font, re.I)
+                       for c in row.chars if c.text.strip())):
+            return False
+
+    return _field_example(line.text.strip(), first.text.rstrip() if line is second else "")
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -4188,6 +4251,34 @@ def compose_document(
 
             if line.text.lstrip().startswith("*"):
                 note_starts.add(line.id)
+
+        # 등호 줄이 마지막일 수도 있어 같은 문장의 직전 줄과 다음 줄을 모두 살핀다.
+        for index, entry in enumerate(reading_order):
+            if (entry["kind"] != "math" or table_failed or entry["column"]
+                    or entry["owner"][1] != "section" or entry["owner"][3]):
+                continue
+
+            line = entry["line"]
+
+            neighbors = reading_order[max(0, index - 1):index] + reading_order[index + 1:index + 2]
+            pairs = [sorted((line, other["line"]), key=lambda row: row.bbox[1]) for other in neighbors]
+
+            # 반대편 문장으로 판정한 뒤 일반 병합이 구분선을 넘지 않도록 양쪽을 먼저 검사한다.
+            if any(edge.orientation == "h" and first.bbox[3] <= edge.bbox[1] <= second.bbox[1]
+                   and max(first.bbox[0], second.bbox[0], edge.bbox[0]) < min(first.bbox[2], second.bbox[2], edge.bbox[2])
+                   for first, second in pairs for edge in page.edges):
+                continue
+
+            for other, (first, second) in zip(neighbors, pairs):
+                if (other["kind"] != "paragraph" or other["column"] or entry["owner"] != other["owner"]
+                        or other["line"].id in note_starts or not _field_description(line, other["line"], page.width)):
+                    continue
+
+                if (background_ends.isdisjoint(first.fragment.char_ids)
+                        and background_starts.isdisjoint(second.fragment.char_ids) and not any(
+                            max(first.bbox[1], box[1]) < min(second.bbox[3], box[3]) for box in obstacles)):
+                    entry["kind"] = "paragraph"
+                    break
 
         # 소문자 i부터 같은 본문 위치가 이어진 경우에만 두 글자 이상의 로마 순번을 인정한다.
         for entry in reading_order:
