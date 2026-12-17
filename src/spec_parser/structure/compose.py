@@ -2022,6 +2022,271 @@ def _revision_history(left: TableContent, right: TableContent) -> bool:
     return True
 
 
+def _dimension_span(panel: Box, ruler: Box, edges: tuple[Edge, ...]) -> bool:
+    """블록 아래의 양 끝 세로선과 두 선의 가운데를 잇는 치수선을 대조한다."""
+
+    x, y, z, w = ruler
+    size = w - y
+    eps = 1e-9
+
+    if (size <= 0 or z - x < 30 * size - eps or abs(panel[0] - x) > .1 * size + eps
+            or abs(panel[2] - z) > .4 * size + eps or not .6 * size - eps <= y - panel[3] <= size + eps
+            or not 4.5 * size - eps <= panel[3] - panel[1] <= 7 * size + eps):
+        return False
+
+    lines = [e.bbox for e in edges if max(x, e.bbox[0]) <= min(z, e.bbox[2])
+             and max(y, e.bbox[1]) <= min(w, e.bbox[3])]
+    sides = sorted((a, b, d) for a, b, c, d in lines if abs(a - c) <= .001 + eps and d - b >= .95 * size - eps)
+    across = [(a, b, c) for a, b, c, d in lines if abs(b - d) <= .001 + eps and c - a >= .95 * (z - x) - eps]
+
+    if len(lines) != 3 or len(sides) != 2 or len(across) != 1:
+        return False
+
+    left, middle, right = across[0]
+
+    return all(abs(u - target) <= .05 * size + eps and abs((v + end) / 2 - middle) <= .05 * size + eps
+               for (u, v, end), target in zip(sides, (left, right)))
+
+
+def _block_outlines(boxes: tuple[Box, ...], strokes: tuple[Box, ...]) -> bool:
+    """여러 색 구간의 네 직선과 네 모서리를 확인하고 내부의 다른 선을 구별한다."""
+
+    tol = .001 + 1e-9
+    remaining = {b for b in strokes if b[2] - b[0] > tol or b[3] - b[1] > tol}
+    lines = tuple(remaining)
+
+    for x, y, z, w in boxes:
+        tops = [(a, c) for a, b, c, d in lines if abs(b - y) <= tol and abs(d - y) <= tol
+                and x < a < c < z and c - a > .5 * (z - x) - tol]
+        sides = [(b, d) for a, b, c, d in lines if abs(a - x) <= tol and abs(c - x) <= tol
+                 and y < b < d < w and d - b > .5 * (w - y) - tol]
+
+        if len(tops) != 1 or len(sides) != 1:
+            return False
+
+        a, c = tops[0]
+        b, d = sides[0]
+
+        if (abs(a - x - (z - c)) > tol or abs(b - y - (w - d)) > tol
+                or not .07 * (w - y) - tol <= b - y <= .2 * (w - y) + tol or abs((a - x) - (b - y)) > .1 + 1e-9):
+            return False
+
+        expected = ((a, y, c, y), (a, w, c, w), (x, b, x, d), (z, b, z, d),
+                    (x, y, a, b), (c, y, z, b), (x, d, a, w), (c, d, z, w))
+
+        for part in expected:
+            matches = {line for line in lines if all(abs(u - v) <= tol for u, v in zip(part, line))}
+
+            if not matches:
+                return False
+
+            remaining.difference_update(matches)
+
+    return bool(boxes) and not remaining
+
+
+def _panel_sides(panel: Box, edges: tuple[Edge, ...], size: float) -> tuple[float, ...]:
+    """캡슐의 구간별 가로 경계와 실제 블록의 모든 변을 대조한다."""
+
+    eps = 1e-9
+    tol = .001 + eps
+    bottom = panel[3]
+    strokes = tuple(e.bbox for e in edges if e.bbox[0] <= panel[2] and panel[0] <= e.bbox[2]
+                    and e.bbox[1] <= bottom and bottom - 4.7 * size <= e.bbox[3])
+    sides = tuple(sorted({round(x, 3) for x, y, z, w in strokes
+                          if abs(x - z) <= tol and panel[0] <= x <= panel[2]
+                          and bottom - 4.7 * size <= y <= bottom - 4 * size and w - y >= 3.5 * size - eps
+                          and abs(w - bottom + .46 * size) <= .05 * size + eps}))
+    tops = [y for x, y, z, w in strokes if abs(w - y) <= tol and z - x >= size
+            and 4.5 * size - eps <= bottom - y <= 4.7 * size + eps]
+
+    if (len(sides) not in (4, 6, 8) or not tops or max(tops) - min(tops) > tol
+            or abs(sides[0] - panel[0]) > tol or abs(sides[-1] - panel[2]) > tol
+            or any(b - a > .3 * size + eps for a, b in zip(sides[1::2], sides[2::2]))):
+        return ()
+
+    top = min(tops)
+
+    if len(sides) != 8 and abs(top - panel[1]) > tol:
+        return ()
+
+    if len(sides) == 8 and sum(panel[0] <= a <= c <= panel[2] and panel[1] <= b < top - tol
+                               for edge in edges for a, b, c, _ in (edge.bbox,)) != 4:
+        return ()
+
+    boxes = tuple((a, top, b, bottom) for a, b in zip(sides[::2], sides[1::2]))
+    body = tuple(e for e in strokes if e[1] >= top - tol or e[3] > top + tol)
+
+    return sides if _block_outlines(boxes, body) else ()
+
+
+def _capsule_blocks(
+    panel: Box, edges: tuple[Edge, ...], body: tuple[Char, ...], ticks: tuple[Char, ...], mode: str, size: float,
+) -> bool:
+    """캡슐 각 구간의 양쪽 세로선과 그 사이의 대기열·데이터 표기를 확인한다."""
+
+    sides = _panel_sides(panel, edges, size)
+
+    if (not sides or len(ticks) not in (15, 20) or (len(ticks) == 15) != (len(sides) == 4)
+            or not ticks[7].bbox[2] < sides[1] < sides[2] < ticks[8].bbox[0]):
+        return False
+
+    cells = []
+
+    for left, right in zip(sides[::2], sides[1::2]):
+        group = sorted((c for c in body if left < (c.bbox[0] + c.bbox[2]) / 2 < right),
+                       key=lambda c: (len(c.id), c.id))
+
+        if not _source_sequence(tuple(group)):
+            return False
+
+        cells.append("".join(c.text for c in group))
+
+    if sum(map(len, cells)) != len(body) or cells[0] != ("Submission" if mode == "Command" else "Completion") + " Queue Entry":
+        return False
+
+    if len(cells) == 2:
+        return cells[1] == ("Data or SGLs (if present)" if mode == "Command" else "Data (if present)")
+
+    if mode != "Command" or cells[-1] != "Undefined":
+        return False
+
+    if len(cells) == 3:
+        return cells[1] == "Additional SGLs(if present)" and panel[3] - panel[1] < 5 * size
+
+    return cells[1:3] == ["Undefined (if ICDOFF > 0)", "Data (if present)"] and panel[3] - panel[1] > 6 * size
+
+
+def _offset_pointer(panel: Box, label: tuple[Char, ...], edges: tuple[Edge, ...], size: float) -> bool:
+    """아래 캡슐에서 데이터 시작 위치를 가리키는 식과 세로 화살표를 확인한다."""
+
+    eps = 1e-9
+    tol = .001 + eps
+
+    if (not _source_sequence(label) or "".join(c.text for c in label) != "(ICDOFF * 16) + 64"
+            or any(c.rotation != 0 or not re.fullmatch(r"(?:[A-Z]{6}\+)?ArialNarrow", c.font)
+                   or not 1.1 * size - eps <= c.size <= 1.3 * size + eps
+                   or not 0 <= panel[1] - c.bbox[3] <= .25 * size + eps
+                   for c in label)):
+        return False
+
+    center = (label[0].bbox[0] + label[-1].bbox[2]) / 2
+    parts = [(x, y, z, w) for e in edges for x, y, z, w in (e.bbox,)
+             if panel[0] <= x <= z <= panel[2] and panel[1] <= y < panel[1] + 2 * size]
+    stem = [(x, w) for x, y, z, w in parts if abs(x - z) <= tol and abs(y - panel[1]) <= tol
+            and abs(x - center) <= .5 * size + eps
+            and 1.5 * size - eps <= w - y <= 1.8 * size + eps]
+
+    if len(parts) != 4 or len(stem) != 1:
+        return False
+
+    mid, end = stem[0]
+
+    for x, y, z, w in parts:
+        if (abs(y - w) > tol or not x < mid < z or abs(x + z - 2 * mid) > tol
+                or not .4 * size - eps <= z - x <= .6 * size + eps):
+            continue
+
+        if not 0 <= end - y <= .1 * size + eps:
+            continue
+
+        return any(.7 * size - eps <= tip - y <= .8 * size + eps and any(
+            all(abs(u - v) <= tol for u, v in zip(part, (x, y, mid, tip))) for part in parts)
+            for a, b, c, tip in parts if abs(a - mid) <= tol and abs(b - y) <= tol and abs(c - z) <= tol)
+
+    return False
+
+
+def _capsule_labels(
+    panel: Box, ruler: Box, chars: tuple[Char, ...], mode: str, extended: bool, edges: tuple[Edge, ...],
+) -> bool:
+    """캡슐의 양끝 바이트 번호와 경계, 대기열 이름과 아래쪽 크기 표기를 확인한다."""
+
+    size = ruler[3] - ruler[1]
+    bottom = panel[3]
+    scale, body, legend = [], [], []
+
+    for c in chars:
+        center = (c.bbox[1] + c.bbox[3]) / 2
+        x = (c.bbox[0] + c.bbox[2]) / 2
+
+        if (c.rotation != 0 or not re.fullmatch(r"(?:[A-Z]{6}\+)?ArialNarrow(?:-Italic)?", c.font)
+                or not 1.1 * size - 1e-9 <= c.size <= 1.3 * size + 1e-9):
+            return False
+
+        if bottom - 6.6 * size <= center < bottom - 4.7 * size and panel[0] - 2 * size < x < panel[2] + 2 * size:
+            scale.append(c)
+        elif bottom - 4.7 * size <= center <= bottom and panel[0] < x < panel[2]:
+            body.append(c)
+        elif ruler[3] < center < ruler[3] + size and panel[0] < x < panel[2]:
+            legend.append(c)
+        else:
+            return False
+
+    ordered = sorted(scale, key=lambda c: c.bbox[0])
+    raw = "".join(c.text for c in ordered)
+    bounds = "6364" if mode == "Command" else "1516"
+    tail = "(M-1)(N-1)" if extended else "(N-1)"
+
+    if raw != "Byte 0" + bounds + tail or len(ordered) != len(raw):
+        return False
+
+    gap = ordered[8].bbox[0] - ordered[7].bbox[2]
+    title = "".join(c.text for c in sorted(legend, key=lambda c: c.bbox[0]))
+    ranges = ((0, 6), (6, 10), (10, 15), (15, 20)) if extended else ((0, 6), (6, 10), (10, 15))
+
+    return (.5 * size - 1e-9 <= gap <= size + 1e-9 and title == f"{mode} Capsule of Size N Bytes"
+            and _source_sequence(tuple(sorted(legend, key=lambda c: c.bbox[0])))
+            and all(_source_sequence(tuple(ordered[a:b])) for a, b in ranges)
+            and _capsule_blocks(panel, edges, tuple(body), tuple(ordered), mode, size))
+
+
+def _capsule_bounds(
+    caption: Line, boxes: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> Box | None:
+    """번호와 이름이 맞는 한두 개의 캡슐 도해를 바이트 눈금부터 설명까지 묶는다."""
+
+    match = re.fullmatch(r"Figure [0-9]+: (Command|Response) Capsule(?: Format)?", caption.text.strip())
+    double = re.fullmatch(r"Figure [0-9]+: Data and SGL Locations within a Command Capsule", caption.text.strip())
+
+    if (not match and not double or len(boxes) != (4 if double else 2) or not chars or caption.rotation != 0
+            or any(not _dimension_span(a, b, edges) for a, b in zip(boxes[::2], boxes[1::2]))):
+        return None
+
+    mode = match[1] if match else "Command"
+    size = boxes[1][3] - boxes[1][1]
+    first = tuple(c for c in chars if c.bbox[1] < boxes[1][3] + 1.5 * size)
+
+    if not _capsule_labels(boxes[0], boxes[1], first, mode, bool(double), edges):
+        return None
+
+    if double:
+        second = tuple(c for c in chars if c.bbox[1] >= boxes[1][3] + 1.5 * size)
+        arrow = sorted((c for c in second if c.bbox[1] < boxes[2][1]), key=lambda c: c.bbox[0])
+        lower = tuple(c for c in second if c.bbox[1] >= boxes[2][1])
+
+        if (abs(boxes[2][0] - boxes[0][0]) > .1 * size + 1e-9
+                or not _offset_pointer(boxes[2], tuple(arrow), edges, size)
+                or not _capsule_labels(boxes[2], boxes[3], lower, mode, True, edges)):
+            return None
+    elif len(chars) != len(first):
+        return None
+
+    left = min([b[0] for b in boxes] + [c.bbox[0] for c in chars])
+    right = max([b[2] for b in boxes] + [c.bbox[2] for c in chars])
+    top, bottom = min(c.bbox[1] for c in chars), max(c.bbox[3] for c in chars)
+
+    if not 0 < top - caption.bbox[3] <= 3 * caption.size + 1e-9 or not left < caption.bbox[0] < caption.bbox[2] < right:
+        return None
+
+    if any(a <= right and left <= c and b <= bottom and d >= caption.bbox[3] and not any(
+        x <= a and y <= b and c <= z and d <= w for x, y, z, w in boxes
+    ) for edge in edges for a, b, c, d in (edge.bbox,)):
+        return None
+
+    return left, top, right, bottom
+
+
 def _legend_bounds(figure: Box, cells: tuple[Box, ...], lines: tuple[Line, ...]) -> Box | None:
     """그림 오른쪽에서 선 표본과 한 줄 설명이 짝을 이루는 범례를 확인한다."""
 
@@ -4540,6 +4805,46 @@ def compose_document(
                 if changed:
                     break
 
+        # 치수선까지 별도 도해로 나뉜 캡슐은 같은 캡션 아래의 모든 블록을 함께 확인한다.
+        for caption in captions:
+            if (table_failed or len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
+                    or "Capsule" not in caption["lines"][0].text):
+                continue
+
+            title = caption["lines"][0]
+            count = 4 if "Data and SGL Locations" in title.text else 2
+            members = sorted((r for r in regions if r["bbox"][1] > title.bbox[3]), key=lambda r: r["bbox"][1])[:count]
+
+            if len(members) != count or any(
+                r["kind"] != "figure" or not r["unknown"] or len(r["candidates"]) != 1
+                or not r["candidates"][0].get("edges") or r["candidates"][0].get("image_ids") for r in members
+            ):
+                continue
+
+            boxes = tuple(r["bbox"] for r in members)
+            limit = boxes[-1][3] + 1.5 * title.size
+            lines = tuple(line for line in original_lines if line.text.strip() and title.bbox[3] < line.bbox[1] < limit)
+
+            if not lines or any(line.caption or line.rotation != 0 or not excluded_ids.isdisjoint(line.fragment.char_ids)
+                                for line in lines):
+                continue
+
+            native = tuple(c for line in lines for c in line.chars)
+            area = _capsule_bounds(title, boxes, native, page.edges)
+
+            if area is None or any(
+                max(area[0], b[0]) < min(area[2], b[2]) and max(title.bbox[3], b[1]) < min(area[3], b[3])
+                for b in [r["bbox"] for r in regions if r not in members]
+                + [s.anchor.bbox for s in section_records if s.anchor.page == page.number]
+                + [line.bbox for line in original_lines if line.text.strip() and line not in lines and line.id != title.id]
+            ):
+                continue
+
+            regions = [r for r in regions if r not in members]
+            regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
+                            "parent": None, "samples": boxes, "diagram_caption": title.id,
+                            "candidates": [c for member in members for c in member["candidates"]]})
+
         # 원래 표와 다른 영역의 충돌을 먼저 처리한 뒤 한 후보 안에서만 중첩 표를 나눈다.
         for region in tuple(regions):
             if (table_failed or region["kind"] != "table" or region["unknown"] or region["uncertain"]
@@ -4712,7 +5017,10 @@ def compose_document(
                     all((char.bbox[1] + char.bbox[3]) / 2 < b[1] for char in caption_chars)
                     or all((char.bbox[1] + char.bbox[3]) / 2 > b[3] for char in caption_chars))
 
-                if gap < -3 or gap < 0 and not outside or gap > 1.5 * max(line.size for line in caption["lines"]) or overlap < .5 * min(a[2] - a[0], b[2] - b[0]):
+                distance_limit = 3 if region.get("diagram_caption") in caption_ids else 1.5
+
+                if (gap < -3 or gap < 0 and not outside or gap > distance_limit * max(line.size for line in caption["lines"])
+                        or overlap < .5 * min(a[2] - a[0], b[2] - b[0])):
                     continue
 
                 gap_top, gap_bottom = (a[3], b[1]) if a[3] <= b[1] else (b[3], a[1])
