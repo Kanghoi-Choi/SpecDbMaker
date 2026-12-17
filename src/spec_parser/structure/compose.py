@@ -1338,7 +1338,7 @@ def _numbered_example(intro: Element, items: tuple[Element, ...], figure: Elemen
     for position, item in enumerate(items, 1):
         if (item.kind != "list" or item.section_id != intro.section_id or item.ownership != "section" or item.uncertain
                 or item.content.marker != f"{position}." or not item.content.text.startswith(f"{position}. ")
-                or not item.content.text.rstrip().endswith(".") or not re.search(r"[A-Za-z0-9]", item.content.text[3:-1])
+                or not item.content.text.rstrip().endswith(".") or not re.search(r"[A-Za-z]{2,}", item.content.text[3:-1])
                 or abs(item.fragments[0].bbox[0] - items[0].fragments[0].bbox[0]) > 3):
             return False
 
