@@ -1096,8 +1096,8 @@ def _cut_spaces(text: str, maps: tuple[TextMap, ...], cuts: set[int]) -> tuple[s
     return "".join(c for i, c in enumerate(text) if i not in cuts), tuple(remaining)
 
 
-def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]]) -> Line:
-    """본문의 코드 배경과 맞닿은 문장부호 사이에서 배경 여백이 만든 공백을 뺀다."""
+def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]], in_cell: bool = False) -> Line:
+    """코드 배경과 맞닿은 문장부호 사이에서 배경 여백이 만든 공백을 뺀다."""
 
     if line.rotation != 0 or line.caption or not line.chars or any(len(c.text) != 1 for c in line.chars):
         return line
@@ -1129,7 +1129,8 @@ def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]]) -> Line
             continue
 
         # 여는 부호 다음에는 배경 바깥에 미세한 간격이 더해질 수 있다.
-        opening = (mark is a and 0 <= delta <= .01 * mark.size + 1e-9
+        tolerance = min(.09, .012 * mark.size) if in_cell else .01 * mark.size
+        opening = (mark is a and 0 <= delta <= tolerance + 1e-9
                    and abs(b.bbox[0] - owned[b.id][0] - .4 * b.size) <= .001 + 1e-9)
 
         if ((abs(delta) <= .001 + 1e-9 or opening) and re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", code.font)
@@ -3039,6 +3040,7 @@ def compose_document(
         inspected_body_edges = set()
         inline_edge_indices = set()
         inline_backgrounds = []
+        cell_backgrounds = []
         inline_rows = []
 
         for edge_index, edge in enumerate(page.edges):
@@ -3169,6 +3171,10 @@ def compose_document(
             )):
                 if containing_cells:
                     corner_edges.update(item.bbox for item in small_corners)
+
+                    if all(re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", char.font) for char in native):
+                        cell_backgrounds.append((box, {char.id for char in native}))
+
                     continue
 
                 if any(index not in component_indices and other.orientation == "other"
@@ -4069,6 +4075,7 @@ def compose_document(
 
                 for cell_index, cell in enumerate(region["grid"]):
                     chars = tuple(assignments[cell_index])
+                    cell_bold = sum("bold" in char.font.lower() for char in chars) * 2 > len(chars)
                     cell_lines = lines_by_cell[cell_index]
                     rotations = {char.rotation for char in chars}
                     child_ids = tuple(child["id"] for child in child_regions
@@ -4102,6 +4109,18 @@ def compose_document(
                             cell_lines = _region_identifier_lines(cell_lines)
 
                         formatted = _script_cell(page.number, chars) if simple and mark is None and region.get("scripted") else None
+
+                        # 세로로 합친 칸도 같은 열 안에서 확인한 코드 배경은 대조할 수 있다.
+                        if (cell_backgrounds and not table_failed and not region["uncertain"]
+                                and cell["row"] > 0 and not cell_bold
+                                and cell["colspan"] == 1 and not child_ids and region["parent"] is None
+                                and mark is None and formatted is None and rotations == {0}):
+                            bounds = cell["bbox"]
+                            backgrounds = [(area, ids) for area, ids in cell_backgrounds
+                                           if bounds[0] - 3 <= area[0] and bounds[1] - 3 <= area[1]
+                                           and area[2] <= bounds[2] + 3 and area[3] <= bounds[3] + 3]
+                            cell_lines = tuple(_inline_spacing(line, backgrounds, in_cell=True) for line in cell_lines)
+
                         run = formatted or _join_content(cell_lines, forms)
                         cell_fragments, cell_text, cell_maps = run.fragments, run.text, run.maps
 
@@ -4114,7 +4133,7 @@ def compose_document(
                                       cell_text, child_ids, cell_fragments, cell_maps))
 
                     if chars:
-                        row_bold.setdefault(cell["row"], []).append(sum("bold" in char.font.lower() for char in chars) * 2 > len(chars))
+                        row_bold.setdefault(cell["row"], []).append(cell_bold)
 
                 header_rows = []
 
