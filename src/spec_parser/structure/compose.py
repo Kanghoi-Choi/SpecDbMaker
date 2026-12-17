@@ -1182,6 +1182,66 @@ def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
     return TextRun(text, run.fragments, maps)
 
 
+def _inline_flow(
+    previous: Line, following: Line, width: float, backgrounds: list[tuple[Box, set[str]]], edges: tuple[Edge, ...],
+) -> bool:
+    """이어지는 행이 코드 배경 안쪽에서 시작하면 배경 왼쪽을 기준으로 문장을 대조한다."""
+
+    eps = 1e-9
+
+    if (previous.rotation != 0 or following.rotation != 0 or previous.bold or following.bold
+            or previous.caption or following.caption or not previous.chars or not following.chars
+            or previous.bbox[2] - previous.bbox[0] < .55 * width - eps or previous.bbox[2] < .68 * width - eps
+            or not re.search(r"[a-z]$", previous.text) or not re.match(r"[A-Z]", following.text)):
+        return False
+
+    last, first = previous.chars[-1], following.chars[0]
+    size = last.size
+
+    if (not re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", last.font)
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", first.font)
+            or not .75 * size - eps <= first.size <= .95 * size + eps
+            or not -eps <= following.bbox[1] - previous.bbox[3] <= .65 * size + eps
+            or not _source_sequence((last, first))):
+        return False
+
+    # 글자보다 위아래로 돌출한 배경까지 포함하여 실제 두 행 사이의 선을 검사한다.
+    bottom = max([previous.bbox[3]] + [b[3] for b, ids in backgrounds if ids.issubset(previous.fragment.char_ids)])
+    top = min([following.bbox[1]] + [b[1] for b, ids in backgrounds if ids.issubset(following.fragment.char_ids)])
+
+    if (top <= bottom or any(bottom < e.bbox[3] and e.bbox[1] < top and previous.bbox[0] < e.bbox[2]
+                            and e.bbox[0] < min(previous.bbox[2], following.bbox[2]) for e in edges)):
+        return False
+
+    # 틈에 닿는 가로선도 확인하되 코드 배경 자체의 윗변과 아랫변은 허용한다.
+    if any(e.orientation == "h" and bottom <= e.bbox[1] <= top and previous.bbox[0] < e.bbox[2]
+           and e.bbox[0] < min(previous.bbox[2], following.bbox[2]) and not any(
+               b[0] <= e.bbox[0] and e.bbox[2] <= b[2] and e.bbox[1] in (b[1], b[3])
+               for b, ids in backgrounds if ids.issubset(previous.fragment.char_ids) or ids.issubset(following.fragment.char_ids)
+           ) for e in edges):
+        return False
+
+    for box, ids in backgrounds:
+        if (first.id not in ids or abs(box[0] - previous.bbox[0]) > .001 + eps
+                or abs(first.bbox[0] - box[0] - .4 * first.size) > .001 + eps):
+            continue
+
+        # 배경의 ID는 공백을 세지 않는다. 원문 순서는 명칭 안의 실제 공백을 포함하여 대조한다.
+        end = 1 + max(i for i, c in enumerate(following.chars) if c.id in ids)
+        code = following.chars[:end]
+
+        if (end < len(following.chars) and {c.id for c in code if c.text != " "} == ids
+                and _source_sequence(following.chars[:end + 1]) and following.chars[end].font == last.font
+                and abs(following.chars[end].size - size) <= .01 + eps
+                and all(c.rotation == 0 and c.font == first.font and len(c.text) == 1
+                        and abs(c.size - first.size) <= .01 + eps for c in code)
+                and re.fullmatch(r"[A-Z][A-Za-z0-9_]+(?:(?: | ?= ?)[A-Z][A-Za-z0-9_]+)?",
+                                 "".join(c.text for c in code))):
+            return True
+
+    return False
+
+
 def _flow_continues(
     previous: Line, following: Line, width: float, marker: str | None, roman: bool = False,
 ) -> bool:
@@ -4583,6 +4643,11 @@ def compose_document(
                                 ))
                             ) for box in limits
                         )
+
+                    if (not ordinary and inline_backgrounds and item["kind"] == previous["kind"] == "paragraph"
+                            and not item["column"] and not previous["column"] and b[0] - a[0] > 3
+                            and _inline_flow(previous_line, line, page.width, inline_backgrounds, page.edges)):
+                        ordinary = True
 
                     if margin > .3 * size and line.text.strip() and (
                         head["kind"] == "list" or head["line"].id in paragraph_starts

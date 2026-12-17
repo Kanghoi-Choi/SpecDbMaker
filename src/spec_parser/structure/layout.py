@@ -167,6 +167,26 @@ def _margin_chain(lines: tuple[Line, ...], confirmed: set[str], failures: set[in
     return result
 
 
+def _article_clause(line: Line, page_size: float) -> bool:
+    """표 글자가 작은 쪽에서 관사 A로 시작하는 요청자·응답자 문장을 확인한다."""
+
+    if line.bold or line.size > 1.25 * page_size or line.rotation != 0:
+        return False
+
+    prefix = re.match(
+        r"A (?:Requester|Responder) (?:shall|should|may|can|must|will|intending to) [a-z]", line.fragment.raw_text
+    )
+
+    if not prefix or not line.text.startswith(prefix[0]):
+        return False
+
+    chars = line.chars[:prefix.end()]
+
+    return (len(chars) == prefix.end() and "".join(c.text for c in chars) == prefix[0]
+            and all(c.rotation == 0 and abs(c.size - line.size) <= .01 + 1e-9 and c.font == chars[0].font
+                    and "bold" not in c.font.casefold() for c in chars))
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -510,6 +530,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
     previous_toc = None
     toc_entries = []
+    article_titles = set()
     toc_pattern = re.compile(r"^(\d+(?:\.\d+)*)\s+(.+?)\s*(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$", re.I)
     list_pattern = re.compile(r"^(Figure|Table)\s+\S+.*?(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$", re.I)
 
@@ -558,7 +579,13 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
         if category == "sections":
             for line in lines:
-                match = toc_pattern.fullmatch(" ".join(unicodedata.normalize("NFC", line.text).split()))
+                normalized = " ".join(unicodedata.normalize("NFC", line.text).split())
+                match = toc_pattern.fullmatch(normalized)
+
+                # 영문자 번호의 목차는 제목 보호에만 이용한다.
+                if line.rotation == 0 and normalized.startswith("A "):
+                    article_titles.add(normalized)
+                    article_titles.add(re.sub(r"(?:\s*(?:[.…]\s*)+|\s+)(?:\d+|[ivxlcdm]+)$", "", normalized, flags=re.I))
 
                 if line.rotation == 0 and match is not None:
                     toc_entries.append((match[1], match[2], match[3]))
@@ -591,8 +618,10 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             if match is not None or caption_pattern.fullmatch(normalized) is not None:
                 protected.add(line.id)
 
-            if match is not None and not quantity_label and (line.bold or page_size is not None and line.size >= page_size + 1):
-                hints.append(Hint(match[1], match[2], line.id, page.number, "body"))
+            body = (match is not None and not quantity_label
+                    and (line.bold or page_size is not None and line.size >= page_size + 1))
+            article = (body and match[1] == "A" and normalized not in article_titles and page_size is not None
+                       and _article_clause(line, page_size))
 
             for outline_index, outline in enumerate(source.outline):
                 if outline.page != page.number or outline.number is None:
@@ -607,6 +636,10 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                     hints.append(hint)
                     outline_edges.append((outline_index, line.id, hint))
                     protected.add(line.id)
+                    article = False
+
+            if body and not article:
+                hints.append(Hint(match[1], match[2], line.id, page.number, "body"))
 
         remaining_edges = list(outline_edges)
 

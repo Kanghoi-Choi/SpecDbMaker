@@ -64,6 +64,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 03 `spec_parser.structure.layout._shifted_margins` | 함수 | 앞부분에서 함께 이동한 머리말과 꼬리말을 확인한다. | [03-_shifted_margins/design.md](03-_shifted_margins/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 04 `spec_parser.structure.layout._margin_chain` | 함수 | 여러 쪽에 걸친 두 확정 구간 사이의 여백 번호를 대조한다. | [04-_margin_chain/design.md](04-_margin_chain/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 05 `spec_parser.structure.layout._margin_font` | 함수 | 여백 숫자의 서체를 비교하고 부분 글꼴 이름을 대조한다. | [05-_margin_font/design.md](05-_margin_font/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 06 `spec_parser.structure.layout._article_clause` | 함수 | 크기만으로 제목처럼 보이는 영문 요청자·응답자 문장을 식별한다. | [06-_article_clause/design.md](06-_article_clause/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

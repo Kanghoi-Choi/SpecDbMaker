@@ -38,6 +38,7 @@
 - [../02-_embedded_title/design.md](../02-_embedded_title/design.md)에서 같은 문자열이 표나 문장 안에 놓였는지 판정한다.
 - [../03-_shifted_margins/design.md](../03-_shifted_margins/design.md)에서 본문과 가로 위치가 다른 반복 여백을 찾는다.
 - [../04-_margin_chain/design.md](../04-_margin_chain/design.md)에서 앞뒤 쪽의 기존 번호와 이어지는 여백 숫자를 대조한다.
+- [../06-_article_clause/design.md](../06-_article_clause/design.md)에서 크기만으로 제목처럼 보이는 영문 요청자·응답자 문장을 식별한다.
 
 - [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md): 필수 지적 값·대상 정렬·ID 계산.
 
@@ -116,6 +117,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 | [../03-_shifted_margins/design.md](../03-_shifted_margins/design.md) | 제목·고지문과 여백 근거를 확인한다. | 구현·개별 검증 | 연결 검증 전 |
 | [../04-_margin_chain/design.md](../04-_margin_chain/design.md) | 여러 쪽에 걸친 두 확정 구간 사이의 여백 번호를 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../04-_margin_chain/design.md](../04-_margin_chain/design.md) | 새 여백 번호와 기존 본문 및 미확정 근거를 대조한다. | 구현·개별 검증 | 연결 검증 전 |
+| [../06-_article_clause/design.md](../06-_article_clause/design.md) | 크기만으로 제목처럼 보이는 영문 요청자·응답자 문장을 식별한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../06-_article_clause/design.md](../06-_article_clause/design.md) | 관사와 목차·북마크가 뒷받침하는 제목을 대조한다. | 구현·개별 검증 | 연결 검증 전 |
 | [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md) | 필수 지적 값·대상 정렬·ID 계산 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 상세 동작
@@ -145,6 +148,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 9. 위쪽 25%의 줄을 N(text).casefold()로 비교한다. contents/table of contents는 섹션 목차, table of figures/list of figures/figures 또는 table of tables/list of tables/tables는 표·그림 목록이다. 위 명시적 표식이 없더라도 printed_label이 로마숫자 문자열이고, 남은 비공백 rotation=0 줄 중 같은 종류의 목차 항목식에 맞는 줄이3개 이상이면서80% 이상이면 그 종류의 목차 시작으로 분류한다. 섹션 항목과 그림·표 목록 항목의 비율은 따로 계산하고, 목록에서 섹션 Hint를 만들지 않는다. 인쇄 번호가 없거나 아라비아 숫자, 항목3개 미만·80% 미만·점 리더가 없는 일반 순번 본문은 이 시작 조건에 해당하지 않는다. 다음 쪽은 직전 쪽이 이 분류이고, 아래 항목식에 맞는 줄이 3개 이상일 때 같은 분류를 잇는다. 섹션 항목식은 `^(\d+(?:\.\d+)*)\s+(.+?)\s*(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$`, 목록 항목식은 `^(Figure|Table)\s+\S+.*?(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$`이며 대소문자를 구분하지 않는다. 섹션 목차의 섹션 항목만 Hint(source="toc")로 만든다. 그 밖의 목록 항목에서 섹션 번호를 만들지 않는다. 해당 페이지의 줄은 reason=toc로 보존하고 lines·table_candidates·image_boxes·edges는 빈 배열로 반환한다. 인쇄 페이지를 물리 페이지로 간주하지 않는다.
    목차 항목의 인쇄 페이지 문자열은 문서의 printed_label과 정확히 비교한다. 유일하게 대응하는 물리 페이지의 동일 번호·N(제목) 본문 줄이 하나일 때만 그 page·line_id를 가진 source="toc" Hint를 만든다. 본문 줄은 번호·제목 정규식 또는 해당 줄의 body/outline 단서로 대응한다. 인쇄 페이지나 본문 줄의 대응이 없거나 여러 개면 목차 제외 원문만 보존하고 Hint를 만들지 않는다. 본문·outline 단서 구성 뒤 이 대응을 계산하고 캡션 후보 판독 전에 반영한다.
 10. 남은 rotation=0 줄에서 rules.heading_pattern과 일치하고 bold=true 또는 size≥페이지의 rotation=0 문자 size 중앙값+1이면 body Hint다. 단, N(text)가 대소문자 무관하게 `\d+\s+(?:bits?|bytes?)` 전체와 일치하는 단순 길이·용량 표기는 자동 body Hint에서 제외한다. 같은 페이지의 명시적 outline 번호·제목과 N(text)가 일치하는 줄은 이 표기 여부와 관계없이 outline Hint다. 제목 비교는 대소문자·구두점을 유지한다.
+   - 번호 A가 [../06-_article_clause/design.md](../06-_article_clause/design.md)에서 확인한 요청자·응답자 문장의 관사이면 크기만으로 body 단서를 만들지 않는다. 섹션 목차에서 N을 적용한 수평 줄이 A와 한 칸으로 시작하면 전체 문구와, 끝의 점·말줄임표·공백 뒤 아라비아 또는 로마 숫자 쪽 번호를 뺀 문구를 모두 비교한다. 둘 중 하나가 같으면 기존 단서를 보존한다. 해당 쪽에서 기존 조건으로 번호가 있는 북마크 단서가 만들어지는 경우에도 보존한다. 기존 목차·북마크 단서와 캡션의 판정 조건은 바꾸지 않는다.
 11. 번호가 이미지로만 남아 있는 경우도 찾기 위해 같은 페이지의 번호 있는 북마크와 N(줄 내용)이 N(제목)만으로 일치해도 outline 단서를 만든다. 번호 없는 북마크로는 단서를 만들지 않으며 이미지에서 문자나 번호를 읽지 않는다.
    - 북마크와 줄의 대응을 연결 성분별로 확인한다. 북마크 하나와 두 줄만 연결되고 문서 전체에서 그 번호의 북마크가 유일한 경우에만 아래 검사를 한다.
    - 그 페이지에서 같은 번호의 body 단서가 정확히 하나이고 제목이 N(북마크 제목)과 같아야 한다. 해당 줄은 두 후보 중 하나이며 굵은 글꼴이고 표·이미지와 양의 면적으로 겹치지 않아야 한다.
@@ -187,6 +191,7 @@ rotation=0 문자가 없는 페이지는 본문 제목·페이지 번호·여백
 | layout_source-09 11단계 다중 대응 | 북마크 한 개에 같은 제목 줄 2개 | HEADING_AMBIGUOUS, 단일 위치로 임의 확정하지 않음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout-outline-context | 같은 쪽의 굵은 번호 제목과 단일 표 셀·문장 중간의 동명 식별자 | 번호 제목에만 outline 유지. 실제 표와 문장에는 모든 문자를 보존한다. | Opal 10·36·66·78쪽의 셀·문장·소속과 변경 전후의 원문 문자 ID를 대조한다. |
 | layout-outline-guard | 서로 다른 번호, 반복 북마크, 같은 번호의 본문 제목 둘, 약한 글꼴, 이미지·영역 충돌, 후보 셋, 캡션·단독 문자열·이후 목차로 지지되는 보통체 이웃 제목 | 기존 후보와 충돌 지적을 모두 유지한다. | 후보의 순서·글꼴·위치·개수와 번호의 유일성을 각각 바꿔 비교한다. |
+| layout-article | 크기 차이가 큰 표의 전후에 이어지는 영문 요청·응답 문단과 같은 문구의 제목 | 명시적인 제목과 부록을 보존하고 관사로 시작하는 문장만 본문에 둔다. | SPDM의 35·40·82·83·87쪽 제목 단서와 나머지 6종 및 목차·북마크·서체 반례를 대조한다. |
 | layout_source-10 12단계 번호 캡션 | 굵은 "Figure 2: Acronym definitions"·"Table 01 Global Terminology" | caption=true, K=(figure,2)·(table,01), 원문 표기 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-11 12단계 본문 참조 | 보통 글씨 "Table 31 specifies the interactions ..." | K는 있어도 caption=false, 본문 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-12 12단계 번호 없는 캡션 | 섹션 제목이 아닌 굵은 "Generic SPDM message field definitions" | caption=true, K=null, 아직 role=content이며 번호 생성 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
