@@ -62,6 +62,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 01 `spec_parser.structure.layout.layout_source` | 함수 | 원문 문자에서 줄·캡션 후보·제외 근거·제목 단서를 구성한다. | [01-layout_source/design.md](01-layout_source/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 02 `spec_parser.structure.layout._embedded_title` | 함수 | 번호 없는 제목 후보가 표 셀이나 문장 안에 놓였는지 판정한다. | [02-_embedded_title/design.md](02-_embedded_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 03 `spec_parser.structure.layout._shifted_margins` | 함수 | 앞부분에서 함께 이동한 머리말과 꼬리말을 확인한다. | [03-_shifted_margins/design.md](03-_shifted_margins/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 04 `spec_parser.structure.layout._margin_chain` | 함수 | 여러 쪽에 걸친 두 확정 구간 사이의 여백 번호를 대조한다. | [04-_margin_chain/design.md](04-_margin_chain/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

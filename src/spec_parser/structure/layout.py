@@ -115,6 +115,46 @@ def _shifted_margins(pages: tuple[Page, ...], lines: dict[int, tuple[Line, ...]]
     return shifted
 
 
+def _margin_chain(lines: tuple[Line, ...], confirmed: set[str], failures: set[int]) -> set[str]:
+    """서로 다른 쪽의 확정 번호 사이를 채우는 동일한 왼쪽 여백 번호만 찾는다."""
+
+    result = set()
+    anchors = [i for i, line in enumerate(lines) if line.id in confirmed]
+
+    for left, right in zip(anchors, anchors[1:]):
+        if right == left + 1 or left < 2 or right + 2 >= len(lines):
+            continue
+
+        a, b = lines[left], lines[right]
+        block = lines[left - 2:right + 3]
+
+        if (a.fragment.page >= b.fragment.page or b.fragment.page - a.fragment.page > 6
+                or any(page in failures for page in range(a.fragment.page, b.fragment.page + 1))
+                or any(line.id not in confirmed for line in block[:3] + block[-3:])
+                or any(line.fragment.page != a.fragment.page for line in block[:3])
+                or any(line.fragment.page != b.fragment.page for line in block[-3:])):
+            continue
+
+        if (not re.fullmatch(r"[1-9][0-9]{0,5}", block[0].text) or not a.chars
+                or any(line.text != str(int(block[0].text) + i) for i, line in enumerate(block))
+                or any(x.fragment.page == y.fragment.page and x.bbox[3] > y.bbox[1]
+                       for x, y in zip(block, block[1:]))):
+            continue
+
+        family = re.sub(r"[-,]?bold(?=mt$|$)", "", a.chars[0].font.casefold())
+
+        if (not family or max(line.bbox[0] for line in block) - min(line.bbox[0] for line in block) > 3
+                or any(line.rotation != 0 or line.fragment.raw_text != line.text or not line.chars
+                       or any(c.rotation != 0 or abs(c.size - a.size) > .01
+                              or re.sub(r"[-,]?bold(?=mt$|$)", "", c.font.casefold()) != family for c in line.chars)
+                       for line in block)):
+            continue
+
+        result.update(line.id for line in lines[left + 1:right])
+
+    return result
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -272,6 +312,9 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                          for parity in (0, 1)}
     stages = []
     drafts = []
+    margin_pool = []
+    confirmed_numbers = set()
+    pending_numbers = []
 
     for page in source.pages:
         excluded = {}
@@ -420,13 +463,38 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             rejected = [line for line in margin_candidates if line.id not in margin_ids]
 
             if rejected:
-                drafts.append(("MARGIN_NUMBER_AMBIGUOUS", rejected, ()))
+                pending_numbers.append(rejected)
+
+            margin_pool.extend(sorted((line for line in numeric_margin_lines if line.bbox[2] <= .1 * page.width),
+                                      key=lambda line: (line.bbox[1], line.bbox[0], line.id)))
+            confirmed_numbers.update(margin_ids)
 
         remaining = [line for line in remaining if line.id not in margin_ids]
         stages.append({"page": page, "lines": remaining, "excluded": excluded,
                        "printed_label": printed_label, "margin_numbers": tuple(
                            line.fragment for line in margin_candidates if line.id in margin_ids),
                        "toc": None, "hints": []})
+
+    # 한 쪽에 단독 번호가 한두 개뿐이어도 양쪽의 연속 구간과 연결될 수 있다.
+    if margin_pool or pending_numbers:
+        failures = {p.number for p in source.pages if p.failed}
+        failures.update(t["page"] for issue in source.issues if issue.code == "TABLE_CANDIDATE_FAILED"
+                        for t in issue.targets if "page" in t)
+        recovered = _margin_chain(tuple(margin_pool), confirmed_numbers, failures)
+
+        for stage in stages:
+            extra = [line.fragment for line in stage["lines"] if line.id in recovered]
+
+            if extra:
+                stage["lines"] = [line for line in stage["lines"] if line.id not in recovered]
+                stage["margin_numbers"] = tuple(sorted((*stage["margin_numbers"], *extra),
+                                                       key=lambda f: (f.bbox[1], f.bbox[0], f.char_ids)))
+
+        for rejected in pending_numbers:
+            unresolved = [line for line in rejected if line.id not in recovered]
+
+            if unresolved:
+                drafts.append(("MARGIN_NUMBER_AMBIGUOUS", unresolved, ()))
 
     previous_toc = None
     toc_entries = []

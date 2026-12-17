@@ -37,6 +37,7 @@
 - [../../05-text/01-build_lines/design.md](../../05-text/01-build_lines/design.md): 방향별 줄·읽기 좌표.
 - [../02-_embedded_title/design.md](../02-_embedded_title/design.md)에서 같은 문자열이 표나 문장 안에 놓였는지 판정한다.
 - [../03-_shifted_margins/design.md](../03-_shifted_margins/design.md)에서 본문과 가로 위치가 다른 반복 여백을 찾는다.
+- [../04-_margin_chain/design.md](../04-_margin_chain/design.md)에서 앞뒤 쪽의 기존 번호와 이어지는 여백 숫자를 대조한다.
 
 - [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md): 필수 지적 값·대상 정렬·ID 계산.
 
@@ -113,6 +114,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 | [../02-_embedded_title/design.md](../02-_embedded_title/design.md) | 동일 페이지의 실제 후보 대조 | 구현·개별 검증 | 연결 검증 전 |
 | [../03-_shifted_margins/design.md](../03-_shifted_margins/design.md) | 로마 번호 쪽과 그 뒤의 반복 위치를 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../03-_shifted_margins/design.md](../03-_shifted_margins/design.md) | 제목·고지문과 여백 근거를 확인한다. | 구현·개별 검증 | 연결 검증 전 |
+| [../04-_margin_chain/design.md](../04-_margin_chain/design.md) | 여러 쪽에 걸친 두 확정 구간 사이의 여백 번호를 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../04-_margin_chain/design.md](../04-_margin_chain/design.md) | 새 여백 번호와 기존 본문 및 미확정 근거를 대조한다. | 구현·개별 검증 | 연결 검증 전 |
 | [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md) | 필수 지적 값·대상 정렬·ID 계산 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 상세 동작
@@ -137,6 +140,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
    - 별도로 [../03-_shifted_margins/design.md](../03-_shifted_margins/design.md)에 전체 쪽과 제외 전 줄, 전체 기준의 최소 쪽 수를 전달한다. 로마 번호가 있는 앞부분에서 함께 이동한 것으로 확인한 줄 ID는 위와 동일한 위치 기준으로 header 또는 footer에 넣는다. 일반 판정과 겹쳐도 원문 조각은 한 번만 기록한다.
 7. 공백을 하나로 정리한 text가 `\d+|[ivxlcdmIVXLCDM]+` 전체에 해당하며 bbox.bottom≥0.95H인 줄, 또는 6단계에서 footer로 확정한 같은 형식의 줄을 인쇄 페이지 후보로 삼는다. 6단계의 확정 footer에 대해서는 끝부분의 대소문자 무관 `(?:^|\s)Page\s+(\d+|[ivxlcdmIVXLCDM]+)$`도 허용하고 캡처한 원래 문자열을 값으로 쓴다. 아직 반복 footer로 확정되지 않은 경우에도 bbox.bottom≥0.93H이고 정리한 text 전체가 대소문자 무관 `Page\s+(\d+|[ivxlcdmIVXLCDM]+)`이면 명시적 인쇄 번호로 허용한다. 숫자만 있는 줄의 영역은 이 예외로 넓히지 않는다. 날짜·개정·저작권 문구와 Page 뒤의 추가 문구, 반복 footer가 아닌 일반 문장의 끝에 Page 번호가 있는 경우는 이 형식이 아니다. 후보 줄의 문자 중심이 표 후보나 이미지 bbox 안에 하나라도 있으면 제외한다. 후보가 정확히 하나면 printed_label로 보존하고 원래 전체 줄을 footer 제외한다. 물리 페이지에서 번호를 계산하거나 누락한 인쇄 값을 발명하지 않는다. 여러 개면 printed_label=null과 PAGE_LABEL_AMBIGUOUS 지적이다. 제외가 중복되면 같은 fragment는 한 번만 기록한다.
 8. rules.detect_margin_numbers가 true일 때만: 표 후보·이미지 bbox 내부에 중심이 있는 원문 문자는 여백 번호 후보에서 제외한다. 이 문자가 포함된 숫자 접두부를 분리하지 않으며 숫자 단독 Line도 여백 후보로 사용하지 않는다. 표·이미지 내부 숫자는 후속 구성에서 원래 영역 내용으로 처리한다. 먼저 rotation=0 Line의 원문 문자에서 왼쪽 15% 안의 숫자 접두부와 오른쪽 일반 본문 사이에 12포인트 이상 간격이 있으면 조건을 만족하는 가장 긴 접두부를 선택하고 접두부·나머지 문자 집합 각각에 build_lines를 호출해 다시 구성한다. 숫자 접두부는 원문 문자열의 앞쪽 숫자와 주변 공백만 포함하며, 원문 문자 ID·문자열·위치를 새로 만들거나 버리지 않는다. 전역 build_lines의 줄 분리 기준은 바꾸지 않는다. 이후 왼쪽 15%에 있는 숫자 단독 Line 중 그 오른쪽 같은 세로 구간의 일반 줄과 12포인트 이상 떨어진 후보를 찾는다. top순으로 값이 정확히 1씩 증가하는 길이 3 이상의 최대 연속 구간을 margin_numbers로 분리한다. 길이 3 이상으로 확정한 두 인접 구간 사이에서는 오른쪽 일반 줄이 없는 독립 숫자도 제한적으로 연결한다. 양쪽 끝 번호의 left 차이는 3포인트 이하여야 한다. 두 끝 사이에 세로로 완전히 들어가고 두 끝 left 각각과 3포인트 이내인 숫자 단독 줄을 top순으로 모았을 때, 앞 끝 값+1부터 뒤 끝 값-1까지 모든 값이 정확히 한 번씩 증가하며 줄 bbox가 세로로 겹치지 않아야 한다. 이 숫자에도 rotation=0·왼쪽15%·표/이미지 문자 보호를 적용한다. 한쪽 구간만 있거나 중간 값 누락·중복·역순·다른 열·세로 겹침이면 연결하지 않으며 확정 구간 바깥으로 확장하지 않는다. 기존 후보 중 구간 밖 숫자는 본문에 남기고 MARGIN_NUMBER_AMBIGUOUS 지적으로 기록한다. 여백 번호는 섹션 번호로 쓰지 않는다.
+   - 위의 쪽별 판정을 모두 마친 뒤 목차를 검사하기 전에 쪽을 넘는 두 확정 구간 사이를 대조한다. 여백 번호 판정이 켜져 있을 때만 같은 쪽의 세로 겹침 검사에 앞서 모은 숫자 단독 줄 중 오른쪽 끝이 쪽 너비의 10% 이내인 것을 쪽·위·왼쪽·줄 ID 순으로 모은다. [../04-_margin_chain/design.md](../04-_margin_chain/design.md)에 이 줄들과 쪽별 확정 번호 ID·실패 쪽 목록을 준다. 쪽 판독 실패와 TABLE_CANDIDATE_FAILED에 쪽이 명시된 경우를 모두 실패로 본다.
+   - 새로 확인된 줄의 조각을 해당 쪽의 margin_numbers에 포함하고 위·왼쪽·문자 ID 순으로 정렬한다. 해당 줄은 본문 및 MARGIN_NUMBER_AMBIGUOUS 후보에서 뺀다. 나머지 모호한 후보의 원문과 지적은 유지한다.
 9. 위쪽 25%의 줄을 N(text).casefold()로 비교한다. contents/table of contents는 섹션 목차, table of figures/list of figures/figures 또는 table of tables/list of tables/tables는 표·그림 목록이다. 위 명시적 표식이 없더라도 printed_label이 로마숫자 문자열이고, 남은 비공백 rotation=0 줄 중 같은 종류의 목차 항목식에 맞는 줄이3개 이상이면서80% 이상이면 그 종류의 목차 시작으로 분류한다. 섹션 항목과 그림·표 목록 항목의 비율은 따로 계산하고, 목록에서 섹션 Hint를 만들지 않는다. 인쇄 번호가 없거나 아라비아 숫자, 항목3개 미만·80% 미만·점 리더가 없는 일반 순번 본문은 이 시작 조건에 해당하지 않는다. 다음 쪽은 직전 쪽이 이 분류이고, 아래 항목식에 맞는 줄이 3개 이상일 때 같은 분류를 잇는다. 섹션 항목식은 `^(\d+(?:\.\d+)*)\s+(.+?)\s*(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$`, 목록 항목식은 `^(Figure|Table)\s+\S+.*?(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$`이며 대소문자를 구분하지 않는다. 섹션 목차의 섹션 항목만 Hint(source="toc")로 만든다. 그 밖의 목록 항목에서 섹션 번호를 만들지 않는다. 해당 페이지의 줄은 reason=toc로 보존하고 lines·table_candidates·image_boxes·edges는 빈 배열로 반환한다. 인쇄 페이지를 물리 페이지로 간주하지 않는다.
    목차 항목의 인쇄 페이지 문자열은 문서의 printed_label과 정확히 비교한다. 유일하게 대응하는 물리 페이지의 동일 번호·N(제목) 본문 줄이 하나일 때만 그 page·line_id를 가진 source="toc" Hint를 만든다. 본문 줄은 번호·제목 정규식 또는 해당 줄의 body/outline 단서로 대응한다. 인쇄 페이지나 본문 줄의 대응이 없거나 여러 개면 목차 제외 원문만 보존하고 Hint를 만들지 않는다. 본문·outline 단서 구성 뒤 이 대응을 계산하고 캡션 후보 판독 전에 반영한다.
 10. 남은 rotation=0 줄에서 rules.heading_pattern과 일치하고 bold=true 또는 size≥페이지의 rotation=0 문자 size 중앙값+1이면 body Hint다. 단, N(text)가 대소문자 무관하게 `\d+\s+(?:bits?|bytes?)` 전체와 일치하는 단순 길이·용량 표기는 자동 body Hint에서 제외한다. 같은 페이지의 명시적 outline 번호·제목과 N(text)가 일치하는 줄은 이 표기 여부와 관계없이 outline Hint다. 제목 비교는 대소문자·구두점을 유지한다.
@@ -202,6 +207,7 @@ rotation=0 문자가 없는 페이지는 본문 제목·페이지 번호·여백
 | layout-alternating-margin | 홀짝에위치/문구가다른반복머리말·꼬리말,각모집단60%/최소3의경계 | 해당홀짝의적격줄만제외하고비반복·다른홀짝의부족한후보는유지 | 전체문서합성경계와MI/NVM/SPDM실제교대헤더대조 |
 | layout-quantity-label | 2 Bytes/1 Bit 단순용량표기,2 Byte order/2.1 Bytes,명시적outline | 단순표기는body제목아님; 실제다른제목조건및outline근거는유지 | MI87 Figure81의길이표기와정상2 Physical Layer·33/34표소속,합성경계대조 |
 | layout-margin-bounded-gap | 양쪽 확정3개 이상 구간 사이의 오른쪽본문없는연속숫자,한쪽/누락/중복/역순/다른열/세로겹침/표이미지/방향 반례 | 완전한같은열의빈구간만margin_numbers에추가하고원래문자·매핑보존,반례는기존본문/지적유지 | SPDM표지1~14와합성경계,detect_margin_numbers=false인나머지규칙영향대조 |
+| layout-margin-pages | 같은 열에서 전후 쪽의 세 번호와 이어지는 원문 및 판독 실패·비연속·다른 글꼴·규칙 해제 | 양쪽의 번호를 모두 대조할 수 있을 때만 빈 구간을 잇는다. | SPDM 87쪽의 422·423과 다음 쪽 424 및 7종 전체 여백·본문·문자 순서·자산을 비교한다. |
 | layout-printed-footer | 하단5%와겹치는단독아라비아/로마번호,반복확정footer의단독번호와끝의Page번호,날짜/개정/연도/추가문구/다중후보/영역내문자 | 원래인쇄문자열과전체footer근거보존,비후보는거부하고다중후보는기존null/모호성,물리번호추정없음 | 대표19쪽기대인쇄번호와footer전체문맥·합성경계/목차Hint영향대조 |
 | layout-unheaded-toc | 로마인쇄번호·3항목이상/80%이상 무표식목차,부족한항목/밀도·아라비아/null·일반순번·그림표목록·리더앞공백없음 | 강한형식의로마목차만시작하고원문을toc로보존,본문제목충돌없음,목록은sectionHint없음 | Core4~7실제원문과19/22소속·목차Hint/전체문자소유,합성경계·본문보호 |
 | layout-punctuation-caption | 굵은 점·말줄임표·괄호·대시·공백 조합과 문자/숫자/수학기호 혼합, 규칙 false·정상 번호 캡션 | 구두점과 공백만 있는 번호 없는 줄은 caption=false, 원문/매핑 유지; 기존 다른 후보·보호 조건 유지 | Base35 그림 내부 생략점과 Figure12 연결, SPDM 번호 없는 캡션, Unicode 범주·경계 합성 대조 |
