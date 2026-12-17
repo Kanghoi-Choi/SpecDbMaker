@@ -2955,6 +2955,252 @@ def _field_description(line: Line, neighbor: Line, width: float) -> bool:
     return _field_example(line.text.strip(), first.text.rstrip() if line is second else "")
 
 
+def _plain_rows(box: Box, cells: tuple[Box, ...]) -> tuple[tuple[Box, ...], ...]:
+    """모든 경계와 단위 셀이 한 번씩 있는 병합 없는 표를 위에서부터 정렬한다."""
+
+    xs = sorted({x for c in cells for x in (c[0], c[2])})
+    ys = sorted({y for c in cells for y in (c[1], c[3])})
+
+    if (min(len(xs), len(ys)) < 3 or (xs[0], ys[0], xs[-1], ys[-1]) != box
+            or (len(xs) - 1) * (len(ys) - 1) != len(cells)
+            or any(b - a <= 3 for axis in (xs, ys) for a, b in zip(axis, axis[1:]))):
+        return ()
+
+    expected = tuple(tuple((x, y, z, w) for x, z in zip(xs, xs[1:])) for y, w in zip(ys, ys[1:]))
+
+    return expected if set(cells) == {c for row in expected for c in row} else ()
+
+
+def _cell_dividers(box: Box, edges: tuple[Edge, ...]) -> set[Box]:
+    """같은 축에서 맞닿거나 겹치는 선분을 이어 단위 셀 안을 가르는 선을 찾는다."""
+
+    x, y, z, w = box
+    eps = 1e-9
+    spans = {}
+
+    for edge in edges:
+        a, b, c, d = edge.bbox
+
+        if edge.orientation == "h" and b == d and y + 1 + eps < b < w - 1 - eps and a < z and c > x:
+            spans.setdefault(("h", b), []).append((a, c))
+
+        if edge.orientation == "v" and a == c and x + 1 + eps < a < z - 3 - eps and b < w and d > y:
+            spans.setdefault(("v", a), []).append((b, d))
+
+    result = set()
+
+    for (axis, position), pieces in spans.items():
+        lower, upper = (x + 1, z - 3) if axis == "h" else (y + 1, w - 1)
+        groups = []
+
+        for start, end in sorted(pieces):
+            if groups and start <= groups[-1][1] + eps:
+                groups[-1][1] = max(end, groups[-1][1])
+            else:
+                groups.append([start, end])
+
+        for start, end in groups:
+            if start <= lower + eps and end >= upper - eps:
+                result.add((start, position, end, position) if axis == "h" else (position, start, position, end))
+
+    return result
+
+
+def _bit_border(box: Box, edges: tuple[Edge, ...], header: bool) -> bool:
+    """셀의 네 변과 머리 칸 안쪽의 음영을 확인하고 셀을 가르는 선을 제외한다."""
+
+    x, y, z, w = box
+    eps = 1e-9
+    horizontal = {b for e in edges for a, b, c, d in (e.bbox,) if e.orientation == "h" and b == d
+                  and abs(a - x) <= 1 + eps and abs(c - z) <= 3 + eps}
+    vertical = {a for e in edges for a, b, c, d in (e.bbox,) if e.orientation == "v" and a == c
+                and abs(b - y) <= 1 + eps and abs(d - w) <= 1 + eps}
+
+    if (not any(abs(b - y) <= 1 + eps and abs(d - w) <= 1 + eps and b < d for b in horizontal for d in horizontal)
+            or not any(abs(a - x) <= 1 + eps and abs(c - z) <= 3 + eps and a < c for a in vertical for c in vertical)):
+        return False
+
+    interior = _cell_dividers(box, edges)
+
+    if any(a != c for a, _, c, _ in interior):
+        return False
+
+    if not interior:
+        return True
+
+    # 머리행의 음영은 같은 높이의 안쪽 사각형을 하나 더 만든다.
+    if not header or len(interior) != 2:
+        return False
+
+    (a, b, _, d), (c, top, _, end) = sorted(interior)
+
+    return (abs(b - y) <= 1 + eps and abs(d - w) <= 1 + eps and b == top and d == end
+            and 4 - eps <= a - x <= 6 + eps and 4 - eps <= z - c <= 9 + eps
+            and all(any(e.orientation == "h" and e.bbox == (a, h, c, h) for e in edges) for h in (b, d)))
+
+
+def _byte_cells(
+    rows: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> tuple[tuple[str, str], ...]:
+    """두 열의 네 변과 문자 위치, 굵은 머리행 및 전체 원문 순서를 확인한다."""
+
+    if len(rows) < 3 or any(len(row) != 2 for row in rows):
+        return ()
+
+    ordered = []
+    result = []
+
+    for row, pair in enumerate(rows):
+        values = []
+
+        for box in pair:
+            group = [c for c in chars if box[0] < (c.bbox[0] + c.bbox[2]) / 2 < box[2]
+                     and box[1] < (c.bbox[1] + c.bbox[3]) / 2 < box[3]]
+            value = "".join(c.text for c in group).strip()
+
+            if (not value or any(c.rotation != 0 for c in group) or not _bit_border(box, edges, row == 0)
+                    or row == 0 and any("bold" not in c.font.lower() for c in group if c.text.strip())):
+                return ()
+
+            values.append(value)
+            ordered.extend(group)
+
+        result.append((values[0], values[1]))
+
+    return tuple(result) if len(ordered) == len(chars) and _source_sequence(tuple(ordered)) else ()
+
+
+def _bit_labels(
+    rows: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """Bits 머리행과 7부터 0까지 이어지는 비트 배정을 확인한다."""
+
+    labels = _byte_cells(rows, chars, edges)
+
+    if not labels or len(labels) > 9 or labels[0] not in (("Bits", "Description"), ("Bits", "Definition")):
+        return False
+
+    next_bit = 7
+
+    for value, _ in labels[1:]:
+        bits = re.fullmatch(r"([0-7])(?::([0-7]))?", value)
+
+        if not bits or int(bits[1]) != next_bit or bits[2] and int(bits[2]) >= next_bit:
+            return False
+
+        next_bit = int(bits[2] or bits[1]) - 1
+
+    return next_bit == -1
+
+
+def _byte_offset(cell: Box, cells: tuple[Box, ...], chars: tuple[Char, ...]) -> bool:
+    """오른쪽 설명과 같은 행의 첫 칸이 범위가 아닌 한 바이트 위치인지 확인한다."""
+
+    first = min(cells, key=lambda c: c[0])[0]
+    boxes = [c for c in cells if c[0] == first and c[1::2] == cell[1::2]]
+
+    if len(boxes) != 1:
+        return False
+
+    x, y, z, w = boxes[0]
+    group = tuple(c for c in chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z and y < (c.bbox[1] + c.bbox[3]) / 2 < w)
+    value = "".join(c.text for c in group).strip()
+
+    return (re.fullmatch(r"[0-9]+", value) is not None and all(c.rotation == 0 for c in group)
+            and _source_sequence(group))
+
+
+def _nested_bits(
+    box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> dict[Box, tuple[Box, ...]]:
+    """설명 열의 아래와 오른쪽 변을 공유하는 1바이트 비트 표들을 분리한다."""
+
+    boxes = tuple(c for c in cells if c is not None)
+
+    if len(boxes) < 10 or len(boxes) != len(cells):
+        return {}
+
+    top = [c for c in boxes if c[1] == box[1]]
+
+    if len(top) < 2:
+        return {}
+
+    split = max(c[0] for c in top)
+    inner = [c for c in boxes if c[0] > split]
+
+    if not inner:
+        return {}
+
+    rows = _plain_rows(box, tuple(c for c in boxes if c[0] <= split))
+
+    if not rows:
+        return {}
+
+    headings = ["".join(c.text for c in chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z
+                        and y < (c.bbox[1] + c.bbox[3]) / 2 < w).strip() for x, y, z, w in (rows[0][0], rows[0][-1])]
+
+    if headings != ["Bytes", "Description"]:
+        return {}
+
+    result = {}
+
+    for row in rows[1:]:
+        outer = row[-1]
+        group = tuple(c for c in inner if outer[1] < c[1] and c[3] <= outer[3])
+
+        if not group:
+            continue
+
+        child = (min(c[0] for c in group), min(c[1] for c in group), outer[2], outer[3])
+        nested = _plain_rows(child, group)
+        native = tuple(c for c in chars if child[0] <= (c.bbox[0] + c.bbox[2]) / 2 <= child[2]
+                       and child[1] <= (c.bbox[1] + c.bbox[3]) / 2 <= child[3])
+
+        if (child[0] - split <= 3 or child[1] - outer[1] <= 3 or not _byte_offset(outer, boxes, chars)
+                or not _bit_labels(nested, native, edges)
+                or not any(c.text.strip() and split < (c.bbox[0] + c.bbox[2]) / 2 < outer[2]
+                           and outer[1] < (c.bbox[1] + c.bbox[3]) / 2 < child[1] for c in chars)):
+            return {}
+
+        result[child] = group
+
+    return result if sum(map(len, result.values())) == len(inner) else {}
+
+
+def _byte_definition(
+    box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """형제 칸의 별도 표가 한 바이트의 비트나 값 전체를 설명하는지 확인한다."""
+
+    rows = _plain_rows(box, tuple(c for c in cells if c is not None))
+
+    if None in cells or len(rows) < 3 or len(rows[0]) != 2:
+        return False
+
+    native = tuple(c for c in chars if box[0] <= (c.bbox[0] + c.bbox[2]) / 2 <= box[2]
+                   and box[1] <= (c.bbox[1] + c.bbox[3]) / 2 <= box[3])
+
+    if _bit_labels(rows, native, edges):
+        return True
+
+    labels = _byte_cells(rows, native, edges)
+
+    if not labels or labels[0] != ("Value", "Definition"):
+        return False
+
+    start = 0
+
+    for value, _ in labels[1:]:
+        limits = re.fullmatch(r"(0|[1-9][0-9]{0,2})(?: to ([1-9][0-9]{0,2}))?", value)
+
+        if not limits or int(limits[1]) != start or limits[2] and int(limits[2]) <= start:
+            return False
+
+        start = int(limits[2] or limits[1]) + 1
+
+    return start == 256
+
+
 def _band_frame(page: LayoutPage, lower: bool) -> tuple[Box, ...]:
     """쪽 아래나 위에서 서로 맞닿은 전폭 한 줄 배경들의 네 변을 맞춘다."""
 
@@ -4253,6 +4499,54 @@ def compose_document(
 
                 if changed:
                     break
+
+        # 원래 표와 다른 영역의 충돌을 먼저 처리한 뒤 한 후보 안에서만 중첩 표를 나눈다.
+        for region in tuple(regions):
+            if (table_failed or region["kind"] != "table" or region["unknown"] or region["uncertain"]
+                    or len(region["cells"]) < 10):
+                continue
+
+            box = region["bbox"]
+            source_chars = tuple(page_chars.values())
+            parts = _nested_bits(box, region["cells"], source_chars, page.edges)
+
+            if not parts:
+                continue
+
+            if (any(max(box[0], a[0]) < min(box[2], a[2]) and max(box[1], a[1]) < min(box[3], a[3])
+                    for a in [item.bbox for item in page.image_boxes] + [caption["bbox"] for caption in captions]
+                    + [s.anchor.bbox for s in section_records if s.anchor.page == page.number])
+                    or any(e.orientation == "other" and e.bbox not in corner_edges and box[0] <= e.bbox[0]
+                           and box[1] <= e.bbox[1] and e.bbox[2] <= box[2] and e.bbox[3] <= box[3] for e in page.edges)):
+                continue
+
+            removed = {area for subset in parts.values() for area in subset}
+            outer = tuple(cell for cell in region["cells"] if cell not in removed)
+
+            # 별도 후보인 표가 새로운 비트 표와 다른 설명 칸에 완전히 들어갈 때만 공존시킨다.
+            available = [cell for cell in outer if cell[2] == box[2] and cell[1] > box[1]
+                         and all(cell[3] != part[3] for part in parts)]
+            overlaps = [item for item in regions if item is not region for a in (item["bbox"],)
+                        if max(box[0], a[0]) < min(box[2], a[2]) and max(box[1], a[1]) < min(box[3], a[3])]
+
+            containers = {c for item in overlaps for a in (item["bbox"],) for c in available
+                          if c[0] < a[0] and c[1] < a[1] and a[2] <= c[2] and a[3] <= c[3]}
+
+            if len(containers) != len(overlaps) or not all(_byte_offset(c, outer, source_chars) for c in containers):
+                continue
+
+            if any(
+                item["kind"] != "table" or item["unknown"] or item["uncertain"]
+                or not _byte_definition(item["bbox"], item["cells"], source_chars, page.edges)
+                for item in overlaps
+            ):
+                continue
+
+            region["cells"] = outer
+
+            for child, subset in parts.items():
+                regions.append({"bbox": child, "cells": subset, "kind": "table", "parent": None,
+                                "unknown": False, "uncertain": False, "candidates": region["candidates"]})
 
         regions.sort(key=lambda region: (region["bbox"][1], region["bbox"][0], region["bbox"][3], region["bbox"][2]))
 
