@@ -2632,6 +2632,76 @@ def _separate_item(head: Line, following: Line) -> bool:
                 and int(first[2]) + 1 == int(second[2]))
 
 
+def _justified_block(lines: tuple[Line, ...], footer: Box, size: float) -> bool:
+    """일반 문단의 모든 줄이 같은 폭으로 정렬되고 마지막 줄에서 글이 끝나는지 확인한다."""
+
+    eps = 1e-9
+    width = footer[2] - footer[0]
+    chars = tuple(c for line in lines for c in line.chars)
+
+    if (len(lines) < 2 or not _source_sequence(chars) or not re.match(r"[A-Z][A-Za-z]* ", lines[0].text)
+            or not re.search(r"\b[A-Za-z]{4,}\)?\. *$", lines[-1].text)
+            or len("".join(c.text for c in chars).split()) < 12
+            or any(c.rotation != 0 or abs(c.size - size) > .05 + eps
+                   or not re.fullmatch(r"(?:[A-Z]{6}\+)?ArialMT", c.font) for c in chars)):
+        return False
+
+    for line in lines:
+        if (line.caption or line.bold or not line.text.strip() or line.fragment.page != lines[0].fragment.page
+                or abs(line.bbox[0] - lines[0].bbox[0]) > .5 + eps or abs(line.bbox[0] - footer[0]) > 3 + eps):
+            return False
+
+    if any(abs(line.bbox[2] - footer[2]) > 4 + eps for line in lines[:-1]):
+        return False
+
+    return (lines[-1].bbox[2] - lines[-1].bbox[0] <= .8 * width + eps
+            and all(size - eps <= b.bbox[1] - a.bbox[1] <= 1.3 * size + eps for a, b in zip(lines, lines[1:])))
+
+
+def _page_paragraphs(
+    previous: LayoutPage, following: LayoutPage, before: tuple[Line, ...], after: tuple[Line, ...],
+    rules: set[tuple[int, Box]],
+) -> bool:
+    """이전 쪽 끝에 다음 문단의 첫 단어가 들어갈 공간이 충분히 남았는지 확인한다."""
+
+    if (not before or not after or previous.width != following.width or previous.height != following.height
+            or following.number != previous.number + 1
+            or before[-1].fragment.page != previous.number or after[0].fragment.page != following.number
+            or not all(re.fullmatch(r"[1-9][0-9]{0,5}", p.printed_label or "") for p in (previous, following))
+            or int(previous.printed_label or "") + 1 != int(following.printed_label or "")):
+        return False
+
+    footers = [box for number, box in rules if number == previous.number and (following.number, box) in rules]
+
+    if len(footers) != 1:
+        return False
+
+    footer = footers[0]
+    size = before[-1].size
+    last = before[-1].bbox
+    first = after[0]
+    eps = 1e-9
+
+    if (not 0 < footer[1] - last[3] <= 4 * size + eps
+            or not .07 * following.height - eps <= first.bbox[1] <= .12 * following.height + eps
+            or not _justified_block(before, footer, size) or not _justified_block(after, footer, size)
+            or abs(last[0] - first.bbox[0]) > .5 + eps):
+        return False
+
+    spaces = [c.bbox[0] for c in first.chars if c.text == " "]
+
+    if not spaces or min(spaces) - first.bbox[0] + 2 * size > footer[2] - last[2] + eps:
+        return False
+
+    if any(c.text.strip() and c.bbox[0] <= footer[2] and last[2] < c.bbox[2]
+           and c.bbox[1] < last[3] and last[1] < c.bbox[3] for line in previous.lines for c in line.chars):
+        return False
+
+    return not any(a <= footer[2] and last[2] <= c and b <= last[3] and last[1] <= d
+                   for item in (*previous.edges, *previous.image_boxes, *previous.table_candidates)
+                   for a, b, c, d in (item.bbox,))
+
+
 def _distinct_paragraphs(left: Element, right: Element, breaks: dict[str, set[str]]) -> bool:
     """표지·고지문·이력 제목과 문서 안에서 같은 경계가 반복된 문단을 구별한다."""
 
@@ -6934,6 +7004,13 @@ def compose_document(
                     list_tails.add(right.id)
             else:
                 if not closing_item and _distinct_paragraphs(left, right, breaks):
+                    continue
+
+                if (not closing_item and zero_direction and left.ownership == "section" and left.section_id is not None
+                        and not left.uncertain and not right.uncertain and not left.caption and not right.caption
+                        and not any(line.id in column_line_ids or line.id in list_blocked_lines
+                                    for line in left_lines + right_lines)
+                        and _page_paragraphs(left_page, right_page, left_lines, right_lines, footer_rules)):
                     continue
 
                 draft_issues.append(("PARAGRAPH_CONTINUATION" if zero_direction and not closing_item else "CONTINUATION_CONFIRM",
