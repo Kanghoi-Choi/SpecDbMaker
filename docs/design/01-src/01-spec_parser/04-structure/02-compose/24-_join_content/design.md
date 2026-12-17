@@ -22,6 +22,7 @@
 - [../../../01-types/18-textmap/design.md](../../../01-types/18-textmap/design.md)의 문자 위치와 삽입 구간 계약을 따른다.
 - [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md)의 줄 연결과 입력 검사 계약을 따른다.
 - [../23-_wrapped_token/design.md](../23-_wrapped_token/design.md)의 명칭·수치 경계 판정 계약을 따른다.
+- [../61-_cut_spaces/design.md](../61-_cut_spaces/design.md)의 삽입 공백과 표시 위치 처리 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -67,13 +68,15 @@ def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
 | [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 | [../23-_wrapped_token/design.md](../23-_wrapped_token/design.md) | 명칭·수치 경계 판정 | 계약·선언 | 구현 착수 전 |
 | [../23-_wrapped_token/design.md](../23-_wrapped_token/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
+| [../61-_cut_spaces/design.md](../61-_cut_spaces/design.md) | 삽입 공백과 매핑에서의 위치 제거 | 계약·선언 | 구현 착수 전 |
+| [../61-_cut_spaces/design.md](../61-_cut_spaces/design.md) | 표시와 원문 위치 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
 1. join_lines(lines, "content", "text")를 먼저 호출한다. StructureError 등 실패를 그대로 전한다. 두 줄 미만이거나 첫 줄이 수평 0도가 아니면 기존 결과를 반환한다.
 2. 원문 줄을 문자 ID 튜플로 색인한다. 연결된 매핑을 순서대로 보며 양옆에 매핑이 있고 삽입한 한 칸인 경우만 검사한다. 앞뒤가 연속한 두 원문 조각을 가리켜야 한다. 같은 조각 내부의 삽입은 보존한다.
 3. 두 원문 조각의 문자 ID 튜플에 대응하는 줄, forms와 변경 전 전체 문자열을 _wrapped_token에 전달한다. 참이면 해당 매핑 시작 위치를 제거 집합에 넣는다. 집합이 비면 기존 결과를 반환한다.
-4. 원래 순서로 매핑을 순회하며 제거 위치에서는 누적 제거 길이를 1 늘린다. 나머지는 출력 시작과 끝에서 누적 길이를 빼고 다른 속성은 유지한다. 제거 위치를 뺀 본문, 원래 조각과 새 매핑 튜플을 반환한다.
+4. [../61-_cut_spaces/design.md](../61-_cut_spaces/design.md)에 표시 문자열과 매핑, 앞에서 모은 제거 위치를 전달한다. 반환한 문자열과 매핑에 원래 조각을 그대로 써서 새 연결 결과를 반환한다.
 
 ## 검증
 

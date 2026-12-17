@@ -122,6 +122,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 58 `spec_parser.structure.compose._field_description` | 함수 | 고정 값을 지정하는 설명이 같은 쪽의 인접한 한 줄과 이어지는지 확인한다. | [58-_field_description/design.md](58-_field_description/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 59 `spec_parser.structure.compose._footer_rules` | 함수 | 쪽 번호 위의 같은 자리에 반복되는 꼬리말 구분선의 네 변을 확인한다. | [59-_footer_rules/design.md](59-_footer_rules/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 60 `spec_parser.structure.compose._footer_box` | 함수 | 한 쪽에서 인쇄 번호 위의 얇은 사각형이 독립된 구분선인지 확인한다. | [60-_footer_box/design.md](60-_footer_box/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 61 `spec_parser.structure.compose._cut_spaces` | 함수 | 확정한 합성 공백을 표시 문자열과 위치 대응에서 함께 뺀다. | [61-_cut_spaces/design.md](61-_cut_spaces/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 62 `spec_parser.structure.compose._inline_spacing` | 함수 | 본문의 코드 배경과 문장부호 사이에 삽입된 공백을 확인한다. | [62-_inline_spacing/design.md](62-_inline_spacing/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

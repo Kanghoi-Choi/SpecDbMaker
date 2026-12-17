@@ -1078,6 +1078,75 @@ def _wrapped_token(before: Line, after: Line, forms: set[str], text: str) -> boo
                 and re.match(r"[a-z]+(?:-[a-z]+)*, [0-9]+(?:-[0-9]+)? = ", after.text))
 
 
+def _cut_spaces(text: str, maps: tuple[TextMap, ...], cuts: set[int]) -> tuple[str, tuple[TextMap, ...]]:
+    """지정한 합성 공백만 빼고 이후의 출력 위치를 그만큼 앞당긴다."""
+
+    if not cuts:
+        return text, maps
+
+    count = 0
+    remaining = []
+
+    for mapping in maps:
+        if mapping.start in cuts:
+            count += 1
+        else:
+            remaining.append(replace(mapping, start=mapping.start - count, end=mapping.end - count))
+
+    return "".join(c for i, c in enumerate(text) if i not in cuts), tuple(remaining)
+
+
+def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]]) -> Line:
+    """본문의 코드 배경과 맞닿은 문장부호 사이에서 배경 여백이 만든 공백을 뺀다."""
+
+    if line.rotation != 0 or line.caption or not line.chars or any(len(c.text) != 1 for c in line.chars):
+        return line
+
+    owned = {key: box for box, ids in backgrounds if ids.issubset(line.fragment.char_ids) for key in ids}
+
+    if not owned:
+        return line
+
+    cuts = set()
+
+    for i, mapping in enumerate(line.maps):
+        if (not mapping.inserted or i == 0 or i + 1 == len(line.maps)
+                or line.text[mapping.start:mapping.end] != " "):
+            continue
+
+        offset = line.maps[i + 1].raw_start
+
+        if offset is None or offset == 0 or line.maps[i - 1].raw_end != offset:
+            continue
+
+        a, b = line.chars[offset - 1:offset + 1]
+
+        if a.id in owned and b.id not in owned and b.text in ".,;:)]":
+            code, mark, delta = a, b, owned[a.id][2] - b.bbox[0]
+        elif b.id in owned and a.id not in owned and a.text in "([":
+            code, mark, delta = b, a, owned[b.id][0] - a.bbox[2]
+        else:
+            continue
+
+        # 여는 부호 다음에는 배경 바깥에 미세한 간격이 더해질 수 있다.
+        opening = (mark is a and 0 <= delta <= .01 * mark.size + 1e-9
+                   and abs(b.bbox[0] - owned[b.id][0] - .4 * b.size) <= .001 + 1e-9)
+
+        if ((abs(delta) <= .001 + 1e-9 or opening) and re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", code.font)
+                and re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", mark.font)
+                and a.rotation == b.rotation == 0 and .75 * mark.size <= code.size <= .95 * mark.size
+                and 0 < b.bbox[0] - a.bbox[2] <= .45 * mark.size
+                and mark.bbox[1] <= code.bbox[1] < code.bbox[3] <= mark.bbox[3] and _source_sequence((a, b))):
+            cuts.add(mapping.start)
+
+    if not cuts:
+        return line
+
+    text, maps = _cut_spaces(line.text, line.maps, cuts)
+
+    return replace(line, text=text, maps=maps)
+
+
 def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
     """일반 줄 연결 결과에서 이름의 내부로 확인된 줄 경계 공백만 제외한다."""
 
@@ -1108,16 +1177,9 @@ def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
     if not cuts:
         return run
 
-    maps = []
-    shift = 0
+    text, maps = _cut_spaces(run.text, run.maps, cuts)
 
-    for mapping in run.maps:
-        if mapping.start in cuts:
-            shift += 1
-        else:
-            maps.append(replace(mapping, start=mapping.start - shift, end=mapping.end - shift))
-
-    return TextRun("".join(c for i, c in enumerate(run.text) if i not in cuts), run.fragments, tuple(maps))
+    return TextRun(text, run.fragments, maps)
 
 
 def _flow_continues(
@@ -4164,6 +4226,14 @@ def compose_document(
 
             replaced_ids = {line.id for line in row_lines}
             remaining_lines = [line for line in remaining_lines if line.id not in replaced_ids] + [row_line]
+
+        # 본문 배경의 위치와 원문 순서가 모두 확인된 행만 다룬다.
+        if inline_backgrounds and not table_failed:
+            remaining_lines = [
+                _inline_spacing(line, inline_backgrounds)
+                if line.bbox in ownership and ownership[line.bbox][1] == "section" and not ownership[line.bbox][3] else line
+                for line in remaining_lines
+            ]
 
         # 수치 줄에 붙은 본문 공백이 별도 열처럼 읽히기 전에 실제 문자 순서를 복원한다.
         for value in tuple(remaining_lines):
