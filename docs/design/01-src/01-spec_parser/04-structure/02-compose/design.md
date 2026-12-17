@@ -138,6 +138,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 74 `spec_parser.structure.compose._function_lines` | 함수 | 한 식의 이어지는 인수와 개별 함수 호출의 구문을 확인한다. | [74-_function_lines/design.md](74-_function_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 75 `spec_parser.structure.compose._framed_formula` | 함수 | 둥근 배경에 놓인 독립 식의 원문과 글꼴·위치·구문을 확인한다. | [75-_framed_formula/design.md](75-_framed_formula/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 76 `spec_parser.structure.compose._formula_intro` | 함수 | 번호가 있는 도입 항목과 식 및 변수 설명의 경계를 확인한다. | [76-_formula_intro/design.md](76-_formula_intro/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 77 `spec_parser.structure.compose._inline_field` | 함수 | 본문 중간에 배경으로 구별한 필드 값이나 비교와 독립 수식을 구분한다. | [77-_inline_field/design.md](77-_inline_field/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 78 `spec_parser.structure.compose._message_noun` | 함수 | 앞줄의 관사와 메시지 이름 뒤에 필드를 포함한 메시지 설명이 이어지는지 대조한다. | [78-_message_noun/design.md](78-_message_noun/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

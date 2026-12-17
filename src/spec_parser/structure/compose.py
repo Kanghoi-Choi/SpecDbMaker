@@ -1543,6 +1543,40 @@ def _inline_gap(
     return True
 
 
+def _inline_field(line: Line, width: float, backgrounds: list[tuple[Box, set[str]]]) -> bool:
+    """본문 속 작은 코드 배경과 등호 주위의 필드 이름·값 및 설명을 대조한다."""
+
+    if (line.rotation != 0 or line.caption or line.bold or line.bbox[2] - line.bbox[0] < .45 * width - 1e-9
+            or not _source_sequence(line.chars) or re.search(r"[+*/<>≤≥∑∫√×÷−^%]", line.text)):
+        return False
+
+    match = re.fullmatch(r"[^=]*?\b([A-Z][A-Za-z0-9_]{2,}) *(?:==|=) *(?:0x[0-9A-Fa-f]+|[A-Z][A-Za-z0-9_]+|[01])\b"
+                         r"(?=\.?$|[,)] [a-z]{2,}\b| (?:in|of|for|with|to|is|if|and|or) [a-z]+\b)[^=]*",
+                         line.text)
+
+    if not match:
+        return False
+
+    ids = {key for box, group in backgrounds if group and group.issubset(line.fragment.char_ids)
+           and box[2] - box[0] <= .25 * width + 1e-9 for key in group}
+    body = [c for c in line.chars if c.id not in ids and c.text != " "]
+
+    if (not body or body[0].size <= 0 or not ids or any(c.rotation != 0 or len(c.text) != 1 for c in line.chars)
+            or any(not re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", c.font) or abs(c.size - body[0].size) > .01 + 1e-9 for c in body)
+            or any(not re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", c.font)
+                   or not .75 * body[0].size - 1e-9 <= c.size <= .95 * body[0].size + 1e-9
+                   for c in line.chars if c.id in ids)):
+        return False
+
+    words = "".join(" " if c.id in ids else c.text for c in line.chars)
+    field = "".join(c.text for c in line.chars if c.text != " ")
+    position = len(line.text[:match.start(1)].replace(" ", ""))
+    ink = [c for c in line.chars if c.text != " "]
+
+    return (field == line.text.replace(" ", "") and len(re.findall(r"\b[a-z]{2,}\b", words)) >= 3
+            and all(c.id in ids for c in ink[position:position + len(match[1])]))
+
+
 def _inline_flow(
     previous: Line, following: Line, width: float, backgrounds: list[tuple[Box, set[str]]], edges: tuple[Edge, ...],
 ) -> bool:
@@ -1553,7 +1587,11 @@ def _inline_flow(
     if (previous.rotation != 0 or following.rotation != 0 or previous.bold or following.bold
             or previous.caption or following.caption or not previous.chars or not following.chars
             or previous.bbox[2] - previous.bbox[0] < .55 * width - eps or previous.bbox[2] < .68 * width - eps
-            or not re.search(r"[a-z]$", previous.text) or not re.match(r"[A-Z]", following.text)):
+            or not re.match(r"[A-Z]", following.text)):
+        return False
+
+    if not (re.search(r"[a-z]$", previous.text) or re.search(r"\b[A-Z][A-Za-z0-9_]+,$", previous.text)
+            and _inline_field(following, width, backgrounds)):
         return False
 
     last, first = previous.chars[-1], following.chars[0]
@@ -1590,6 +1628,29 @@ def _inline_flow(
     return False
 
 
+def _message_noun(previous: Line, following: Line, width: float, backgrounds: list[tuple[Box, set[str]]]) -> bool:
+    """관사와 메시지 이름으로 끝난 줄에서 다음 줄의 명사와 필드 설명으로 이어지는지 확인한다."""
+
+    label = re.search(r"\b(?:a|an|the) ([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)$", previous.text)
+
+    if (not label or not re.match(r"(?:request|response|message)\b", following.text)
+            or not _inline_field(following, width, backgrounds)):
+        return False
+
+    name = previous.chars[-len(label[1]):]
+    first = following.chars[0]
+
+    if (not re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", first.font) or not name
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", name[0].font)
+            or not .75 * first.size - 1e-9 <= name[0].size <= .95 * first.size + 1e-9
+            or not 0 <= following.bbox[1] - previous.bbox[3] <= .65 * first.size + 1e-9
+            or "".join(c.text for c in name) != label[1] or not _source_sequence(name + (first,))
+            or any(c.rotation != 0 or c.font != name[0].font or abs(c.size - name[0].size) > .01 + 1e-9 for c in name)):
+        return False
+
+    return any({c.id for c in name} == ids for _, ids in backgrounds)
+
+
 def _inline_return(
     previous: Line, following: Line, width: float, backgrounds: list[tuple[Box, set[str]]],
     edges: tuple[Edge, ...], forms: set[str],
@@ -1610,7 +1671,7 @@ def _inline_return(
             or not _source_sequence((last, first)) or not _inline_gap(previous, following, backgrounds, edges)):
         return False
 
-    if not _split_code(previous, following, forms):
+    if not (_split_code(previous, following, forms) or _message_noun(previous, following, width, backgrounds)):
         if (not re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", last.font) or last.font != first.font
                 or abs(last.size - first.size) > .01 + eps or not .75 * last.size - eps <= code.size <= .95 * last.size + eps
                 or not 0 <= following.bbox[1] - previous.bbox[3] <= .65 * last.size + eps
@@ -4905,6 +4966,13 @@ def compose_document(
 
             neighbors = reading_order[max(0, index - 1):index] + reading_order[index + 1:index + 2]
             pairs = [sorted((line, other["line"]), key=lambda row: row.bbox[1]) for other in neighbors]
+
+            # 문장 속 작은 코드 배경 자체가 만든 위아래 선은 허용하고 별도의 경계선은 넘지 않는다.
+            if inline_backgrounds and _inline_field(line, page.width, inline_backgrounds):
+                if all(_inline_gap(first, second, inline_backgrounds, page.edges) for first, second in pairs):
+                    entry["kind"] = "paragraph"
+
+                continue
 
             # 반대편 문장으로 판정한 뒤 일반 병합이 구분선을 넘지 않도록 양쪽을 먼저 검사한다.
             if any(edge.orientation == "h" and first.bbox[3] <= edge.bbox[1] <= second.bbox[1]
