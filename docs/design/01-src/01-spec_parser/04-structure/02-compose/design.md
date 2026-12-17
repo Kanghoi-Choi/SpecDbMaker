@@ -170,6 +170,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 106 `spec_parser.structure.compose._namespace_tokens` | 함수 | NSID 표기의 글자와 위치가 기대한 항목에 한 번씩 대응하는지 확인한다. | [106-_namespace_tokens/design.md](106-_namespace_tokens/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 107 `spec_parser.structure.compose._namespace_labels` | 함수 | NSID 유형의 눈금과 경계, 상태 상자의 표기 위치를 대조한다. | [107-_namespace_labels/design.md](107-_namespace_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 108 `spec_parser.structure.compose._namespace_bounds` | 함수 | NSID 유형의 막대와 중괄호, 상태 관계도가 차지하는 영역을 확인한다. | [108-_namespace_bounds/design.md](108-_namespace_bounds/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 109 `spec_parser.structure.compose._raised_digit` | 함수 | 머리글에서 숫자가 앞 문자와 다음 공백 사이에 솟아 있는지 확인한다. | [109-_raised_digit/design.md](109-_raised_digit/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 110 `spec_parser.structure.compose._header_text` | 함수 | 위첨자 위치와 실제 공백을 보존한 머리글의 조각과 문자 매핑을 만든다. | [110-_header_text/design.md](110-_header_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 111 `spec_parser.structure.compose._header_cell` | 함수 | 머리행의 다른 줄로 빠진 위첨자 숫자를 원래 글자 사이로 되돌린다. | [111-_header_cell/design.md](111-_header_cell/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

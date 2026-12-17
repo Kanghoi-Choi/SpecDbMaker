@@ -3325,6 +3325,121 @@ def _frame_candidate(
                for box, part in ((left, chars[:1]), (right, chars[1:])) for char in part)
 
 
+def _raised_digit(before: Char, digit: Char, after: Char) -> bool:
+    """머리글에서 낱개로 떨어진 숫자가 앞 문자와 공백 사이에 솟아 있는지 본다."""
+
+    eps = 1e-9
+    chars = (before, digit, after)
+    rotation = before.rotation
+    size_tol = 1e-6 if rotation == 90 else eps
+
+    if (rotation not in (0, 90) or any(c.rotation != rotation for c in chars) or not _source_sequence(chars)
+            or after.text != " " or not re.fullmatch(r"[1-9]", digit.text)
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?Arial(?:-Bold)?MT", digit.font)
+            or not .85 * before.size - size_tol <= digit.size <= before.size + size_tol):
+        return False
+
+    boxes = [c.bbox if rotation == 0 else (-c.bbox[3], c.bbox[0], -c.bbox[1], c.bbox[2]) for c in chars]
+    left, mid, right = boxes
+    height = left[3] - left[1]
+    aligned = abs(before.size - after.size) <= .01 + size_tol and abs(left[1] - right[1]) <= .01 + eps
+
+    # 두 공백 사이의 번호 뒤에 작은 공백만 따로 식자한 경우다.
+    if not aligned:
+        aligned = (rotation == 0 and before.text == " "
+                   and before.font == digit.font == after.font and abs(before.size - digit.size) <= .01 + eps
+                   and abs(after.size - 2 * before.size / 3) <= .01 + eps
+                   and abs(left[1] - right[1] - .07 * height) <= .01 + eps
+                   and abs(left[1] - mid[1] - .56 * height) <= .01 + eps)
+
+    return (aligned and .35 * height - eps <= left[1] - mid[1] <= .6 * height + eps
+            and abs(mid[0] - left[2]) <= .3 + eps and abs(right[0] - mid[2]) <= .3 + eps)
+
+
+def _header_text(lines: tuple[Line, ...], host: Line, position: int, digit: Char) -> TextRun:
+    """숫자의 세로 위치를 별도 조각에 남기고 기존 줄 사이 공백 규칙을 보존한다."""
+
+    text = ""
+    fragments = []
+    maps = []
+
+    for line in lines:
+        groups = (line.chars,)
+
+        if line is host:
+            groups = (line.chars[:position], (digit,), line.chars[position:])
+
+        if text and not text[-1].isspace() and not line.text[0].isspace():
+            maps.append(TextMap("text", len(text), len(text) + 1, None, None, None, True))
+            text += " "
+
+        for group in groups:
+            box = (min(c.bbox[0] for c in group), min(c.bbox[1] for c in group),
+                   max(c.bbox[2] for c in group), max(c.bbox[3] for c in group))
+            raw = "".join(c.text for c in group)
+            index = len(fragments)
+            fragments.append(Fragment(line.fragment.page, box, tuple(c.id for c in group), raw, "content", line.rotation))
+            maps.extend(TextMap("text", len(text) + i, len(text) + i + 1, index, i, i + 1, False)
+                        for i in range(len(raw)))
+            text += raw
+
+    return TextRun(text, tuple(fragments), tuple(maps))
+
+
+def _header_cell(cell: Cell, lines: tuple[Line, ...]) -> Cell:
+    """읽을 수 있는 머리글에서 원문상 한 줄에 속한 위첨자 숫자의 순서를 복원한다."""
+
+    if (cell.value_state != "present" or cell.nested_table_ids or len(lines) < 2
+            or cell.fragments != tuple(line.fragment for line in lines)
+            or any(line.rotation != lines[0].rotation or line.text != line.fragment.raw_text for line in lines)):
+        return cell
+
+    marks = [line for line in lines if len(line.chars) == 1 and re.fullmatch(r"[1-9]", line.text)]
+
+    if len(marks) != 1:
+        return cell
+
+    if any(f.role != "content" or f.page != lines[0].fragment.page or f.rotation != line.rotation
+           or f.char_ids != tuple(c.id for c in line.chars) or f.raw_text != "".join(c.text for c in line.chars)
+           or any(c.rotation != line.rotation or not c.id.startswith(f"p{f.page}:c") for c in line.chars)
+           for line in lines for f in (line.fragment,)):
+        return cell
+
+    digit = marks[0].chars[0]
+    body = tuple(line for line in lines if line is not marks[0])
+
+    if any(not line.text.strip() or any(
+        len(c.text) != 1 or not (re.fullmatch(r"(?:[A-Z]{6}\+)?Arial-BoldMT", c.font)
+                                or c.text == " " and re.fullmatch(r"(?:[A-Z]{6}\+)?ArialMT", c.font))
+        for c in line.chars
+    ) for line in body):
+        return cell
+
+    for host in body:
+        for i, (before, after) in enumerate(zip(host.chars, host.chars[1:]), 1):
+            if after.text != " " or not _raised_digit(before, digit, after):
+                continue
+
+            if abs(before.size - after.size) > .01 + 1e-6 and (host is not body[-1] or i + 1 != len(host.chars)):
+                return cell
+
+            if not re.search(r"[A-Za-z)]$", host.text[:i].rstrip()):
+                return cell
+
+            raw = tuple(c for line in body for c in (
+                line.chars[:i] + (digit,) + line.chars[i:] if line is host else line.chars
+            ))
+
+            if not _source_sequence(raw):
+                return cell
+
+            run = _header_text(body, host, i, digit)
+
+            return replace(cell, text=run.text, fragments=run.fragments, maps=run.maps)
+
+    return cell
+
+
 def _script_text(
     page: int, chars: tuple[Char, ...], cuts: list[int], upper: set[int], lower: set[int],
 ) -> TextRun:
@@ -5771,6 +5886,11 @@ def compose_document(
                         and caption and caption["key"] and caption["key"][0] == "table" and not child_regions
                         and region["parent"] is None and _bit_header(cells)):
                     header_rows.append(0)
+
+                # 판정이 끝난 머리행만 대조한다. 본문 행과 반복 여부의 판정 기준은 바꾸지 않는다.
+                if header_rows and not table_failed:
+                    cells = [_header_cell(cell, lines_by_cell[i]) if cell.row in header_rows else cell
+                             for i, cell in enumerate(cells)]
 
                 header_estimated = bool(header_rows)
                 content = TableContent(region["rows"], region["columns"], tuple(header_rows),
