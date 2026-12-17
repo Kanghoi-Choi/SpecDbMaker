@@ -134,6 +134,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 70 `spec_parser.structure.compose._reference_url` | 함수 | 글머리표가 있는 참고문헌에서 다음 줄로 나뉜 PDF 주소를 확인한다. | [70-_reference_url/design.md](70-_reference_url/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 71 `spec_parser.structure.compose._hanging_item` | 함수 | 글머리표나 번호 뒤의 본문에 맞춰 줄을 바꾼 미완 목록을 확인한다. | [71-_hanging_item/design.md](71-_hanging_item/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 72 `spec_parser.structure.compose._numbered_example` | 함수 | 명시된 항목 수만큼 순번이 끝난 뒤 예시 도해로 넘어가는지 확인한다. | [72-_numbered_example/design.md](72-_numbered_example/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 73 `spec_parser.structure.compose._rounded_frame` | 함수 | 네 변과 둥근 모서리가 하나의 사각형을 이루는지 확인한다. | [73-_rounded_frame/design.md](73-_rounded_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 74 `spec_parser.structure.compose._function_lines` | 함수 | 한 식의 이어지는 인수와 개별 함수 호출의 구문을 확인한다. | [74-_function_lines/design.md](74-_function_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 75 `spec_parser.structure.compose._framed_formula` | 함수 | 둥근 배경에 놓인 독립 식의 원문과 글꼴·위치·구문을 확인한다. | [75-_framed_formula/design.md](75-_framed_formula/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 76 `spec_parser.structure.compose._formula_intro` | 함수 | 번호가 있는 도입 항목과 식 및 변수 설명의 경계를 확인한다. | [76-_formula_intro/design.md](76-_formula_intro/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

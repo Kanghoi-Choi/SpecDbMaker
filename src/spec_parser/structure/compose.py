@@ -69,6 +69,148 @@ def _has_cell_border(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...])
     return any(inside) and all(hit or not char.text.strip() for hit, char in zip(inside, chars))
 
 
+def _rounded_frame(box: Box, edges: tuple[Edge, ...]) -> bool:
+    """같은 반지름의 모서리 네 곳과 각 변이 하나의 둥근 사각형을 이루는지 확인한다."""
+
+    if len(edges) != 8:
+        return False
+
+    left, top, right, bottom = box
+    corners = [e for e in edges if e.orientation == "other"]
+
+    if len(corners) != 4:
+        return False
+
+    radius = corners[0].bbox[2] - corners[0].bbox[0]
+
+    if not 1 - 1e-9 <= radius <= 4 + 1e-9 or min(right - left, bottom - top) <= 2 * radius:
+        return False
+
+    expected = [("h", (left + radius, y, right - radius, y)) for y in (top, bottom)]
+    expected.extend(("v", (x, top + radius, x, bottom - radius)) for x in (left, right))
+    expected.extend(("other", (x, y, x + radius, y + radius))
+                    for x in (left, right - radius) for y in (top, bottom - radius))
+
+    return all(any(edge.orientation == direction and all(abs(a - b) <= .001 + 1e-9 for a, b in zip(area, edge.bbox))
+                   for edge in edges) for direction, area in expected)
+
+
+def _function_lines(lines: tuple[Line, ...]) -> bool:
+    """함수 호출 한 개, 인수의 이어쓰기 또는 종결부호가 있는 여러 식을 구분한다."""
+
+    name = r"[A-Za-z][A-Za-z0-9_]*"
+    atom = rf'(?:{name}(?:[.-][A-Za-z0-9_]+)*|\.\.\.|"[A-Za-z]+(?: [A-Za-z]+)*")'
+    function = r"[A-Z][A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*"
+    argument = rf"(?:{atom}|{function}\({atom}\))"
+    statement = re.compile(rf"(?:{name}(?:[ /]{name}){{0,2}} = )?{function}\({argument}(?:, ?{argument})+\);?")
+
+    if not lines or any(not line.text or len(line.text) > 256 for line in lines):
+        return False
+
+    first = lines[0].bbox[0]
+
+    if len(lines) == 1:
+        return statement.fullmatch(lines[0].text) is not None
+
+    if lines[0].text.endswith(","):
+        indent = lines[1].bbox[0]
+
+        return (first < indent < lines[0].bbox[2] and all(line.text.endswith(",") for line in lines[:-1])
+                and all(abs(line.bbox[0] - indent) <= .01 + 1e-9 for line in lines[1:])
+                and statement.fullmatch(" ".join(line.text for line in lines)) is not None)
+
+    return all(line.text.endswith(";") and abs(line.bbox[0] - first) <= .01 + 1e-9
+               and statement.fullmatch(line.text) for line in lines)
+
+
+def _framed_formula(
+    box: Box, lines: tuple[Line, ...], edges: tuple[Edge, ...], excluded_ids: set[str],
+) -> bool:
+    """독립된 코드 배경에 놓인 식의 구문·원문 순서·네 방향 안쪽 여백을 확인한다."""
+
+    if not 1 <= len(lines) <= 4 or not _rounded_frame(box, edges):
+        return False
+
+    chars = tuple(char for line in lines for char in line.chars)
+
+    if not _source_sequence(chars):
+        return False
+
+    first = chars[0]
+    size = first.size
+    eps = 1e-9
+    top = lines[0].bbox[1] - box[1]
+    bottom = box[3] - lines[-1].bbox[3]
+
+    if (not re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", first.font) or size <= 0
+            or not 1.7 * size - eps <= top <= 1.9 * size + eps or abs(top - bottom) > .01 + eps
+            or not 1.5 * size - eps <= lines[0].bbox[0] - box[0] <= 3.5 * size + eps
+            or any(line.rotation != 0 or line.bold or line.caption or not line.chars for line in lines)
+            or any(c.id in excluded_ids or c.rotation != 0 or c.font != first.font or abs(c.size - size) > .01 + eps
+                   or not (box[0] < c.bbox[0] < c.bbox[2] < box[2] and box[1] < c.bbox[1] < c.bbox[3] < box[3])
+                   for c in chars)):
+        return False
+
+    if any(not .4 * size - eps <= below.bbox[1] - above.bbox[3] <= 2 * size + eps for above, below in zip(lines, lines[1:])):
+        return False
+
+    # 인용된 인수 앞에 한 글자 폭의 빈자리가 있을 때만 표시 공백을 유지한다.
+    for line in lines:
+        raw = "".join(line.text[m.start:m.end] for m in line.maps if not m.inserted)
+
+        if raw != "".join(c.text for c in line.chars):
+            return False
+
+        for i, m in enumerate(line.maps):
+            if not m.inserted:
+                continue
+
+            if (i == 0 or i == len(line.maps) - 1 or line.text[m.start - 1:m.end + 1] != ', "'
+                    or line.maps[i - 1].raw_end != line.maps[i + 1].raw_start):
+                return False
+
+            offset = line.maps[i + 1].raw_start
+
+            if (not offset or offset >= len(line.chars)
+                    or not .45 * size - eps <= line.chars[offset].bbox[0] - line.chars[offset - 1].bbox[2] <= .65 * size + eps):
+                return False
+
+    return _function_lines(lines)
+
+
+def _formula_intro(intro: Element, formula: Element, explanation: Element, box: Box, head: Line) -> bool:
+    """번호 항목의 지시문과 그 아래의 식, 변수 설명 도입이 한 절에서 이어지는지 확인한다."""
+
+    if (intro.kind != "list" or formula.kind != "math" or explanation.kind != "paragraph" or not intro.section_id
+            or any(e.uncertain or e.ownership != "section" or e.section_id != intro.section_id
+                   for e in (intro, formula, explanation))):
+        return False
+
+    marker = intro.content.marker
+    start = formula.fragments[0]
+    end = explanation.fragments[0]
+
+    if (not re.fullmatch(r"[1-9][0-9]?\.", marker or "") or not intro.content.text.startswith(marker + " ")
+            or not re.search(r"\bshall [^:]+:$", intro.content.text)
+            or explanation.content.text != "where:" or head.rotation != 0 or end.rotation != 0
+            or len(head.chars) <= len(marker) or not start.char_ids
+            or abs(head.chars[len(marker)].bbox[0] - box[0]) > .01 + 1e-9
+            or abs(end.bbox[0] - box[0]) > .01 + 1e-9):
+        return False
+
+    if start.page == head.fragment.page:
+        last = re.fullmatch(rf"p{start.page}:c([0-9]{{1,19}})", head.chars[-1].id)
+
+        if (not 0 < box[1] - head.bbox[3] <= 2 * head.size + 1e-9 or not last
+                or start.char_ids[0] != f"p{start.page}:c{int(last[1]) + 1}"):
+            return False
+    elif start.page != head.fragment.page + 1 or start.char_ids[0] != f"p{start.page}:c0":
+        return False
+
+    return (end.page == start.page and 0 < end.bbox[1] - box[3] <= 2 * head.size + 1e-9
+            or end.page == start.page + 1 and head.fragment.page == start.page)
+
+
 def _text_underline(
     edges: tuple[Edge, ...], lines: tuple[Line, ...], excluded_ids: set[str],
 ) -> tuple[Box, set[str]] | None:
@@ -2984,6 +3126,7 @@ def compose_document(
     element_lines = {}
     column_line_ids = set()
     list_blocked_lines = set()
+    formula_boxes = {}
     continued_lists = set()
     uid_pairs = set()
     reference_labels = {}
@@ -3505,6 +3648,7 @@ def compose_document(
                     break
 
         text_decorations = []
+        formula_lines = {}
         footer_blocks = []
         page_lines = tuple(original_lines)
 
@@ -3560,6 +3704,15 @@ def compose_document(
                 " ".join(background_lines[0].text.split()).casefold() == "begin informative content"
                 and " ".join(background_lines[-1].text.split()).casefold() == "end informative content")
             note = False
+
+            # 함수 호출로만 이루어진 코드 배경은 안쪽 식과 바깥 도입을 별개로 둔다.
+            if (not near_caption and background_lines
+                    and _framed_formula(box, tuple(background_lines), tuple(strokes), excluded_ids)):
+                text_decorations.append((box, {char.id for line in background_lines for char in line.chars}))
+                background_starts.update(background_lines[0].fragment.char_ids)
+                background_ends.update(background_lines[-1].fragment.char_ids)
+                formula_lines.update((line.id, box) for line in background_lines)
+                continue
 
             if not near_caption and len(background_lines) == 1 and len(strokes) == 4:
                 line = background_lines[0]
@@ -4653,7 +4806,7 @@ def compose_document(
                     kind, marker = "footnote", footnote_match[0].rstrip()
                 elif list_match:
                     kind, marker = "list", list_match[0].rstrip()
-                elif line.id in centered:
+                elif line.id in formula_lines or line.id in centered:
                     kind = "math"
 
             left, top, right, bottom = box
@@ -4716,6 +4869,7 @@ def compose_document(
             current, following = reading_order[index:index + 2]
 
             if (current["kind"] != "math" or following["kind"] != "paragraph" or table_failed
+                    or current["line"].id in formula_lines
                     or current["column"] or following["column"] or current["owner"] != following["owner"]
                     or current["owner"][1] != "section" or current["owner"][3]):
                 continue
@@ -4743,6 +4897,7 @@ def compose_document(
         # 등호 줄이 마지막일 수도 있어 같은 문장의 직전 줄과 다음 줄을 모두 살핀다.
         for index, entry in enumerate(reading_order):
             if (entry["kind"] != "math" or table_failed or entry["column"]
+                    or entry["line"].id in formula_lines
                     or entry["owner"][1] != "section" or entry["owner"][3]):
                 continue
 
@@ -4886,7 +5041,9 @@ def compose_document(
                 join_previous = join_previous and (not item["marker"] or rfc_tail) and not blocked
                 ordinary = (item["kind"] == previous["kind"] and not item["column"] and not previous["column"]
                             and margin <= 1.5 * size and abs(b[0] - a[0]) <= 3)
-                continuous = numeric_tail
+                continuous = (numeric_tail or previous_line.id in formula_lines and line.id in formula_lines
+                              and formula_lines[previous_line.id] == formula_lines[line.id]
+                              and not previous["column"] and not item["column"])
 
                 if (join_previous and not table_failed and (item["kind"] == "paragraph" or rfc_tail)
                         and previous["kind"] in ("paragraph", "list") and item["owner"][1] == "section"
@@ -5012,6 +5169,9 @@ def compose_document(
                               None, fragments, maps, (), None, ownership_uncertain or first.rotation is None)
             page_elements.append(element)
             element_lines[identifier] = lines
+
+            if first.id in formula_lines and item["kind"] == "math":
+                formula_boxes[identifier] = formula_lines[first.id]
 
             if item["kind"] == "list" and len(group) > 1 and group[1]["kind"] == "paragraph":
                 continued_lists.add(identifier)
@@ -5148,6 +5308,36 @@ def compose_document(
                     page_elements[target_index] = replace(target, related_ids=target.related_ids + (element.id,))
 
         elements.extend(page_elements)
+
+    # 도입, 독립 식, 변수 설명이 바로 이웃할 때만 페이지 밖의 번호 항목까지 확인한다.
+    formula_pairs = set()
+
+    for index in range(1, len(elements) - 1):
+        formula = elements[index]
+
+        if formula.id not in formula_boxes:
+            continue
+
+        intro, explanation = elements[index - 1], elements[index + 1]
+
+        if (intro.kind != "list" or explanation.kind != "paragraph" or len(element_lines[intro.id]) != 1
+                or len(element_lines[explanation.id]) != 1
+                or any(line.id in list_blocked_lines for e in (intro, formula, explanation) for line in element_lines[e.id])):
+            continue
+
+        head = element_lines[intro.id][0]
+        box = formula_boxes[formula.id]
+        first_page, page, last_page = (e.fragments[0].page for e in (intro, formula, explanation))
+
+        if (first_page != page and (head.bbox[3] < .8 * pages_by_number[first_page].height
+                                   or box[1] > .2 * pages_by_number[page].height)
+                or page != last_page and (box[3] < .8 * pages_by_number[page].height
+                                          or explanation.fragments[0].bbox[1] > .2 * pages_by_number[last_page].height)):
+            continue
+
+        if _formula_intro(intro, formula, explanation, box, head):
+            elements[index] = replace(formula, related_ids=(intro.id,))
+            formula_pairs.update(((intro.id, formula.id), (formula.id, explanation.id)))
 
     # 같은 위치의 중복은 정규 후보 값으로 하나만 선택하고 버린 근거도 남긴다.
     replacements = {}
@@ -5463,6 +5653,9 @@ def compose_document(
             else:
                 draft_issues.append(("TABLE_CONTINUATION", pair_fragments, snapshots, ()))
         elif left.kind in ("list", "footnote", "math") or right.kind in ("list", "footnote", "math"):
+            if (left.id, right.id) in formula_pairs:
+                continue
+
             if (left.kind == right.kind == "list" and left.content.text.rstrip().endswith((".", "!", "?"))
                     and (element_lines[left.id][0].id, element_lines[right.id][0].id) in roman_pairs):
                 continue
