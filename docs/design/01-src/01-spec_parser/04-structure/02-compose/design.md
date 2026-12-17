@@ -180,6 +180,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 116 `spec_parser.structure.compose._padded_heading` | 함수 | Bits 머리 칸에서 이중으로 칠한 배경의 네 변과 여백을 확인한다. | [116-_padded_heading/design.md](116-_padded_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 117 `spec_parser.structure.compose._note_label` | 함수 | 영문 표기와 열의 용도를 대조해 숫자가 달린 단위나 식을 구분한다. | [117-_note_label/design.md](117-_note_label/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 118 `spec_parser.structure.compose._raised_note` | 함수 | 표 본문의 명칭 끝에 올라간 번호를 원문 순서로 복원한다. | [118-_raised_note/design.md](118-_raised_note/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 119 `spec_parser.structure.compose._column_spaces` | 함수 | 세로 제목의 원문 끝 공백이 다음 분류 행에 배정되었는지 확인한다. | [119-_column_spaces/design.md](119-_column_spaces/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 120 `spec_parser.structure.compose._reservation_header` | 함수 | 예약별 명령 처리 표의 두 머리행과 본문의 명령 분류를 구분한다. | [120-_reservation_header/design.md](120-_reservation_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

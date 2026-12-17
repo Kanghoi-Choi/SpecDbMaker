@@ -2006,6 +2006,83 @@ def _row_overflows(
             and any((c.text or "").strip() for c in first))
 
 
+def _column_spaces(
+    labels: tuple[tuple[Char, ...], ...], boxes: tuple[Box, ...], group: tuple[Char, ...], band: Box,
+) -> tuple[Char, ...]:
+    """세로로 쓴 열 제목 네 곳에서 바로 아래 분류 행으로 넘어간 끝 공백을 확인한다."""
+
+    if len(labels) != 8 or len(boxes) != 8:
+        return ()
+
+    spaces = tuple(sorted((c for c in group if c.rotation == 270), key=lambda c: c.bbox[0]))
+    title = tuple(sorted((c for c in group if c.rotation == 0), key=lambda c: c.bbox[0]))
+
+    if (len(spaces) != 4 or len(spaces) + len(title) != len(group) or any(c.text != " " for c in spaces)
+            or "".join(c.text for c in title) != "Copy Command Group "
+            or any(not band[1] < (c.bbox[1] + c.bbox[3]) / 2 < band[3] for c in group)):
+        return ()
+
+    ordered = []
+    eps = 1e-6
+
+    for i, (chars, box) in enumerate(zip(labels, boxes)):
+        line = tuple(sorted(chars, key=lambda c: c.bbox[1]))
+        name = "Registrant  " if i % 2 else "Non-Registrant"
+        x, y, z, w = box
+
+        if ("".join(c.text for c in line) != name or abs(w - band[1]) > eps
+                or any(c.rotation != 270 or not x < c.bbox[0] < c.bbox[2] < z
+                       or not y < (c.bbox[1] + c.bbox[3]) / 2 < w for c in line)):
+            return ()
+
+        ordered.extend(line)
+
+        if i % 2 == 0:
+            end = spaces[i // 2]
+            last = line[-1].bbox
+
+            if (not end.bbox[1] < w < end.bbox[3] or not last[3] <= w
+                    or abs(end.bbox[1] - last[3]) > .1 + eps or end.bbox[3] - w > 2 + eps
+                    or any(abs(end.bbox[j] - last[j]) > .01 + eps for j in (0, 2))):
+                return ()
+
+            ordered.append(end)
+
+    raw = tuple(ordered) + title
+
+    if not _source_sequence(raw) or not all(re.fullmatch(r"(?:[A-Z]{6}\+)?Arial-BoldMT", c.font) for c in raw):
+        return ()
+
+    return spaces
+
+
+def _reservation_header(cells: list[Cell]) -> bool:
+    """예약별 명령 처리 표에서 공통 두 머리행과 세 명령 분류를 확인한다."""
+
+    title, names, copy, read, write = (sorted((c for c in cells if c.row == r), key=lambda c: c.column)
+                                       for r in (0, 1, 2, 4, 6))
+
+    if (len(title) != 5 or len(names) != 8 or any(len(row) != 1 for row in (copy, read, write))
+            or any(c.value_state != "present" or not c.text or not c.fragments or c.nested_table_ids
+                   or any(f.role != "content" or f.rotation != (270 if c.row == 1 else 0) for f in c.fragments)
+                   for c in title + names + copy + read + write)):
+        return False
+
+    if ([(c.column, c.rowspan, c.colspan) for c in title] != [(0, 2, 1)] + [(n, 1, 2) for n in (1, 3, 5, 7)]
+            or any(c.column != i or c.colspan != 1 or c.rowspan != 1 for i, c in enumerate(names, 1))
+            or any(c.column != 0 or c.rowspan != 1 or c.colspan != 9 for c in copy + read + write)):
+        return False
+
+    first = ("NVMe Command", "Write Exclusive Reservation", "Exclusive Access Reservation",
+             "Write Exclusive Registrants Only or Write Exclusive All Registrants Reservation",
+             "Exclusive Access Registrants Only or Exclusive Access All Registrants Reservation")
+    groups = ("Copy Command Group", "Read Command Group", "Write Command Group")
+
+    return (tuple(" ".join(c.text.split()) for c in title) == first
+            and tuple(c.text.strip() for c in names) == ("Non-Registrant", "Registrant") * 4
+            and tuple(c.text.strip() for c in copy + read + write) == groups)
+
+
 def _group_headings(cells: list[Cell], columns: int, count: int) -> bool:
     """열 이름 뒤에 이어진 전체 폭의 굵은 분류명을 머리행과 구분한다."""
 
@@ -6135,6 +6212,24 @@ def compose_document(
                                                   (pair[1]["bbox"][2] - pair[1]["bbox"][0]) * (pair[1]["bbox"][3] - pair[1]["bbox"][1])))
                     assignments[matches[0][0]].append(char)
 
+                if (region["columns"] == 9 and region["rows"] >= 8 and not table_failed and not region["unknown"]
+                        and not region["uncertain"] and not ambiguous_cells and not child_regions and region["parent"] is None):
+                    grid = region["grid"]
+                    heads = sorted((c["column"], i) for i, c in enumerate(grid) if c["row"] == 1
+                                   and c["rowspan"] == c["colspan"] == 1 and not c["missing"])
+                    groups = [i for i, c in enumerate(grid) if c["row"] == 2 and c["column"] == 0
+                              and c["rowspan"] == 1 and c["colspan"] == 9 and not c["missing"]]
+
+                    if [col for col, _ in heads] == list(range(1, 9)) and len(groups) == 1:
+                        group = groups[0]
+                        spaces = _column_spaces(tuple(tuple(assignments[i]) for _, i in heads),
+                                                tuple(grid[i]["bbox"] for _, i in heads),
+                                                tuple(assignments[group]), grid[group]["bbox"])
+
+                        for (_, index), space in zip(heads[::2], spaces):
+                            assignments[group].remove(space)
+                            assignments[index].append(space)
+
                 lines_by_cell = {index: build_lines(page.number, tuple(chars)) for index, chars in assignments.items()}
                 headings = {
                     cell["column"]: lines_by_cell[index][0].text.strip()
@@ -6225,6 +6320,10 @@ def compose_document(
                 if header_rows and not table_failed:
                     cells = [_header_cell(cell, lines_by_cell[i]) if cell.row in header_rows else cell
                              for i, cell in enumerate(cells)]
+
+                if (not table_failed and region["columns"] == 9 and header_rows == [0, 1, 2]
+                        and not child_regions and region["parent"] is None and _reservation_header(cells)):
+                    header_rows = [0, 1]
 
                 # 열 이름 아래의 전체 폭 분류명은 반복 머리행에서 빼고 표 본문에 남긴다.
                 if not table_failed and _group_headings(cells, region["columns"], len(header_rows)):

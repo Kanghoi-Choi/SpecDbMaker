@@ -267,6 +267,10 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../116-_padded_heading/design.md](../116-_padded_heading/design.md) | 비트 머리 칸의 이중 배경과 안쪽 표기 확인 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../118-_raised_note/design.md](../118-_raised_note/design.md) | 표 본문의 명칭 끝에 올라간 번호를 원문 순서로 복원한다. | 계약·선언 | 호출부 작성 전 |
 | [../118-_raised_note/design.md](../118-_raised_note/design.md) | 본문 명칭과 위첨자 번호의 원문 순서 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../119-_column_spaces/design.md](../119-_column_spaces/design.md) | 세로 제목의 원문 끝 공백이 다음 분류 행에 배정되었는지 확인한다. | 계약·선언 | 호출부 작성 전 |
+| [../119-_column_spaces/design.md](../119-_column_spaces/design.md) | 세로 제목 끝 공백 네 곳의 위치 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../120-_reservation_header/design.md](../120-_reservation_header/design.md) | 예약별 명령 처리 표의 두 머리행과 본문의 명령 분류를 구분한다. | 계약·선언 | 호출부 작성 전 |
+| [../120-_reservation_header/design.md](../120-_reservation_header/design.md) | 예약별 명령 표의 두 머리행과 세 분류명 확인 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../66-_inline_gap/design.md](../66-_inline_gap/design.md) | 필드 설명의 양쪽 간격 및 별도 선 확인 | 계약·선언 | 호출부 작성 전 |
 | [../66-_inline_gap/design.md](../66-_inline_gap/design.md) | 배경 곁의 수평선과 세로선 차단 검사 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
@@ -335,10 +339,12 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - [../44-_message_flow/design.md](../44-_message_flow/design.md)에 영역, 공백만 있는 줄을 뺀 전체 줄, 쪽의 모든 선, 원래 셀이 있는 후보 수가 하나인지 여부를 전달한다. 반환이 참이면 회전한 주석도 포함해 미확정 그림으로 남긴다. 단일 캡션은 보존하고 원문에 없는 캡션을 만들지 않는다. 캡션이 없을 때의 지적도 유지한다.
    - 이 경우에 [../45-_flow_bounds/design.md](../45-_flow_bounds/design.md)에 원래 영역과 이 쪽의 줄, 제외 및 캡션으로 소비한 문자 ID의 합집합을 전달한다. 범위가 달라져도 다른 영역과 양의 면적으로 겹치면 원래 좌표를 유지한다. 겹치지 않으면 반환한 좌표로 소속과 ID, 종류 지적과 원문 문자·근거·PDF·PNG 요청을 구성하며 최초 선·셀 후보는 바꾸지 않는다.
 8. 종류가 미확정인 표는 해당 bbox의 1×1 unread 셀(text=null,maps=(),header_rows=())로 보존한다. 원래 후보·격자·문자는 evidence에 남기며 하위 표를 중복 생성하지 않는다. 나머지 표는 문자 중심으로 셀에 배정한다. consumed_caption_ids·제목·제외 문자는 먼저 뺀다. 경계는 위쪽·왼쪽 셀, 중복 배정은 더 작은 면적 셀을 택하고 그래도 여러 후보면 unread다. 실제 문자 없음만 empty와 text=""다. 셀별 문자 집합에 build_lines(page,chars)를 새로 호출하고 아래 셀 읽기 계약으로 text·fragments·maps를 만든다. 페이지 전체 Line을 단순 잘라 붙이지 않는다.
+   - 본문 줄을 만들기 전에 9열 8행 이상인 표에서 1행의 두 번째 열부터 단위 칸 여덟 개, 2행의 전체 폭 한 칸을 확인한다. 0부터 세며, 후보 추출 실패·판독 미확정·귀속 모호·중첩 표가 있으면 이 처리를 건너뛴다. [../119-_column_spaces/design.md](../119-_column_spaces/design.md)에서 확인한 네 끝 공백만 분류 행에서 빼고 각 세로 제목 끝에 돌려놓는다.
 9. 정상 중첩 후보가 셀 하나에 완전히 포함되면 별도 table Element와 nested_table_ids로 연결하고 그 문자·영역을 부모 셀 text에서 제외한다. 셀 여러 개에 걸치면 NESTED_TABLE과 uncertain=true를 남기고 자식 요소를 만들지 않는다. 상하위 표는 같은 section_id다. 정상 표에서 첫 행의 비어 있지 않은 모든 셀 문자가 과반 bold이면 그 행과 뒤의 같은 조건을 만족하는 연속 행을 header_rows로 지정하고 TABLE_HEADER_CONFIRM을 남긴다.
    - 정상 격자에서 기존 머리행 추정 결과가 비면 비트 위치를 검사한다. 번호 있는 Table 캡션이 있고 부모·자식 표가 없으며 9열이고 3행 이상일 때만 [../28-_bit_header/design.md](../28-_bit_header/design.md)에 모든 셀을 전달한다. 참이면 0행 하나를 머리행으로 둔다. 굵기로 추정한 경우와 같이 TABLE_HEADER_CONFIRM을 남긴다.
    - 머리행 후보를 정한 뒤 표 후보 판독 실패가 없는 쪽에서 중첩 표를 포함한 각 표별로 [../111-_header_cell/design.md](../111-_header_cell/design.md)에 각 머리 칸과 그 칸의 최초 줄들을 전달한다. 위첨자와 본문의 원래 순서가 맞으면 그 결과로 칸을 바꾼다. 행·열과 병합 범위, 머리행 후보와 검토 지적은 유지한다. 쪽이 바뀔 때는 복원한 머리글로 반복 여부를 대조하고 번호를 포함한 모든 반복 머리 조각을 보존한다.
    - 표 후보 판독에 실패한 쪽을 제외하고 [../114-_group_headings/design.md](../114-_group_headings/design.md)에 셀과 열 수, 머리행 후보 수를 전달한다. 첫 행이 열 이름이고 뒤의 전체 폭 행은 각 데이터 구간의 분류명임이 확인되면 0행만 머리행으로 지정한다. 분류명은 그 자리에 보존한다. 쪽이 바뀌어도 같은 기준으로 반복 열 이름을 비교한다.
+   - 머리행 후보가 0·1·2행이고 표 후보 판독에 성공한 9열 단독 표이면 [../120-_reservation_header/design.md](../120-_reservation_header/design.md)에서 첫 두 행의 열 이름과 본문의 세 명령 분류를 확인한다. 모두 맞으면 0·1행만 머리행에 남기고 2행은 분류명으로 보존한다.
    - 표 후보 판독에 성공한 쪽의 바깥 표에 머리행이 있으면 [../118-_raised_note/design.md](../118-_raised_note/design.md)에 본문 칸과 배정된 원래 줄, 문서의 표기 집합, 머리 칸들을 전달한다. 명칭 뒤의 위첨자 번호가 앞에 온 경우 원래 순서로 표기하고 번호의 위치와 공백을 보존한다.
 10. 그림 후보는 영역 자료를 갖는 figure로 만든다. 종류·연결이 미확정이면 uncertain=true로 보존한다. 종류 미확정 영역의 직접 추출 문자는 role=evidence 조각에만 넣고 figure_internal로 제외하지 않는다. 종류가 확정된 그림은 위치만 figure_internal로 기록하며 char_ids=(),raw_text="",role=evidence다. 두 경우 모두 영역 안의 캡션·제목·기존 제외 문자를 뺀 문자 ID를 consumed_region_ids에 넣어 본문으로 다시 내보내지 않는다. 이미지 인식은 하지 않는다. 캡션 없는 그림 후보는 caption=null과 CAPTION_MISSING이다.
    - 7단계에서 범례를 확인한 그림은 확장한 영역으로 요소 ID와 PDF·PNG 요청을 계산한다. 확장한 영역 근거 다음에 선 표본마다 칸 좌표를 빈 evidence 조각으로 남긴다. 글자는 원래 그림의 오른쪽 좌표를 기준으로 문자 중심이 그 이하인 본체와 초과하는 범례로 나눈 뒤 각자 build_lines로 복원한다. 본체와 범례 순서로 원문 조각을 한 번씩 보존한다. 캡션은 별도 매핑한다.
@@ -553,6 +559,7 @@ ParsingRules의 타입·정규식 그룹 수·bool 필드를 첫 입력 검사�
 | compose-raised-header | 한 줄 또는 여러 줄의 머리글에 위첨자 한 자가 분리된 경우 및 모양이 비슷한 본문 | 원문상 같은 줄 안에서만 숫자를 복원하고 숫자의 위치·공백과 본문을 보존한다. | Base·MI·NVM Command의 표시 및 반복 머리행, 90도·정규체 표식과 다른 4종의 전체 셀·원문 매핑을 대조한다. |
 | compose-group-header | 열 제목 다음의 전체 폭 분류명과 반복 머리글 | 분류명은 표 안에 남기고 다음 쪽에 되풀이된 열 이름만 반복 근거로 옮긴다. | Base 그림 225·273·275·425와 NVM Command 그림 128의 원문 문자와 표 머리, 열 구조 및 쪽 경계를 대조한다. |
 | compose-body-note | 명칭 뒤 번호 한두 개와 지원 여부 표의 약호, 단위·지수 | 실제 번호와 위치가 확인된 칸만 원래 순서로 읽는다. | Base 188쪽과 MI의 글자가 겹치는 이름, 열 의미가 다른 한 글자 표기와 본문 글자·조각·매핑을 대조한다. |
+| compose-vertical-space | 예약별 명령 처리 표의 세로 제목 끝 공백과 가로 분류명 | 네 끝 공백을 세로 제목과 함께 읽고 두 머리행과 명령 분류를 구별한다. | Base 423쪽과 NVM Command 95쪽에서 각 셀 문자·회전·표 머리·검토 지적 및 원문을 대조한다. |
 | compose-history | 앞부분의 이력 제목과 번호 없는 두 표, 제목·여백·반복 머리행·날짜·판본 중 한 가지가 맞지 않는 표 | 모두 맞을 때만 반복된 제목 행은 근거로 남기고 데이터를 한 번씩 보존한다. 나머지는 경계에서 분리한다. | Opal 3~4쪽의 5개 판본과 18셀·연결 출처 및 비대상 표를 대조한다. |
 | compose-timing | 반복 머리행 뒤의 최대 대기 시간 행이 앞쪽에 들어가지 않는 경우 | 앞 두 쪽과 마지막 표를 연결하고 두 행의 문자를 구분한다. | SPDM 29~31쪽의 세 표 계보·50셀·반복 제목·설명·꼬리말·원문 문자와 나머지 6종의 경계 반례를 대조한다. |
 | compose-legend | 한 줄에서 그림 본문과 범례가 함께 읽힌 선 도형, 빈 격자, 실제 값·별도 설명·겹치는 후보가 있는 반례 | 확인된 경우만 한 그림으로 합치고 기존 선·표본·설명·종류 검토를 보존한다. | Opal 75쪽 그림 3의 제목·세 칸·세 설명·문자 ID와 저장 PDF·PNG의 실제 범위를 대조하고 다른 그림과 표가 그대로인지 확인한다. |
