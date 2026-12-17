@@ -2540,7 +2540,7 @@ def _rounded_frames(edges: tuple[Edge, ...]) -> tuple[Box, ...]:
 
 
 def _script_positions(chars: tuple[Char, ...]) -> dict[int, tuple[int, int]]:
-    """연속된 셀 원문에서 크기와 수직 위치가 대응하는 지수·아래첨자의 시작과 끝을 찾는다."""
+    """연속된 원문에서 크기와 수직 위치가 대응하는 지수·아래첨자의 시작과 끝을 찾는다."""
 
     if any(c.rotation != 0 or c.size <= 0 or len(c.text) != 1 for c in chars) or not _source_sequence(chars):
         return {}
@@ -2581,6 +2581,48 @@ def _script_positions(chars: tuple[Char, ...]) -> dict[int, tuple[int, int]]:
         result[i] = k, j
 
     return result
+
+
+def _list_subscript(head: Line, digit: Line) -> Line | None:
+    """목록 말미 괄호의 밑과 닫는 기호 사이에서 별도 줄로 떨어진 아래첨자를 복원한다."""
+
+    if (head.rotation != 0 or digit.rotation != 0 or head.bold or digit.bold or head.caption or digit.caption
+            or not re.fullmatch(r"[•◦▪] .+ \(S \)", head.text) or not re.fullmatch(r"[0-9]", digit.text)
+            or len(head.chars) < 5 or len(digit.chars) != 1 or digit.text != digit.chars[0].text
+            or digit.fragment.page != head.fragment.page):
+        return None
+
+    if (digit.bbox != digit.chars[0].bbox or not digit.chars[0].id.startswith(f"p{digit.fragment.page}:c")
+            or any(line.fragment.role != "content" or line.fragment.bbox != line.bbox or line.fragment.rotation != 0
+                   or line.fragment.raw_text != "".join(c.text for c in line.chars)
+                   or line.fragment.char_ids != tuple(c.id for c in line.chars) for line in (head, digit))):
+        return None
+
+    opening, base, closing = head.chars[-3:]
+    lower = digit.chars[0]
+    size = base.size
+    eps = 1e-9
+
+    if (opening.text + base.text + closing.text != "(S)" or not re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", base.font)
+            or not all(c.font == base.font and abs(c.size - size) <= .01 + eps
+                       and abs(c.bbox[1] - base.bbox[1]) <= .01 + eps for c in (opening, closing))
+            or not -.01 - eps <= lower.bbox[0] - base.bbox[2] <= .05 * size + eps
+            or not -.01 - eps <= closing.bbox[0] - lower.bbox[2] <= .05 * size + eps
+            or lower.bbox[3] <= base.bbox[3]):
+        return None
+
+    chars = head.chars[:-1] + digit.chars + (closing,)
+    pos = len(chars) - 3
+
+    if _script_positions(chars).get(pos) != (pos + 1, pos + 2):
+        return None
+
+    restored = _restore_row((head, digit))
+
+    if restored.chars != chars or restored.text != head.text[:-2] + digit.text + ")":
+        return None
+
+    return restored
 
 
 def _script_frames(frames: tuple[Box, ...], chars: tuple[Char, ...]) -> bool:
@@ -4807,6 +4849,28 @@ def compose_document(
             separate_lines.add(tail.id)
             restored_ids.add(tail.id)
             uid_pairs.add((heads[0].id, tail.id))
+
+        # 목록의 괄호 안에서 따로 검출한 아래첨자를 독립 문단이나 다음 항목의 참조로 보내지 않는다.
+        if rules.detect_margin_numbers and not table_failed and any(line.text.endswith("(S )") for line in remaining_lines):
+            rows = sorted(remaining_lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))
+
+            for head, digit in zip(rows, rows[1:]):
+                if (head.id not in original_ids or digit.id not in original_ids or not head.text.endswith("(S )")
+                        or ownership[head.bbox][1] != "section" or ownership[head.bbox][3]
+                        or ownership[head.bbox] != ownership[digit.bbox]
+                        or head.id in separate_lines or digit.id in separate_lines):
+                    continue
+
+                restored = _list_subscript(head, digit)
+
+                if (not restored or any(box[0] < restored.bbox[2] and restored.bbox[0] < box[2]
+                                        and box[1] < restored.bbox[3] and restored.bbox[1] < box[3]
+                                        for box in obstacles + [e.bbox for e in page.edges])):
+                    continue
+
+                remaining_lines = [line for line in remaining_lines if line.id not in (head.id, digit.id)] + [restored]
+                ownership[restored.bbox] = ownership[head.bbox]
+                text_decorations.append((digit.bbox, set(digit.fragment.char_ids)))
 
         centered = {line.id for line in remaining_lines if any(symbol in line.text for symbol in "=≤≥∑∫√")
                     and abs(line.bbox[0] - (page.width - line.bbox[2])) <= 12}
