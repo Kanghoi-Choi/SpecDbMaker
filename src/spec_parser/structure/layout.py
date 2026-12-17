@@ -115,6 +115,20 @@ def _shifted_margins(pages: tuple[Page, ...], lines: dict[int, tuple[Line, ...]]
     return shifted
 
 
+def _margin_font(chars: tuple[Char, ...]) -> bool:
+    """여백 번호의 서체가 섞였을 때는 구간 전체에서 Arial 숫자의 너비를 확인한다."""
+
+    names = {re.sub(r"[-,]?bold(?=mt$|$)", "", c.font.casefold()) for c in chars}
+
+    if len(names) == 1:
+        return "" not in names
+
+    return bool(chars) and all(
+        c.text.isascii() and c.text.isdigit() and re.fullmatch(r"(?:[A-Z]{6}\+)?Arial(?:-Bold)?(?:MT)?", c.font)
+        and abs(c.bbox[2] - c.bbox[0] - .556 * c.size) <= .01 + 1e-9 for c in chars
+    )
+
+
 def _margin_chain(lines: tuple[Line, ...], confirmed: set[str], failures: set[int]) -> set[str]:
     """서로 다른 쪽의 확정 번호 사이를 채우는 동일한 왼쪽 여백 번호만 찾는다."""
 
@@ -141,13 +155,11 @@ def _margin_chain(lines: tuple[Line, ...], confirmed: set[str], failures: set[in
                        for x, y in zip(block, block[1:]))):
             continue
 
-        family = re.sub(r"[-,]?bold(?=mt$|$)", "", a.chars[0].font.casefold())
-
-        if (not family or max(line.bbox[0] for line in block) - min(line.bbox[0] for line in block) > 3
+        if (max(line.bbox[0] for line in block) - min(line.bbox[0] for line in block) > 3 + 1e-9
                 or any(line.rotation != 0 or line.fragment.raw_text != line.text or not line.chars
-                       or any(c.rotation != 0 or abs(c.size - a.size) > .01
-                              or re.sub(r"[-,]?bold(?=mt$|$)", "", c.font.casefold()) != family for c in line.chars)
-                       for line in block)):
+                       or any(c.rotation != 0 or abs(c.size - a.size) > .01 + 1e-9 for c in line.chars)
+                       for line in block)
+                or not _margin_font(tuple(c for line in block for c in line.chars))):
             continue
 
         result.update(line.id for line in lines[left + 1:right])

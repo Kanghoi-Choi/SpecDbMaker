@@ -63,6 +63,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 02 `spec_parser.structure.layout._embedded_title` | 함수 | 번호 없는 제목 후보가 표 셀이나 문장 안에 놓였는지 판정한다. | [02-_embedded_title/design.md](02-_embedded_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 03 `spec_parser.structure.layout._shifted_margins` | 함수 | 앞부분에서 함께 이동한 머리말과 꼬리말을 확인한다. | [03-_shifted_margins/design.md](03-_shifted_margins/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 04 `spec_parser.structure.layout._margin_chain` | 함수 | 여러 쪽에 걸친 두 확정 구간 사이의 여백 번호를 대조한다. | [04-_margin_chain/design.md](04-_margin_chain/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 05 `spec_parser.structure.layout._margin_font` | 함수 | 여백 숫자의 서체를 비교하고 부분 글꼴 이름을 대조한다. | [05-_margin_font/design.md](05-_margin_font/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
