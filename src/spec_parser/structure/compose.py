@@ -22,6 +22,52 @@ from spec_parser.types import (
 )
 
 
+def _padded_heading(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """비트 표 머리 칸에서 같은 높이의 안팎 배경과 그 사이의 여백을 구분한다."""
+
+    eps = 1e-9
+    tol = .01 + eps
+    x, y, z, w = box
+    label = tuple(sorted(chars, key=lambda c: c.bbox[0]))
+
+    if (not _source_sequence(label) or "".join(c.text for c in label).strip() != "Bits"
+            or any(abs(c.bbox[i] - label[0].bbox[i]) > tol for c in label for i in (1, 3))
+            or any(abs(a.bbox[2] - b.bbox[0]) > .3 + eps for a, b in zip(label, label[1:]))
+            or any(c.rotation != 0 or not re.fullmatch(r"(?:[A-Z]{6}\+)?Arial-BoldMT", c.font) for c in label)):
+        return False
+
+    bars = sorted((a, b, c) for e in edges for a, b, c, d in (e.bbox,) if e.orientation == "h"
+                  and abs(b - d) <= eps and x <= a < c <= z and y < b < w and c - a >= .7 * (z - x) - eps)
+    tops = [(a, b, c) for a, b, c in bars if b <= y + 1 + eps
+            and sum(abs(h - b) <= tol for _, h, _ in bars) == 2]
+
+    if len(tops) != 2:
+        return False
+
+    (left, top, right), (a, b, c) = tops
+    rows = [d for u, d, v in bars if abs(u - left) <= tol and abs(v - right) <= tol and d >= w - 1 - eps]
+
+    if (len(rows) != 1 or abs(b - top) > tol or not 5 - eps <= a - left <= 5.5 + eps
+            or not 5 - eps <= right - c <= 5.5 + eps or right - left < .85 * (z - x) - eps
+            or not any(abs(u - a) <= tol and abs(d - rows[0]) <= tol and abs(v - c) <= tol for u, d, v in bars)):
+        return False
+
+    bottom = rows[0]
+    sides = (left, a, c, right)
+
+    if not all(any(e.orientation == "v" and all(abs(u - v) <= tol for u, v in zip(e.bbox, (p, top, p, bottom)))
+                   for e in edges) for p in sides):
+        return False
+
+    if any(top + tol < d and b < bottom - tol and left + .5 < v and u < right - .5
+           and (e.orientation != "v" or not any(
+               abs(u - p) <= tol and abs(b - top) <= tol and abs(d - bottom) <= tol for p in (a, c)
+           )) for e in edges for u, b, v, d in (e.bbox,)):
+        return False
+
+    return all(a < char.bbox[0] < char.bbox[2] < c and top < char.bbox[1] < char.bbox[3] < bottom for char in label)
+
+
 def _has_cell_border(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
     """누락된 한 칸의 원문 테두리와 문자가 서로 일치하는지 확인한다."""
     if not chars or any(char.rotation != 0 for char in chars):
@@ -5521,6 +5567,13 @@ def compose_document(
                                                 for cell in region["cells"]) for char, x, y in inside
                                 ):
                                     missing = not _has_cell_border(gap, tuple(char for char, _, _ in inside), page.edges)
+
+                                    if missing and row == column == 0 and len(xs) == len(ys) == 3 and len(units) == 3:
+                                        adjacent = "".join(c.text for c, x, y in centers if xs[1] < x < xs[2] and ys[0] < y < ys[1])
+                                        field = "".join(c.text for c, x, y in centers if xs[0] < x < xs[1] and ys[1] < y < ys[2])
+
+                                        if adjacent.strip() == "Description" and field.strip() == "31:00":
+                                            missing = not _padded_heading(gap, tuple(c for c, _, _ in inside), page.edges)
 
                             region["grid"].append({"row": row, "column": column, "rowspan": 1, "colspan": 1,
                                                    "bbox": gap, "missing": missing})

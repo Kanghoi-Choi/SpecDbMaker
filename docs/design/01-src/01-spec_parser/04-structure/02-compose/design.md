@@ -177,6 +177,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 113 `spec_parser.structure.compose._page_paragraphs` | 함수 | 반복 구분선과 남은 줄 폭으로 쪽 경계의 두 문단이 독립인지 확인한다. | [113-_page_paragraphs/design.md](113-_page_paragraphs/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 114 `spec_parser.structure.compose._group_headings` | 함수 | 전체 열에 걸친 분류 행과 실제 열 이름을 구분한다. | [114-_group_headings/design.md](114-_group_headings/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 115 `spec_parser.structure.compose._table_baseline` | 함수 | 표 아래에서 마지막 한 칸의 테두리와 맞닿은 가로선을 대조한다. | [115-_table_baseline/design.md](115-_table_baseline/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 116 `spec_parser.structure.compose._padded_heading` | 함수 | Bits 머리 칸에서 이중으로 칠한 배경의 네 변과 여백을 확인한다. | [116-_padded_heading/design.md](116-_padded_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
