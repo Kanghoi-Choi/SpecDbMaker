@@ -1584,6 +1584,183 @@ def _inline_reference(previous: Line, line: Line, width: float) -> bool:
     return bool(re.search(r"\b(?:in|in (?:Table|Figure) [1-9][0-9]{0,4} and) +$", previous.text))
 
 
+def _exchange_arrows(box: Box, edges: tuple[Edge, ...], left: float, right: float, legend: bool) -> tuple[tuple[float, ...], ...]:
+    """두 참여자 사이에 마주 보는 화살촉 접점과 긴 수직선의 위치를 찾는다."""
+
+    span = right - left
+    stems = set()
+    slants = []
+
+    for edge in edges:
+        a, b, c, d = edge.bbox
+
+        if not (box[0] <= a <= c <= box[2] and box[1] <= b <= d <= box[3]):
+            continue
+
+        if edge.orientation == "v" and d - b >= .5 * (box[3] - box[1]):
+            stems.update(side for side in (left, right) if abs(a - side) <= .06 * span)
+        elif (edge.orientation == "other" and .005 * span <= c - a <= .1 * span
+              and .25 * (c - a) <= d - b <= .75 * (c - a)):
+            slants.append((a, b, c, d))
+
+    # 짧은 대각선 자체와 같은 폭의 두 사선이 맞닿은 지점을 구분한다.
+    points = set()
+
+    for a, b, c, d in slants:
+        if any(abs(a - x) <= .1 and abs(c - z) <= .1 and abs(d - y) <= .1 and b < y and d < end
+               for x, y, z, end in slants):
+            points.add(((a + c) / 2, d))
+
+    if len(stems) != 2 and not legend:
+        return (), ()
+
+    tolerance = (.06 if len(stems) == 2 else .22) * span
+
+    return tuple(tuple(sorted({y for x, y in points if abs(x - side) <= tolerance})) for side in (left, right))
+
+
+def _session_phases(
+    lines: tuple[Line, ...], edges: tuple[Edge, ...], left: float, right: float,
+    reply: tuple[float, ...], request: tuple[float, ...],
+) -> bool:
+    """범례가 있는 세션 단계에서 양방향 화살표와 메시지의 순서를 확인한다."""
+
+    keys = ("Session-Secrets-Exchange", "Session-Secrets-Finish", "END_SESSION and END_SESSION_ACK")
+    legend = ("Legend", "Session Handshake Phase", "Application Phase")
+    names = {line.text.strip(): line for line in lines if line.rotation == 0}
+
+    if not all(key in names for key in (*keys, *legend, "Session Terminated!", "Responder")):
+        return False
+
+    lower = names[keys[1]].bbox[3]
+
+    for key in legend:
+        entry = names[key]
+
+        if (entry.bbox[0] <= names["Responder"].bbox[2] or entry.bbox[1] <= lower
+                or sum(other.text.strip() == key and other.rotation == 0 for other in lines) != 1):
+            return False
+
+        lower = entry.bbox[3]
+
+    if lower > names["Session Terminated!"].bbox[3] + names["Session Terminated!"].size:
+        return False
+
+    span = right - left
+    bottom = names["Responder"].bbox[3]
+
+    for name in (*keys, "Session Terminated!"):
+        line = names[name]
+
+        if (not left < line.bbox[0] < line.bbox[2] < right or line.bbox[1] <= bottom
+                or sum(other.text.strip() == name and other.rotation == 0 for other in lines) != 1):
+            return False
+
+        if name == "Session Terminated!":
+            return True
+
+        bottom = line.bbox[3]
+        arrows = [y for y in reply if -.2 * line.size <= y - bottom <= .5 * line.size
+                  and any(abs(z - y) <= .1 for z in request)]
+
+        if (len(arrows) != 1 or not any(edge.orientation == "h" and abs(edge.bbox[1] - arrows[0]) <= .1
+                                        and abs(edge.bbox[0] - left) <= .1 * span
+                                        and abs(edge.bbox[2] - right) <= .1 * span for edge in edges)):
+            return False
+
+        bottom = max(bottom, arrows[0])
+
+    return False
+
+
+def _message_flow(box: Box, lines: tuple[Line, ...], edges: tuple[Edge, ...], single_grid: bool) -> bool:
+    """참여자·요청과 응답의 표기·서로 반대인 두 화살촉이 한 도해에 대응하는지 확인한다."""
+
+    parties = [line for line in lines if line.rotation == 0 and line.text.strip() in ("Requester", "Responder")]
+
+    if len(parties) != 2 or len(lines) < 6 or abs(parties[0].bbox[1] - parties[1].bbox[1]) > 1:
+        return False
+
+    origin, target = sorted(parties, key=lambda line: line.bbox[0])
+    left, right = ((line.bbox[0] + line.bbox[2]) / 2 for line in (origin, target))
+
+    if (origin.text.strip() != "Requester" or target.text.strip() != "Responder"
+            or right - left < .25 * (box[2] - box[0]) or origin.bbox[2] >= target.bbox[0]
+            or max(line.bbox[1] for line in parties) > box[1] + .25 * (box[3] - box[1])):
+        return False
+
+    marks = {line.text.strip() for line in lines if line.rotation == 0}
+    phases = {"Legend", "Session Handshake Phase", "Application Phase"} <= marks
+    reply, request = _exchange_arrows(box, edges, left, right, not phases and {"Legend:", "Encrypted Session"} <= marks)
+    messages = [line for line in lines if line.rotation == 0 and left < line.bbox[0] < line.bbox[2] < right
+                and line.bbox[1] > max(p.bbox[1] for p in parties)]
+
+    for first in messages:
+        match = re.fullmatch(r"([A-Z][A-Z0-9_]{2,}|[A-Za-z]+(?:-[A-Za-z]+)+ Request)(?: *\([^()]*\))?", first.text.strip())
+
+        if (not match or match[1].endswith("_") or "__" in match[1]
+                or not any(first.bbox[1] <= y <= first.bbox[3] for y in request)):
+            continue
+
+        name = match[1]
+        responses = {name + "_RSP", name + "_ACK", name + "_AUTH"}
+
+        if name.startswith("GET_"):
+            responses.add(name[4:])
+        elif name.endswith(" Request"):
+            responses.add(name[:-7] + "Response")
+
+        for second in messages:
+            if (first.bbox[3] <= second.bbox[1] <= first.bbox[3] + 16 * first.size
+                    and second.text.partition("(")[0].strip() in responses
+                    and any(second.bbox[1] <= y <= second.bbox[3] for y in reply)):
+                return True
+
+    return single_grid and phases and _session_phases(lines, edges, left, right, reply, request)
+
+
+def _flow_bounds(box: Box, lines: tuple[Line, ...], excluded: set[str]) -> Box:
+    """흐름도 위쪽에 걸쳐 놓인 하나의 제목을 잘리지 않게 포함한다."""
+
+    left, top, right, bottom = box
+    candidates = []
+
+    for line in lines:
+        a, b, c, d = line.bbox
+
+        if (line.rotation != 0 or not line.bold or not line.chars or not a < right or c > right
+                or not -.4 * line.size <= b - top <= .5 * line.size or not top < (b + d) / 2 < bottom
+                or abs(a - left) > line.size or c - a < .25 * (right - left) or a >= left and b >= top
+                or not re.match(r"[A-Z][a-z]", line.text) or not re.search(r"\bexample\b", line.text, re.IGNORECASE)
+                or not excluded.isdisjoint(line.fragment.char_ids) or not _source_sequence(line.chars)):
+            continue
+
+        if any(char.font != line.chars[0].font or char.rotation != 0 for char in line.chars):
+            continue
+
+        candidates.append(line)
+
+    if len(candidates) != 1:
+        return box
+
+    title = candidates[0]
+    x = max(0, min(left, title.bbox[0] - .25 * title.size))
+    y = max(0, min(top, title.bbox[1] - .4 * title.size))
+
+    for line in lines:
+        if line.id == title.id:
+            continue
+
+        for char in line.chars:
+            a, b, c, d = char.bbox
+
+            if (max(x, a) < min(right, c) and max(y, b) < min(bottom, d)
+                    and ((a + c) / 2 < left or (b + d) / 2 < top)):
+                return box
+
+    return x, y, right, bottom
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -2851,6 +3028,87 @@ def compose_document(
                     figure["candidates"].extend(sample["candidates"])
                     sample["legend_only"] = True
 
+        # 선과 표 후보가 충돌한 임시 표만 재판정한다. 원래 후보와 종류 확인 지적은 유지한다.
+        for region_index, region in enumerate(regions):
+            if (region["kind"] != "table" or not region["unknown"] or region["cells"]
+                    or region["parent"] is not None or table_failed
+                    or any(child["parent"] == region_index for child in regions)
+                    or not any(candidate.get("cells") for candidate in region["candidates"])
+                    or not any(candidate.get("edges") for candidate in region["candidates"])
+                    or any(candidate.get("image_ids") for candidate in region["candidates"])):
+                continue
+
+            box = region["bbox"]
+            native = tuple(char for char in page_chars.values() if char.id not in consumed_caption_ids
+                           and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                           and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3])
+            caption = region["caption"]
+            labels = [line for line in build_lines(page.number, native) if line.text.strip()] if native else []
+
+            if caption is not None and native and all(char.rotation == 0 for char in native):
+                title = caption["run"].text
+                key = caption["key"]
+                example = re.search(r"\bexample\s*:\s*([a-z]\w*)\s*=\s*\d+\b", title, re.IGNORECASE)
+
+                if key and key[0] == "figure" and example and len(labels) >= 3:
+                    # 눈금 위의 수열과 아래에 반복되는 구간 이름이 캡션의 변수와 대응해야 한다.
+                    ticks = labels[0].text.split()
+                    numbers = [int(token) for token in ticks if re.fullmatch(r"[0-9]{1,20}", token)]
+                    spans = [word for line in labels[1:] for word in line.text.split() if word not in (".", "...", "…")]
+
+                    if (
+                        len(numbers) >= 4 and len(numbers) < len(ticks)
+                        and all(re.fullmatch(r"[0-9]{1,20}|\.{1,3}|…", token) for token in ticks)
+                        and all(a < b for a, b in zip(numbers, numbers[1:]))
+                        and len(spans) >= 2 and set(spans) == {example[1]}
+                        and all(line.bbox[1] >= labels[0].bbox[3] for line in labels[1:])
+                        and max(line.bbox[1] for line in labels[1:]) - min(line.bbox[1] for line in labels[1:]) <= 1
+                    ):
+                        region["kind"] = "figure"
+
+                if (
+                    (key is None or key[0] == "figure") and re.search(r"\b(flow|sequence)\b", title, re.IGNORECASE)
+                    and len(labels) >= 6 and [line.text.strip().casefold() for line in labels[:2]] == ["requester", "responder"]
+                    and abs(labels[0].bbox[1] - labels[1].bbox[1]) <= 1
+                ):
+                    left, right = [(line.bbox[0] + line.bbox[2]) / 2 for line in labels[:2]]
+                    messages = [line.bbox for line in labels[2:] if re.fullmatch(r"[A-Z][A-Z0-9_]+", line.text.strip())
+                                and left < line.bbox[0] < line.bbox[2] < right]
+                    slants = [edge.bbox for edge in page.edges if edge.orientation == "other"
+                              and box[0] <= edge.bbox[0] < edge.bbox[2] <= box[2]
+                              and box[1] <= edge.bbox[1] < edge.bbox[3] <= box[3]
+                              and edge.bbox[2] - edge.bbox[0] <= .1 * (right - left)
+                              and .25 * (edge.bbox[2] - edge.bbox[0]) <= edge.bbox[3] - edge.bbox[1]
+                              <= .75 * (edge.bbox[2] - edge.bbox[0])]
+
+                    # 사선 쌍의 접점과 메시지가 같은 높이에 놓이는지 두 참여자 쪽에서 각각 확인한다.
+                    heads = [(a, c, d) for a, b, c, d in slants
+                             if any(abs(a - x) <= .1 and abs(c - z) <= .1 and abs(d - y) <= .1 and b < y and d < end
+                                    for x, y, z, end in slants)]
+
+                    if all(len({message[1] for message in messages
+                                if any(a - .05 * (right - left) <= side <= c + .05 * (right - left)
+                                       and message[1] <= y <= message[3] for a, c, y in heads)}) >= 2
+                           for side in (left, right)):
+                        region["kind"] = "figure"
+
+            # 명칭과 화살촉이 맞고 표제가 모호하지 않을 때에만 메시지 흐름으로 구분한다.
+            if (region["kind"] == "table"
+                    and (caption is None and region_index not in proposal_owners
+                         or caption is not None and (not caption["key"] or caption["key"][0] == "figure")
+                         and not re.match(r"Table\b", caption["run"].text.strip(), re.IGNORECASE))
+                    and _message_flow(box, tuple(labels), page.edges,
+                                      sum(bool(candidate.get("cells")) for candidate in region["candidates"]) == 1)):
+                region["kind"] = "figure"
+                enlarged = _flow_bounds(box, tuple(original_lines), excluded_ids | consumed_caption_ids)
+
+                if enlarged != box and not any(
+                    max(enlarged[0], other["bbox"][0]) < min(enlarged[2], other["bbox"][2])
+                    and max(enlarged[1], other["bbox"][1]) < min(enlarged[3], other["bbox"][3])
+                    for other in regions if other is not region
+                ):
+                    region["bbox"] = enlarged
+
         for region in regions:
             if region["unknown"]:
                 fragment = Fragment(page.number, region["bbox"], (), "", "evidence", None)
@@ -2923,64 +3181,6 @@ def compose_document(
                            and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3])
             region["chars"] = native
             caption = region["caption"]
-
-            # 선과 표 후보가 충돌한 임시 표만 재판정한다. 원래 후보와 종류 확인 지적은 유지한다.
-            if (
-                region["kind"] == "table" and region["unknown"] and not region["cells"]
-                and caption is not None and region["parent"] is None
-                and not any(child["parent"] == region_index for child in regions)
-                and any(candidate.get("cells") for candidate in region["candidates"])
-                and any(candidate.get("edges") for candidate in region["candidates"])
-                and not any(candidate.get("image_ids") for candidate in region["candidates"])
-                and not table_failed
-                and native and all(char.rotation == 0 for char in native)
-            ):
-                title = caption["run"].text
-                key = caption["key"]
-                labels = [line for line in build_lines(page.number, native) if line.text.strip()]
-                example = re.search(r"\bexample\s*:\s*([a-z]\w*)\s*=\s*\d+\b", title, re.IGNORECASE)
-
-                if key and key[0] == "figure" and example and len(labels) >= 3:
-                    # 눈금 위의 수열과 아래에 반복되는 구간 이름이 캡션의 변수와 대응해야 한다.
-                    ticks = labels[0].text.split()
-                    numbers = [int(token) for token in ticks if re.fullmatch(r"[0-9]{1,20}", token)]
-                    spans = [word for line in labels[1:] for word in line.text.split() if word not in (".", "...", "…")]
-
-                    if (
-                        len(numbers) >= 4 and len(numbers) < len(ticks)
-                        and all(re.fullmatch(r"[0-9]{1,20}|\.{1,3}|…", token) for token in ticks)
-                        and all(a < b for a, b in zip(numbers, numbers[1:]))
-                        and len(spans) >= 2 and set(spans) == {example[1]}
-                        and all(line.bbox[1] >= labels[0].bbox[3] for line in labels[1:])
-                        and max(line.bbox[1] for line in labels[1:]) - min(line.bbox[1] for line in labels[1:]) <= 1
-                    ):
-                        region["kind"] = "figure"
-
-                if (
-                    (key is None or key[0] == "figure") and re.search(r"\b(flow|sequence)\b", title, re.IGNORECASE)
-                    and len(labels) >= 6 and [line.text.strip().casefold() for line in labels[:2]] == ["requester", "responder"]
-                    and abs(labels[0].bbox[1] - labels[1].bbox[1]) <= 1
-                ):
-                    left, right = [(line.bbox[0] + line.bbox[2]) / 2 for line in labels[:2]]
-                    messages = [line.bbox for line in labels[2:] if re.fullmatch(r"[A-Z][A-Z0-9_]+", line.text.strip())
-                                and left < line.bbox[0] < line.bbox[2] < right]
-                    slants = [edge.bbox for edge in page.edges if edge.orientation == "other"
-                              and box[0] <= edge.bbox[0] < edge.bbox[2] <= box[2]
-                              and box[1] <= edge.bbox[1] < edge.bbox[3] <= box[3]
-                              and edge.bbox[2] - edge.bbox[0] <= .1 * (right - left)
-                              and .25 * (edge.bbox[2] - edge.bbox[0]) <= edge.bbox[3] - edge.bbox[1]
-                              <= .75 * (edge.bbox[2] - edge.bbox[0])]
-
-                    # 사선 쌍의 접점과 메시지가 같은 높이에 놓이는지 두 참여자 쪽에서 각각 확인한다.
-                    heads = [(a, c, d) for a, b, c, d in slants
-                             if any(abs(a - x) <= .1 and abs(c - z) <= .1 and abs(d - y) <= .1 and b < y and d < end
-                                    for x, y, z, end in slants)]
-
-                    if all(len({message[1] for message in messages
-                                if any(a - .05 * (right - left) <= side <= c + .05 * (right - left)
-                                       and message[1] <= y <= message[3] for a, c, y in heads)}) >= 2
-                           for side in (left, right)):
-                        region["kind"] = "figure"
 
             char_ids = () if region["kind"] == "figure" else tuple(char.id for char in native)
             region["id"] = "element:" + hashlib.sha256(json.dumps(

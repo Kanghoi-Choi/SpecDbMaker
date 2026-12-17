@@ -103,6 +103,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 39 `spec_parser.structure.compose._reference_labels` | 함수 | 대괄호 번호가 연속인 참고문헌을 구분한다. | [39-_reference_labels/design.md](39-_reference_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 40 `spec_parser.structure.compose._uid_wrap` | 함수 | 두 줄로 갈린 UID와 마지막 공백을 확인한다. | [40-_uid_wrap/design.md](40-_uid_wrap/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 41 `spec_parser.structure.compose._inline_reference` | 함수 | 본문 속에서 줄을 바꾼 표·그림 번호를 구분한다. | [41-_inline_reference/design.md](41-_inline_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 42 `spec_parser.structure.compose._exchange_arrows` | 함수 | 두 참여자 쪽의 화살촉 접점 높이를 구한다. | [42-_exchange_arrows/design.md](42-_exchange_arrows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 43 `spec_parser.structure.compose._session_phases` | 함수 | 양방향 화살표와 세션 단계별 범례를 확인한다. | [43-_session_phases/design.md](43-_session_phases/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 44 `spec_parser.structure.compose._message_flow` | 함수 | 참여자 사이의 요청과 응답 또는 단계 도해를 구분한다. | [44-_message_flow/design.md](44-_message_flow/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 45 `spec_parser.structure.compose._flow_bounds` | 함수 | 흐름도 안쪽 제목의 잘리는 글자 범위를 구한다. | [45-_flow_bounds/design.md](45-_flow_bounds/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
