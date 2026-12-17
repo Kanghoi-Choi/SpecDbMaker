@@ -71,6 +71,8 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 10 `spec_parser.structure.layout._series_digits` | 함수 | 여백 숫자 세 글자가 같은 크기와 글꼴로 나란히 찍혔는지 확인한다. | [10-_series_digits/design.md](10-_series_digits/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 11 `spec_parser.structure.layout._margin_series` | 함수 | 문서 전반의 반복 번호에서 확정한 구간 사이의 누락을 찾는다. | [11-_margin_series/design.md](11-_margin_series/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 12 `spec_parser.structure.layout._number_barrier` | 함수 | 번호와 본문 사이의 수직선에서 코드 배경의 변을 구별한다. | [12-_number_barrier/design.md](12-_number_barrier/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 13 `spec_parser.structure.layout._axis_ticks` | 함수 | 도해의 연속한 두 눈금과 양쪽 윗변·모서리·세로선을 함께 확인한다. | [13-_axis_ticks/design.md](13-_axis_ticks/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 14 `spec_parser.structure.layout._boxed_indices` | 함수 | 같은 기호와 연속한 아래첨자가 각각 별도 상자 안에 있는지 확인한다. | [14-_boxed_indices/design.md](14-_boxed_indices/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

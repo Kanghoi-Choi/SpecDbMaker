@@ -361,6 +361,92 @@ def _margin_series(
     return additional
 
 
+def _axis_ticks(line: Line, edges: tuple[Edge, ...]) -> bool:
+    """인접한 두 수 사이의 긴 경계와 양쪽 상단선으로 도해의 눈금을 구별한다."""
+
+    match = re.fullmatch(r"([0-9]{1,4}) ([0-9]{1,4})", line.text)
+
+    if (not match or line.rotation != 0 or line.bold or int(match[1]) + 1 != int(match[2])
+            or str(int(match[1])) != match[1] or str(int(match[2])) != match[2]
+            or line.fragment.raw_text != match[1] + match[2] or line.size <= 0
+            or "".join(c.text for c in line.chars) != line.fragment.raw_text
+            or any(c.rotation != 0 or c.font != line.chars[0].font or len(c.text) != 1
+                   or abs(c.size - line.size) > .01 + 1e-9 for c in line.chars)):
+        return False
+
+    index = len(match[1])
+    left, right = line.chars[index - 1].bbox[2], line.chars[index].bbox[0]
+    bottom, size = line.bbox[3], line.size
+    eps = 1e-9
+
+    if not .5 * size - eps <= right - left <= 1.25 * size + eps:
+        return False
+
+    # 곡선의 직선 부분이 other 선으로 들어올 수 있어 실제 양 끝 좌표를 대조한다.
+    tol = .001 + eps
+    stems = {(x, y) for e in edges for x, y, z, w in (e.bbox,) if abs(x - z) <= tol and left < x < right
+             and 0 <= y - bottom <= size + eps and w - y >= 1.4 * size - eps}
+    tops = {(x, y, z) for e in edges for x, y, z, w in (e.bbox,) if abs(w - y) <= tol
+            and -eps <= y - bottom <= .6 * size + eps and z - x >= size - eps}
+    bends = {(x, y, z, w) for e in edges for x, y, z, w in (e.bbox,)
+             if left - .4 * size - eps <= x < z <= right + .4 * size + eps
+             and .25 * size - eps <= z - x <= .5 * size + eps and .25 * size - eps <= w - y <= .5 * size + eps}
+    leading = {(x, y, z) for x, y, z, w in bends
+               if any(abs(z - u) <= tol and abs(w - v) <= tol for u, v in stems)
+               and any(a < left and abs(b - y) <= tol and abs(c - x) <= tol for a, b, c in tops)}
+    trailing = {(x, y, z) for x, y, z, w in bends
+                if any(abs(x - u) <= tol and abs(w - v) <= tol for u, v in stems)
+                and any(c > right and abs(b - y) <= tol and abs(a - z) <= tol for a, b, c in tops)}
+
+    return any(abs(y - top) <= tol and 0 <= second - first <= .25 * size + eps and d - a <= size + eps
+               for a, y, first in leading for second, top, d in trailing)
+
+
+def _boxed_indices(line: Line, lines: tuple[Line, ...], edges: tuple[Edge, ...]) -> bool:
+    """서로 다른 상자에 있는 같은 기호와 연속된 아래첨자를 제목에서 구별한다."""
+
+    if (line.rotation != 0 or line.bold or len(line.chars) != 2 or line.size <= 0
+            or not re.fullmatch(r"(?:[A-Z] [A-Z]|[0-9] [0-9])", line.text)):
+        return False
+
+    size = line.size
+    eps = 1e-9
+    group = [item for item in lines if len(item.chars) == 2 and item.rotation == 0 and not item.bold
+             and abs(item.bbox[0] - line.bbox[0]) < size and abs(item.bbox[1] - line.bbox[1]) < size]
+
+    if len(group) != 2:
+        return False
+
+    head, digits = sorted(group, key=lambda row: row.bbox[1])
+
+    if (not re.fullmatch(r"([A-Z]) \1", head.text) or not re.fullmatch(r"[0-9] [0-9]", digits.text)
+            or any(row.fragment.raw_text != row.text.replace(" ", "") for row in group)
+            or int(digits.text[0]) + 1 != int(digits.text[-1])
+            or any(c.rotation != 0 or c.text != row.text[i * 2] or c.font != line.chars[0].font
+                   or abs(c.size - size) > .01 + 1e-9 for row in group for i, c in enumerate(row.chars))):
+        return False
+
+    if head.chars[1].bbox[0] - digits.chars[0].bbox[2] < size - eps:
+        return False
+
+    horizontal = {e.bbox for e in edges if e.orientation == "h" and e.bbox[1] == e.bbox[3]}
+    vertical = {e.bbox for e in edges if e.orientation == "v" and e.bbox[0] == e.bbox[2]}
+
+    for symbol, index in zip(head.chars, digits.chars):
+        a, b, c, _ = symbol.bbox
+        start, top, end, bottom = index.bbox
+
+        if (not 0 <= start - c <= .25 * size + eps or not .35 * size - eps <= top - b <= .55 * size + eps
+                or not any(1.4 * size - eps <= z - x <= 1.7 * size + eps and x < a and end < z
+                           and 0 <= b - y <= .25 * size + eps and u == x and v == y
+                           and 1.4 * size - eps <= w - y <= 1.7 * size + eps and abs(bottom - w) <= .05 * size + eps
+                           and (x, w, z, w) in horizontal and (z, y, z, w) in vertical
+                           for x, y, z, _ in horizontal for u, v, _, w in vertical)):
+            return False
+
+    return True
+
+
 def _article_clause(line: Line, page_size: float) -> bool:
     """표 글자가 작은 쪽에서 관사 A로 시작하는 요청자·응답자 문장을 확인한다."""
 
@@ -763,6 +849,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                 drafts.append(("MARGIN_NUMBER_AMBIGUOUS", unresolved, ()))
 
     previous_toc = None
+    diagram_failures = {t["page"] for issue in source.issues if issue.code == "TABLE_CANDIDATE_FAILED"
+                        for t in issue.targets if "page" in t}
     toc_entries = []
     article_titles = set()
     toc_pattern = re.compile(r"^(\d+(?:\.\d+)*)\s+(.+?)\s*(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$", re.I)
@@ -816,8 +904,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                 normalized = " ".join(unicodedata.normalize("NFC", line.text).split())
                 match = toc_pattern.fullmatch(normalized)
 
-                # 영문자 번호의 목차는 제목 보호에만 이용한다.
-                if line.rotation == 0 and normalized.startswith("A "):
+                # 제목처럼 보이는 관사나 도해 기호도 명시적인 목차가 있으면 보호한다.
+                if line.rotation == 0 and re.match(r"(?:[A-Z]|[0-9]+) ", normalized):
                     article_titles.add(normalized)
                     article_titles.add(re.sub(r"(?:\s*(?:[.…]\s*)+|\s+)(?:\d+|[ivxlcdm]+)$", "", normalized, flags=re.I))
 
@@ -872,7 +960,11 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                     protected.add(line.id)
                     article = False
 
-            if body and not article:
+            diagram = (body and not article and page.number not in diagram_failures and normalized not in article_titles
+                       and not any(hint.line_id == line.id for hint in hints)
+                       and (_axis_ticks(line, page.edges) or _boxed_indices(line, tuple(horizontal), page.edges)))
+
+            if body and not article and not diagram:
                 hints.append(Hint(match[1], match[2], line.id, page.number, "body"))
 
         remaining_edges = list(outline_edges)
