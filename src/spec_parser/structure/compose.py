@@ -3223,6 +3223,56 @@ def _message_flow(box: Box, lines: tuple[Line, ...], edges: tuple[Edge, ...], si
     return single_grid and phases and _session_phases(lines, edges, left, right, reply, request)
 
 
+def _scale_frame(box: Box, edges: tuple[Edge, ...]) -> Box:
+    """두 줄 눈금 그림에서 격자 경계 밖에 있는 오른쪽 테두리의 바깥 변을 복원한다."""
+
+    x, y, z, w = box
+    eps = 1e-9
+    tol = .002 + eps
+    near = [e for e in edges if z < e.bbox[2] and e.bbox[0] <= z + 3 + eps
+            and y <= e.bbox[3] and e.bbox[1] <= w]
+    bars = sorted({(b, a, c) for e in near for a, b, c, d in (e.bbox,)
+                   if e.orientation == "h" and b == d and x < a < z - 5 and z < c <= z + 3 + eps})
+
+    if len(bars) != 6 or abs(bars[0][0] - y) > eps or abs(bars[-1][0] - w) > eps:
+        return box
+
+    left = min(c for _, _, c in bars)
+    right = max(e.bbox[2] for e in near)
+
+    if (not .45 - eps <= right - left <= .55 + eps or right > z + 3 + eps
+            or any(c - left > tol for _, _, c in bars)):
+        return box
+
+    expected = [("h", (a, b, c, b)) for b, a, c in bars]
+    expected.extend(("h", (left, h, right, h)) for h, _, _ in bars)
+
+    for i, ((top, a, _), (bottom, c, _)) in enumerate(zip(bars, bars[1:])):
+        if i % 2 == 0:
+            if abs(a - c) > tol or abs(bottom - top - (right - left)) > tol:
+                return box
+        elif bottom - top < 5:
+            return box
+
+        expected.extend(("v", (side, top, side, bottom)) for side in (left, right))
+
+    accepted = set()
+
+    for direction, target in expected:
+        matches = [e for e in near if e.orientation == direction
+                   and all(abs(a - b) <= tol for a, b in zip(e.bbox, target))]
+
+        if not matches:
+            return box
+
+        accepted.update(matches)
+
+    if any(e not in accepted or e.bbox[1] < y - eps or e.bbox[3] > w + eps for e in near):
+        return box
+
+    return (x, y, right, w)
+
+
 def _flow_bounds(box: Box, lines: tuple[Line, ...], excluded: set[str]) -> Box:
     """흐름도 위쪽에 걸쳐 놓인 하나의 제목을 잘리지 않게 포함한다."""
 
@@ -6199,6 +6249,15 @@ def compose_document(
                         and max(line.bbox[1] for line in labels[1:]) - min(line.bbox[1] for line in labels[1:]) <= 1
                     ):
                         region["kind"] = "figure"
+                        enlarged = _scale_frame(box, page.edges)
+
+                        if enlarged != box and enlarged[2] <= page.width and not any(
+                            a[0] <= enlarged[2] and box[2] < a[2] and a[1] < box[3] and box[1] < a[3]
+                            for a in [other["bbox"] for other in regions if other is not region]
+                            + [c.bbox for line in original_lines for c in line.chars]
+                            + [item.bbox for item in page.image_boxes]
+                        ):
+                            region["bbox"] = enlarged
 
                 if (
                     (key is None or key[0] == "figure") and re.search(r"\b(flow|sequence)\b", title, re.IGNORECASE)
