@@ -1917,6 +1917,255 @@ def _ruled_columns(
     return tuple((centers[a], b, centers[c], d) for a, b, c, d in cells)
 
 
+def _rounded_frames(edges: tuple[Edge, ...]) -> tuple[Box, ...]:
+    """한두 글자와 그 첨자를 둘러싼 둥근 상자가 각각 네 변과 네 모서리로 닫혔는지 본다."""
+
+    if len(edges) not in (8, 16, 24):
+        return ()
+
+    arcs = sorted(edge.bbox for edge in edges if edge.orientation == "other")
+
+    if len(arcs) * 2 != len(edges):
+        return ()
+
+    frames = []
+    lines = [edge for edge in edges if edge.orientation != "other"]
+
+    for i in range(0, len(arcs), 4):
+        a, b, c, d = arcs[i:i + 4]
+        x, y, z, w = a[0], a[1], d[2], d[3]
+        r = a[2] - x
+
+        if (not 1 <= r <= 3 or z - x <= 2 * r or w - y <= 2 * r
+                or frames and abs(x - frames[-1][2]) > .001):
+            return ()
+
+        corners = ((x, y, x + r, y + r), (x, w - r, x + r, w),
+                   (z - r, y, z, y + r), (z - r, w - r, z, w))
+        sides = (("h", (x + r, y, z - r, y)), ("h", (x + r, w, z - r, w)),
+                 ("v", (x, y + r, x, w - r)), ("v", (z, y + r, z, w - r)))
+
+        if any(abs(u - v) > .001 for original, target in zip((a, b, c, d), corners) for u, v in zip(original, target)):
+            return ()
+
+        for direction, expected in sides:
+            line = next((edge for edge in lines if edge.orientation == direction
+                         and all(abs(u - v) <= .001 for u, v in zip(edge.bbox, expected))), None)
+
+            if line is None:
+                return ()
+
+            lines.remove(line)
+
+        frames.append((x, y, z, w))
+
+    return tuple(frames)
+
+
+def _script_positions(chars: tuple[Char, ...]) -> dict[int, tuple[int, int]]:
+    """연속된 셀 원문에서 크기와 수직 위치가 대응하는 지수·아래첨자의 시작과 끝을 찾는다."""
+
+    if any(c.rotation != 0 or c.size <= 0 or len(c.text) != 1 for c in chars) or not _source_sequence(chars):
+        return {}
+
+    text = "".join(c.text for c in chars)
+    result = {}
+    eps = 1e-9
+
+    for token in re.finditer(r"2(?:[A-Z]{1,6}Exponent|[1-9][0-9]?(?==))|WTMax|S[0-9X]", text):
+        i, j = token.span()
+        k = i + (2 if token[0].startswith("WT") else 1)
+        base, script = chars[k - 1], chars[k]
+        gap = script.bbox[0] - base.bbox[2]
+        shift = (script.bbox[1] - base.bbox[1]) / base.size
+        size = script.size / base.size
+
+        if (not .75 - eps <= size <= .9 + eps or not -.01 - eps <= gap <= .8 * base.size + eps or not (
+            -.6 - eps <= shift <= -.35 + eps if base.text == "2" else .15 - eps <= shift <= .35 + eps
+        )):
+            continue
+
+        if any(c.font != base.font or abs(c.size - sample.size) > .01 + eps or abs(c.bbox[1] - sample.bbox[1]) > .01 + eps
+               for sample, part in ((base, chars[i:k]), (script, chars[k:j])) for c in part):
+            continue
+
+        if script.text.isdigit() and base.text == "2":
+            value = re.match(r"=([1-9][0-9]{0,9})(?=$|[ ,;)]|\.(?![0-9]))", text[j:])
+
+            if not value or int(text[k:j]) > 31 or 2 ** int(text[k:j]) != int(value[1]):
+                continue
+
+            end = j + len(value[0])
+
+            if any(c.font != base.font or abs(c.size - base.size) > .01 + eps or abs(c.bbox[1] - base.bbox[1]) > .01 + eps
+                   for c in chars[j:end]):
+                continue
+
+        result[i] = k, j
+
+    return result
+
+
+def _script_frames(frames: tuple[Box, ...], chars: tuple[Char, ...]) -> bool:
+    """닫힌 배경 하나 또는 서로 맞닿은 배경들이 첨자를 포함한 한 표기인지 확인한다."""
+
+    if not frames or not chars or any("consolas" not in char.font.casefold() for char in chars):
+        return False
+
+    positions = _script_positions(chars)
+
+    if len(positions) != 1 or 0 not in positions:
+        return False
+
+    k, j = positions[0]
+
+    if len(frames) == 1:
+        groups = (chars,) if chars[0].text == "S" and j == len(chars) else ()
+    elif len(frames) == 2:
+        groups = (chars[:k], chars[k:]) if j == len(chars) else ()
+    else:
+        if (chars[0].text != "2" or not chars[k].text.isdigit()
+                or not re.fullmatch(r"=[0-9]+(?: µs)?", "".join(c.text for c in chars[j:]))):
+            return False
+
+        groups = (chars[:k], chars[k:j], chars[j:])
+
+    if len(groups) != len(frames):
+        return False
+
+    for (left, top, right, bottom), group in zip(frames, groups):
+        size = max(c.size for c in group)
+        pads = (min(c.bbox[0] for c in group) - left, min(c.bbox[1] for c in group) - top,
+                right - max(c.bbox[2] for c in group), bottom - max(c.bbox[3] for c in group))
+
+        if (not 1.3 * size <= bottom - top <= 1.5 * size or min(pads) < -.001 or max(pads) > 3
+                or any(b.bbox[0] < a.bbox[2] - .1 for a, b in zip(group, group[1:]))):
+            return False
+
+    return True
+
+
+def _frame_candidate(
+    frames: tuple[Box, ...], box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...],
+) -> bool:
+    """밑과 지수 배경을 불완전한 두 셀로 중복 검출했는지 확인한다."""
+
+    if len(frames) != 2 or len(cells) != 2 or None in cells or not chars or chars[0].text != "2":
+        return False
+
+    left, right = sorted(cells)
+    first, second = frames
+
+    if (box != (left[0], left[1], right[2], left[3]) or left[2] != right[0] or left[1] != right[1] or left[3] <= right[3] + 3
+            or abs(left[2] - first[2]) > .001 or abs(right[3] - second[3]) > .001
+            or abs(left[0] - first[0]) > 1 or abs(right[2] - second[2]) > 1
+            or abs(left[3] - first[3]) > 1 or abs(left[1] - second[1]) > 1):
+        return False
+
+    return all(box[0] < (char.bbox[0] + char.bbox[2]) / 2 < box[2]
+               and box[1] < (char.bbox[1] + char.bbox[3]) / 2 < box[3]
+               for box, part in ((left, chars[:1]), (right, chars[1:])) for char in part)
+
+
+def _script_text(
+    page: int, chars: tuple[Char, ...], cuts: list[int], upper: set[int], lower: set[int],
+) -> TextRun:
+    """글자 위치를 조각마다 보존하며 지수와 밑을 연속된 십진수로 붙이지 않는다."""
+
+    text = ""
+    fragments = []
+    maps = []
+
+    for start, end in zip(cuts, cuts[1:]):
+        group = chars[start:end]
+        box = (min(c.bbox[0] for c in group), min(c.bbox[1] for c in group),
+               max(c.bbox[2] for c in group), max(c.bbox[3] for c in group))
+        part = "".join(c.text for c in group)
+        index = len(fragments)
+        fragments.append(Fragment(page, box, tuple(c.id for c in group), part, "content", 0))
+
+        for n in range(start, end):
+            c = chars[n]
+
+            if n and n not in lower and not c.text.isspace() and not text[-1].isspace():
+                a = chars[n - 1]
+                wrapped = c.bbox[1] + c.bbox[3] - a.bbox[1] - a.bbox[3] >= 1.7 * max(c.size, a.size)
+                wide = c.bbox[0] > a.bbox[2] + .25 * min(c.size, a.size) and c.text not in ".,;:)]"
+
+                if n in upper or wrapped or wide:
+                    maps.append(TextMap("text", len(text), len(text) + 1, None, None, None, True))
+                    text += " "
+
+            maps.append(TextMap("text", len(text), len(text) + 1, index, n - start, n - start + 1, False))
+            text += c.text
+
+    return TextRun(text, tuple(fragments), tuple(maps))
+
+
+def _script_cell(page: int, chars: tuple[Char, ...]) -> TextRun | None:
+    """같은 셀에서 원문 순서와 행 위치가 맞으면 밑과 첨자를 각각 별도 조각으로 읽는다."""
+
+    ordered = tuple(sorted(chars, key=lambda c: (len(c.id), c.id)))
+    positions = _script_positions(ordered)
+
+    if not positions:
+        return None
+
+    cuts = {0, len(ordered)}
+    upper = set()
+    lower = set()
+
+    for i, (k, j) in positions.items():
+        cuts.update((i, k, j))
+
+        if ordered[i].text == "2":
+            upper.add(k)
+        else:
+            lower.add(k)
+
+    for i, (a, b) in enumerate(zip(ordered, ordered[1:]), 1):
+        shift = ((b.bbox[1] + b.bbox[3]) - (a.bbox[1] + a.bbox[3])) / 2
+        size = max(a.size, b.size)
+
+        if shift >= .85 * size:
+            cuts.add(i)
+        elif (abs(shift) > .7 * size or b.bbox[0] < a.bbox[0] or b.bbox[0] - a.bbox[2] > 2 * size):
+            return None
+
+    return _script_text(page, ordered, sorted(cuts), upper, lower)
+
+
+def _script_grid(
+    page: int, cells: tuple[Box | None, ...], box: Box, code: tuple[Char, ...], chars: tuple[Char, ...],
+) -> bool:
+    """첨자 배경이 온전한 격자의 한 본문 칸에 속하고 그 칸의 원문 순서를 확인할 수 있는지 본다."""
+
+    if len(cells) < 4 or None in cells or not code:
+        return False
+
+    xs = sorted({c[i] for c in cells for i in (0, 2)})
+    ys = sorted({c[i] for c in cells for i in (1, 3)})
+
+    if (min(len(xs), len(ys)) < 3 or (len(xs) - 1) * (len(ys) - 1) != len(cells)
+            or any(b - a <= 3 for axis in (xs, ys) for a, b in zip(axis, axis[1:]))
+            or set(cells) != {(a, b, c, d) for a, c in zip(xs, xs[1:]) for b, d in zip(ys, ys[1:])}):
+        return False
+
+    for a, b, c, d in cells:
+        if (b == ys[0] or a - 3 > box[0] or b - 3 > box[1] or c + 3 < box[2] or d + 3 < box[3]
+                or not all(a < (ch.bbox[0] + ch.bbox[2]) / 2 < c and b < (ch.bbox[1] + ch.bbox[3]) / 2 < d
+                           for ch in code)):
+            continue
+
+        content = tuple(ch for ch in chars if a <= (ch.bbox[0] + ch.bbox[2]) / 2 <= c
+                        and b <= (ch.bbox[1] + ch.bbox[3]) / 2 <= d)
+        run = _script_cell(page, content)
+
+        return run is not None and any(f.char_ids[0] == code[0].id for f in run.fragments)
+
+    return False
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -2516,6 +2765,42 @@ def compose_document(
             native = [char for char in page_chars.values() if char.text.strip()
                       and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
                       and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]]
+
+            # 같은 칸에 밀착한 밑과 첨자의 둥근 배경을 독립 그림이나 중첩 표로 읽지 않는다.
+            if containing_cells and native and not table_failed and any(char.size != native[0].size for char in native):
+                frames = _rounded_frames(tuple(component))
+                code = tuple(sorted((char for char in page_chars.values()
+                                    if box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                                    and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]),
+                                    key=lambda c: (len(c.id), c.id))) if frames else ()
+
+                if (_script_frames(frames, code)
+                        and not any(max(box[0], image.bbox[0]) < min(box[2], image.bbox[2])
+                                    and max(box[1], image.bbox[1]) < min(box[3], image.bbox[3])
+                                    for image in page.image_boxes)
+                        and not any(i not in component_indices and item.bbox[0] < box[2] and item.bbox[2] > box[0]
+                                    and item.bbox[1] < box[3] and item.bbox[3] > box[1]
+                                    for i, item in enumerate(page.edges))):
+                    parents = [r for r in regions if not r["unknown"] and not r["uncertain"]
+                               and _script_grid(page.number, r["cells"], box, code, tuple(page_chars.values()))]
+
+                    if len(parents) == 1:
+                        parent = parents[0]
+                        overlaps = [r for r in regions if r is not parent
+                                    and max(r["bbox"][0], box[0]) < min(r["bbox"][2], box[2])
+                                    and max(r["bbox"][1], box[1]) < min(r["bbox"][3], box[3])]
+
+                        if len(overlaps) == 1 and not overlaps[0]["unknown"] and not overlaps[0]["uncertain"] and (
+                            _frame_candidate(frames, overlaps[0]["bbox"], overlaps[0]["cells"], code)
+                        ):
+                            candidate = overlaps.pop()
+                            parent.setdefault("script_evidence", []).append(candidate["bbox"])
+                            regions.remove(candidate)
+
+                        if not overlaps:
+                            corner_edges.update(item.bbox for item in component if item.orientation == "other")
+                            parent["scripted"] = True
+                            continue
 
             if not native or any(char.rotation != 0 for char in native) or len(build_lines(page.number, tuple(native))) != 1:
                 continue
@@ -3409,6 +3694,9 @@ def compose_document(
             if "frame_bbox" in region:
                 fragments.append(Fragment(page.number, region["frame_bbox"], (), "", "evidence", None))
 
+            for area in region.get("script_evidence", ()):
+                fragments.append(Fragment(page.number, area, (), "", "evidence", None))
+
             for sample in region.get("samples", ()):
                 fragments.append(Fragment(page.number, sample, (), "", "evidence", None))
 
@@ -3484,7 +3772,8 @@ def compose_document(
                         if simple and not any("bold" in char.font.lower() for char in chars):
                             cell_lines = _region_identifier_lines(cell_lines)
 
-                        run = _join_content(cell_lines, forms)
+                        formatted = _script_cell(page.number, chars) if simple and mark is None and region.get("scripted") else None
+                        run = formatted or _join_content(cell_lines, forms)
                         cell_fragments, cell_text, cell_maps = run.fragments, run.text, run.maps
 
                         if mark is not None:
