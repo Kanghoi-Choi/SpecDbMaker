@@ -1,0 +1,80 @@
+# _group_headings 설계
+
+상위: [../design.md](../design.md)
+
+## 요약
+
+- 종류: 함수
+- 이름: `spec_parser.structure.compose._group_headings`
+- 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
+- 동작: 전체 열에 걸친 분류 행과 실제 열 이름을 구분한다.
+- 호출 형태: 모듈 내부 일반 함수
+- 실행 형태: 동기 일반 호출
+
+## 범위·전제·실행 환경
+
+[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다.
+
+## 참조 계약
+
+- [../../../01-types/21-cell/design.md](../../../01-types/21-cell/design.md)의 셀 위치·병합·표시 내용 계약을 따른다.
+- [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md)의 원문 쪽·위치와 문자 순서 계약을 따른다.
+
+## 사용 조건과 보장
+
+- 사용 전 조건: 표의 격자가 있고 각 행의 글꼴과 본문을 판독했다.
+- 정상 완료 시 보장: 첫 행의 열 이름과 그 뒤 구간 제목 및 첫 데이터가 모두 맞을 때만 참이다.
+- 실패 시 보장: 입력을 수정하지 않는다. 계약 위반 등 예기치 않은 예외는 호출자에게 전달한다.
+- 호출자 책임: 첫 행만 반복 머리글로 삼고 분류 행의 모든 원문을 표 안에 남긴다.
+
+## 호출 정의
+
+```python
+def _group_headings(cells: list[Cell], columns: int, count: int) -> bool:
+    ...
+```
+
+## 매개변수
+
+### 필수 매개변수
+
+- `cells`
+  - 타입: `list[Cell]`
+  - 전달 방식: 위치 또는 이름
+  - 의미: 한 격자의 셀들
+  - 제약: 위첨자 판독을 마친 표의 모든 셀이다.
+- `columns`
+  - 타입: `int`
+  - 전달 방식: 위치 또는 이름
+  - 의미: 표의 열 수
+  - 제약: 양수다.
+- `count`
+  - 타입: `int`
+  - 전달 방식: 위치 또는 이름
+  - 의미: 굵기로 추정한 선두 머리행 수
+  - 제약: 0부터 이어지는 행의 개수다.
+
+## 반환값
+
+전체 폭의 중간 제목이 열 이름과 구별된 경우에만 참인 bool이다.
+
+## 사용 대상과 선행 조건
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| [../../../01-types/21-cell/design.md](../../../01-types/21-cell/design.md) | 셀 위치·병합·표시 내용 | 계약·선언 | 구현 착수 전 |
+| [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md) | 원문 쪽·위치와 문자 순서 | 계약·선언 | 구현 착수 전 |
+
+## 상세 동작
+
+1. 두 열 이상, 머리행 후보 2~3개만 검사한다. 첫 행은 모든 열에 걸친 개별 칸, 그 뒤 머리행 후보는 행마다 표 전체 폭의 단일 칸이어야 한다. 바로 다음 행의 첫 칸도 단일 칸이다. 해당 칸은 모두 읽힌 수평의 본문 근거가 있고 중첩 표가 없어야 한다.
+2. 열 이름의 공백을 정리한다. Bits와 Description이면 마지막 분류명은 Command Dword와 한두 자리 숫자이고 선택적으로 앞에 비트 수와 Guard Protection Information이 온다. 비트 범위의 양 끝 값은 한두 자리이며 31 이하부터 같거나 작은 값으로 끝나야 한다.
+3. 이외에는 하나의 분류 행만 허용한다. Bytes와 Description 사이에는 I/O1·Admin1·Disc1 세 열을 함께 둘 수 있다. 분류명은 대문자로 시작하고 영문 단어 사이에는 공백이 하나씩 있어야 한다. Fields, Header 또는 Capabilities and Features로 끝나고 첫 데이터가 0이나 00 또는 00에서 시작하는 두 자리 바이트 범위여야 한다.
+4. CNS Value 표의 일곱 열은 O/M1, Definition, NSID2, CNTID3, CSI4와 Reference Section을 확인한다. 열 이름의 공백을 정리한 뒤 네 위첨자 앞에 모두 한 칸씩 있는 경우도 허용하되 원문에는 손대지 않는다. Active Namespace Management 뒤 첫값은 00h다.
+5. Value와 Definition의 온도 전환 분류는 High Temperature Transitions와 1h를 확인한다. STS Value, LBST/ELBST Bit Size, ILBRT/EILBRT Bit Size는 16b Guard Protection Information과 0을 확인한다.
+
+## 검증
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| group | 전체 폭 분류명과 비트·바이트·식별 값, 다단 제목 또는 일부 열만 합친 반례 | 열 이름만 머리행으로 남길 수 있는 경우를 구분한다. | 열 순서·범위·분류명·첫값과 병합 위치를 바꾸고 실제 쪽 경계에서 반복되는 열 이름을 대조한다. |

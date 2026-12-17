@@ -1960,6 +1960,52 @@ def _row_overflows(
             and any((c.text or "").strip() for c in first))
 
 
+def _group_headings(cells: list[Cell], columns: int, count: int) -> bool:
+    """열 이름 뒤에 이어진 전체 폭의 굵은 분류명을 머리행과 구분한다."""
+
+    if count not in (2, 3) or columns < 2:
+        return False
+
+    title, *groups, body = [sorted((c for c in cells if c.row == i), key=lambda c: c.column)
+                            for i in range(count + 1)]
+
+    if (len(title) != columns or any(len(row) != 1 for row in groups) or not body
+            or any(c.column != i or c.colspan != 1 or c.rowspan != 1 for i, c in enumerate(title))
+            or any(row[0].column != 0 or row[0].colspan != columns or row[0].rowspan != 1 for row in groups)
+            or body[0].column != 0 or body[0].colspan != 1 or body[0].rowspan != 1
+            or any(c.value_state != "present" or not c.text or not c.text.strip() or c.nested_table_ids
+                   or not c.fragments or any(f.role != "content" or f.rotation != 0 for f in c.fragments)
+                   for c in title + [row[0] for row in groups] + body[:1])):
+        return False
+
+    names = tuple(" ".join(c.text.split()) for c in title)
+    sections = tuple(row[0].text.strip() for row in groups)
+    value = body[0].text.strip()
+
+    if names == ("Bits", "Description"):
+        return bool(re.fullmatch(r"Command Dword [0-9]{1,2}", sections[-1])
+                    and (count == 2 or re.fullmatch(r"[0-9]+b Guard Protection Information", sections[0]))
+                    and re.fullmatch(r"[0-9]{1,2}:[0-9]{1,2}", value)
+                    and 32 > int(value.split(":")[0]) >= int(value.split(":")[1]))
+
+    if count != 2:
+        return False
+
+    if names in (("Bytes", "Description"), ("Bytes", "I/O1", "Admin1", "Disc1", "Description")):
+        return bool(re.fullmatch(r"[A-Z][A-Za-z]*(?: [A-Za-z]+)* (?:Fields|Header|Capabilities and Features)", sections[0])
+                    and re.fullmatch(r"0{1,2}|[0-9]{2}:00", value))
+
+    if names in (("CNS Value", "O/M1", "Definition", "NSID2", "CNTID3", "CSI4", "Reference Section"),
+                 ("CNS Value", "O/M 1", "Definition", "NSID 2", "CNTID 3", "CSI 4", "Reference Section")):
+        return sections[0] == "Active Namespace Management" and value == "00h"
+
+    if names == ("Value", "Definition") and sections[0] == "High Temperature Transitions":
+        return value == "1h"
+
+    return (names == ("STS Value", "LBST/ELBST Bit Size", "ILBRT/EILBRT Bit Size")
+            and sections[0] == "16b Guard Protection Information" and value == "0")
+
+
 def _bit_header(cells: list[Cell]) -> bool:
     """숫자 눈금과 구분되는 바이트 순번과 비트 위치의 머리행을 확인한다."""
 
@@ -5961,6 +6007,10 @@ def compose_document(
                 if header_rows and not table_failed:
                     cells = [_header_cell(cell, lines_by_cell[i]) if cell.row in header_rows else cell
                              for i, cell in enumerate(cells)]
+
+                # 열 이름 아래의 전체 폭 분류명은 반복 머리행에서 빼고 표 본문에 남긴다.
+                if not table_failed and _group_headings(cells, region["columns"], len(header_rows)):
+                    header_rows = [0]
 
                 header_estimated = bool(header_rows)
                 content = TableContent(region["rows"], region["columns"], tuple(header_rows),

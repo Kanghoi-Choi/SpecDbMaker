@@ -175,6 +175,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 111 `spec_parser.structure.compose._header_cell` | 함수 | 머리행의 다른 줄로 빠진 위첨자 숫자를 원래 글자 사이로 되돌린다. | [111-_header_cell/design.md](111-_header_cell/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 112 `spec_parser.structure.compose._justified_block` | 함수 | 양쪽을 맞춰 조판한 본문과 짧은 마지막 줄의 원문을 대조한다. | [112-_justified_block/design.md](112-_justified_block/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 113 `spec_parser.structure.compose._page_paragraphs` | 함수 | 반복 구분선과 남은 줄 폭으로 쪽 경계의 두 문단이 독립인지 확인한다. | [113-_page_paragraphs/design.md](113-_page_paragraphs/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 114 `spec_parser.structure.compose._group_headings` | 함수 | 전체 열에 걸친 분류 행과 실제 열 이름을 구분한다. | [114-_group_headings/design.md](114-_group_headings/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
