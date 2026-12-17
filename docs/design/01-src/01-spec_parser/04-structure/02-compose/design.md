@@ -145,6 +145,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 81 `spec_parser.structure.compose._slash_token` | 함수 | 슬래시 다음 행으로 넘어간 약어 쌍이나 웹 주소를 확인한다. | [81-_slash_token/design.md](81-_slash_token/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 82 `spec_parser.structure.compose._compound_parts` | 함수 | 하이픈에 이어지는 반복 단위·접두어와 복합 수식어를 구분한다. | [82-_compound_parts/design.md](82-_compound_parts/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 83 `spec_parser.structure.compose._split_compound` | 함수 | 같은 서체의 두 줄에서 나뉜 약어·주소와 복합어를 판정한다. | [83-_split_compound/design.md](83-_split_compound/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 84 `spec_parser.structure.compose._band_frame` | 함수 | 쪽 위아래에 맞닿은 한 줄 배경의 네 변과 공유 경계를 확인한다. | [84-_band_frame/design.md](84-_band_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 85 `spec_parser.structure.compose._band_lines` | 함수 | 연속 배경 안에서 한 줄씩 원문과 일반 서체, 여백을 대조한다. | [85-_band_lines/design.md](85-_band_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 86 `spec_parser.structure.compose._band_pairs` | 함수 | 조건절과 같은 주어를 다음 쪽에서 반복하는 전폭 배경의 쌍을 확인한다. | [86-_band_pairs/design.md](86-_band_pairs/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -2955,7 +2955,134 @@ def _field_description(line: Line, neighbor: Line, width: float) -> bool:
     return _field_example(line.text.strip(), first.text.rstrip() if line is second else "")
 
 
-def _footer_box(page: LayoutPage) -> Box | None:
+def _band_frame(page: LayoutPage, lower: bool) -> tuple[Box, ...]:
+    """쪽 아래나 위에서 서로 맞닿은 전폭 한 줄 배경들의 네 변을 맞춘다."""
+
+    eps = 1e-9
+    start, stop = (.75, .95) if lower else (.05, .25)
+    raw = [(e.orientation, tuple(round(v, 3) for v in e.bbox)) for e in page.edges]
+    wide = [(x, y, z) for direction, (x, y, z, w) in raw if direction == "h" and y == w
+            and start * page.height - eps <= y <= stop * page.height + eps
+            and .72 * page.width - eps <= z - x <= .85 * page.width + eps
+            and abs(x + z - page.width) <= 1 + eps]
+
+    if len(wide) < 4 or len({(x, z) for x, _, z in wide}) != 1:
+        return ()
+
+    left, _, right = wide[0]
+    heights = sorted({y for _, y, _ in wide})
+    vertical = {box for direction, box in raw if direction == "v"}
+    rows = tuple((left, y, right, w) for y, w in zip(heights, heights[1:])
+                 if 8 - eps <= w - y <= 16 + eps and all((x, y, x, w) in vertical for x in (left, right)))
+
+    if len(rows) < 2 or any(a[3] != b[1] for a, b in zip(rows, rows[1:])):
+        return ()
+
+    top, bottom = rows[0][1], rows[-1][3]
+    expected = []
+
+    for x, y, z, w in rows:
+        expected.extend((("h", (x, y, z, y)), ("h", (x, w, z, w)), ("v", (x, y, x, w)), ("v", (z, y, z, w))))
+
+    # 이웃한 두 배경의 경계는 원문에 같은 수평선이 두 개 있다.
+    # 선의 연결·합집합 때문에 한쪽만 복원되지 않도록 같은 높이의 다른 획도 제외한다.
+    actual = [(d, b) for d, b in raw if b[1] <= bottom + 6.001 and b[3] >= top - 6.001]
+
+    return rows if sorted(actual) == sorted(expected) else ()
+
+
+def _band_lines(page: LayoutPage, rows: tuple[Box, ...]) -> tuple[Line, ...]:
+    """연속된 전폭 배경마다 같은 서체의 한 줄이 있고 다른 내용물이 없는지 확인한다."""
+
+    left, top, right, bottom = rows[0][0], rows[0][1], rows[-1][2], rows[-1][3]
+
+    if any(item.bbox[1] <= bottom + 3.001 and item.bbox[3] >= top - 3.001
+           for item in (*page.table_candidates, *page.image_boxes)):
+        return ()
+
+    if any(a[0] <= right and left <= a[2] and a[1] <= bottom and top <= a[3]
+           for item in (*page.margin_numbers, *(entry.fragment for entry in page.excluded))
+           for a in (item.bbox,)):
+        return ()
+
+    captions = [line for line in page.lines if line.caption]
+
+    if captions and min(max(top - line.bbox[3], line.bbox[1] - bottom) for line in captions) <= (
+        1.5 * max(line.size for line in captions) + .001
+    ):
+        return ()
+
+    lines = tuple(sorted((line for line in page.lines if line.bbox[1] < bottom and line.bbox[3] > top),
+                         key=lambda line: line.bbox[1]))
+    chars = tuple(c for line in lines for c in line.chars)
+
+    if (len(lines) != len(rows) or not _source_sequence(chars) or not re.fullmatch(r"(?:[A-Z]{6}\+)?ArialMT", chars[0].font)
+            or any(c.rotation != 0 or c.font != chars[0].font or abs(c.size - chars[0].size) > .01 + 1e-9 for c in chars)):
+        return ()
+
+    size = chars[0].size
+
+    for line, (_, y, _, w) in zip(lines, rows):
+        if (line.rotation != 0 or line.bold or line.caption or len(line.text.split()) < 4 or not line.text.endswith(" ")
+                or line.text != "".join(c.text for c in line.chars) or not re.match(r"[A-Za-z]", line.text)
+                or re.match(r"(?:[A-Za-z]|[IVXLCDMivxlcdm]{2,})[.)]\s", line.text)
+                or not 1.1 * size - 1e-9 <= w - y <= 1.2 * size + 1e-9
+                or not .1 * size - 1e-9 <= line.bbox[0] - left <= .2 * size + 1e-9
+                or not .1 * size - 1e-9 <= line.bbox[1] - y <= .2 * size + 1e-9
+                or not 0 <= w - line.bbox[3] <= .02 * size + 1e-9
+                or any(not left < (c.bbox[0] + c.bbox[2]) / 2 < right for c in line.chars)):
+            return ()
+
+    return lines
+
+
+def _band_pairs(
+    pages: tuple[LayoutPage, ...], failures: set[int],
+) -> dict[int, tuple[Box, tuple[str, ...], bool]]:
+    """쪽 아래 조건 절과 다음 쪽 위의 같은 주어가 한 문단을 이루는 배경만 고른다."""
+
+    result = {}
+
+    for left, right in zip(pages, pages[1:]):
+        if (left.failed or right.failed or left.number in failures or right.number in failures or left.number in result
+                or left.number + 1 != right.number or left.width != right.width or left.height != right.height
+                or not any(line.text.endswith(", then ") and line.bbox[3] >= .8 * left.height for line in left.lines)):
+            continue
+
+        lower, upper = _band_frame(left, True), _band_frame(right, False)
+
+        if (not lower or not upper or lower[0][::2] != upper[0][::2] or upper[0][1] > .2 * right.height
+                or lower[-1][3] < .8 * left.height):
+            continue
+
+        if (any(item.bbox[1] >= lower[-1][3] for item in (*left.lines, *left.table_candidates, *left.image_boxes))
+                or any(item.bbox[3] <= upper[0][1] for item in (*right.lines, *right.table_candidates, *right.image_boxes))
+                or any(e.bbox[3] < upper[0][1] - .001 for e in right.edges)
+                or sum(e.bbox[1] > lower[-1][3] + .001 for e in left.edges) not in (0, 4)):
+            continue
+
+        before, after = _band_lines(left, lower), _band_lines(right, upper)
+
+        if (not before or not after or before[-1].chars[-1].font != after[0].chars[0].font
+                or abs(before[0].size - after[0].size) > .01 + 1e-9
+                or not before[0].text[0].isupper() or not after[-1].text.endswith(". ")
+                or any(line.bbox[2] < lower[0][2] - .01 * left.width for line in before + after[:-1])):
+            continue
+
+        subject = re.search(r"\bIf ([A-Z][A-Za-z0-9-]+(?: [a-z][a-z-]*){1,5}) (?:is|are) [A-Za-z0-9 -]+, then $",
+                            before[-1].text)
+
+        if not subject or not after[0].text.startswith(subject[1] + " shall "):
+            continue
+
+        for page, rows, lines, bottom in ((left, lower, before, True), (right, upper, after, False)):
+            box = (*rows[0][:3], rows[-1][3])
+            result[page.number] = (box, tuple(line.id for line in lines), bottom)
+
+    return result
+
+
+def _footer_box(page: LayoutPage, band: Box | None = None) -> Box | None:
     """하단의 얇은 직사각형과 그 아래에 있는 인쇄 쪽 번호를 대조한다."""
 
     eps = 1e-9
@@ -2976,12 +3103,18 @@ def _footer_box(page: LayoutPage) -> Box | None:
     *above, top, bottom = sorted(rows, key=lambda b: b[1])
     x, y, z, w = top[0], top[1], top[2], bottom[1]
 
-    # 바로 위 표의 수평선도 전폭에 가까울 수 있다. 별도 표와 대응하는 선만 허용한다.
-    if any(y - row[1] <= 6 or not any(
-        t.bbox[1] - 1 <= row[1] <= t.bbox[3] + 1 and abs(row[0] - t.bbox[0]) <= 6 and abs(row[2] - t.bbox[2]) <= 6
-        for t in page.table_candidates
-    ) for row in above):
-        return None
+    # 이미 분리한 표 또는 쪽 경계 문단의 배경에 대응하는 선은 위쪽 별개 요소다.
+    for row in above:
+        if y - row[1] <= 6:
+            return None
+
+        if (band is not None and band[1] - .001 <= row[1] <= band[3] + .001
+                and abs(row[0] - band[0]) <= .001 and abs(row[2] - band[2]) <= .001):
+            continue
+
+        if not any(t.bbox[1] - 1 <= row[1] <= t.bbox[3] + 1 and abs(row[0] - t.bbox[0]) <= 6
+                   and abs(row[2] - t.bbox[2]) <= 6 for t in page.table_candidates):
+            return None
 
     if (top[1] != top[3] or bottom != (x, w, z, w) or not .5 - eps <= w - y <= 1.5 + eps
             or not 0 < labels[0].bbox[1] - w <= .06 * page.height + eps
@@ -3004,6 +3137,7 @@ def _footer_box(page: LayoutPage) -> Box | None:
 
 def _footer_rules(
     pages: tuple[LayoutPage, ...], threshold: int, failures: set[int],
+    bands: dict[int, Box] | None = None,
 ) -> set[tuple[int, Box]]:
     """쪽 번호 위에 반복되는 얇은 직사각형 구분선을 원문 네 변으로 확인한다."""
 
@@ -3013,7 +3147,7 @@ def _footer_rules(
         if page.failed or page.number in failures or not page.printed_label:
             continue
 
-        box = _footer_box(page)
+        box = _footer_box(page, bands.get(page.number) if bands else None)
 
         if box is None:
             continue
@@ -3361,7 +3495,37 @@ def compose_document(
     repeat_threshold = max(3, math.ceil(.6 * len(layout.pages)))
     table_failures = {t["page"] for issue in layout.issues if issue.code == "TABLE_CANDIDATE_FAILED"
                       for t in issue.targets if "page" in t}
-    footer_rules = _footer_rules(layout.pages, repeat_threshold, table_failures)
+    band_pairs = _band_pairs(layout.pages, table_failures)
+
+    # 두 묶음 사이 또는 안에 제목이 있으면 한 쪽만 복원하지 않는다.
+    for number, (box, _, bottom) in tuple(band_pairs.items()):
+        if not bottom:
+            continue
+
+        end = band_pairs[number + 1][0][3]
+        preceding = [s for s in section_records if s.anchor.page < number
+                     or s.anchor.page == number and s.anchor.bbox[3] < box[1]]
+
+        if (not preceding or preceding[-1].uncertain or any(
+                hint.page is None or preceding[-1].anchor.page < hint.page <= number + 1 for hint in unlocated)
+                or any(s.anchor.page == number and s.anchor.bbox[3] >= box[1]
+                       or s.anchor.page == number + 1 and s.anchor.bbox[1] <= end for s in section_records)):
+            del band_pairs[number], band_pairs[number + 1]
+
+    recovered_bands = {}
+    footer_rules = _footer_rules(layout.pages, repeat_threshold, table_failures,
+                                 {number: data[0] for number, data in band_pairs.items() if data[2]})
+
+    # 앞쪽 배경 아래의 나머지 네 변은 실제로 반복된 꼬리말이어야 한다.
+    footer_pages = {number for number, _ in footer_rules}
+
+    for page in layout.pages:
+        band = band_pairs.get(page.number)
+
+        if (band and band[2] and page.number not in footer_pages
+                and any(e.bbox[1] > band[0][3] + .001 for e in page.edges)):
+            del band_pairs[page.number], band_pairs[page.number + 1]
+
     parity_thresholds = {parity: max(3, math.ceil(.6 * sum(page.number % 2 == parity for page in layout.pages)))
                          for parity in (0, 1)}
 
@@ -3916,6 +4080,22 @@ def compose_document(
                 " ".join(background_lines[0].text.split()).casefold() == "begin informative content"
                 and " ".join(background_lines[-1].text.split()).casefold() == "end informative content")
             note = False
+
+            # 양쪽 원문에서 문장 연속성과 줄별 직사각형을 확인한 배경이다.
+            band = band_pairs.get(page.number)
+
+            if (band and not near_caption and len(strokes) == 4 * len(band[1])
+                    and tuple(line.id for line in background_lines) == band[1]
+                    and all(abs(a - b) <= .001 for a, b in zip(box, band[0]))):
+                text_decorations.append((box, {char.id for line in background_lines for char in line.chars}))
+
+                if band[2]:
+                    background_starts.update(background_lines[0].fragment.char_ids)
+                else:
+                    background_ends.update(background_lines[-1].fragment.char_ids)
+
+                recovered_bands[page.number] = band[1]
+                continue
 
             # 함수 호출로만 이루어진 코드 배경은 안쪽 식과 바깥 도입을 별개로 둔다.
             if (not near_caption and background_lines
@@ -4983,6 +5163,7 @@ def compose_document(
 
         centered = {line.id for line in remaining_lines if any(symbol in line.text for symbol in "=≤≥∑∫√")
                     and abs(line.bbox[0] - (page.width - line.bbox[2])) <= 12}
+        centered.difference_update(recovered_bands.get(page.number, ()))
 
         # 같은 쪽과 확정 섹션에서 반복되는 목록만 일반 다단 판정보다 먼저 연결한다.
         ordered = tuple(sorted((line for line in remaining_lines if line.text.strip()),
@@ -5724,6 +5905,11 @@ def compose_document(
                         and left.caption is None and right.caption is None
                         and not any(line.id in list_blocked_lines for line in left_lines + right_lines)):
                     merge_allowed = _split_term(left_lines, right_lines, left_page.width)
+
+                    if (not merge_allowed and recovered_bands.get(page_number) == tuple(line.id for line in left_lines)
+                            and recovered_bands.get(page_number + 1) == tuple(line.id for line in right_lines)
+                            and band_pairs[page_number][2] and not band_pairs[page_number + 1][2]):
+                        merge_allowed = True
 
             if merge_allowed:
                 merged_text = left.content.text
