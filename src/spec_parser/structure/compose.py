@@ -4091,6 +4091,64 @@ def _band_pairs(
     return result
 
 
+def _table_baseline(
+    box: Box, cells: tuple[Box | None, ...], rule: Box, strokes: tuple[Edge, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """표 맨 아래의 닫힌 획과 폭이 조금 더 긴 가로선이 맞닿아 있는지 확인한다."""
+
+    eps = 1e-9
+    tol = .001 + eps
+    left, top, right, bottom = box
+    x, y, z, w = rule
+
+    if (not .5 - eps <= w - y <= 1 + eps or not 0 <= bottom - y <= tol
+            or not 3 < left - x <= 6 + eps or not 3 < z - right <= 6 + eps
+            or right - left < 40 * (w - y) - eps or len(strokes) != 4 or len(cells) < 4 or None in cells):
+        return False
+
+    sides = (("h", (x, y, z, y)), ("h", (x, w, z, w)), ("v", (x, y, x, w)), ("v", (z, y, z, w)))
+
+    if any(not any(e.orientation == axis and all(abs(u - v) <= eps for u, v in zip(e.bbox, target))
+                   for e in strokes) for axis, target in sides):
+        return False
+
+    last = [cell for cell in cells if cell[3] == bottom]
+
+    if (len(last) != 1 or last[0][0] != left or last[0][2] != right or last[0][1] <= top
+            or last[0][3] - last[0][1] < 3 or sum(c[1] == top for c in cells) < 2):
+        return False
+
+    touching = [e for e in edges if e not in strokes and e.bbox[0] <= z and x <= e.bbox[2]
+                and e.bbox[1] <= w and y <= e.bbox[3]]
+    parts = sorted({(a, c) for e in touching for a, b, c, d in (e.bbox,)
+                    if e.orientation == "h" and abs(b - bottom) <= tol and abs(b - d) <= eps})
+
+    if len(parts) != 3:
+        return False
+
+    (a, b), (c, d), (f, g) = parts
+
+    if (not a < left < c <= left + 1 or not right - 1 <= d < right < g or b > c + eps or d > f + eps
+            or max(c - b, f - d) > .01 + eps or min(b - a, g - f) < .4 - eps or max(b - a, g - f) > 1 + eps):
+        return False
+
+    upper = bottom - (w - y)
+    expected = [("h", (a, b, c, b)) for a, c in parts for b in (upper, bottom)]
+    expected.extend(("v", (a, upper, a, bottom)) for part in parts for a in part)
+    accepted = set()
+
+    for direction, target in expected:
+        matches = [e for e in edges if e.orientation == direction
+                   and all(abs(u - v) <= tol for u, v in zip(e.bbox, target))]
+
+        if not matches:
+            return False
+
+        accepted.update(matches)
+
+    return all(e in accepted for e in touching)
+
+
 def _footer_box(page: LayoutPage, band: Box | None = None) -> Box | None:
     """하단의 얇은 직사각형과 그 아래에 있는 인쇄 쪽 번호를 대조한다."""
 
@@ -5054,6 +5112,19 @@ def compose_document(
                 min(a[2], box[2]) - max(a[0], box[0]) >= .5 * min(a[2] - a[0], box[2] - box[0])
                 and -3 <= max(a[1], box[1]) - min(a[3], box[3]) <= 1.5 * max(line.size for line in caption["lines"])
                 for caption in captions for a in (caption["bbox"],))
+
+            # 한 칸으로 끝나는 표의 아래 획에 맞닿은 넓은 가로선을 별도 그림으로 만들지 않는다.
+            if not table_failed and not figure["image_ids"] and len(strokes) == 4 and box[3] - box[1] <= 1 + 1e-9:
+                touching = [r for r in regions if max(box[0], r["bbox"][0]) < min(box[2], r["bbox"][2])
+                            and max(box[1], r["bbox"][1]) <= min(box[3], r["bbox"][3])]
+
+                if (len(touching) == 1 and touching[0]["kind"] == "table" and not touching[0]["unknown"]
+                        and not any(max(box[0], b[0]) <= min(box[2], b[2]) and max(box[1], b[1]) <= min(box[3], b[3])
+                                    for b in [c.bbox for c in page_chars.values() if c.text.strip()]
+                                    + [i.bbox for i in page.image_boxes] + [e.bbox for e in detached_strokes])
+                        and _table_baseline(touching[0]["bbox"], touching[0]["cells"], box, tuple(strokes), page.edges)):
+                    touching[0]["samples"] = (box,)
+                    continue
 
             # 표의 3포인트 허용차가 바로 아래의 별개 구분선 윗변까지 포함할 수 있다.
             if can_recover and not near_caption and (page.number, box) in footer_rules:
