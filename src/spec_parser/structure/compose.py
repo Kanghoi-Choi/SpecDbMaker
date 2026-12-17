@@ -1845,6 +1845,78 @@ def _split_term(left: tuple[Line, ...], right: tuple[Line, ...], width: float) -
             and " in all NVMe-MI Messages in the in-band tunneling mechanism." in b)
 
 
+def _paired_borders(
+    xs: tuple[float, ...], ys: tuple[float, ...], vertical: tuple[float, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """모든 행에 전폭 가로선 쌍이 있고 열마다 위·아래 모서리까지 맞닿는지 확인한다."""
+
+    horizontal = sorted(edge.bbox[1] for edge in edges if edge.orientation == "h"
+                        and abs(edge.bbox[0] - xs[0]) <= 1 and abs(edge.bbox[2] - xs[-1]) <= 1
+                        and ys[0] - 1 <= edge.bbox[1] <= ys[-1] + 1)
+
+    if len(horizontal) != len(ys) * 2 or any(
+        not .5 <= b - a <= 1 or abs((a + b) / 2 - y) > .01
+        for a, b, y in zip(horizontal[::2], horizontal[1::2], ys)
+    ):
+        return False
+
+    corners = tuple(edge.bbox for edge in edges if edge.orientation == "other")
+
+    for left, right in zip(vertical[2:-2:2], vertical[3:-2:2]):
+        for top, bottom in (horizontal[:2], horizontal[-2:]):
+            if not any(max(abs(x - a) for x, a in zip(box, (left, top, right, bottom))) <= .001 for box in corners):
+                return False
+
+    return True
+
+
+def _ruled_columns(
+    box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> tuple[Box | None, ...]:
+    """온전한 격자의 전체 높이를 잇는 두 줄 테두리에서 벗어난 열 경계를 되찾는다."""
+
+    if len(cells) < 4 or None in cells:
+        return cells
+
+    xs = sorted({cell[i] for cell in cells for i in (0, 2)})
+    ys = sorted({cell[i] for cell in cells for i in (1, 3)})
+
+    if (min(len(xs), len(ys)) < 3 or (len(xs) - 1) * (len(ys) - 1) != len(cells)
+            or (xs[0], ys[0], xs[-1], ys[-1]) != box or min(b - a for a, b in zip(xs, xs[1:])) < 12
+            or min(b - a for a, b in zip(ys, ys[1:])) <= 3
+            or set(cells) != {(a, b, c, d) for a, c in zip(xs, xs[1:]) for b, d in zip(ys, ys[1:])}):
+        return cells
+
+    vertical = sorted(edge.bbox[0] for edge in edges if edge.orientation == "v"
+                      and abs(edge.bbox[1] - box[1]) <= 1 and abs(edge.bbox[3] - box[3]) <= 1
+                      and box[0] - 3 <= edge.bbox[0] <= box[2] + 3)
+
+    if len(vertical) != 2 * len(xs):
+        return cells
+
+    centers = {x: (a + b) / 2 for x, a, b in zip(xs, vertical[::2], vertical[1::2])
+               if .5 <= b - a <= 1 and abs(x - (a + b) / 2) <= 5}
+
+    if (len(centers) != len(xs) or not any(abs(centers[x] - x) > 3 for x in xs[1:-1])
+            or any(abs(centers[x] - x) > 3 for x in (xs[0], xs[-1]))
+            or not _paired_borders(tuple(centers.values()), tuple(ys), tuple(vertical), edges)):
+        return cells
+
+    for char in chars:
+        a, b, c, d = char.bbox
+
+        if (char.text.strip() and box[1] < (b + d) / 2 < box[3]
+                and any(a <= centers[x] <= c for x in xs[1:-1])):
+            return cells
+
+    centers[xs[0]], centers[xs[-1]] = xs[0], xs[-1]
+
+    if any(centers[b] - centers[a] < 6 for a, b in zip(xs, xs[1:])):
+        return cells
+
+    return tuple((centers[a], b, centers[c], d) for a, b, c, d in cells)
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -2351,6 +2423,22 @@ def compose_document(
 
                 if changed:
                     break
+
+        # 두 줄 테두리 전체가 있는 격자에서만 내부 열 경계를 대조한다. 후보 원문은 바꾸지 않는다.
+        if not table_failed and any(edge.orientation == "other" and .5 <= edge.bbox[2] - edge.bbox[0] <= 1
+                                    and .5 <= edge.bbox[3] - edge.bbox[1] <= 1 for edge in page.edges):
+            for region in regions:
+                if region["unknown"] or region["uncertain"] or not region["cells"]:
+                    continue
+
+                box = region["bbox"]
+
+                if any(max(box[0], area[0]) < min(box[2], area[2]) and max(box[1], area[1]) < min(box[3], area[3])
+                       for area in [other["bbox"] for other in regions if other is not region]
+                       + [image.bbox for image in page.image_boxes]):
+                    continue
+
+                region["cells"] = _ruled_columns(box, region["cells"], page.edges, tuple(page_chars.values()))
 
         # 원래 선으로 종류를 확인하고, 표 밖 선들의 연결 성분을 그림 후보로 만든다.
         corner_edges = set()

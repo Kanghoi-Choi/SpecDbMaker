@@ -109,6 +109,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 45 `spec_parser.structure.compose._flow_bounds` | 함수 | 흐름도 안쪽 제목의 잘리는 글자 범위를 구한다. | [45-_flow_bounds/design.md](45-_flow_bounds/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 46 `spec_parser.structure.compose._integer_range` | 함수 | 줄 경계의 정수 범위와 상한을 확인한다. | [46-_integer_range/design.md](46-_integer_range/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 47 `spec_parser.structure.compose._split_term` | 함수 | 쪽 경계에서 대문자로 이어지는 명칭을 대조한다. | [47-_split_term/design.md](47-_split_term/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 48 `spec_parser.structure.compose._paired_borders` | 함수 | 가로선과 세로선의 교차 범위를 확인한다. | [48-_paired_borders/design.md](48-_paired_borders/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 49 `spec_parser.structure.compose._ruled_columns` | 함수 | 두 줄 테두리로 어긋난 열의 위치를 복원한다. | [49-_ruled_columns/design.md](49-_ruled_columns/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
