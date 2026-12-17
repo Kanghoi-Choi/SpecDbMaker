@@ -1065,7 +1065,9 @@ def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
     return TextRun("".join(c for i, c in enumerate(run.text) if i not in cuts), run.fragments, tuple(maps))
 
 
-def _flow_continues(previous: Line, following: Line, width: float, marker: str | None) -> bool:
+def _flow_continues(
+    previous: Line, following: Line, width: float, marker: str | None, roman: bool = False,
+) -> bool:
     """연속한 본문 두 줄이 들여 쓴 항목 또는 같은 문장의 일부인지 확인한다."""
 
     if (previous.rotation != 0 or following.rotation != 0 or not previous.text.strip()
@@ -1076,7 +1078,7 @@ def _flow_continues(previous: Line, following: Line, width: float, marker: str |
     start, top = following.bbox[:2]
     size = min(previous.size, following.size)
 
-    if (not -.2 * size <= top - bottom <= .3 * size or abs(previous.size - following.size) > 1
+    if (not -.2 * size <= top - bottom <= (.35 if roman else .3) * size or abs(previous.size - following.size) > 1
             or right - left < .45 * width or right < .7 * width or following.bold and not previous.bold):
         return False
 
@@ -1397,6 +1399,67 @@ def _separate_assignments(head: Line, following: Line) -> bool:
     return bool(first and second and first[1] == second[1] and first[2] != second[2] and first[3] == second[3])
 
 
+def _roman_successor(previous: Line, following: Line) -> str | None:
+    """같은 내어쓰기에서 소문자 로마 숫자 표식이 하나씩 이어지는지 확인한다."""
+
+    if (previous.rotation != 0 or following.rotation != 0 or previous.bold != following.bold
+            or abs(previous.size - following.size) > .5 or following.fragment.page - previous.fragment.page not in (0, 1)):
+        return None
+
+    sequence = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii")
+    markers = []
+    positions = []
+
+    for line in (previous, following):
+        match = re.match(r"([ivx]{1,4})([.)])\s+\S", line.text)
+
+        if not match or match[1] not in sequence:
+            return None
+
+        marker = match[1] + match[2]
+        ink = [c for c in line.chars if c.text.strip()]
+
+        if (len(ink) <= len(marker) or "".join(c.text for c in ink[:len(marker)]) != marker
+                or not 8 <= ink[len(marker)].bbox[0] - line.bbox[0] <= 36
+                or not _source_sequence(line.chars[:line.chars.index(ink[len(marker)]) + 1])):
+            return None
+
+        markers.append(marker)
+        positions.append((ink[len(marker) - 1].bbox[2], ink[len(marker)].bbox[0]))
+
+    a, b = markers
+
+    if (a[-1] != b[-1] or sequence.index(b[:-1]) != sequence.index(a[:-1]) + 1
+            or abs(positions[0][1] - positions[1][1]) > 3
+            or min(abs(positions[0][0] - positions[1][0]), abs(previous.bbox[0] - following.bbox[0])) > 3):
+        return None
+
+    return b
+
+
+def _nested_lead(head: Line, tail: Line, first: Line, marker: str) -> bool:
+    """쪽을 넘어 다음 하위 목록을 도입하는 상위 항목의 끝을 확인한다."""
+
+    if (not re.fullmatch(r"[a-z][.)]", marker) or head.rotation != tail.rotation or tail.rotation != first.rotation
+            or head.rotation != 0 or head.bold != tail.bold or abs(head.size - tail.size) > .5
+            or abs(first.size - tail.size) > .5 or not head.chars or not tail.chars or not first.chars
+            or tail.fragment.page != head.fragment.page + 1 or first.fragment.page != tail.fragment.page):
+        return False
+
+    ink = [c for c in head.chars if c.text.strip()]
+
+    if (len(ink) <= len(marker) or "".join(c.text for c in ink[:len(marker)]) != marker
+            or not 8 <= ink[len(marker)].bbox[0] - head.bbox[0] <= 36
+            or abs(ink[len(marker)].bbox[0] - tail.bbox[0]) > 3 or not 8 <= first.bbox[0] - tail.bbox[0] <= 36
+            or not -.2 * tail.size <= first.bbox[1] - tail.bbox[3] <= .3 * tail.size
+            or not _source_sequence((tail.chars[-1], first.chars[0]))):
+        return False
+
+    return bool(re.search(r"\bwhen (?:any|all)\s+$", head.text)
+                and re.fullmatch(r"of the following conditions (?:are met|hold):\s*", tail.text)
+                and re.match(r"i[.)]\s+\S", first.text))
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -1710,6 +1773,10 @@ def compose_document(
     column_line_ids = set()
     list_blocked_lines = set()
     continued_lists = set()
+    roman_head = None
+    roman_pairs = set()
+    roman_followers = set()
+    roman_lines = set()
     breaks: dict[str, set[str]] = {}
     background_starts = set()
     background_ends = set()
@@ -3055,7 +3122,8 @@ def compose_document(
             identifier_ids.update(ids)
             column_parts.extend(row)
 
-        # 행 판정을 마친 뒤에는 참조용 전면 이미지도 목록·문단 연결의 장애물로 둔다.
+        # 로마 순번이 확인된 목록의 이어지는 줄은 실제 경계만 검사한다.
+        flow_obstacles = tuple(obstacles)
         obstacles.extend(region["bbox"] for region in regions if region.get("reference"))
 
         # 행을 복원해도 원래 분리된 이웃 문단의 경계는 넘지 않는다.
@@ -3249,6 +3317,46 @@ def compose_document(
             if line.text.lstrip().startswith("*"):
                 note_starts.add(line.id)
 
+        # 소문자 i부터 같은 본문 위치가 이어진 경우에만 두 글자 이상의 로마 순번을 인정한다.
+        for entry in reading_order:
+            line = entry["line"]
+
+            if not line.text.strip():
+                continue
+
+            if (table_failed or entry["owner"][1] != "section" or entry["owner"][3] or line.rotation != 0):
+                roman_head = None
+                continue
+
+            if entry["kind"] == "list" and entry["marker"] in ("i.", "i)"):
+                roman_head = None if entry["parallel"] else (entry["owner"][0], line)
+                continue
+
+            if roman_head is None:
+                continue
+
+            section, original = roman_head
+            same_page = original.fragment.page == page.number
+
+            if (section != entry["owner"][0] or (same_page and line.bbox[1] - original.bbox[1] > .25 * page.height)
+                    or not same_page and (original.fragment.page + 1 != page.number or line.bbox[1] > .2 * page.height
+                                          or original.bbox[1] < .75 * pages_by_number[original.fragment.page].height)):
+                roman_head = None
+                continue
+
+            if line.bbox[0] > original.bbox[0] + 3:
+                continue
+
+            number = _roman_successor(original, line)
+            roman_head = None
+
+            if number and not entry["parallel"] and entry["kind"] in ("paragraph", "list"):
+                roman_pairs.add((original.id, line.id))
+                roman_followers.add(line.id)
+                roman_lines.update((original.id, line.id))
+                roman_head = (section, line)
+                entry["kind"], entry["marker"] = "list", number
+
         # 순번이 이어지는 실제 목록은 직전 줄이 표·그림 이름으로 끝나더라도 유지한다.
         numbered = [item for item in reading_order if item["kind"] == "list"
                     and re.fullmatch(r"[0-9]{1,5}\.", item["marker"])]
@@ -3317,20 +3425,23 @@ def compose_document(
                     restored = previous_line.id in restored_ids or line.id in restored_ids
 
                     # 실제로 단이 나뉜 곳과 격자·제목·다른 항목의 경계를 넘지 않는다.
-                    if ((marker or restored) and not previous["parallel"] and not item["parallel"]
-                            and _flow_continues(previous_line, line, page.width, marker)):
+                    roman = head["line"].id in roman_lines
+
+                    if ((marker or restored or roman) and not previous["parallel"] and not item["parallel"]
+                            and _flow_continues(previous_line, line, page.width, marker, roman)):
                         borders = {x for box, ids in text_decorations if ids.issuperset(line.fragment.char_ids)
                                    and ids.issuperset(previous_line.fragment.char_ids) for x in (box[0], box[2])}
                         underlines = [area for area, ids in text_decorations if ids and area[3] - area[1] <= 1 + 1e-9
                                       and (ids.issubset(line.fragment.char_ids)
                                            or ids.issubset(previous_line.fragment.char_ids))]
+                        limits = flow_obstacles if roman else obstacles
                         continuous = not any(
                             max(a[1], box[1]) < min(b[3], box[3]) and not (
                                 box[0] == box[2] and (box[0] in borders or any(
                                     area[0] <= box[0] <= area[2] and area[1] <= box[1] <= box[3] <= area[3]
                                     for area in underlines
                                 ))
-                            ) for box in obstacles
+                            ) for box in limits
                         )
 
                     if margin > .3 * size and line.text.strip() and (
@@ -3475,6 +3586,31 @@ def compose_document(
                                 and abs(ink[len(mark)].bbox[0] - tail[0].bbox[0]) <= 3):
                             continue
 
+                if element.kind == "list" and element_lines[element.id][0].id in roman_followers:
+                    continue
+
+                # 하위 순번 뒤 한 줄짜리 접속사는 상위 두 항목을 잇고 다음 항목을 설명하지 않는다.
+                if (element.kind == "list" and previous.kind == "paragraph" and index >= 4
+                        and previous.content.text.strip() in ("or", "and") and len(element_lines[previous.id]) == 1):
+                    first, lower, last = page_elements[index - 4:index - 1]
+
+                    if (first.kind == lower.kind == last.kind == "list" and first.content.marker in ("a.", "a)")
+                            and element.content.marker == "b" + first.content.marker[-1] and first.content.text.rstrip().endswith(":")
+                            and last.content.text.rstrip().endswith(";") and element.section_id is not None
+                            and all(not e.uncertain and e.section_id == element.section_id
+                                    for e in (first, lower, last, previous, element))
+                            and (element_lines[lower.id][0].id, element_lines[last.id][0].id) in roman_pairs):
+                        ending, link, head = element_lines[last.id][-1], element_lines[previous.id][0], element_lines[element.id][0]
+
+                        if (all(line.rotation == 0 and line.chars and line.id not in list_blocked_lines
+                                for line in (ending, link, head, element_lines[first.id][0]))
+                                and abs(head.bbox[0] - first.fragments[0].bbox[0]) <= 3
+                                and 12 <= link.bbox[0] - head.bbox[0] <= 72 and abs(link.bbox[0] - ending.bbox[0]) <= 3
+                                and 0 <= link.bbox[1] - ending.bbox[3] <= link.size
+                                and 0 <= head.bbox[1] - link.bbox[3] <= link.size
+                                and _source_sequence((ending.chars[-1], *link.chars, head.chars[0]))):
+                            continue
+
                 # 앞 항목 아래에 들여 쓴 독립 문단은 다음 항목의 설명이 아니다.
                 if (element.kind == "list" and previous.kind == "paragraph" and index >= 2
                         and page_elements[index - 2].id in continued_lists
@@ -3595,6 +3731,23 @@ def compose_document(
                                                element_lines[following.id][0], left.content.marker, following.content.marker,
                                                following.content.text)
 
+        nested_lead = False
+
+        if (left.kind == "list" and right.kind == "paragraph" and len(right_candidates) >= 3
+                and len(element_lines[left.id]) == len(element_lines[right.id]) == 1):
+            ordered = sorted(right_candidates, key=lambda e: (e.fragments[0].bbox[1], e.fragments[0].bbox[0], e.id))
+            first, second = ordered[1:3]
+
+            if (ordered[0].id == right.id and first.kind == second.kind == "list"
+                    and all(e.section_id == left.section_id and not e.uncertain and e.caption is None
+                            for e in (left, right, first, second))
+                    and all(line.id not in list_blocked_lines
+                            for e in (left, right, first, second) for line in element_lines[e.id])
+                    and (element_lines[first.id][0].id, element_lines[second.id][0].id) in roman_pairs):
+                nested_lead = _nested_lead(element_lines[left.id][0], element_lines[right.id][0],
+                                           element_lines[first.id][0], left.content.marker)
+                closing_item = closing_item or nested_lead
+
         if (left.kind == "paragraph" or closing_item) and right.kind == "paragraph":
             left_lines, right_lines = element_lines[left.id], element_lines[right.id]
             last_line, first_line = left_lines[-1], right_lines[0]
@@ -3603,7 +3756,8 @@ def compose_document(
             merge_allowed = merge_allowed and background_ends.isdisjoint(last_line.fragment.char_ids)
             merge_allowed = merge_allowed and background_starts.isdisjoint(first_line.fragment.char_ids)
             merge_allowed = merge_allowed and last_line.bbox[3] >= .8 * left_page.height and first_line.bbox[1] <= .2 * right_page.height
-            merge_allowed = merge_allowed and abs(last_line.bbox[0] - first_line.bbox[0]) <= 3 and abs(last_line.size - first_line.size) <= .5
+            merge_allowed = merge_allowed and (nested_lead or abs(last_line.bbox[0] - first_line.bbox[0]) <= 3)
+            merge_allowed = merge_allowed and abs(last_line.size - first_line.size) <= .5
             merge_allowed = merge_allowed and not re.search(r"[.!?:;]$", left.content.text.rstrip())
 
             if merge_allowed and not closing_item and not (right.content.text.lstrip() and right.content.text.lstrip()[0].islower()):
@@ -3780,6 +3934,10 @@ def compose_document(
             else:
                 draft_issues.append(("TABLE_CONTINUATION", pair_fragments, snapshots, ()))
         elif left.kind in ("list", "footnote", "math") or right.kind in ("list", "footnote", "math"):
+            if (left.kind == right.kind == "list" and left.content.text.rstrip().endswith((".", "!", "?"))
+                    and (element_lines[left.id][0].id, element_lines[right.id][0].id) in roman_pairs):
+                continue
+
             # 목록 도입문과 연속한 두 항목의 들여쓰기가 맞고 마지막 항목이 끝난 경우다.
             list_end = False
 

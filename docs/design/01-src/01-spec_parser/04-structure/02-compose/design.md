@@ -98,6 +98,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 34 `spec_parser.structure.compose._separate_item` | 함수 | 같은 글머리표 문구에서 다음 순번이 시작하는지 확인한다. | [34-_separate_item/design.md](34-_separate_item/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 35 `spec_parser.structure.compose._distinct_paragraphs` | 함수 | 앞부분과 문서 안의 확정된 문단 간격을 대조한다. | [35-_distinct_paragraphs/design.md](35-_distinct_paragraphs/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 36 `spec_parser.structure.compose._separate_assignments` | 함수 | 별도 글머리표의 수치와 괄호 설명을 확인한다. | [36-_separate_assignments/design.md](36-_separate_assignments/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 37 `spec_parser.structure.compose._roman_successor` | 함수 | 소문자 로마 순번의 연속과 내어쓰기를 검사한다. | [37-_roman_successor/design.md](37-_roman_successor/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 38 `spec_parser.structure.compose._nested_lead` | 함수 | 상위 항목이 다음 쪽에서 하위 목록을 도입하는지 확인한다. | [38-_nested_lead/design.md](38-_nested_lead/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
