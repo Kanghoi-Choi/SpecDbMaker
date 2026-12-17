@@ -167,6 +167,200 @@ def _margin_chain(lines: tuple[Line, ...], confirmed: set[str], failures: set[in
     return result
 
 
+def _number_barrier(edge: Edge, digit: Char, letter: Char, edges: tuple[Edge, ...]) -> bool:
+    """번호와 본문 사이의 수직선 중 첫 글자의 코드 배경 왼쪽 변만 허용한다."""
+
+    if (edge.orientation != "v" or not digit.bbox[2] < edge.bbox[0] < letter.bbox[0]
+            or edge.bbox[1] >= digit.bbox[3] or edge.bbox[3] <= letter.bbox[1]):
+        return False
+
+    x, y, z, w = letter.bbox
+    side = edge.bbox[0]
+    eps = .001 + 1e-9
+
+    if (not letter.font.endswith("Consolas") or abs(x - side - .4 * letter.size) > eps
+            or not y <= edge.bbox[1] < edge.bbox[3] <= w):
+        return True
+
+    # 둥근 모서리 양쪽에서 본문과 나란한 윗변과 아랫변을 모두 확인한다.
+    for border in (y - .2 * letter.size, w + .2 * letter.size):
+        if not any(e.orientation == "h" and abs(e.bbox[1] - border) <= .01 + 1e-9
+                   and side < e.bbox[0] < x and e.bbox[2] > z and any(
+                       c.orientation == "other" and abs(c.bbox[0] - side) <= eps and abs(c.bbox[2] - e.bbox[0]) <= eps
+                       and abs(c.bbox[1] - (e.bbox[1] if border < y else edge.bbox[3])) <= eps
+                       and abs(c.bbox[3] - (edge.bbox[1] if border < y else e.bbox[1])) <= eps for c in edges
+                   ) for e in edges):
+            return True
+
+    return False
+
+
+def _inset_columns(insets: dict[str, Line], markers: dict[str, str]) -> set[str]:
+    """들여쓰기마다 반복되는 목록 표식과 단독 번호를 함께 확인한다."""
+
+    result = set()
+    ordered = sorted(insets.values(), key=lambda line: (line.fragment.page, line.bbox[1], line.bbox[0], line.id))
+
+    for number in ordered:
+        group = [line.id for line in ordered if abs(line.bbox[0] - number.bbox[0]) <= .01 + 1e-9]
+        marks = [markers[key] for key in group if key in markers]
+
+        if len(marks) < 2 or len(marks) == len(group):
+            continue
+
+        if all(mark == "◦" for mark in marks) or (marks[0] == "1" and "2" in marks and all(
+            nxt == "1" or prev in "12345678" and ord(nxt) == ord(prev) + 1 for prev, nxt in zip(marks, marks[1:])
+        )):
+            result.add(number.id)
+
+    return result
+
+
+def _inset_number(line: Line, page: Page, visible: dict[str, Char]) -> Line | None:
+    """목록 앞에 들여쓴 숫자를 PDF의 표식·숫자·본문 순서와 가로 간격으로 확인한다."""
+
+    eps = 1e-9
+
+    if (line.rotation != 0 or not .15 * page.width - eps <= line.bbox[0] <= .2 * page.width + eps
+            or len(line.chars) < 3 or not re.match(r"[1-9][0-9]{2}", line.fragment.raw_text)):
+        return None
+
+    digits = line.chars[:3]
+    match = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", digits[0].id)
+
+    if not match or any(c.id not in visible for c in digits):
+        return None
+
+    start = int(match[1])
+    letter = visible.get(f"p{page.number}:c{start + 3}")
+    size = digits[0].size
+
+    if (not letter or not re.fullmatch(r"[A-Za-z]", letter.text)
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:SegoeUI(?:-Italic)?|Consolas)", letter.font)
+            or not .75 * size - eps <= letter.size <= .95 * size + eps
+            or not 2 * size - eps <= letter.bbox[0] - digits[2].bbox[2] <= 2.6 * size + eps
+            or not 0 < letter.bbox[1] - digits[0].bbox[1] <= .3 * size + eps
+            or any(_number_barrier(e, digits[2], letter, page.edges) for e in page.edges)):
+        return None
+
+    if len(line.chars) > 3:
+        marker = line.chars[3:4] if line.chars[3].text == "◦" else line.chars[3:5]
+
+        if (not re.fullmatch(r"[1-9]\.|◦", "".join(c.text for c in marker))
+                or not .5 * size - eps <= marker[0].bbox[0] - digits[2].bbox[2] <= 1.2 * size + eps
+                or not .6 * size - eps <= letter.bbox[0] - marker[-1].bbox[2] <= 1.2 * size + eps or any(
+                    c.id != f"p{page.number}:c{start - len(marker) + i}" or c.id not in visible
+                    or not .8 * size - eps <= c.size <= size + eps or not re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", c.font)
+                    for i, c in enumerate(marker))):
+            return None
+
+    parts = build_lines(page.number, digits)
+
+    return parts[0] if len(parts) == 1 else None
+
+
+def _margin_tail(page: Page, candidates: tuple[Line, ...], visible: dict[str, Char]) -> set[str]:
+    """마지막 쪽에서 제목과 그 첫 문단에 하나씩 대응한 두 여백 숫자를 찾는다."""
+
+    if len(candidates) != 2:
+        return set()
+
+    eps = 1e-9
+    a, b = candidates
+
+    if (not a.chars or a.chars[0].id != f"p{page.number}:c0" or not a.bold or b.bold
+            or abs(a.bbox[0] - b.bbox[0]) > .01 + eps or not a.bbox[3] < b.bbox[1] < .3 * page.height):
+        return set()
+
+    for line in candidates:
+        index = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", line.chars[-1].id)
+
+        if not index:
+            return set()
+
+        start = visible.get(f"p{page.number}:c{int(index[1]) + 1}")
+
+        if (not start or not re.fullmatch(r"[A-Za-z0-9]", start.text)
+                or not 2 * line.size - eps <= start.bbox[0] - line.bbox[2] <= 2.3 * line.size + eps
+                or not 0 < start.bbox[1] - line.bbox[1] <= .3 * line.size + eps):
+            return set()
+
+        if line is a:
+            if start.font != "SegoeUI-Bold" or start.size < 1.25 * line.size - eps:
+                return set()
+        elif start.font != "SegoeUI" or not .8 * line.size - eps <= start.size <= line.size + eps:
+            return set()
+
+    return {a.id, b.id}
+
+
+def _series_digits(line: Line, size: float) -> bool:
+    """문서의 기준 크기와 대조하여 온전한 세 자리 Arial 줄 번호인지 판정한다."""
+
+    if (line.rotation != 0 or len(line.chars) != 3 or line.text != line.fragment.raw_text
+            or not re.fullmatch(r"[1-9][0-9]{2}", line.text)):
+        return False
+
+    first = line.chars[0]
+    start = re.fullmatch(rf"p{line.fragment.page}:c([0-9]{{1,19}})", first.id)
+
+    if not start:
+        return False
+
+    return all(
+        c.id == f"p{line.fragment.page}:c{int(start[1]) + i}" and c.rotation == 0 and c.text == line.text[i]
+        and c.font == first.font and re.fullmatch(r"(?:[A-Z]{6}\+)?Arial(?:-Bold)?(?:MT)?", c.font)
+        and abs(c.size - size) <= .01 + 1e-9 and abs(c.bbox[1] - first.bbox[1]) <= .01 + 1e-9
+        and abs(c.bbox[2] - c.bbox[0] - .556 * c.size) <= .01 + 1e-9
+        and (i == 0 or abs(c.bbox[0] - line.chars[i - 1].bbox[2]) <= .01 + 1e-9)
+        for i, c in enumerate(line.chars)
+    )
+
+
+def _margin_series(
+    pool: tuple[Line, ...], confirmed: set[str], insets: set[str], tail: set[str],
+) -> set[str]:
+    """이미 대다수가 확인된 문서에서 처음부터 끝까지 단조 증가하는 번호 열을 대조한다."""
+
+    if (not insets or len(confirmed) < 100 or len(confirmed) < .8 * len(pool)
+            or len({line.fragment.page for line in pool if line.id in confirmed}) < 10):
+        return set()
+
+    lines = sorted(pool, key=lambda line: (line.fragment.page, line.bbox[1], line.bbox[0], line.id))
+    anchors = [i for i, line in enumerate(lines) if line.id in confirmed]
+
+    if (len(anchors) != len(confirmed) or anchors[:3] != [0, 1, 2]
+            or any(line.text.strip() != str(i) for i, line in enumerate(lines, 1))
+            or any(x.fragment.page == y.fragment.page and x.bbox[3] > y.bbox[1]
+                   for x, y in zip(lines, lines[1:]))):
+        return set()
+
+    size = median(lines[i].size for i in anchors)
+    left = median(lines[i].bbox[0] for i in anchors)
+    additional = set()
+
+    for a, b in zip(anchors, anchors[1:] + [len(lines)]):
+        if b == a + 1 or a < 2 or lines[min(b, len(lines) - 1)].fragment.page - lines[a].fragment.page > 6:
+            continue
+
+        block = lines[a + 1:b]
+
+        if any(line.id not in confirmed for line in lines[a - 2:a + 1]):
+            continue
+
+        if b < len(lines):
+            if b + 2 >= len(lines) or any(line.id not in confirmed for line in lines[b:b + 3]):
+                continue
+        elif len(block) != 2 or any(line.id not in tail for line in block):
+            continue
+
+        if all(_series_digits(line, size) and (line.id in insets or abs(line.bbox[0] - left) <= .8 * size + 1e-9)
+               for line in block):
+            additional.update(line.id for line in block)
+
+    return additional
+
+
 def _article_clause(line: Line, page_size: float) -> bool:
     """표 글자가 작은 쪽에서 관사 A로 시작하는 요청자·응답자 문장을 확인한다."""
 
@@ -347,6 +541,10 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
     margin_pool = []
     confirmed_numbers = set()
     pending_numbers = []
+    inset_numbers = {}
+    tail = set()
+    restored_markers = set()
+    inset_markers = {}
 
     for page in source.pages:
         excluded = {}
@@ -497,9 +695,24 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             if rejected:
                 pending_numbers.append(rejected)
 
-            margin_pool.extend(sorted((line for line in numeric_margin_lines if line.bbox[2] <= .1 * page.width),
-                                      key=lambda line: (line.bbox[1], line.bbox[0], line.id)))
+            outer = sorted((line for line in numeric_margin_lines if line.bbox[2] <= .1 * page.width),
+                           key=lambda line: (line.bbox[1], line.bbox[0], line.id))
+            margin_pool.extend(outer)
             confirmed_numbers.update(margin_ids)
+            visible = {c.id: c for line in remaining if line.rotation == 0 for c in line.chars
+                       if c.rotation == 0 and c.id not in region_char_ids}
+
+            for line in remaining:
+                number = _inset_number(line, page, visible)
+
+                if number is not None:
+                    inset_numbers[line.id] = number
+
+                    if len(line.chars) > 3:
+                        inset_markers[number.id] = line.chars[3].text
+
+            if page.number == len(source.pages):
+                tail = _margin_tail(page, tuple(outer), visible)
 
         remaining = [line for line in remaining if line.id not in margin_ids]
         stages.append({"page": page, "lines": remaining, "excluded": excluded,
@@ -514,11 +727,32 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                         for t in issue.targets if "page" in t)
         recovered = _margin_chain(tuple(margin_pool), confirmed_numbers, failures)
 
+        # 여러 쪽에 걸친 연속성이 확인되기 전에는 목록 줄에서 숫자를 떼지 않는다.
+        if not failures and inset_numbers:
+            recovered.update(_margin_series(
+                (*margin_pool, *inset_numbers.values()), confirmed_numbers | recovered,
+                _inset_columns(inset_numbers, inset_markers), tail,
+            ))
+
         for stage in stages:
-            extra = [line.fragment for line in stage["lines"] if line.id in recovered]
+            extra = []
+            remaining = []
+
+            for line in stage["lines"]:
+                number = inset_numbers.get(line.id)
+
+                if number is not None and number.id in recovered:
+                    extra.append(number.fragment)
+                    rest = build_lines(number.fragment.page, line.chars[3:])
+                    restored_markers.update(part.id for part in rest if re.match(r"^(?:[1-9]\.|◦)(?:\s|$)", part.text))
+                    remaining.extend(rest)
+                elif line.id in recovered:
+                    extra.append(line.fragment)
+                else:
+                    remaining.append(line)
 
             if extra:
-                stage["lines"] = [line for line in stage["lines"] if line.id not in recovered]
+                stage["lines"] = remaining
                 stage["margin_numbers"] = tuple(sorted((*stage["margin_numbers"], *extra),
                                                        key=lambda f: (f.bbox[1], f.bbox[0], f.char_ids)))
 
@@ -618,7 +852,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             if match is not None or caption_pattern.fullmatch(normalized) is not None:
                 protected.add(line.id)
 
-            body = (match is not None and not quantity_label
+            body = (match is not None and not quantity_label and line.id not in restored_markers
                     and (line.bold or page_size is not None and line.size >= page_size + 1))
             article = (body and match[1] == "A" and normalized not in article_titles and page_size is not None
                        and _article_clause(line, page_size))

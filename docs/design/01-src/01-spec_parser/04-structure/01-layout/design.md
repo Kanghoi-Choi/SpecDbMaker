@@ -65,6 +65,12 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 04 `spec_parser.structure.layout._margin_chain` | 함수 | 여러 쪽에 걸친 두 확정 구간 사이의 여백 번호를 대조한다. | [04-_margin_chain/design.md](04-_margin_chain/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 05 `spec_parser.structure.layout._margin_font` | 함수 | 여백 숫자의 서체를 비교하고 부분 글꼴 이름을 대조한다. | [05-_margin_font/design.md](05-_margin_font/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 06 `spec_parser.structure.layout._article_clause` | 함수 | 크기만으로 제목처럼 보이는 영문 요청자·응답자 문장을 식별한다. | [06-_article_clause/design.md](06-_article_clause/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 07 `spec_parser.structure.layout._inset_number` | 함수 | 목록과 함께 들여쓴 세 자리 숫자의 본문 위치를 대조한다. | [07-_inset_number/design.md](07-_inset_number/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 08 `spec_parser.structure.layout._inset_columns` | 함수 | 표식이 붙은 줄과 단독 숫자 줄이 함께 반복되는 열을 확인한다. | [08-_inset_columns/design.md](08-_inset_columns/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 09 `spec_parser.structure.layout._margin_tail` | 함수 | 마지막 쪽에서 제목과 첫 문단에 대응하는 두 숫자를 확인한다. | [09-_margin_tail/design.md](09-_margin_tail/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 10 `spec_parser.structure.layout._series_digits` | 함수 | 여백 숫자 세 글자가 같은 크기와 글꼴로 나란히 찍혔는지 확인한다. | [10-_series_digits/design.md](10-_series_digits/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 11 `spec_parser.structure.layout._margin_series` | 함수 | 문서 전반의 반복 번호에서 확정한 구간 사이의 누락을 찾는다. | [11-_margin_series/design.md](11-_margin_series/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 12 `spec_parser.structure.layout._number_barrier` | 함수 | 번호와 본문 사이의 수직선에서 코드 배경의 변을 구별한다. | [12-_number_barrier/design.md](12-_number_barrier/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

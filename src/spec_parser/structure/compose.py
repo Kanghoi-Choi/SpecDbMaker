@@ -1182,6 +1182,65 @@ def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
     return TextRun(text, run.fragments, maps)
 
 
+def _inset_item(head: Line, preceding: tuple[Line, ...], numbers: tuple[Fragment, ...]) -> bool:
+    """들여쓴 번호에서 분리한 목록이 앞 항목의 설명보다 왼쪽에서 시작하는지 확인한다."""
+
+    if (not numbers or not preceding or head.rotation != 0 or not head.chars
+            or not preceding[-1].text.rstrip().endswith((".", "!", "?"))
+            or any(part.rotation != 0 or part.bbox[0] < head.bbox[0] + 8 - 1e-9 for part in preceding)
+            or preceding[-1].bbox[3] > head.bbox[1]):
+        return False
+
+    marker = re.match(r"^(◦|[1-9]\.)\s+", head.text)
+    start = re.fullmatch(rf"p{head.fragment.page}:c([0-9]{{1,19}})", head.chars[0].id)
+
+    if not marker or not start or len(head.chars) <= len(marker[1]):
+        return False
+
+    length = len(marker[1])
+    first = int(start[1]) + length
+    prefix = f"p{head.fragment.page}:c"
+
+    if (not _source_sequence(head.chars[:length]) or head.chars[length].id != f"{prefix}{first + 3}"
+            or "".join(c.text for c in head.chars[:length]) != marker[1]):
+        return False
+
+    return any(n.page == head.fragment.page and n.rotation == 0 and n.bbox[2] < head.bbox[0]
+               and n.bbox[1] < head.bbox[3] and n.bbox[3] > head.bbox[1]
+               and re.fullmatch(r"[1-9][0-9]{2}", n.raw_text)
+               and n.char_ids == tuple(f"{prefix}{first + i}" for i in range(3)) for n in numbers)
+
+
+def _distinct_algorithms(
+    left: TableContent, right: TableContent, left_title: str | None, right_title: str | None,
+) -> bool:
+    """표제와 첫 필드의 알고리즘 종류가 함께 바뀌는 별개의 구조 표를 식별한다."""
+
+    if not left_title or not right_title or left_title == right_title:
+        return False
+
+    codes = set()
+
+    for table, title in ((left, left_title), (right, right_title)):
+        match = re.fullmatch(r"([A-Za-z][A-Za-z0-9_]*) structure", title)
+        head = sorted((c for c in table.cells if c.row <= 1), key=lambda c: (c.row, c.column))
+
+        if (not match or table.columns != 4 or table.rows < 3 or len(head) != 8
+                or any(c.value_state != "present" or not c.text or c.rowspan != 1 or c.colspan != 1
+                       or c.nested_table_ids or c.row != i // 4 or c.column != i % 4 for i, c in enumerate(head))):
+            return False
+
+        values = [" ".join(c.text.split()) for c in head]
+        kind = re.fullmatch(r"0x([0-9a-fA-F]{1,2})\s*=\s*" + re.escape(match[1]), values[-1])
+
+        if (values[:7] != ["Offset", "Field", "Size (bytes)", "Value", "0", "AlgType", "1"] or not kind):
+            return False
+
+        codes.add(int(kind[1], 16))
+
+    return len(codes) == 2
+
+
 def _inline_flow(
     previous: Line, following: Line, width: float, backgrounds: list[tuple[Box, set[str]]], edges: tuple[Edge, ...],
 ) -> bool:
@@ -4771,6 +4830,12 @@ def compose_document(
             elif element.kind in ("math", "list") and index > 0:
                 previous = page_elements[index - 1]
 
+                if (element.kind == "list" and previous.kind == "paragraph"
+                        and element.ownership == "section" and element.section_id == previous.section_id
+                        and not element.uncertain and not previous.uncertain
+                        and _inset_item(element_lines[element.id][0], tuple(element_lines[previous.id]), page.margin_numbers)):
+                    continue
+
                 # 들여 쓴 설명이 끝나고 상위 순번으로 돌아온 경우 직전 설명을 다음 순번에 붙이지 않는다.
                 if (element.kind == "list" and previous.kind == "paragraph" and index >= 2
                         and not element.uncertain and not previous.uncertain and element.ownership == "section"
@@ -5075,6 +5140,10 @@ def compose_document(
                 match = None if normalized is None else caption_pattern.fullmatch(normalized)
                 normalized_captions.append(normalized)
                 keys.append(None if match is None else (match[1].casefold(), match[2]))
+
+            if (merge_allowed and repeated and all(closed) and not left.uncertain and not right.uncertain
+                    and _distinct_algorithms(left_table, right_table, *normalized_captions)):
+                continue
 
             if left.caption is not None and right.caption is not None:
                 caption_compatible = keys[0] == keys[1] and (

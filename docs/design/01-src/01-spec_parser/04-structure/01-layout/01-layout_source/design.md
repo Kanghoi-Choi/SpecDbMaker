@@ -39,6 +39,10 @@
 - [../03-_shifted_margins/design.md](../03-_shifted_margins/design.md)에서 본문과 가로 위치가 다른 반복 여백을 찾는다.
 - [../04-_margin_chain/design.md](../04-_margin_chain/design.md)에서 앞뒤 쪽의 기존 번호와 이어지는 여백 숫자를 대조한다.
 - [../06-_article_clause/design.md](../06-_article_clause/design.md)에서 크기만으로 제목처럼 보이는 영문 요청자·응답자 문장을 식별한다.
+- [../07-_inset_number/design.md](../07-_inset_number/design.md)에서 목록과 함께 들여쓴 세 자리 숫자의 본문 위치를 대조한다.
+- [../08-_inset_columns/design.md](../08-_inset_columns/design.md)에서 표식이 붙은 줄과 단독 숫자 줄이 함께 반복되는 열을 확인한다.
+- [../09-_margin_tail/design.md](../09-_margin_tail/design.md)에서 마지막 쪽에서 제목과 첫 문단에 대응하는 두 숫자를 확인한다.
+- [../11-_margin_series/design.md](../11-_margin_series/design.md)에서 문서 전반의 반복 번호에서 확정한 구간 사이의 누락을 찾는다.
 
 - [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md): 필수 지적 값·대상 정렬·ID 계산.
 
@@ -119,6 +123,14 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 | [../04-_margin_chain/design.md](../04-_margin_chain/design.md) | 새 여백 번호와 기존 본문 및 미확정 근거를 대조한다. | 구현·개별 검증 | 연결 검증 전 |
 | [../06-_article_clause/design.md](../06-_article_clause/design.md) | 크기만으로 제목처럼 보이는 영문 요청자·응답자 문장을 식별한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../06-_article_clause/design.md](../06-_article_clause/design.md) | 관사와 목차·북마크가 뒷받침하는 제목을 대조한다. | 구현·개별 검증 | 연결 검증 전 |
+| [../07-_inset_number/design.md](../07-_inset_number/design.md) | 목록과 함께 들여쓴 세 자리 숫자의 본문 위치를 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../07-_inset_number/design.md](../07-_inset_number/design.md) | 들여쓴 번호와 실제 목록 표식의 원문 위치를 대조한다. | 구현·개별 검증 | 연결 검증 전 |
+| [../08-_inset_columns/design.md](../08-_inset_columns/design.md) | 표식이 붙은 줄과 단독 숫자 줄이 함께 반복되는 열을 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../08-_inset_columns/design.md](../08-_inset_columns/design.md) | 번호 단독 줄과 표식이 함께 있는 줄이 겹치는 열을 대조한다. | 구현·개별 검증 | 연결 검증 전 |
+| [../09-_margin_tail/design.md](../09-_margin_tail/design.md) | 마지막 쪽에서 제목과 첫 문단에 대응하는 두 숫자를 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../09-_margin_tail/design.md](../09-_margin_tail/design.md) | 마지막 쪽에서 떨어진 번호와 실제 제목·본문 조판을 대조한다. | 구현·개별 검증 | 연결 검증 전 |
+| [../11-_margin_series/design.md](../11-_margin_series/design.md) | 문서 전반의 반복 번호에서 확정한 구간 사이의 누락을 찾는다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../11-_margin_series/design.md](../11-_margin_series/design.md) | 문서 전체의 번호 순서와 확인 비율, 추가 귀속을 대조한다. | 구현·개별 검증 | 연결 검증 전 |
 | [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md) | 필수 지적 값·대상 정렬·ID 계산 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 상세 동작
@@ -145,10 +157,14 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 8. rules.detect_margin_numbers가 true일 때만: 표 후보·이미지 bbox 내부에 중심이 있는 원문 문자는 여백 번호 후보에서 제외한다. 이 문자가 포함된 숫자 접두부를 분리하지 않으며 숫자 단독 Line도 여백 후보로 사용하지 않는다. 표·이미지 내부 숫자는 후속 구성에서 원래 영역 내용으로 처리한다. 먼저 rotation=0 Line의 원문 문자에서 왼쪽 15% 안의 숫자 접두부와 오른쪽 일반 본문 사이에 12포인트 이상 간격이 있으면 조건을 만족하는 가장 긴 접두부를 선택하고 접두부·나머지 문자 집합 각각에 build_lines를 호출해 다시 구성한다. 숫자 접두부는 원문 문자열의 앞쪽 숫자와 주변 공백만 포함하며, 원문 문자 ID·문자열·위치를 새로 만들거나 버리지 않는다. 전역 build_lines의 줄 분리 기준은 바꾸지 않는다. 이후 왼쪽 15%에 있는 숫자 단독 Line 중 그 오른쪽 같은 세로 구간의 일반 줄과 12포인트 이상 떨어진 후보를 찾는다. top순으로 값이 정확히 1씩 증가하는 길이 3 이상의 최대 연속 구간을 margin_numbers로 분리한다. 길이 3 이상으로 확정한 두 인접 구간 사이에서는 오른쪽 일반 줄이 없는 독립 숫자도 제한적으로 연결한다. 양쪽 끝 번호의 left 차이는 3포인트 이하여야 한다. 두 끝 사이에 세로로 완전히 들어가고 두 끝 left 각각과 3포인트 이내인 숫자 단독 줄을 top순으로 모았을 때, 앞 끝 값+1부터 뒤 끝 값-1까지 모든 값이 정확히 한 번씩 증가하며 줄 bbox가 세로로 겹치지 않아야 한다. 이 숫자에도 rotation=0·왼쪽15%·표/이미지 문자 보호를 적용한다. 한쪽 구간만 있거나 중간 값 누락·중복·역순·다른 열·세로 겹침이면 연결하지 않으며 확정 구간 바깥으로 확장하지 않는다. 기존 후보 중 구간 밖 숫자는 본문에 남기고 MARGIN_NUMBER_AMBIGUOUS 지적으로 기록한다. 여백 번호는 섹션 번호로 쓰지 않는다.
    - 위의 쪽별 판정을 모두 마친 뒤 목차를 검사하기 전에 쪽을 넘는 두 확정 구간 사이를 대조한다. 여백 번호 판정이 켜져 있을 때만 같은 쪽의 세로 겹침 검사에 앞서 모은 숫자 단독 줄 중 오른쪽 끝이 쪽 너비의 10% 이내인 것을 쪽·위·왼쪽·줄 ID 순으로 모은다. [../04-_margin_chain/design.md](../04-_margin_chain/design.md)에 이 줄들과 쪽별 확정 번호 ID·실패 쪽 목록을 준다. 쪽 판독 실패와 TABLE_CANDIDATE_FAILED에 쪽이 명시된 경우를 모두 실패로 본다.
    - 새로 확인된 줄의 조각을 해당 쪽의 margin_numbers에 포함하고 위·왼쪽·문자 ID 순으로 정렬한다. 해당 줄은 본문 및 MARGIN_NUMBER_AMBIGUOUS 후보에서 뺀다. 나머지 모호한 후보의 원문과 지적은 유지한다.
+   - 여백 번호 판정을 켰을 때 머리말·꼬리말·인쇄 번호와 표·이미지의 문자를 제외한 수평 본문 문자 색인을 만든다. [../07-_inset_number/design.md](../07-_inset_number/design.md)로 원래 줄 ID와 들여쓴 번호 후보를 연결한다. 마지막 쪽은 왼쪽 10% 안의 숫자 단독 줄을 위·왼쪽·줄 ID 순으로 [../09-_margin_tail/design.md](../09-_margin_tail/design.md)에 전달한다.
+   - 판독 실패와 표 후보 추출 실패가 없고 들여쓴 후보가 있으면 [../08-_inset_columns/design.md](../08-_inset_columns/design.md)로 들여쓴 열의 표식 종류와 순번의 반복을 확인하고 [../11-_margin_series/design.md](../11-_margin_series/design.md)에 앞서 확정한 번호 ID와 문서 전체의 왼쪽 10% 후보·들여쓴 후보 및 마지막 쪽의 대응을 준다. 전체 번호가 이어질 때만 별도로 확인한 구간의 번호를 추가한다.
+   - 왼쪽의 숫자는 기존처럼 줄 조각을 그대로 보존한다. 들여쓴 번호이면 첫 세 숫자로 만든 조각만 여백에 남기고 그 뒤의 원래 문자에 build_lines를 호출한다. 이때 1~9와 점 또는 ◦ 뒤 공백이나 줄 끝이 이어지는 줄 ID를 목록 표식으로 기록한다. 추가로 확인한 후보도 모호성 지적에 넣지 않는다.
 9. 위쪽 25%의 줄을 N(text).casefold()로 비교한다. contents/table of contents는 섹션 목차, table of figures/list of figures/figures 또는 table of tables/list of tables/tables는 표·그림 목록이다. 위 명시적 표식이 없더라도 printed_label이 로마숫자 문자열이고, 남은 비공백 rotation=0 줄 중 같은 종류의 목차 항목식에 맞는 줄이3개 이상이면서80% 이상이면 그 종류의 목차 시작으로 분류한다. 섹션 항목과 그림·표 목록 항목의 비율은 따로 계산하고, 목록에서 섹션 Hint를 만들지 않는다. 인쇄 번호가 없거나 아라비아 숫자, 항목3개 미만·80% 미만·점 리더가 없는 일반 순번 본문은 이 시작 조건에 해당하지 않는다. 다음 쪽은 직전 쪽이 이 분류이고, 아래 항목식에 맞는 줄이 3개 이상일 때 같은 분류를 잇는다. 섹션 항목식은 `^(\d+(?:\.\d+)*)\s+(.+?)\s*(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$`, 목록 항목식은 `^(Figure|Table)\s+\S+.*?(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$`이며 대소문자를 구분하지 않는다. 섹션 목차의 섹션 항목만 Hint(source="toc")로 만든다. 그 밖의 목록 항목에서 섹션 번호를 만들지 않는다. 해당 페이지의 줄은 reason=toc로 보존하고 lines·table_candidates·image_boxes·edges는 빈 배열로 반환한다. 인쇄 페이지를 물리 페이지로 간주하지 않는다.
    목차 항목의 인쇄 페이지 문자열은 문서의 printed_label과 정확히 비교한다. 유일하게 대응하는 물리 페이지의 동일 번호·N(제목) 본문 줄이 하나일 때만 그 page·line_id를 가진 source="toc" Hint를 만든다. 본문 줄은 번호·제목 정규식 또는 해당 줄의 body/outline 단서로 대응한다. 인쇄 페이지나 본문 줄의 대응이 없거나 여러 개면 목차 제외 원문만 보존하고 Hint를 만들지 않는다. 본문·outline 단서 구성 뒤 이 대응을 계산하고 캡션 후보 판독 전에 반영한다.
 10. 남은 rotation=0 줄에서 rules.heading_pattern과 일치하고 bold=true 또는 size≥페이지의 rotation=0 문자 size 중앙값+1이면 body Hint다. 단, N(text)가 대소문자 무관하게 `\d+\s+(?:bits?|bytes?)` 전체와 일치하는 단순 길이·용량 표기는 자동 body Hint에서 제외한다. 같은 페이지의 명시적 outline 번호·제목과 N(text)가 일치하는 줄은 이 표기 여부와 관계없이 outline Hint다. 제목 비교는 대소문자·구두점을 유지한다.
    - 번호 A가 [../06-_article_clause/design.md](../06-_article_clause/design.md)에서 확인한 요청자·응답자 문장의 관사이면 크기만으로 body 단서를 만들지 않는다. 섹션 목차에서 N을 적용한 수평 줄이 A와 한 칸으로 시작하면 전체 문구와, 끝의 점·말줄임표·공백 뒤 아라비아 또는 로마 숫자 쪽 번호를 뺀 문구를 모두 비교한다. 둘 중 하나가 같으면 기존 단서를 보존한다. 해당 쪽에서 기존 조건으로 번호가 있는 북마크 단서가 만들어지는 경우에도 보존한다. 기존 목차·북마크 단서와 캡션의 판정 조건은 바꾸지 않는다.
+   - 8단계에서 들여쓴 번호를 분리한 뒤 남은 목록 표식 줄의 크기나 굵기로 body 단서를 생성하지 않는다. 목차와 명시적 북마크는 기존대로 대응한다.
 11. 번호가 이미지로만 남아 있는 경우도 찾기 위해 같은 페이지의 번호 있는 북마크와 N(줄 내용)이 N(제목)만으로 일치해도 outline 단서를 만든다. 번호 없는 북마크로는 단서를 만들지 않으며 이미지에서 문자나 번호를 읽지 않는다.
    - 북마크와 줄의 대응을 연결 성분별로 확인한다. 북마크 하나와 두 줄만 연결되고 문서 전체에서 그 번호의 북마크가 유일한 경우에만 아래 검사를 한다.
    - 그 페이지에서 같은 번호의 body 단서가 정확히 하나이고 제목이 N(북마크 제목)과 같아야 한다. 해당 줄은 두 후보 중 하나이며 굵은 글꼴이고 표·이미지와 양의 면적으로 겹치지 않아야 한다.
@@ -192,6 +208,7 @@ rotation=0 문자가 없는 페이지는 본문 제목·페이지 번호·여백
 | layout-outline-context | 같은 쪽의 굵은 번호 제목과 단일 표 셀·문장 중간의 동명 식별자 | 번호 제목에만 outline 유지. 실제 표와 문장에는 모든 문자를 보존한다. | Opal 10·36·66·78쪽의 셀·문장·소속과 변경 전후의 원문 문자 ID를 대조한다. |
 | layout-outline-guard | 서로 다른 번호, 반복 북마크, 같은 번호의 본문 제목 둘, 약한 글꼴, 이미지·영역 충돌, 후보 셋, 캡션·단독 문자열·이후 목차로 지지되는 보통체 이웃 제목 | 기존 후보와 충돌 지적을 모두 유지한다. | 후보의 순서·글꼴·위치·개수와 번호의 유일성을 각각 바꿔 비교한다. |
 | layout-article | 크기 차이가 큰 표의 전후에 이어지는 영문 요청·응답 문단과 같은 문구의 제목 | 명시적인 제목과 부록을 보존하고 관사로 시작하는 문장만 본문에 둔다. | SPDM의 35·40·82·83·87쪽 제목 단서와 나머지 6종 및 목차·북마크·서체 반례를 대조한다. |
+| layout-series | 문서 내내 증가하는 번호에 목록 들여쓰기와 마지막 제목 및 첫 문단이 섞인 경우 | 확인한 번호만 분리한다. 목록 표식과 문장 순서·위치 및 명시적 제목 단서를 보존한다. | SPDM의 646개 번호와 27개 표식, 73쪽 첫 항목, 7종 원문·소속·표·그림·지적과 단계별 반례를 대조한다. |
 | layout_source-10 12단계 번호 캡션 | 굵은 "Figure 2: Acronym definitions"·"Table 01 Global Terminology" | caption=true, K=(figure,2)·(table,01), 원문 표기 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-11 12단계 본문 참조 | 보통 글씨 "Table 31 specifies the interactions ..." | K는 있어도 caption=false, 본문 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-12 12단계 번호 없는 캡션 | 섹션 제목이 아닌 굵은 "Generic SPDM message field definitions" | caption=true, K=null, 아직 role=content이며 번호 생성 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |

@@ -125,6 +125,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 61 `spec_parser.structure.compose._cut_spaces` | 함수 | 확정한 합성 공백을 표시 문자열과 위치 대응에서 함께 뺀다. | [61-_cut_spaces/design.md](61-_cut_spaces/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 62 `spec_parser.structure.compose._inline_spacing` | 함수 | 본문의 코드 배경과 문장부호 사이에 삽입된 공백을 확인한다. | [62-_inline_spacing/design.md](62-_inline_spacing/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 63 `spec_parser.structure.compose._inline_flow` | 함수 | 다음 줄의 코드 배경이 앞줄 왼쪽에 맞춰진 미완 문장을 확인한다. | [63-_inline_flow/design.md](63-_inline_flow/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 64 `spec_parser.structure.compose._inset_item` | 함수 | 여백 번호가 끼어 있는 목록 표식을 앞 항목의 설명과 구별한다. | [64-_inset_item/design.md](64-_inset_item/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 65 `spec_parser.structure.compose._distinct_algorithms` | 함수 | 표제와 첫 필드가 서로 다른 알고리즘을 나타내는 구조 표를 구분한다. | [65-_distinct_algorithms/design.md](65-_distinct_algorithms/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
