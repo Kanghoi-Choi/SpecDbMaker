@@ -1011,6 +1011,26 @@ def _closed_row_continues(
     return False
 
 
+def _integer_range(previous: Line, following: Line) -> bool:
+    """정수 범위의 이음표와 다음 줄의 상한이 붙는지 원문과 문구로 확인한다."""
+
+    low = re.search(r"\brange of integers from (0|[1-9][0-9]{0,8})-$", previous.text)
+    high = re.fullmatch(r"([1-9][0-9]{0,8})\. +These integers have the following values: *", following.text)
+
+    if (not low or not high or int(low[1]) >= int(high[1]) or previous.rotation != 0 or following.rotation != 0
+            or not previous.chars or not following.chars or abs(previous.bbox[0] - following.bbox[0]) > 3):
+        return False
+
+    start = previous.chars[-len(low[1]) - 1:]
+    end = following.chars[:len(high[1]) + 1]
+    a, b = start[-1], end[0]
+
+    return (a.font == b.font and abs(a.size - b.size) <= .5 and b.bbox[0] < a.bbox[0]
+            and -.2 * a.size <= b.bbox[1] - a.bbox[3] <= .6 * a.size
+            and "".join(char.text for char in start + end) == low[1] + "-" + high[1] + "."
+            and _source_sequence(start + end))
+
+
 def _wrapped_token(before: Line, after: Line, forms: set[str], text: str) -> bool:
     """줄 끝과 다음 줄 시작이 같은 명칭을 이루는지 문서 안의 다른 표기로 확인한다."""
 
@@ -1032,6 +1052,15 @@ def _wrapped_token(before: Line, after: Line, forms: set[str], text: str) -> boo
 
     if not re.fullmatch(r"[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*", tail):
         return False
+
+    if _integer_range(before, after):
+        return True
+
+    if (re.search(r"\bNIST Special Publication [1-9][0-9]{1,3}-$", before.text)
+            and re.fullmatch(r"[1-9][0-9]{0,3}[B-Y]", tail) and after.text.strip() == tail):
+        prefix = head + tail[:-1]
+
+        return all(prefix + chr(ord(tail[-1]) + shift) in forms for shift in (-1, 1))
 
     if not head.endswith("-"):
         return ("_" in head and head[-1].isupper() and tail[0].islower()
@@ -1322,21 +1351,25 @@ def _legend_bounds(figure: Box, cells: tuple[Box, ...], lines: tuple[Line, ...])
 
 
 def _numbered_tail(previous: Line, following: Line, width: float, marker: str | None) -> bool:
-    """줄 첫 숫자와 마침표가 앞 문장의 참조 번호나 필드·날짜·값인지 확인한다."""
+    """줄 첫 숫자와 마침표 또는 닫는 괄호가 앞 문장의 일부인지 확인한다."""
 
     if (previous.rotation != 0 or following.rotation != 0 or not previous.chars or not following.chars
             or previous.bold != following.bold or abs(previous.size - following.size) > 1
             or not _source_sequence((previous.chars[-1], following.chars[0]))):
         return False
 
-    match = re.match(r"([0-9]+)\.\s+", following.text)
+    parenthesis = bool(re.match(r"[0-9]+\)", following.text))
+    match = re.match(r"([0-9]+)[.)]\s+", following.text)
     left, _, right, bottom = previous.bbox
     start, top = following.bbox[:2]
     size = min(previous.size, following.size)
 
     if (not match or not -.2 * size <= top - bottom <= .4 * size or right - left < .45 * width
-            or right < .7 * width or not previous.text[-1:].isspace()):
+            or right < .7 * width):
         return False
+
+    if not previous.text[-1:].isspace():
+        return marker is None and not parenthesis and _integer_range(previous, following)
 
     if marker:
         ink = [char for char in previous.chars if char.text.strip()]
@@ -1348,6 +1381,13 @@ def _numbered_tail(previous: Line, following: Line, width: float, marker: str | 
         return False
 
     prefix = previous.text.rstrip()
+
+    if parenthesis:
+        return bool(re.search(r"\(refer to (?:Figure|Table)$", prefix)
+                    and re.match(r"[1-9][0-9]{0,3}\) [a-z]+(?:[ :;,]|$)", following.text))
+
+    if re.search(r"\bWrite Counter for RPMB target$", prefix):
+        return bool(marker is None and re.match(r"0\. [A-Z][a-z]+ ", following.text))
 
     if re.search(r"\b(?:Figure|Table)$", prefix):
         return bool(re.fullmatch(r"[1-9][0-9]{0,3}", match[1]))
@@ -1405,6 +1445,15 @@ def _distinct_paragraphs(left: Element, right: Element, breaks: dict[str, set[st
     if (left.ownership != "section" or left.section_id is None or len(a) < 40 or len(b) < 40
             or not a.endswith((".", "!", "?")) or not b[0].isupper()):
         return False
+
+    # 뒤 문단의 나머지 설명이 달라도 대상 번호까지 같은 긴 첫 문장은 별도로 대조한다.
+    sentence = re.match(r"([A-Z][A-Za-z0-9 ]{50,} Write Counter for RPMB target 0\. )(?=[A-Z])", b)
+
+    if sentence and len(sentence[1]) > 80 and any(
+        other.startswith(sentence[1]) and any(text[-40:] == a[-40:] for text in previous)
+        for other, previous in breaks.items()
+    ):
+        return True
 
     for other in breaks.get(b, ()):
         if a[-40:] == other[-40:]:
@@ -3768,18 +3817,20 @@ def compose_document(
                 roman_head = (section, line)
                 entry["kind"], entry["marker"] = "list", number
 
-        # 순번이 이어지는 실제 목록은 직전 줄이 표·그림 이름으로 끝나더라도 유지한다.
-        numbered = [item for item in reading_order if item["kind"] == "list"
-                    and re.fullmatch(r"[0-9]{1,5}\.", item["marker"])]
+        # 같은 괄호 또는 마침표 표식끼리 대조해 서로 다른 번호 체계가 끼어도 실제 순번을 유지한다.
         sequence_ids = set()
 
-        for first, second in zip(numbered, numbered[1:]):
-            a, b = first["line"], second["line"]
+        for punctuation in (".", ")"):
+            numbered = [item for item in reading_order if item["kind"] == "list"
+                        and re.fullmatch(r"[0-9]{1,5}[.)]", item["marker"]) and item["marker"][-1] == punctuation]
 
-            if (first["owner"] == second["owner"] and a.rotation == b.rotation == 0
-                    and abs(a.bbox[0] - b.bbox[0]) <= 3 and abs(a.size - b.size) <= 1
-                    and int(first["marker"][:-1]) + 1 == int(second["marker"][:-1])):
-                sequence_ids.update((a.id, b.id))
+            for first, second in zip(numbered, numbered[1:]):
+                a, b = first["line"], second["line"]
+
+                if (first["owner"] == second["owner"] and a.rotation == b.rotation == 0
+                        and abs(a.bbox[0] - b.bbox[0]) <= 3 and abs(a.size - b.size) <= 1
+                        and int(first["marker"][:-1]) + 1 == int(second["marker"][:-1])):
+                    sequence_ids.update((a.id, b.id))
 
         # 본문 안의 인용은 참고문헌 절에서 번호와 내어쓰기가 확인된 항목과 구분한다.
         page_labels = {}

@@ -7,7 +7,7 @@
 - 종류: 함수
 - 이름: `spec_parser.structure.compose._join_content`
 - 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
-- 동작: 문장과 셀을 연결한 뒤 낱말 내부의 합성 공백만 매핑과 함께 제거한다.
+- 동작: 문장과 셀을 연결한 뒤 명칭·문헌 번호·정수 범위 내부의 합성 공백만 매핑과 함께 제거한다.
 - 호출 형태: 모듈 내부 일반 함수
 - 실행 형태: 동기 일반 호출
 
@@ -21,7 +21,7 @@
 - [../../../01-types/57-textrun/design.md](../../../01-types/57-textrun/design.md)의 연결 결과 계약을 따른다.
 - [../../../01-types/18-textmap/design.md](../../../01-types/18-textmap/design.md)의 문자 위치와 삽입 구간 계약을 따른다.
 - [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md)의 줄 연결과 입력 검사 계약을 따른다.
-- [../23-_wrapped_token/design.md](../23-_wrapped_token/design.md)의 명칭 경계 판정 계약을 따른다.
+- [../23-_wrapped_token/design.md](../23-_wrapped_token/design.md)의 명칭·수치 경계 판정 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -65,7 +65,7 @@ def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
 | [../../../01-types/18-textmap/design.md](../../../01-types/18-textmap/design.md) | 문자 위치와 삽입 구간 | 계약·선언 | 구현 착수 전 |
 | [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md) | 줄 연결과 입력 검사 | 계약·선언 | 구현 착수 전 |
 | [../../05-text/02-join_lines/design.md](../../05-text/02-join_lines/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
-| [../23-_wrapped_token/design.md](../23-_wrapped_token/design.md) | 명칭 경계 판정 | 계약·선언 | 구현 착수 전 |
+| [../23-_wrapped_token/design.md](../23-_wrapped_token/design.md) | 명칭·수치 경계 판정 | 계약·선언 | 구현 착수 전 |
 | [../23-_wrapped_token/design.md](../23-_wrapped_token/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작

@@ -107,6 +107,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 43 `spec_parser.structure.compose._session_phases` | 함수 | 양방향 화살표와 세션 단계별 범례를 확인한다. | [43-_session_phases/design.md](43-_session_phases/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 44 `spec_parser.structure.compose._message_flow` | 함수 | 참여자 사이의 요청과 응답 또는 단계 도해를 구분한다. | [44-_message_flow/design.md](44-_message_flow/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 45 `spec_parser.structure.compose._flow_bounds` | 함수 | 흐름도 안쪽 제목의 잘리는 글자 범위를 구한다. | [45-_flow_bounds/design.md](45-_flow_bounds/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 46 `spec_parser.structure.compose._integer_range` | 함수 | 줄 경계의 정수 범위와 상한을 확인한다. | [46-_integer_range/design.md](46-_integer_range/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
