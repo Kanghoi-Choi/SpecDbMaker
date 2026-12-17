@@ -127,6 +127,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 63 `spec_parser.structure.compose._inline_flow` | 함수 | 다음 줄의 코드 배경이 앞줄 왼쪽에 맞춰진 미완 문장을 확인한다. | [63-_inline_flow/design.md](63-_inline_flow/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 64 `spec_parser.structure.compose._inset_item` | 함수 | 여백 번호가 끼어 있는 목록 표식을 앞 항목의 설명과 구별한다. | [64-_inset_item/design.md](64-_inset_item/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 65 `spec_parser.structure.compose._distinct_algorithms` | 함수 | 표제와 첫 필드가 서로 다른 알고리즘을 나타내는 구조 표를 구분한다. | [65-_distinct_algorithms/design.md](65-_distinct_algorithms/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 66 `spec_parser.structure.compose._inline_gap` | 함수 | 양쪽 줄의 코드 배경을 포함해 두 행 사이에 별도 선이 있는지 확인한다. | [66-_inline_gap/design.md](66-_inline_gap/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 67 `spec_parser.structure.compose._split_code` | 함수 | 줄 경계에 걸친 고정폭 복합 명칭을 다른 온전한 표기와 대조한다. | [67-_split_code/design.md](67-_split_code/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 68 `spec_parser.structure.compose._inline_return` | 함수 | 코드로 시작한 미완 문장이 본문 왼쪽 위치에서 이어지는지 확인한다. | [68-_inline_return/design.md](68-_inline_return/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

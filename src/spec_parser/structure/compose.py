@@ -1031,8 +1031,33 @@ def _integer_range(previous: Line, following: Line) -> bool:
             and _source_sequence(start + end))
 
 
+def _split_code(before: Line, after: Line, forms: set[str]) -> bool:
+    """행을 바꾸며 둘로 나뉜 고정폭 복합 명칭을 다른 온전한 표기와 대조한다."""
+
+    if not before.chars or not after.chars or before.rotation != 0 or after.rotation != 0:
+        return False
+
+    a, b = before.chars[-1], after.chars[0]
+    prefix = re.search(r"(?<![\w-])(?:[A-Z][a-z]+-){2,}$", before.text)
+    suffix = re.match(r"[A-Z][a-z]+(?![\w-])", after.text)
+
+    if (not prefix or not suffix or prefix[0] + suffix[0] not in forms
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", a.font)
+            or abs(before.bbox[0] - after.bbox[0] - .4 * a.size) > .001 + 1e-9
+            or not 0 <= b.bbox[1] - a.bbox[3] <= .9 * a.size + 1e-9):
+        return False
+
+    chars = before.chars[-len(prefix[0]):] + after.chars[:len(suffix[0])]
+
+    return (_source_sequence(chars) and "".join(c.text for c in chars) == prefix[0] + suffix[0]
+            and all(c.rotation == 0 and c.font == a.font and abs(c.size - a.size) <= .01 + 1e-9 for c in chars))
+
+
 def _wrapped_token(before: Line, after: Line, forms: set[str], text: str) -> bool:
     """줄 끝과 다음 줄 시작이 같은 명칭을 이루는지 문서 안의 다른 표기로 확인한다."""
+
+    if before.text.endswith("-") and _split_code(before, after, forms):
+        return True
 
     a, b = before.chars[-1], after.chars[0]
 
@@ -1242,6 +1267,32 @@ def _distinct_algorithms(
     return len(codes) == 2
 
 
+def _inline_gap(
+    previous: Line, following: Line, backgrounds: list[tuple[Box, set[str]]], edges: tuple[Edge, ...],
+) -> bool:
+    """본문 코드 배경까지 포함한 두 행 사이에 다른 선이 끼지 않았는지 확인한다."""
+
+    left = min(previous.bbox[0], following.bbox[0])
+
+    # 글자보다 위아래로 돌출한 배경까지 포함하여 실제 두 행 사이의 선을 검사한다.
+    bottom = max([previous.bbox[3]] + [b[3] for b, ids in backgrounds if ids.issubset(previous.fragment.char_ids)])
+    top = min([following.bbox[1]] + [b[1] for b, ids in backgrounds if ids.issubset(following.fragment.char_ids)])
+
+    if (top <= bottom or any(bottom < e.bbox[3] and e.bbox[1] < top and left < e.bbox[2]
+                            and e.bbox[0] < min(previous.bbox[2], following.bbox[2]) for e in edges)):
+        return False
+
+    # 틈에 닿는 가로선도 확인하되 코드 배경 자체의 윗변과 아랫변은 허용한다.
+    if any(e.orientation == "h" and bottom <= e.bbox[1] <= top and left < e.bbox[2]
+           and e.bbox[0] < min(previous.bbox[2], following.bbox[2]) and not any(
+               b[0] <= e.bbox[0] and e.bbox[2] <= b[2] and e.bbox[1] in (b[1], b[3])
+               for b, ids in backgrounds if ids.issubset(previous.fragment.char_ids) or ids.issubset(following.fragment.char_ids)
+           ) for e in edges):
+        return False
+
+    return True
+
+
 def _inline_flow(
     previous: Line, following: Line, width: float, backgrounds: list[tuple[Box, set[str]]], edges: tuple[Edge, ...],
 ) -> bool:
@@ -1265,20 +1316,7 @@ def _inline_flow(
             or not _source_sequence((last, first))):
         return False
 
-    # 글자보다 위아래로 돌출한 배경까지 포함하여 실제 두 행 사이의 선을 검사한다.
-    bottom = max([previous.bbox[3]] + [b[3] for b, ids in backgrounds if ids.issubset(previous.fragment.char_ids)])
-    top = min([following.bbox[1]] + [b[1] for b, ids in backgrounds if ids.issubset(following.fragment.char_ids)])
-
-    if (top <= bottom or any(bottom < e.bbox[3] and e.bbox[1] < top and previous.bbox[0] < e.bbox[2]
-                            and e.bbox[0] < min(previous.bbox[2], following.bbox[2]) for e in edges)):
-        return False
-
-    # 틈에 닿는 가로선도 확인하되 코드 배경 자체의 윗변과 아랫변은 허용한다.
-    if any(e.orientation == "h" and bottom <= e.bbox[1] <= top and previous.bbox[0] < e.bbox[2]
-           and e.bbox[0] < min(previous.bbox[2], following.bbox[2]) and not any(
-               b[0] <= e.bbox[0] and e.bbox[2] <= b[2] and e.bbox[1] in (b[1], b[3])
-               for b, ids in backgrounds if ids.issubset(previous.fragment.char_ids) or ids.issubset(following.fragment.char_ids)
-           ) for e in edges):
+    if not _inline_gap(previous, following, backgrounds, edges):
         return False
 
     for box, ids in backgrounds:
@@ -1297,6 +1335,52 @@ def _inline_flow(
                         and abs(c.size - first.size) <= .01 + eps for c in code)
                 and re.fullmatch(r"[A-Z][A-Za-z0-9_]+(?:(?: | ?= ?)[A-Z][A-Za-z0-9_]+)?",
                                  "".join(c.text for c in code))):
+            return True
+
+    return False
+
+
+def _inline_return(
+    previous: Line, following: Line, width: float, backgrounds: list[tuple[Box, set[str]]],
+    edges: tuple[Edge, ...], forms: set[str],
+) -> bool:
+    """코드로 시작한 긴 행의 미완 문장이 본문 왼쪽 위치로 돌아오는지 확인한다."""
+
+    eps = 1e-9
+
+    if (previous.rotation != 0 or following.rotation != 0 or previous.bold or following.bold
+            or previous.caption or following.caption or not previous.chars or not following.chars
+            or previous.bbox[2] - previous.bbox[0] < .55 * width - eps or previous.bbox[2] < .68 * width - eps):
+        return False
+
+    code, last, first = previous.chars[0], previous.chars[-1], following.chars[0]
+
+    if (not re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", code.font)
+            or last.rotation != 0 or first.rotation != 0
+            or not _source_sequence((last, first)) or not _inline_gap(previous, following, backgrounds, edges)):
+        return False
+
+    if not _split_code(previous, following, forms):
+        if (not re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", last.font) or last.font != first.font
+                or abs(last.size - first.size) > .01 + eps or not .75 * last.size - eps <= code.size <= .95 * last.size + eps
+                or not 0 <= following.bbox[1] - previous.bbox[3] <= .65 * last.size + eps
+                or not re.search(r"[A-Za-z],?$", previous.text) or not (
+                    re.match(r"[a-z]", following.text)
+                    or re.match(r"[A-Z]", following.text) and re.search(r"\b(?:the|a|an|with|and|or|of|for)$", previous.text)
+                )):
+            return False
+
+    for box, ids in backgrounds:
+        if (code.id not in ids or abs(box[0] - following.bbox[0]) > .001 + eps
+                or abs(code.bbox[0] - box[0] - .4 * code.size) > .001 + eps):
+            continue
+
+        name = previous.chars[:len(ids)]
+
+        if (len(name) < len(previous.chars) and {c.id for c in name} == ids
+                and not (previous.chars[len(name)].font == code.font and re.match(r"[A-Za-z0-9_(]", previous.chars[len(name)].text))
+                and all(c.rotation == 0 and c.font == code.font and abs(c.size - code.size) <= .01 + eps for c in name)
+                and _source_sequence(name) and re.fullmatch(r"[A-Z][A-Za-z0-9_]+(?:\(\))?", "".join(c.text for c in name))):
             return True
 
     return False
@@ -4723,9 +4807,11 @@ def compose_document(
                         )
 
                     if (not ordinary and inline_backgrounds and item["kind"] == previous["kind"] == "paragraph"
-                            and not item["column"] and not previous["column"] and b[0] - a[0] > 3
-                            and _inline_flow(previous_line, line, page.width, inline_backgrounds, page.edges)):
-                        ordinary = True
+                            and not item["column"] and not previous["column"]):
+                        if b[0] - a[0] > 3:
+                            ordinary = _inline_flow(previous_line, line, page.width, inline_backgrounds, page.edges)
+                        elif a[0] - b[0] > 3:
+                            ordinary = _inline_return(previous_line, line, page.width, inline_backgrounds, page.edges, forms)
 
                     if margin > .3 * size and line.text.strip() and (
                         head["kind"] == "list" or head["line"].id in paragraph_starts
