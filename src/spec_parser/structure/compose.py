@@ -4090,6 +4090,175 @@ def _byte_offset(cell: Box, cells: tuple[Box, ...], chars: tuple[Char, ...]) -> 
             and _source_sequence(group))
 
 
+def _right_frame(rows: tuple[tuple[Box, ...], ...], edges: tuple[Edge, ...], inner: bool) -> float | None:
+    """오른쪽 끝에서 모든 행을 따라 같은 위치에 이어지는 두 줄 테두리의 중심을 찾는다."""
+
+    if len(rows) < 3 or any(len(row) != 2 for row in rows):
+        return None
+
+    eps = 1e-9
+    target = rows[0][-1][2]
+    low, high = (target - 2.5, target - 1) if inner else (target + 3, target + 5)
+    sides = []
+
+    for _, (x, y, z, w) in rows:
+        vertical = {a for edge in edges for a, b, c, d in (edge.bbox,)
+                    if edge.orientation == "v" and low < a < high and a == c
+                    and abs(b - y) <= 1 + eps and abs(d - w) <= 1 + eps}
+
+        if z != target or not vertical:
+            return None
+
+        sides.append(vertical)
+
+    common = set.intersection(*sides)
+
+    if len(common) != 2:
+        return None
+
+    a, b = sorted(common)
+
+    if (not .45 - eps <= b - a <= .5 + eps or any(part != common for part in sides[1:])
+            or any(min(abs(x - a), abs(x - b)) > .02 + eps for x in sides[0])):
+        return None
+
+    for _, (x, y, z, w) in rows:
+        if any(not any(edge.orientation == "h" and abs(u - x) <= 1 + eps and abs(v - a) <= .02 + eps
+                       and abs(p - h) <= 1 + eps and p == q for edge in edges for u, p, v, q in (edge.bbox,))
+               for h in (y, w)):
+            return None
+
+    return (a + b) / 2
+
+
+def _word_labels(
+    pair: tuple[Box, ...], rows: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """두 바이트 필드에서 예외 값 셋과 나머지 값 전체를 설명하는 내부 표를 확인한다."""
+
+    if len(pair) != 2 or len(rows) != 5 or any(len(row) != 2 for row in rows):
+        return False
+
+    left, outer = pair
+    first, last = rows[0][0], rows[-1][-1]
+    x, y, z, w = first[0], first[1], last[2], last[3]
+    offset = []
+    field = []
+    values = []
+    trailing = []
+
+    for c in chars:
+        a, b = (c.bbox[0] + c.bbox[2]) / 2, (c.bbox[1] + c.bbox[3]) / 2
+
+        if not (left[0] <= a <= outer[2] and outer[1] <= b <= outer[3]):
+            continue
+
+        if left[0] < a < left[2] and left[1] < b < left[3]:
+            offset.append(c)
+        elif outer[0] < a < outer[2] and outer[1] < b < y:
+            field.append(c)
+        elif x <= a <= z and y <= b <= w:
+            values.append(c)
+        elif (c.text == " " and c.rotation == 0 and not trailing and 0 < c.size <= 1
+              and 0 < x - a <= .5 and 0 < w - b <= .5):
+            trailing.append(c)
+        else:
+            return False
+
+    span = re.fullmatch(r"([1-9][0-9]{0,4}):(0|[1-9][0-9]{0,4})", "".join(c.text for c in offset).strip())
+
+    if (not span or int(span[1]) != int(span[2]) + 1
+            or any(c.rotation != 0 for c in offset + field)
+            or "".join(c.text for c in field).strip() != "Nominal Rotational Speed (NRS):"
+            or not _source_sequence(tuple(offset + field + sorted(values, key=lambda c: (len(c.id), c.id)) + trailing))):
+        return False
+
+    labels = _byte_cells(rows, tuple(values), edges)
+
+    return (bool(labels) and labels[0] == ("Value", "Description")
+            and tuple(t[0] for t in labels[1:]) == ("0000h", "0001h", "FFFFh", "All other values"))
+
+
+def _word_margins(
+    box: Box, header: tuple[Box, ...], cell: Box, child: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """바깥 표의 두 머리 칸과 넓어진 부분, 안쪽 값 표의 여백을 대조한다."""
+
+    if len(header) != 2:
+        return False
+
+    for bounds, name in zip(header, ("Bytes", "Description")):
+        x, y, z, w = bounds
+        group = tuple(c for c in chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z
+                      and y < (c.bbox[1] + c.bbox[3]) / 2 < w)
+
+        if (not _source_sequence(group) or "".join(c.text for c in group).strip() != name
+                or any(c.rotation != 0 or c.text.strip() and "bold" not in c.font.lower() for c in group)):
+            return False
+
+    if any(box[1] < d and b < box[3] and a <= cell[2] and z >= box[2]
+           and (c.text != " " or c.rotation != 0 or not box[0] < (a + z) / 2 < box[2]
+                or not box[1] < (b + d) / 2 < box[3] or z >= cell[2])
+           for c in chars for a, b, z, d in (c.bbox,)):
+        return False
+
+    for edge in edges:
+        a, b, c, d = edge.bbox
+
+        if (cell[0] + 1 < c and a < cell[2] - 1 and cell[1] + 1 < d and b < cell[3] - 1
+                and not (child[0] - 1 <= a <= c <= child[2] + 1 and child[1] - 1 <= b <= d <= child[3] + 1)):
+            return False
+
+    return True
+
+
+def _word_tables(
+    box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> dict[Box, tuple[Box, ...]]:
+    """한 경계로 잡힌 바이트 표와 그 안의 두 바이트 값 표를 실제 오른쪽 획에 맞춰 나눈다."""
+
+    if len(cells) < 16 or None in cells:
+        return {}
+
+    top = [c for c in cells if c[1] == box[1]]
+
+    if len(top) != 2:
+        return {}
+
+    split = max(c[0] for c in top)
+    rows = _plain_rows(box, tuple(c for c in cells if c[0] <= split))
+    group = tuple(c for c in cells if c[0] > split)
+
+    if len(group) != 10 or not rows or len(rows[0]) != 2:
+        return {}
+
+    child = (min(c[0] for c in group), min(c[1] for c in group), box[2], max(c[3] for c in group))
+    nested = _plain_rows(child, group)
+    containers = [r for r in rows[1:] if r[1][1] + 3 < child[1] and abs(r[1][3] - child[3]) <= 1]
+
+    if len(containers) != 1 or not 5 <= child[0] - split <= 6:
+        return {}
+
+    end = _right_frame(rows, edges, False)
+    inside = _right_frame(nested, edges, True)
+
+    if end is None or inside is None or not 5 <= end - inside <= 6:
+        return {}
+
+    outer = tuple((a, (x, y, end, w)) for a, (x, y, _, w) in rows)
+    inner = tuple((a, (x, y, inside, w)) for a, (x, y, _, w) in nested)
+    pair = outer[rows.index(containers[0])]
+    area = (*child[:2], inside, child[3])
+
+    if (child[3] > pair[1][3] or not _word_margins(box, outer[0], pair[1], area, chars, edges)
+            or not _word_labels(pair, inner, chars, edges)
+            or not all(_bit_border(c, edges, i == 0) for i, row in enumerate(outer) for c in row if c != pair[1])):
+        return {}
+
+    return {(*box[:2], end, box[3]): tuple(c for row in outer for c in row),
+            area: tuple(c for row in inner for c in row)}
+
+
 def _nested_bits(
     box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
 ) -> dict[Box, tuple[Box, ...]]:
@@ -4984,6 +5153,31 @@ def compose_document(
 
                 if changed:
                     break
+
+        # 중첩된 값 표와 바깥 표의 오른쪽 경계가 하나로 잡힌 경우 실제 선을 먼저 대조한다.
+        for region in tuple(regions):
+            if (table_failed or region["unknown"] or region["uncertain"] or len(region["cells"]) < 16
+                    or region["kind"] != "table"):
+                continue
+
+            parts = _word_tables(region["bbox"], region["cells"], tuple(page_chars.values()), page.edges)
+
+            if not parts:
+                continue
+
+            box, child = parts
+
+            if any(max(box[0], a[0]) <= min(box[2], a[2]) and max(box[1], a[1]) <= min(box[3], a[3])
+                   for a in [other["bbox"] for other in regions if other is not region]
+                   + [image.bbox for image in page.image_boxes] + [caption["bbox"] for caption in captions]
+                   + [s.anchor.bbox for s in section_records if s.anchor.page == page.number]
+                   + [e.bbox for e in page.edges if e.orientation == "other"]):
+                continue
+
+            region["bbox"] = box
+            region["cells"] = parts[box]
+            regions.append({"bbox": child, "cells": parts[child], "kind": "table", "parent": None,
+                            "unknown": False, "uncertain": False, "candidates": region["candidates"]})
 
         # 두 줄 테두리 전체가 있는 격자에서만 내부 열 경계를 대조한다. 후보 원문은 바꾸지 않는다.
         if not table_failed and any(edge.orientation == "other" and .5 <= edge.bbox[2] - edge.bbox[0] <= 1

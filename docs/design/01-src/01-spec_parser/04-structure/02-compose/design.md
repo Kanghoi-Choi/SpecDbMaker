@@ -182,6 +182,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 118 `spec_parser.structure.compose._raised_note` | 함수 | 표 본문의 명칭 끝에 올라간 번호를 원문 순서로 복원한다. | [118-_raised_note/design.md](118-_raised_note/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 119 `spec_parser.structure.compose._column_spaces` | 함수 | 세로 제목의 원문 끝 공백이 다음 분류 행에 배정되었는지 확인한다. | [119-_column_spaces/design.md](119-_column_spaces/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 120 `spec_parser.structure.compose._reservation_header` | 함수 | 예약별 명령 처리 표의 두 머리행과 본문의 명령 분류를 구분한다. | [120-_reservation_header/design.md](120-_reservation_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 121 `spec_parser.structure.compose._right_frame` | 함수 | 안팎 표 각각의 모든 행을 잇는 오른쪽 두 선의 중심을 찾는다. | [121-_right_frame/design.md](121-_right_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 122 `spec_parser.structure.compose._word_labels` | 함수 | 두 바이트 회전 속도 필드 안의 예외 값과 나머지 값이 순서대로 있는지 확인한다. | [122-_word_labels/design.md](122-_word_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 123 `spec_parser.structure.compose._word_margins` | 함수 | 바깥 표의 머리 칸과 안쪽 표의 여백에 다른 내용이 없는지 확인한다. | [123-_word_margins/design.md](123-_word_margins/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 124 `spec_parser.structure.compose._word_tables` | 함수 | 추출 중 한 경계로 묶인 바이트 표와 두 바이트 값 표를 분리한다. | [124-_word_tables/design.md](124-_word_tables/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
