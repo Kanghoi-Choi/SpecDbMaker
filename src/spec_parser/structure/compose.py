@@ -1889,6 +1889,46 @@ def _item_continues(
             and _source_sequence((end.chars[-1], following.chars[0])))
 
 
+def _timing_continues(
+    left: TableContent, right: TableContent, box: Box, ys: list[float], footer: Box,
+) -> bool:
+    """시간 매개변수 표의 대기 시간과 최대 대기 시간 행이 꼬리말 때문에 갈라졌는지 확인한다."""
+
+    if (left.columns != 5 or right.columns != 5 or left.rows < 4 or right.rows < 2
+            or left.header_rows != (0,) or right.header_rows != (0,) or len(ys) != right.rows + 1
+            or abs(ys[0] - box[1]) > 1 or not footer[0] <= box[0] < box[2] <= footer[2]
+            or not 0 < footer[1] - box[3] < ys[2] - ys[1] - 1e-9):
+        return False
+
+    values = []
+
+    for table in (left, right):
+        cells = sorted(table.cells, key=lambda c: (c.row, c.column))
+
+        if len(cells) != table.rows * 5 or any(
+            (c.row, c.column) != divmod(i, 5) or c.colspan != 1 or c.rowspan != 1 or c.nested_table_ids
+            or c.value_state != "present" or not c.text or not c.text.strip() or not c.fragments
+            or any(f.rotation != 0 or f.role != "content" for f in c.fragments) for i, c in enumerate(cells)
+        ):
+            return False
+
+        labels = [" ".join(c.text.split()) for c in cells]
+
+        if labels[:5] != ["Timing parameter", "Ownership", "Value", "Units", "Description"]:
+            return False
+
+        values.append(labels)
+
+    before, after = values
+    names = before[5::5] + after[5::5]
+
+    return (len(names) == len(set(names)) and {"RTT", "RDT"} <= set(before[5:-5:5])
+            and before[-5:-1] == ["WT", "Requester", "RDT", "µs"]
+            and after[5:7] == ["WTMax", "Requester"] and after[8] == before[-2]
+            and re.fullmatch(r"\(RDT\s*\*\s*RDTM\)\s*-\s*RTT", after[7]) is not None
+            and after[9].startswith("Maximum wait time ") and re.search(r"\bWTMax\b", after[9]) is not None)
+
+
 def _row_overflows(
     left: TableContent, right: TableContent, end: float, height: float, ys: list[float], next_height: float,
 ) -> bool:
@@ -6301,6 +6341,16 @@ def compose_document(
                         and right.caption is None and not left.uncertain and not right.uncertain
                         and _row_overflows(left_table, right_table, left_box[3], left_page.height,
                                            right_geometry["ys"], right_page.height))
+
+            # 이미 두 쪽 이상에서 이어진 대기 시간 표는 실제 남은 공간과 다음 행의 높이를 비교한다.
+            if (merge_allowed and not boundary_position and not long_row and repeated and all(closed)
+                    and not left.uncertain and not right.uncertain and left.merge is not None
+                    and left.caption and right.caption is None and keys[0] is None
+                    and left_page.width == right_page.width and left_page.height == right_page.height
+                    and right_box[1] <= .15 * right_page.height and left_box[3] >= .6 * left_page.height):
+                long_row = any(_timing_continues(left_table, right_table, left_box, right_geometry["ys"], footer)
+                               for number, footer in footer_rules if number == page_number)
+
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
 
             # 개정 이력은 표제가 바로 위에 있고 두 쪽의 이력이 끊기지 않을 때만 예외로 연결한다.

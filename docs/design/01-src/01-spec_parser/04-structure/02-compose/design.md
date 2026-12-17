@@ -156,6 +156,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 92 `spec_parser.structure.compose._nested_bits` | 함수 | 설명 칸과 같은 오른쪽·아래쪽 경계를 갖는 비트 표를 구분한다. | [92-_nested_bits/design.md](92-_nested_bits/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 93 `spec_parser.structure.compose._byte_definition` | 함수 | 별도 형제 표가 한 바이트의 모든 비트 또는 값을 설명하는지 확인한다. | [93-_byte_definition/design.md](93-_byte_definition/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 94 `spec_parser.structure.compose._cell_dividers` | 함수 | 같은 위치의 수평·수직 선분을 이어 셀을 관통하는 내부 선을 찾는다. | [94-_cell_dividers/design.md](94-_cell_dividers/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 95 `spec_parser.structure.compose._timing_continues` | 함수 | 시간 매개변수 표의 최대 대기 시간 행이 다음 쪽으로 넘어간 근거를 확인한다. | [95-_timing_continues/design.md](95-_timing_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
