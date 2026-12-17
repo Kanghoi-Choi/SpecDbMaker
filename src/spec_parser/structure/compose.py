@@ -3637,6 +3637,100 @@ def _script_text(
     return TextRun(text, tuple(fragments), tuple(maps))
 
 
+def _note_label(lead: str, column: int, headers: tuple[Cell, ...]) -> bool:
+    """숫자 앞의 영문 명칭과 지원 여부 열의 약호를 식이나 단위에서 구분한다."""
+
+    name = lead.removesuffix(" ")
+
+    if name in ("O", "M", "N"):
+        for cell in headers:
+            if not cell.column <= column < cell.column + cell.colspan or cell.value_state != "present":
+                continue
+
+            title = re.sub(r"[0-9 ]", "", cell.text or "")
+
+            if name == "N":
+                if title == "CSI":
+                    return True
+            elif title.endswith(("O/M", "O/M/P", "SupportRequirements")):
+                return True
+
+        return False
+
+    if name in ("EFh", "FFFFFFFFh", "Flush", "Connect", "Optional"):
+        return True
+
+    if name in ("Controller", "Domain", "Namespace", "Yes", "No"):
+        return lead.endswith(" ")
+
+    if not re.fullmatch(r"[A-Z][A-Za-z /()\-]+[A-Za-z)]", name):
+        return False
+
+    words = name.split()
+
+    return (len(words) >= 2 and bool(re.search(r"[a-z]{2}", name))
+            and all(re.fullmatch(r"[a-zA-Z]{2,}(?:-[a-zA-Z]{2,})?|I/O|/|\([A-Za-z]{3,}\)|a", w) for w in words))
+
+
+def _raised_note(cell: Cell, lines: tuple[Line, ...], forms: set[str], headers: tuple[Cell, ...]) -> Cell:
+    """표 본문의 영문 표기 뒤에서 위로 올라간 번호 한 묶음의 원문 위치를 복원한다."""
+
+    if (cell.value_state != "present" or cell.nested_table_ids or len(lines) < 2
+            or cell.fragments != tuple(line.fragment for line in lines)
+            or any(line.rotation != 0 or line.text != f.raw_text or not line.text.strip()
+                   or f.role != "content" or f.rotation != 0 or f.page != lines[0].fragment.page
+                   or not line.chars or f.char_ids != tuple(c.id for c in line.chars)
+                   or line.text != "".join(c.text for c in line.chars)
+                   or not line.chars[0].id.startswith(f"p{f.page}:c") for line in lines for f in (line.fragment,))):
+        return cell
+
+    candidates = [line for line in lines if re.fullmatch(r" ?[1-9][0-9]?(?:, [1-9][0-9]?)? ?", line.text)]
+
+    if len(candidates) != 1:
+        return cell
+
+    marks = candidates[0].chars
+    body = tuple(line for line in lines if line is not candidates[0])
+    base = tuple(c for line in body for c in line.chars)
+    ordered = tuple(sorted(base + marks, key=lambda c: (len(c.id), c.id)))
+    i = ordered.index(marks[0])
+    j = i + len(marks)
+    lead = "".join(c.text for c in ordered[:i])
+    suffix = "".join(c.text for c in ordered[i:])
+
+    if (not _source_sequence(ordered) or ordered[i:j] != marks or ordered[:i] + ordered[j:] != base
+            or i <= len(base) - len(body[-1].chars)
+            or not re.fullmatch(r" ?[1-9][0-9]?(?:, [1-9][0-9]?)? ", suffix)
+            or not _note_label(lead + (" " if suffix.startswith(" ") else ""), cell.column, headers)
+            or any(len(c.text) != 1 or c.rotation != 0 or not re.fullmatch(r"(?:[A-Z]{6}\+)?ArialMT", c.font)
+                   for c in ordered)):
+        return cell
+
+    size = ordered[i - 1].size
+    eps = 1e-9
+    top = ordered[i - 1].bbox[1]
+    last = ordered[len(base) - len(body[-1].chars):]
+
+    if (any(abs(c.size - size) > .01 + eps for c in ordered)
+            or any(not .35 * size - eps <= top - c.bbox[1] <= .6 * size + eps for c in marks)
+            or any(abs(c.bbox[1] - marks[0].bbox[1]) > .01 + eps for c in marks)
+            or any(abs(c.bbox[1] - top) > .01 + eps for c in body[-1].chars)
+            or any(not -.35 - eps <= b.bbox[0] - a.bbox[2] <= .3 + eps for a, b in zip(last, last[1:]))
+            or any(abs(b.bbox[0] - a.bbox[2]) > .3 + eps for a, b in zip(ordered[i - 1:j], ordered[i:j + 1]))):
+        return cell
+
+    cuts = {0, i, j, len(ordered)}
+    cuts.update(ordered.index(line.chars[0]) for line in body)
+    run = _script_text(lines[0].fragment.page, ordered, sorted(cuts), set(), set(range(i, j)))
+
+    start = len(run.text) - (len(ordered) - i)
+
+    if run.text[:start] + run.text[start + len(marks):] != _join_content(body, forms).text:
+        return cell
+
+    return replace(cell, text=run.text, fragments=run.fragments, maps=run.maps)
+
+
 def _script_cell(page: int, chars: tuple[Char, ...]) -> TextRun | None:
     """같은 셀에서 원문 순서와 행 위치가 맞으면 밑과 첨자를 각각 별도 조각으로 읽는다."""
 
@@ -6135,6 +6229,11 @@ def compose_document(
                 # 열 이름 아래의 전체 폭 분류명은 반복 머리행에서 빼고 표 본문에 남긴다.
                 if not table_failed and _group_headings(cells, region["columns"], len(header_rows)):
                     header_rows = [0]
+
+                if header_rows and not table_failed and region["parent"] is None:
+                    headers = tuple(c for c in cells if c.row in header_rows)
+                    cells = [_raised_note(cell, lines_by_cell[i], forms, headers) if cell.row not in header_rows else cell
+                             for i, cell in enumerate(cells)]
 
                 header_estimated = bool(header_rows)
                 content = TableContent(region["rows"], region["columns"], tuple(header_rows),
