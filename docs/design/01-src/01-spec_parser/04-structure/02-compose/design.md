@@ -120,6 +120,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 56 `spec_parser.structure.compose._script_grid` | 함수 | 온전한 격자의 한 본문 셀에서 첨자 배경과 원문 전체를 대조한다. | [56-_script_grid/design.md](56-_script_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 57 `spec_parser.structure.compose._field_example` | 함수 | 서술문에 포함된 필드의 선택 값이나 고정된 설정 예시를 구별한다. | [57-_field_example/design.md](57-_field_example/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 58 `spec_parser.structure.compose._field_description` | 함수 | 고정 값을 지정하는 설명이 같은 쪽의 인접한 한 줄과 이어지는지 확인한다. | [58-_field_description/design.md](58-_field_description/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 59 `spec_parser.structure.compose._footer_rules` | 함수 | 쪽 번호 위의 같은 자리에 반복되는 꼬리말 구분선의 네 변을 확인한다. | [59-_footer_rules/design.md](59-_footer_rules/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 60 `spec_parser.structure.compose._footer_box` | 함수 | 한 쪽에서 인쇄 번호 위의 얇은 사각형이 독립된 구분선인지 확인한다. | [60-_footer_box/design.md](60-_footer_box/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

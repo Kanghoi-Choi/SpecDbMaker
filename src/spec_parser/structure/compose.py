@@ -2229,6 +2229,75 @@ def _field_description(line: Line, neighbor: Line, width: float) -> bool:
     return _field_example(line.text.strip(), first.text.rstrip() if line is second else "")
 
 
+def _footer_box(page: LayoutPage) -> Box | None:
+    """하단의 얇은 직사각형과 그 아래에 있는 인쇄 쪽 번호를 대조한다."""
+
+    eps = 1e-9
+    labels = [ex.fragment for ex in page.excluded if ex.reason == "footer"
+              and ex.fragment.raw_text.strip() == page.printed_label and ex.fragment.char_ids]
+
+    if len(labels) != 1 or labels[0].rotation != 0:
+        return None
+
+    rows = [e.bbox for e in page.edges if e.orientation == "h"
+            and .88 * page.height - eps <= e.bbox[1] <= .95 * page.height + eps
+            and .72 * page.width - eps <= e.bbox[2] - e.bbox[0] <= .85 * page.width + eps
+            and abs(e.bbox[0] + e.bbox[2] - page.width) <= 1 + eps]
+
+    if len(rows) < 2:
+        return None
+
+    *above, top, bottom = sorted(rows, key=lambda b: b[1])
+    x, y, z, w = top[0], top[1], top[2], bottom[1]
+
+    # 바로 위 표의 수평선도 전폭에 가까울 수 있다. 별도 표와 대응하는 선만 허용한다.
+    if any(y - row[1] <= 6 or not any(
+        t.bbox[1] - 1 <= row[1] <= t.bbox[3] + 1 and abs(row[0] - t.bbox[0]) <= 6 and abs(row[2] - t.bbox[2]) <= 6
+        for t in page.table_candidates
+    ) for row in above):
+        return None
+
+    if (top[1] != top[3] or bottom != (x, w, z, w) or not .5 - eps <= w - y <= 1.5 + eps
+            or not 0 < labels[0].bbox[1] - w <= .06 * page.height + eps
+            or any(line.text.strip() and line.bbox[3] >= y for line in page.lines)
+            or any(line.caption and 0 <= y - line.bbox[3] <= 1.5 * line.size + eps
+                   and min(z, line.bbox[2]) - max(x, line.bbox[0]) + eps >= .5 * min(z - x, line.bbox[2] - line.bbox[0])
+                   for line in page.lines)
+            or any(max(x, item.bbox[0]) <= min(z, item.bbox[2]) and max(y, item.bbox[1]) <= min(w, item.bbox[3])
+                   for item in (*page.table_candidates, *page.image_boxes))):
+        return None
+
+    touching = [edge for edge in page.edges if max(x, edge.bbox[0]) <= min(z, edge.bbox[2])
+                and max(y, edge.bbox[1]) <= min(w, edge.bbox[3])]
+
+    if len(touching) != 4 or {e.bbox for e in touching if e.orientation == "v"} != {(x, y, x, w), (z, y, z, w)}:
+        return None
+
+    return x, y, z, w
+
+
+def _footer_rules(
+    pages: tuple[LayoutPage, ...], threshold: int, failures: set[int],
+) -> set[tuple[int, Box]]:
+    """쪽 번호 위에 반복되는 얇은 직사각형 구분선을 원문 네 변으로 확인한다."""
+
+    repeated = {}
+
+    for page in pages:
+        if page.failed or page.number in failures or not page.printed_label:
+            continue
+
+        box = _footer_box(page)
+
+        if box is None:
+            continue
+
+        key = tuple(round(v, 3) for v in (page.width, page.height, *box))
+        repeated.setdefault(key, []).append((page.number, box))
+
+    return {pair for group in repeated.values() if len(group) >= max(5, threshold) for pair in group}
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -2561,6 +2630,9 @@ def compose_document(
     forms = {word for line in lines_by_id.values() if line.rotation is not None
              for word in re.findall(r"[A-Za-z0-9_-]+", line.text) if "-" in word or "_" in word}
     repeat_threshold = max(3, math.ceil(.6 * len(layout.pages)))
+    table_failures = {t["page"] for issue in layout.issues if issue.code == "TABLE_CANDIDATE_FAILED"
+                      for t in issue.targets if "page" in t}
+    footer_rules = _footer_rules(layout.pages, repeat_threshold, table_failures)
     parity_thresholds = {parity: max(3, math.ceil(.6 * sum(page.number % 2 == parity for page in layout.pages)))
                          for parity in (0, 1)}
 
@@ -3054,6 +3126,7 @@ def compose_document(
                     break
 
         text_decorations = []
+        footer_blocks = []
         page_lines = tuple(original_lines)
 
         for figure in figures:
@@ -3073,6 +3146,18 @@ def compose_document(
                 min(a[2], box[2]) - max(a[0], box[0]) >= .5 * min(a[2] - a[0], box[2] - box[0])
                 and -3 <= max(a[1], box[1]) - min(a[3], box[3]) <= 1.5 * max(line.size for line in caption["lines"])
                 for caption in captions for a in (caption["bbox"],))
+
+            # 표의 3포인트 허용차가 바로 아래의 별개 구분선 윗변까지 포함할 수 있다.
+            if can_recover and not near_caption and (page.number, box) in footer_rules:
+                top_shared = (len(strokes) == 3 and not any(e.bbox[3] == box[1] for e in strokes)
+                              and any(t.bbox[0] - 3 <= box[0] and box[2] <= t.bbox[2] + 3
+                                      and t.bbox[3] < box[1] <= t.bbox[3] + 3 < box[3] for t in page.table_candidates))
+
+                if len(strokes) == 4 or top_shared:
+                    footer_blocks.append(box)
+                    evidence = Fragment(page.number, box, (), "", "evidence", None)
+                    excluded_by_page[page.number].append(Excluded("footer", evidence))
+                    continue
 
             # 독립적인 밑줄은 이미 문자를 가진 본문에 위치만 연결한다.
             if can_recover and not near_caption and box[3] - box[1] <= 1 + 1e-9:
@@ -3997,6 +4082,7 @@ def compose_document(
 
         # 단어와 문장 조각이 여러 개로 갈렸을 때는 한 행 전체의 원문 문자 번호를 대조한다.
         obstacles = [region["bbox"] for region in regions if not region.get("reference")]
+        obstacles.extend(footer_blocks)
         obstacles.extend(caption["bbox"] for caption in captions)
         obstacles.extend(section.anchor.bbox for section in section_records if section.anchor.page == page.number)
         obstacles.extend(edge.bbox for edge in page.edges if edge.orientation == "v")
@@ -4365,6 +4451,7 @@ def compose_document(
                 line, previous_line = item["line"], previous["line"]
                 a, b = previous["reading"], item["reading"]
                 blockers = [region["bbox"] for region in regions if not region.get("reference")]
+                blockers.extend(footer_blocks)
                 blockers.extend(section.anchor.bbox for section in section_records if section.anchor.page == page.number)
                 blockers.extend(caption["bbox"] for caption in captions if caption["bound"] is not None)
                 blocked = line.rotation == 0 and any(max(box[0], line.bbox[0], previous_line.bbox[0]) < min(box[2], line.bbox[2], previous_line.bbox[2])
