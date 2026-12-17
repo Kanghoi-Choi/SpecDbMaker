@@ -2287,6 +2287,233 @@ def _capsule_bounds(
     return left, top, right, bottom
 
 
+def _namespace_bar(bar: Box, brace: Box, strokes: tuple[Box, ...]) -> tuple[Box, ...]:
+    """네 구간의 NSID 막대와 유효한 구간 밑에 붙은 중괄호를 확인한다."""
+
+    x, y, z, w = bar
+    h = w - y
+    eps = 1e-9
+    tol = .001 + eps
+    left, top, right, bottom = brace
+    sides = sorted({a for a, b, c, d in strokes if abs(a - c) <= tol and d - b > .5 * h + eps and d <= w})
+    parts = tuple((a, y, b, w) for a, b in zip(sides, sides[1:]))
+
+    if (h <= 0 or len(parts) != 4 or abs(sides[0] - x) > tol or abs(sides[-1] - z) > tol
+            or not .25 * h - eps <= top - w <= .4 * h + eps or not .25 * h - eps <= bottom - top <= .4 * h + eps
+            or abs(left - sides[1]) > tol or abs(right - sides[2]) > tol
+            or not _block_outlines(parts, tuple(e for e in strokes if e[3] <= w))):
+        return ()
+
+    bends = sorted(e for e in strokes if e[3] > w)
+
+    if len(bends) != 6:
+        return ()
+
+    mid = (top + bottom) / 2
+    tip = bends[2][2]
+    radius = bends[0][2] - left
+    expected = ((left, top, left + radius, mid), (left + radius, mid, tip - radius, mid),
+                (tip - radius, mid, tip, bottom), (tip, mid, tip + radius, bottom),
+                (tip + radius, mid, right - radius, mid), (right - radius, top, right, mid))
+
+    if (abs(2 * tip - left - right) > .2 * h + eps or not .14 * h - eps <= radius <= .19 * h + eps
+            or any(abs(a - b) > tol for edge, part in zip(bends, expected) for a, b in zip(edge, part))):
+        return ()
+
+    return parts
+
+
+def _namespace_rows(body: Box, strokes: tuple[Box, ...], height: float) -> tuple[Box, ...]:
+    """두 테두리와 각각의 할당·활성 상태를 담은 네 상자의 위치를 찾는다."""
+
+    eps = 1e-9
+    tol = .001 + eps
+    x, y, z, w = body
+    hs = [(a, b, c) for a, b, c, d in strokes if abs(b - d) <= tol and c - a > 3 * height + eps]
+    outer = sorted(b for a, b, c in hs if c - a > .8 * (z - x) + eps)
+    inside = sorted((b, a) for a, b, c in hs if c - a <= .8 * (z - x) + eps)
+    vs = sorted((b, a) for a, b, c, d in strokes
+                if abs(c - a) <= tol and .6 * height - eps <= d - b <= .7 * height + eps)
+
+    if len(outer) != 4 or len(inside) != 8 or len(vs) != 8 or abs(outer[-1] - w) > tol:
+        return ()
+
+    boxes = []
+
+    for i in range(2):
+        top, bottom = outer[2 * i:2 * i + 2]
+        sides = sorted(a for _, a in vs[4 * i:4 * i + 4])
+        lines = sorted(b for b, _ in inside[4 * i:4 * i + 4])
+        upper, lower = lines[0], lines[-1]
+
+        if (not 2 * height - eps <= bottom - top <= 2.5 * height + eps or abs(lower - upper - height) > tol
+                or abs(upper + lower - top - bottom) > .01 + 1e-9 or min(sides) <= x or max(sides) >= z
+                or not .8 * height - eps <= sides[2] - sides[1] <= 1.2 * height + eps):
+            return ()
+
+        boxes.extend(((x, top, z, bottom), (sides[0], upper, sides[1], lower), (sides[2], upper, sides[3], lower)))
+
+    if (not height - tol <= outer[0] - y <= 1.2 * height + tol
+            or not .8 * height - eps <= outer[2] - outer[1] <= 1.2 * height + eps
+            or any(abs(a[j] - b[j]) > tol for a, b in zip(boxes[:3], boxes[3:]) for j in (0, 2))):
+        return ()
+
+    return tuple(boxes)
+
+
+def _namespace_arrows(parts: tuple[Box, ...], rows: tuple[Box, ...], strokes: tuple[Box, ...]) -> bool:
+    """유효한 구간의 확대선 두 개와 상태 사이를 잇는 세 화살표를 대조한다."""
+
+    eps = 1e-9
+    tol = .001 + eps
+    h = parts[0][3] - parts[0][1]
+    top, end = rows[1][3], rows[4][1]
+    leaders = sorted(e for e in strokes if e[1] < rows[0][1] - tol)
+    arrows = sorted((e for e in strokes if top - tol <= e[1] and e[3] <= end + tol
+                     and rows[1][0] <= e[0] and e[2] <= rows[2][2]
+                     and e[3] > top + tol and e[1] < end - tol and e[2] - e[0] < 3 * h - eps),
+                    key=lambda e: tuple(round(v, 3) for v in e))
+    frames = tuple(e for e in strokes if e not in leaders and e not in arrows)
+
+    if len(leaders) != 2 or len(arrows) != 12 or not _block_outlines(rows, frames):
+        return False
+
+    mid = (parts[1][0] + parts[1][2]) / 2
+
+    if (abs(leaders[0][1] - leaders[1][1]) > .1 * h + eps
+            or not parts[1][0] < leaders[0][2] < mid < leaders[1][0] < parts[1][2]
+            or not rows[1][0] < leaders[0][0] < rows[1][2] or not rows[2][0] < leaders[1][2] < rows[2][2]
+            or any(not rows[0][1] < d < rows[1][1] or not 1.2 * h - eps <= c - a <= 1.6 * h + eps
+                   or abs((c - a) - (d - b)) > .05 * h + eps for a, b, c, d in leaders)):
+        return False
+
+    for start, box in ((0, rows[1]), (8, rows[2])):
+        (x, y, m, w), base, side, stem = arrows[start:start + 4]
+
+        if (abs(2 * m - box[0] - box[2]) > .5 * h + eps or abs(y - top) > tol
+                or not .18 * h - eps <= m - x <= .22 * h + eps or not .55 * h - eps <= w - y <= .65 * h + eps
+                or not 0 < w - stem[1] <= .1 * h + eps):
+            return False
+
+        expected = ((x, w, 2 * m - x, w), (m, stem[1], m, end), (m, y, 2 * m - x, w))
+
+        if any(abs(a - b) > tol for edge, part in zip((base, stem, side), expected) for a, b in zip(edge, part)):
+            return False
+
+    (a, b, c, d), (x, y, z, w), base, (p, q, r, s) = arrows[4:8]
+
+    return (abs(a - rows[1][2]) <= tol and abs(x - a) <= tol and abs(y - b) <= tol and abs(b - top) <= tol
+            and .25 * h - eps <= c - x <= .3 * h + eps and .25 * h - eps <= w - y <= .3 * h + eps
+            and .55 * h - eps <= z - x <= .6 * h + eps and .55 * h - eps <= d - b <= .6 * h + eps
+            and all(abs(u - v) <= tol for u, v in zip(base, (c, w, z, d)))
+            and c < p < z and w < q < d and (q - w) * (z - c) < (d - w) * (z - p)
+            and abs((p - x) - (q - y)) <= .05 * h + eps
+            and rows[5][0] < r < rows[5][2] and abs(end - s) <= tol and abs((r - p) - (s - q)) <= .05 * h + eps)
+
+
+def _namespace_tokens(
+    chars: tuple[Char, ...], labels: tuple[tuple[str, float, float, bool], ...], height: float,
+) -> bool:
+    """예상 표기와 원문 문자 묶음이 위치와 글꼴까지 일대일로 일치하는지 확인한다."""
+
+    eps = 1e-9
+    h = height
+    ordered = tuple(sorted(chars, key=lambda c: (len(c.id), c.id)))
+
+    if not _source_sequence(ordered) or any(c.rotation != 0 or len(c.text) != 1 for c in chars):
+        return False
+
+    raw = "".join(c.text for c in ordered)
+    used = set()
+
+    for name, x, y, bold in labels:
+        candidates = [ordered[i:i + len(name)] for i in range(len(raw)) if raw.startswith(name, i)]
+        tolerance = .55 if name == "NSID" else .15
+        matches = [group for group in candidates
+                   if abs((group[0].bbox[0] + group[-1].bbox[2]) / 2 - x) <= tolerance * h + eps
+                   and all(abs((c.bbox[1] + c.bbox[3]) / 2 - y) <= .15 * h + eps for c in group)]
+
+        if len(matches) != 1:
+            return False
+
+        group = matches[0]
+        face = r"(?:[A-Z]{6}\+)?Calibri" + ("-Bold" if bold else "")
+        size = .53 if bold and name != "NSID" else .45
+
+        if (any(c.id in used or abs(c.size - size * h) > .025 * h + eps
+                or not re.fullmatch(face, c.font) for c in group)
+                or any(abs(b.bbox[0] - a.bbox[2]) > .05 * h + eps for a, b in zip(group, group[1:]))):
+            return False
+
+        used.update(c.id for c in group)
+
+    return len(chars) == len(used)
+
+
+def _namespace_labels(parts: tuple[Box, ...], rows: tuple[Box, ...], chars: tuple[Char, ...]) -> bool:
+    """유형 막대의 눈금과 구간명, 상태도에서 글자가 놓일 중심을 구해 대조한다."""
+
+    h = parts[0][3] - parts[0][1]
+    top = parts[0][1]
+    first, valid, invalid, last = parts
+    labels = [("NSID", (first[0] + last[2]) / 2, top - 1.5 * h, True),
+              ("0", (first[0] + first[2]) / 2, top - .5 * h, False),
+              ("1", valid[0] + .25 * h, top - .5 * h, False),
+              ("NN", valid[2] - .4 * h, top - .5 * h, False),
+              ("NN+1", invalid[0] + .6 * h, top - .5 * h, False),
+              ("FFFFFFFFh", last[2] - .7 * h, top - .5 * h, False),
+              ("Broadcast Value", (last[0] + last[2]) / 2, top + 1.5 * h, False)]
+    cells = parts + (rows[1], rows[2], rows[4], rows[5])
+    names = ("Inv.", "Valid", "Invalid", "B", "Allocated", "Unallocated", "Active", "Inactive")
+    labels.extend((name, (x + z) / 2, (y + w) / 2, False) for name, (x, y, z, w) in zip(names, cells))
+    side = (rows[0][2] + rows[2][2]) / 2
+    middle = (rows[1][1] + rows[1][3]) / 2
+    labels.extend((("NVM ", side, middle - .3 * h, True), ("Subsystem", side, middle + .3 * h, True),
+                   ("Controller", side, (rows[4][1] + rows[4][3]) / 2, True)))
+
+    return _namespace_tokens(chars, tuple(labels), h)
+
+
+def _namespace_bounds(
+    caption: Line, boxes: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> Box | None:
+    """NSID 유형의 막대와 그 아래의 상태 관계도를 하나의 자산 영역으로 묶는다."""
+
+    if (len(boxes) != 3 or not chars or caption.rotation != 0
+            or not re.fullmatch(r"Figure [0-9]+: NSID Types", caption.text.strip())):
+        return None
+
+    eps = 1e-9
+    bar, brace, body = boxes
+    height = bar[3] - bar[1]
+    left = min([b[0] for b in boxes] + [c.bbox[0] for c in chars]) - 2
+    right = max([b[2] for b in boxes] + [c.bbox[2] for c in chars]) + 2
+    top = min(c.bbox[1] for c in chars) - 2
+    bottom = body[3] + 2
+
+    if (not 2 * caption.size - eps <= height <= 3 * caption.size + eps
+            or not 0 < top - caption.bbox[3] <= 3 * caption.size + eps
+            or not left < caption.bbox[0] < caption.bbox[2] < right
+            or not .25 * height - eps <= body[1] - brace[3] <= .4 * height + eps
+            or any(c.bbox[3] > body[3] for c in chars)):
+        return None
+
+    strokes = [edge.bbox for edge in edges if edge.bbox[0] <= right and left <= edge.bbox[2]
+               and edge.bbox[1] <= bottom and caption.bbox[3] <= edge.bbox[3]]
+
+    if any(not any(x <= a <= c <= z and y <= b <= d <= w for x, y, z, w in boxes) for a, b, c, d in strokes):
+        return None
+
+    parts = _namespace_bar(bar, brace, tuple(e for e in strokes if e[1] < body[1]))
+    lower = tuple(e for e in strokes if e[1] >= body[1])
+    rows = _namespace_rows(body, lower, height)
+
+    if not parts or not rows or not _namespace_arrows(parts, rows, lower) or not _namespace_labels(parts, rows, chars):
+        return None
+
+    return left, top, right, bottom
+
+
 def _legend_bounds(figure: Box, cells: tuple[Box, ...], lines: tuple[Line, ...]) -> Box | None:
     """그림 오른쪽에서 선 표본과 한 줄 설명이 짝을 이루는 범례를 확인한다."""
 
@@ -4805,14 +5032,15 @@ def compose_document(
                 if changed:
                     break
 
-        # 치수선까지 별도 도해로 나뉜 캡슐은 같은 캡션 아래의 모든 블록을 함께 확인한다.
-        for caption in captions:
+        # 떨어진 눈금과 상태도는 같은 캡션 아래의 모든 블록을 함께 확인한다.
+        for caption in tuple(captions):
             if (table_failed or len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
-                    or "Capsule" not in caption["lines"][0].text):
+                    or not any(name in caption["lines"][0].text for name in ("Capsule", "NSID Types"))):
                 continue
 
             title = caption["lines"][0]
-            count = 4 if "Data and SGL Locations" in title.text else 2
+            namespace = "NSID Types" in title.text
+            count = 3 if namespace else 4 if "Data and SGL Locations" in title.text else 2
             members = sorted((r for r in regions if r["bbox"][1] > title.bbox[3]), key=lambda r: r["bbox"][1])[:count]
 
             if len(members) != count or any(
@@ -4822,23 +5050,38 @@ def compose_document(
                 continue
 
             boxes = tuple(r["bbox"] for r in members)
-            limit = boxes[-1][3] + 1.5 * title.size
+            limit = boxes[-1][3] + (0 if namespace else 1.5 * title.size)
             lines = tuple(line for line in original_lines if line.text.strip() and title.bbox[3] < line.bbox[1] < limit)
 
-            if not lines or any(line.caption or line.rotation != 0 or not excluded_ids.isdisjoint(line.fragment.char_ids)
-                                for line in lines):
+            labels = {line.id for line in lines if line.caption}
+
+            if (not lines or labels and not namespace or any(
+                line.rotation != 0 or not excluded_ids.isdisjoint(line.fragment.char_ids) for line in lines
+            ) or labels and any(
+                (item["key"] or any(line.id not in labels for line in item["lines"]))
+                and any(line.id in labels for line in item["lines"]) for item in captions
+            )):
                 continue
 
             native = tuple(c for line in lines for c in line.chars)
-            area = _capsule_bounds(title, boxes, native, page.edges)
+            bounds = _namespace_bounds if namespace else _capsule_bounds
+            area = bounds(title, boxes, native, page.edges)
 
-            if area is None or any(
+            if area is None or namespace and not (0 <= area[0] < area[2] <= page.width
+                                                   and 0 <= area[1] < area[3] <= page.height):
+                continue
+
+            if any(
                 max(area[0], b[0]) < min(area[2], b[2]) and max(title.bbox[3], b[1]) < min(area[3], b[3])
                 for b in [r["bbox"] for r in regions if r not in members]
                 + [s.anchor.bbox for s in section_records if s.anchor.page == page.number]
                 + [line.bbox for line in original_lines if line.text.strip() and line not in lines and line.id != title.id]
             ):
                 continue
+
+            if labels:
+                captions = [item for item in captions if not any(line.id in labels for line in item["lines"])]
+                caption_blocks = [item["lines"] for item in captions]
 
             regions = [r for r in regions if r not in members]
             regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
