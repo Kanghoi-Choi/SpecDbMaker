@@ -3577,6 +3577,9 @@ def _drawing_label(title: str, lines: tuple[Line, ...]) -> bool:
     if not label:
         return False
 
+    if "Telemetry Log Example" in title:
+        return label in ("Block Number", "Telemetry Host-Initiated Data Areas")
+
     if "Expansion Connectors" in title:
         return all(word in ("Carrier", "M.2", "NVMe", "Storage", "Device") for word in label.split())
 
@@ -3705,6 +3708,160 @@ def _example_chart(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[E
         return None
 
     return _drawing_extent(box, group, chars, edges, 1.5)
+
+
+def _telemetry_rows(chars: tuple[Char, ...]) -> bool:
+    """블록 번호와 열 이름, 한 줄짜리 범례의 읽기 순서가 좌표와 맞는지 본다."""
+
+    if any(len(c.text) != 1 for c in chars):
+        return False
+
+    text = "".join(c.text for c in chars)
+    runs = re.finditer(r"Block Number|Telemetry Host-Initiated Data Areas|[+*] Data Area [^.]+\."
+                       r"|Data Area ([123])(?: [*+])?|\S+", text)
+    levels = []
+    columns = {}
+    foot = []
+
+    for run in runs:
+        row = chars[run.start():run.end()]
+        first, last = row[0], row[-1]
+        x, y = first.bbox[:2]
+
+        if (any(abs(c.bbox[1] - y) > .5 for c in row)
+                or any(a.bbox[0] >= b.bbox[0] or b.bbox[0] - a.bbox[2] > .5 * a.size for a, b in zip(row, row[1:]))):
+            return False
+
+        if run[1]:
+            column = columns.setdefault(run[1], [])
+
+            if column and (abs(column[0][0] - x) > first.size or y <= column[-1][1]):
+                return False
+
+            column.append((x, y))
+        elif run[0][0].isdigit():
+            if levels and (abs(last.bbox[2] - levels[0][0]) > 1 or y <= levels[-1][1]):
+                return False
+
+            levels.append((last.bbox[2], y))
+        elif run[0].startswith(("* Data Area ", "+ Data Area ")):
+            foot.append(y)
+
+    if set(columns) != {"1", "2", "3"} or not levels or not foot:
+        return False
+
+    return (levels[0][0] < columns["1"][0][0] < columns["2"][0][0] < columns["3"][0][0]
+            and max(levels[-1][1], *(v[-1][1] for v in columns.values())) < foot[0]
+            and all(a < b for a, b in zip(foot, foot[1:])))
+
+
+def _telemetry_ranges(title: str, chars: tuple[Char, ...]) -> bool:
+    """데이터 영역 이름과 주석의 블록 범위가 도해의 구간과 일치하는지 확인한다."""
+
+    caption = re.fullmatch(r"Figure [0-9]+: Telemetry Log Example [–-] (All Data Areas|Data Area 2) Populated",
+                           " ".join(title.split()))
+
+    if (not caption or not _source_sequence(chars) or any(c.rotation != 0 for c in chars)
+            or not _telemetry_rows(chars)):
+        return False
+
+    text = " ".join("".join(c.text for c in chars).split())
+    header = "Block Number Telemetry Host-Initiated Data Areas "
+    number = r"([1-9][0-9]{0,2}(?:,[0-9]{3}){0,3})"
+
+    if not text.startswith(header):
+        return False
+
+    body = text[len(header):]
+
+    if caption[1] == "Data Area 2":
+        match = re.fullmatch("1 " + number + r" Data Area 1 \(empty\) Data Area 2 \* Data Area 3 \* "
+                             r"\* Data Area 2,? and Data Area 3 contain the same telemetry data in blocks 1 through \1\.", body)
+
+        return bool(match and int(match[1].replace(",", "")) > 1)
+
+    match = re.fullmatch("1 " + number + r" Data Area 1 \* Data Area 2 \* Data Area 3 \* " + number
+                         + r" Data Area 2 \+ continued Data Area 3 \+ continued " + number
+                         + r" Data Area 3 continued \* Data Area 1, Data Area 2, and Data Area 3 contain the same "
+                         r"telemetry data in blocks 1 through \1\. \+ Data Area 2 and Data Area 3 contain the same "
+                         r"telemetry data in blocks " + number + r" through \2\.", body)
+
+    if not match:
+        return False
+
+    first, second, third, following = (int(s.replace(",", "")) for s in match.groups())
+
+    return 1 < first < second < third and following == first + 1
+
+
+def _telemetry_axis(
+    box: Box, caption: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> float | None:
+    """블록 번호 열의 아래쪽 화살표와 두 머리 칸의 실제 윗변을 대조한다."""
+
+    x, y, z, w = box
+
+    if not chars or not y < caption[1] < caption[3] < chars[0].bbox[1] < w:
+        return None
+
+    level = chars[0].bbox[1]
+    lines = [(a, b, c) for edge in edges if edge.orientation == "h" for a, b, c, d in (edge.bbox,)
+             if b == d and caption[3] < b < level and c - a > 3]
+    heads = [(b, c) for a, b, c in lines if abs(a - x) < 1 and .15 < (c - x) / (z - x) < .3
+             and any(abs(c - left) < 1 and abs(h - b) < .01 and abs(end - z) < 1 for left, h, end in lines)]
+
+    if not heads or max(b for b, _ in heads) - min(b for b, _ in heads) > 1:
+        return None
+
+    top, split = min(heads)
+    sides = [(a, b, d) for edge in edges if edge.orientation == "v" for a, b, c, d in (edge.bbox,)
+             if a == c and x + 1 < a < split - 1 and level < b < d < w and d - b > .4 * (w - top)]
+    tips = [(a, b, c, d) for edge in edges if edge.orientation == "other" for a, b, c, d in (edge.bbox,)
+            if x < a < c < split and level < b < d < w and 3 <= d - b <= 12 and abs(c - a - d + b) < .1]
+
+    if len(set(sides)) != 2 or len(set(tips)) != 2:
+        return None
+
+    (left, start, end), (right, other, stop) = sorted(set(sides))
+    (a, b, c, d), (p, q, r, s) = sorted(set(tips))
+
+    if (max(abs(start - other), abs(end - stop), abs(end - b), abs(c - p), abs(b - q), abs(d - s)) > .1
+            or abs((left + right) / 2 - c) > .1 or abs(right - left - d + b) > .1):
+        return None
+
+    return top
+
+
+def _telemetry_area(
+    box: Box, caption: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> Box | None:
+    """테두리 안쪽의 표제를 분리하고 블록 범위 주석까지 포함한 그림을 만든다."""
+
+    x, y, z, w = box
+    a, b, c, d = caption
+
+    if not (x < a < c < z and y < b < d < w):
+        return None
+
+    ordered = sorted((ch for ch in chars if x <= (ch.bbox[0] + ch.bbox[2]) / 2 <= z
+                      and y <= (ch.bbox[1] + ch.bbox[3]) / 2 <= w), key=lambda ch: (len(ch.id), ch.id))
+    heading = tuple(ch for ch in ordered if (ch.bbox[1] + ch.bbox[3]) / 2 <= d)
+    body = tuple(ch for ch in ordered if (ch.bbox[1] + ch.bbox[3]) / 2 > d)
+
+    if (not _source_sequence(heading + body) or not heading or title.strip() != "".join(ch.text for ch in heading).strip()
+            or any(ch.rotation != 0 or ch.text.strip() and "bold" not in ch.font.lower() for ch in heading)
+            or not _telemetry_ranges(title, body)):
+        return None
+
+    top = _telemetry_axis(box, caption, body, edges)
+
+    if top is None or top - d < 3 or any(ch.bbox[1] < top for ch in body):
+        return None
+
+    # 표제 띠는 그림 위쪽의 테두리에서 끝나는 세로선 두 개를 가질 수 있다.
+    content = tuple(e for e in edges if e.bbox[3] > top + 1e-6 or abs(e.bbox[1] - top) <= 1e-6)
+
+    return _drawing_extent((x, top, z, w), body, chars, content, 1.5)
 
 
 def _scale_frame(box: Box, edges: tuple[Edge, ...]) -> Box:
@@ -6798,6 +6955,65 @@ def compose_document(
             for child, subset in parts.items():
                 regions.append({"bbox": child, "cells": subset, "kind": "table", "parent": None,
                                 "unknown": False, "uncertain": False, "candidates": region["candidates"]})
+
+        # 표제가 테두리 안에 있고 아래 주석이 별도 후보인 텔레메트리 그림을 먼저 확인한다.
+        for region in tuple(regions):
+            if (table_failed or region["kind"] != "table" or not region["unknown"] or region["cells"]
+                    or not any(q.get("cells") for q in region["candidates"])
+                    or not any(q.get("edges") for q in region["candidates"])
+                    or any(q.get("image_ids") for q in region["candidates"])):
+                continue
+
+            x, y, z, w = region["bbox"]
+            titles = [q for q in captions if q["key"] and q["key"][0] == "figure"
+                      and "Telemetry Log Example" in q["run"].text and y < q["bbox"][1] < q["bbox"][3] < w
+                      and x < q["bbox"][0] < q["bbox"][2] < z]
+
+            if len(titles) != 1:
+                continue
+
+            title = titles[0]
+            foot = [other for other in regions if other["kind"] == "figure" and other["unknown"]
+                    and all(q.get("edges") and not q.get("image_ids") for q in other["candidates"])
+                    for a, b, c, d in (other["bbox"],) if abs(b - w) < .1 and abs(x - a) < 1
+                    and abs(z - c) < 1 and 0 < d - b < 4 * title["lines"][0].size]
+
+            if len(foot) > 1:
+                continue
+
+            native = tuple(page_chars.values())
+            box = region["bbox"]
+            area = _telemetry_area(box, title["bbox"], title["run"].text, native, page.edges)
+
+            if area is None and foot:
+                a, _, c, d = foot[0]["bbox"]
+                box = (min(x, a), y, max(z, c), d)
+                area = _telemetry_area(box, title["bbox"], title["run"].text, native, page.edges)
+
+            if area is None:
+                continue
+
+            note = foot[0] if foot and box[3] > w else None
+            labels = [q for q in captions if not q["key"] and area[1] < q["bbox"][1] and q["bbox"][3] < area[3]
+                      and area[0] < q["bbox"][0] and q["bbox"][2] < area[2]
+                      and _drawing_label(title["run"].text, tuple(q["lines"]))]
+            obstacles = tuple(q["bbox"] for q in regions if q is not region and q is not note)
+            obstacles += tuple(q["bbox"] for q in captions if q is not title and q not in labels)
+            obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+            obstacles += tuple(item.bbox for item in page.image_boxes)
+
+            if (not _drawing_space(area, title["bbox"], page, native, obstacles)
+                    or any(box[0] < c and a < box[2] and y < d and b < area[1] for a, b, c, d in obstacles)):
+                continue
+
+            region["kind"] = "figure"
+            region["bbox"] = area
+            captions = [q for q in captions if q not in labels]
+            caption_blocks = [q["lines"] for q in captions]
+
+            if note is not None:
+                region["candidates"].extend(note["candidates"])
+                regions.remove(note)
 
         regions.sort(key=lambda region: (region["bbox"][1], region["bbox"][0], region["bbox"][3], region["bbox"][2]))
 

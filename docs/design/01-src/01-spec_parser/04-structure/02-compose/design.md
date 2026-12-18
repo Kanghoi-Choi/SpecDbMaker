@@ -211,6 +211,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 147 `spec_parser.structure.compose._queue_pairs` | 함수 | 호스트와 컨트롤러 사이 큐 이름과 반환 화살촉의 대응을 확인한다. | [147-_queue_pairs/design.md](147-_queue_pairs/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 148 `spec_parser.structure.compose._thermal_levels` | 함수 | 열 관리 예시에서 세 온도 표기와 대응하는 두 축의 수평선을 확인한다. | [148-_thermal_levels/design.md](148-_thermal_levels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 149 `spec_parser.structure.compose._example_chart` | 함수 | 큐 대응과 온도 변화의 두 예시 그림에서 도해 전체를 담는 영역을 확인한다. | [149-_example_chart/design.md](149-_example_chart/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 150 `spec_parser.structure.compose._telemetry_ranges` | 함수 | 텔레메트리 예시에서 데이터 영역과 블록 번호 및 주석의 범위를 대조한다. | [150-_telemetry_ranges/design.md](150-_telemetry_ranges/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 151 `spec_parser.structure.compose._telemetry_axis` | 함수 | 텔레메트리 그림의 머리 칸 위쪽 경계와 블록 방향 화살표를 확인한다. | [151-_telemetry_axis/design.md](151-_telemetry_axis/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 152 `spec_parser.structure.compose._telemetry_area` | 함수 | 테두리에 포함된 텔레메트리 표제를 분리하고 주석을 포함한 그림을 확인한다. | [152-_telemetry_area/design.md](152-_telemetry_area/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 153 `spec_parser.structure.compose._telemetry_rows` | 함수 | 블록 번호와 영역 표기, 주석의 글자 순서와 열·행 위치를 확인한다. | [153-_telemetry_rows/design.md](153-_telemetry_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
