@@ -2229,7 +2229,7 @@ def _inline_flow(
 
     if (previous.rotation != 0 or following.rotation != 0 or previous.bold or following.bold
             or previous.caption or following.caption or not previous.chars or not following.chars
-            or previous.bbox[2] - previous.bbox[0] < .55 * width - eps or previous.bbox[2] < .68 * width - eps
+            or previous.bbox[2] - previous.bbox[0] < .55 * width - eps
             or not re.match(r"[A-Z]", following.text)):
         return False
 
@@ -2240,8 +2240,37 @@ def _inline_flow(
     last, first = previous.chars[-1], following.chars[0]
     size = last.size
 
-    if (not re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", last.font)
-            or not re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", first.font)
+    regular = (re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", last.font)
+               and re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", first.font))
+    tall = (re.fullmatch(r"(?:[A-Z]{6}\+)?(?:SegoeUI|ArialMT|Helvetica)", last.font)
+            and re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", first.font)
+            and abs(first.size - .85 * size) <= .001 + eps)
+    listed = tall and re.search(r"\b([A-Z][A-Z_]+), ([A-Z][A-Z_]+), (?:and|or)$", previous.text)
+    series = False
+
+    if listed and previous.bbox[2] < .68 * width - eps:
+        first_name, second_name = listed.groups()
+        suffix = first_name + "," + second_name + ", " + listed[0].split()[-1]
+        end = previous.chars[-len(suffix):]
+        second = len(first_name) + 1
+        series = "".join(c.text for c in end) == suffix and _source_sequence(end)
+
+        for group in (end[:second - 1], end[second:second + len(second_name)]):
+            if (not series or any(c.font != first.font or abs(c.size - first.size) > .001 + eps for c in group)):
+                series = False
+                break
+
+            boxes = [box for box, ids in backgrounds if ids == {c.id for c in group}]
+
+            if len(boxes) != 1:
+                series = False
+                break
+
+            x, y, z, w = boxes[0]
+            parts = tuple(e for e in edges for a, b, c, d in (e.bbox,) if x <= c and a <= z and y <= d and b <= w)
+            series = _monospace_frame(boxes[0], parts, group)
+
+    if (not (regular or tall) or previous.bbox[2] < (.67 if series else .68) * width - eps
             or not .75 * size - eps <= first.size <= .95 * size + eps
             or not -eps <= following.bbox[1] - previous.bbox[3] <= .65 * size + eps
             or not _source_sequence((last, first))):
@@ -2251,6 +2280,9 @@ def _inline_flow(
         return False
 
     for box, ids in backgrounds:
+        if tall and not 1.55 * first.size + eps < box[3] - box[1] < 1.58 * first.size - eps:
+            continue
+
         if (first.id not in ids or abs(box[0] - previous.bbox[0]) > .001 + eps
                 or abs(first.bbox[0] - box[0] - .4 * first.size) > .001 + eps):
             continue
