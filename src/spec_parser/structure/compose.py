@@ -865,6 +865,55 @@ def _linked_names(chars: tuple[Char, ...], text: str, start: int, stop: int) -> 
     return False
 
 
+def _emphasized_input(chars: tuple[Char, ...]) -> bool:
+    """일반 문장이나 순번의 두 번째 문장에서 이름 하나만 굵게 인쇄한 경우를 확인한다."""
+
+    if not _source_sequence(chars) or any(len(c.text) != 1 or c.rotation != 0 for c in chars):
+        return False
+
+    first = chars[0]
+    fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.I)) for c in chars]
+    changed = [i for i, c in enumerate(chars) if not fixed[i] and c.font != first.font]
+
+    if not changed or fixed[0] or "bold" in first.font.lower():
+        return False
+
+    a, b = changed[0], changed[-1] + 1
+    strong = chars[a].font
+
+    if (b - a != len(changed) or strong.lower().count("-bold") != 1
+            or strong.lower().replace("-bold", "") != first.font.lower()
+            or any(c.font != strong for c in chars[a:b])):
+        return False
+
+    if any(abs(c.matrix[5] - first.matrix[5]) > .05 + 1e-9
+           or not mono and abs(c.size - first.size) > .1 + 1e-9
+           or c.font == first.font and abs(c.bbox[1] - first.bbox[1]) > .1 + 1e-9
+           or c.font == strong and (abs(c.bbox[1] - first.bbox[1]) > .06 * first.size + 1e-9
+                                    or abs(c.bbox[1] - chars[a].bbox[1]) > .1 + 1e-9)
+           for c, mono in zip(chars, fixed)):
+        return False
+
+    text = "".join(c.text for c in chars)
+    prose = "".join(" " if mono else c.text for c, mono in zip(chars, fixed))
+    after = re.compile(r" (?:input|parameter) [a-z]{2,}\b")
+    match = after.match(prose[b:])
+    original = after.match(text[b:])
+    names = "".join(c.text if mono else " " for c, mono in zip(chars, fixed))
+
+    if (not match or not original or match[0] != original[0] or not re.fullmatch(r"[A-Z][A-Za-z0-9_]+", text[a:b])
+            or len(re.findall(r"\b[A-Za-z]{2,}\b", prose)) < 7 or not re.search(r" [A-Z][A-Za-z0-9_]+ ", names)):
+        return False
+
+    if text[:a] == prose[:a] == "The ":
+        return True
+
+    prefix = r"[1-9][.)] [A-Z][a-z]+(?: [A-Za-z][A-Za-z0-9_]*){4,}\.  The "
+
+    return (re.fullmatch(prefix, text[:a]) is not None and re.match(r"[1-9][.)] [A-Z][a-z]", prose) is not None
+            and prose[:a].endswith(".  The "))
+
+
 def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
     """문자 번호와 실제 공백·구두점이 고정폭 단어의 가로 순서를 뒷받침하는지 확인한다."""
 
@@ -888,9 +937,12 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
 
     # 글꼴별 기준선을 대조해 다른 행의 문자가 섞이지 않게 한다.
     main = body[0] if body else chars[1]
+    mixed = any(c.font != main.font for c in body)
+    emphasized = mixed and _emphasized_input(chars)
 
     if (any(c.text.isspace() and c.bbox[2] - c.bbox[0] > .8 * c.size + eps for c in chars)
-            or any(c.font != main.font or abs(c.bbox[1] - main.bbox[1]) > .5 + eps for c in body)
+            or (mixed and not emphasized)
+            or any(abs(c.bbox[1] - main.bbox[1]) > .5 + eps for c in body if c.font == main.font)
             or any(c.font != tokens[0].font or abs(c.bbox[1] - tokens[0].bbox[1]) > .5 + eps for c in tokens)
             or not .1 * main.size - eps <= tokens[0].bbox[1] - main.bbox[1] <= .5 * main.size + eps):
         return False
@@ -900,6 +952,9 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
     for index, (left, right) in enumerate(zip(chars, chars[1:])):
         scale = 1.5 if bullet and index == 1 else 1 if tab and index == 2 else .8 if left.text.isspace() else .25
         limit = scale * min(left.size, right.size) + (eps if left.text.isspace() or right.text.isspace() else 0)
+
+        if emphasized and left.text == " " and left.font == main.font and right.font == tokens[0].font:
+            limit = .8 * left.size + eps
 
         if not -.5 - eps <= right.bbox[0] - left.bbox[2] <= limit:
             return False
@@ -983,8 +1038,9 @@ def _numbered_indent(chars: tuple[Char, ...]) -> bool:
 
     fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.I)) for c in chars]
 
-    if any(fixed[:5]) or any(not mono and (c.font != first.font or abs(c.size - first.size) > .5)
-                             for c, mono in zip(chars, fixed)):
+    if (any(fixed[:5]) or any(not mono and abs(c.size - first.size) > .5 for c, mono in zip(chars, fixed))
+            or (any(not mono and c.font != first.font for c, mono in zip(chars, fixed))
+                and not _emphasized_input(chars))):
         return False
 
     prose = "".join(" " if mono else c.text for c, mono in zip(chars, fixed))
