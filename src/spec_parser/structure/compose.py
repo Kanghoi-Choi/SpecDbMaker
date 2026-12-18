@@ -7899,6 +7899,252 @@ def _chunk_ack(
             and "LastChunk" in rows[7][3] and "EarlyErrorDetected" in rows[7][3])
 
 
+def _appendix_lines(page: LayoutPage, first: Line, tail: Line, body: Line) -> Fragment | None:
+    """쪽 맨 위에서 같은 굵기와 들여쓰기로 이어지는 부록 두 줄을 확인한다."""
+    size = first.size
+    x, y, z, w = first.bbox
+    a, b, c, d = tail.bbox
+    eps = .1 + 1e-9
+
+    if (not 12 <= size <= 16 or not 0 < y < .2 * page.height or z - x + 1e-9 < .6 * page.width
+            or abs(a - x) > eps or not 0 < c - a <= 10 * size + 1e-9 or not 0 < b - w <= .3 * size + 1e-9
+            or body.bold or body.caption or body.rotation != 0 or body.size > size - 2
+            or abs(body.bbox[0] - x) > eps or not .3 * size + 1e-9 < body.bbox[1] - d <= 1.5 * size + 1e-9):
+        return None
+
+    for line in first, tail:
+        if (not line.bold or not line.chars or line.rotation != 0 or line.fragment.page != page.number
+                or line.text != line.fragment.raw_text or line.text != "".join(ch.text for ch in line.chars)
+                or line.fragment.char_ids != tuple(ch.id for ch in line.chars)
+                or any(ch.rotation != 0 or abs(ch.size - size) > eps or len(ch.text) != 1
+                       or not re.fullmatch(r"(?:[A-Z]{6}\+)?Arial-BoldMT", ch.font) for ch in line.chars)):
+            return None
+
+    chars = first.chars + tail.chars
+
+    if (not _source_sequence(chars) or not chars[0].id.startswith(f"p{page.number}:c")
+            or any(line not in (first, tail) and y < line.bbox[3] and line.bbox[1] < d for line in page.lines)
+            or any(x <= r and l <= z and y <= v and u <= body.bbox[1]
+                   for obj in (*page.table_candidates, *page.image_boxes, *page.edges) for l, u, r, v in (obj.bbox,))):
+        return None
+
+    return Fragment(page.number, (x, y, z, d), tuple(ch.id for ch in chars), first.text + tail.text, "content", 0)
+
+
+def _appendix_title(
+    layout: Layout, page: LayoutPage, line: Line, number: str, title: str,
+) -> tuple[Fragment, Hint] | None:
+    """부록 제목의 두 줄 전체가 유일한 같은 쪽 북마크와 일치하는지 본다."""
+
+    if (page.failed or not re.fullmatch(r"[A-Z]", number) or not line.text.startswith(f"Appendix {number} ")
+            or line.caption or not title.endswith(" ") or len(page.lines) < 3):
+        return None
+
+    first, tail, body = sorted(page.lines, key=lambda t: (t.bbox[1], t.bbox[0], t.id))[:3]
+
+    if (first != line or not re.fullmatch(r"[A-Z][A-Za-z]* *", tail.text) or not body.text.strip()
+            or any(issue.code == "TABLE_CANDIDATE_FAILED" and any(t.get("page") == page.number for t in issue.targets)
+                   for issue in layout.issues)):
+        return None
+
+    marks = [h for h in layout.outline if h.number == number]
+    hints = [h for h in page.heading_hints if h.number == number or h.line_id in (first.id, tail.id)]
+
+    if (len(marks) != 1 or marks[0].page != page.number or marks[0].title.strip() != (title + tail.text).strip()
+            or hints != [Hint(number, title.strip(), line.id, page.number, "body")]):
+        return None
+
+    anchor = _appendix_lines(page, first, tail, body)
+
+    if anchor is None:
+        return None
+
+    return anchor, Hint(number, marks[0].title, line.id, page.number, "outline")
+
+
+def _packet_scale(body: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """네 바이트의 경계선과 각 바이트 안쪽의 8비트 눈금을 확인한다."""
+    x, y, z, _ = body
+    pitch = (z - x) / 32
+    eps = .08 * pitch + 1e-9
+    ticks = [e.bbox for e in edges for a, b, c, d in (e.bbox,)
+             if x - eps <= a <= c <= z + eps and y - eps <= b < d < y + 2 * pitch
+             and c - a <= eps and d - b >= .8 * pitch - 1e-9]
+    ticks.sort()
+
+    if len(ticks) != 33 or len(chars) != 56 or pitch <= 0:
+        return False
+
+    for i, (a, b, c, d) in enumerate(ticks):
+        if (abs(c - x - i * pitch) > eps or abs(d - ticks[0][3]) > eps
+                or abs(b - y - (0 if i % 8 == 0 else .75 * pitch)) > eps):
+            return False
+
+    for index in range(4):
+        part = chars[14 * index:14 * (index + 1)]
+
+        if "".join(c.text for c in part) != f"76543210Byte {3 - index}":
+            return False
+
+        for i, ch in enumerate(part[:8]):
+            left, top, right, bottom = ch.bbox
+            a, b, c, d = ticks[index * 8 + i]
+
+            if (not c < left < right < ticks[index * 8 + i + 1][0] or not b < top < bottom < d
+                    or abs(left + right - 2 * c - pitch) > .3 * pitch + 2e-9):
+                return False
+
+        left, top = part[8].bbox[:2]
+        right, bottom = part[-1].bbox[2:]
+
+        if (abs((left + right) / 2 - x - (8 * index + 4) * pitch) > .2 * pitch + 1e-9
+                or any(not ticks[index * 8][2] < l < r < ticks[index * 8 + 8][0] or not t < y < u
+                       or abs(t - top) > .01 + 1e-9 or abs(u - bottom) > .01 + 1e-9
+                       for ch in part[8:] for l, t, r, u in (ch.bbox,))
+                or any(abs(a.bbox[2] - b.bbox[0]) > .05 * pitch + 1e-9 for a, b in zip(part[8:], part[9:]))):
+            return False
+
+    return True
+
+
+def _packet_box(box: Box, edges: tuple[Edge, ...], epsilon: float) -> bool:
+    """회전 행렬의 오차가 있는 패킷의 한 구획을 네 원문 선으로 확인한다."""
+    x, y, z, w = box
+    sides = ((x, y, z, y), (x, w, z, w), (x, y, x, w), (z, y, z, w))
+
+    for side in sides:
+        if not any(all(abs(a - b) <= epsilon + 1e-9 for a, b in zip(edge.bbox, side)) for edge in edges):
+            return False
+
+    return True
+
+
+def _packet_fields(body: Box, group: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """패킷의 공통 3개 행과 머리부의 9개 비트 필드를 원문 칸과 대조한다."""
+    x, y, z, w = body
+    pitch = (z - x) / 32
+    height = (w - y) / 17.25
+    fields = (
+        (0, 1.75, 32, 5.25, "Physical Medium Specific Header"),
+        (0, 5.25, 1, 7.25, "SOM"), (1, 5.25, 2, 7.25, "EOM"), (2, 5.25, 4, 7.25, "PktSeq#"),
+        (4, 5.25, 5, 7.25, "TO"), (5, 5.25, 8, 7.25, "Msgtag"), (8, 5.25, 16, 7.25, "SourceEndpoint ID"),
+        (16, 5.25, 24, 7.25, "DestinationEndpoint ID"), (24, 5.25, 28, 7.25, "Reserved"),
+        (28, 5.25, 32, 7.25, "HeaderVersion"), (0, 7.25, 32, 13.75, "Packet Payload"),
+        (0, 13.75, 32, 17.25, "Physical Medium Specific Trailer"),
+    )
+
+    if not 6 < pitch < 16 or not .95 * pitch - 1e-9 <= height <= 1.05 * pitch + 1e-9:
+        return False
+
+    for left, top, right, bottom, name in fields:
+        box = (x + left * pitch, y + top * height, x + right * pitch, y + bottom * height)
+        label = "".join(c.text for c in group if box[0] < (c.bbox[0] + c.bbox[2]) / 2 < box[2]
+                        and box[1] < (c.bbox[1] + c.bbox[3]) / 2 < box[3])
+
+        if label != name or not _packet_box(box, edges, .1 * pitch):
+            return False
+
+    return True
+
+
+def _packet_legend(body: Box, legend: Box, group: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """전송 단위별 왼쪽 이름과 오른쪽 제목, 아래 세 범례의 위치를 확인한다."""
+    x, y, z, w = body
+    pitch = (z - x) / 32
+    height = (w - y) / 17.25
+    a, b, c, d = legend
+
+    if (abs(a - x - pitch) > .1 * pitch + 1e-9 or abs(c - a - pitch) > .1 * pitch + 1e-9
+            or abs(b - w - 1.5 * height) > .1 * height + 1e-9 or abs(d - b - 4 * height) > .1 * height + 1e-9):
+        return False
+
+    # 왼쪽 화살표는 일부가 이름보다 먼저 기록돼 있다. 구획별로 인쇄된 순번을 따른다.
+    rows = ((1.75, 5.25, "Dwords0 to (N-1)>"), (5.25, 7.25, "DWord N>"),
+            (7.25, 13.75, ">DWords(N+1)to(M-1)"), (13.75, 17.25, "DWordsMto(P-1)>"))
+
+    for top, bottom, name in rows:
+        label = "".join(ch.text for ch in group if x - 4.5 * pitch <= ch.bbox[0] < ch.bbox[2] <= x
+                        and y + top * height <= ch.bbox[1] < ch.bbox[3] <= y + bottom * height)
+
+        if label != name:
+            return False
+
+    for index, name in enumerate(("Physical Medium Specific", "MCTP Packet Header", "MCTP Packet Payload")):
+        top = b + index * 1.5 * height
+        label = "".join(ch.text for ch in group if c < ch.bbox[0] < ch.bbox[2] < c + 8 * pitch
+                        and top <= ch.bbox[1] < ch.bbox[3] <= top + height)
+
+        if label != name or not _packet_box((a, top, c, top + height), edges, .1 * pitch):
+            return False
+
+    return "".join(ch.text for ch in group if z < ch.bbox[0] < ch.bbox[2] < z + 5 * pitch
+                   and y + 5.25 * height < ch.bbox[1] < ch.bbox[3] < y + 7.25 * height) == "MCTP PacketHeader"
+
+
+def _packet_area(
+    title: Line, body: Box, legend: Box, native: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> Box | None:
+    """패킷 눈금과 머리부, 좌우 줄 이름 및 세 범례를 포함하는 사각형을 구한다."""
+
+    if (not title.bold or title.rotation != 0 or not title.caption or not title.chars
+            or title.fragment.raw_text != title.text
+            or not re.fullmatch(r"Figure [1-9][0-9]*: MCTP Packet Format *", title.text)):
+        return None
+
+    x, y, z, w = body
+    pitch = (z - x) / 32
+    group = tuple(sorted((c for c in native if x - 4.5 * pitch < c.bbox[0] < z + 5 * pitch
+                          and title.bbox[3] < c.bbox[1] < legend[3]
+                          and re.fullmatch(r"(?:[A-Z]{6}\+)?Calibri", c.font)),
+                         key=lambda c: (len(c.id), c.id)))
+
+    # 그림의 원문 표식은 다른 행이 끼지 않고 캡션 뒤에서 이어진다.
+    if (len(group) != 351 or not _source_sequence(title.chars + group)
+            or any(c.rotation != 0 or len(c.text) != 1 or c.font != group[0].font
+                   or not .6 * pitch < c.size < .7 * pitch for c in group)):
+        return None
+
+    scale = tuple(c for c in group if c.bbox[3] < y + 1.75 * (w - y) / 17.25)
+
+    if (not _packet_scale(body, scale, edges) or not _packet_fields(body, group, edges)
+            or not _packet_legend(body, legend, group, edges)):
+        return None
+
+    return _drawing_extent((x, y, z, legend[3]), group, native, edges, .5)
+
+
+def _packet_grid(box: Box, cells: tuple[Box | None, ...], tick: Box) -> Box | None:
+    """판독한 패킷의 12칸은 유지하고 왼쪽 첫 눈금부터 본체 끝까지의 범위를 구한다."""
+    x, y, z, w = box
+    a, b, c, d = tick
+    pitch = (z - a) / 32
+    height = (w - b) / 17.25
+
+    if (len(cells) != 12 or None in cells or not 6 < pitch < 16
+            or not .95 * pitch - 1e-9 <= height <= 1.05 * pitch + 1e-9 or not a <= x <= c
+            or c - a > .08 * pitch + 1e-9 or abs(d - y) > .001 + 1e-9
+            or abs(y - b - 1.75 * height) > .1 * height + 1e-9):
+        return None
+
+    rows = sorted({cell[1] for cell in cells})
+
+    if len(rows) != 4 or rows[0] != y or rows[-1] >= w:
+        return None
+
+    for i, (top, bottom) in enumerate(zip(rows, rows[1:] + [w])):
+        parts = sorted(cell for cell in cells if cell[1] == top)
+        offsets = (0, 1, 2, 4, 5, 8, 16, 24, 28, 32) if i == 1 else (0, 32)
+
+        if (len(parts) != len(offsets) - 1 or parts[0][0] != x or parts[-1][2] != z
+                or abs(top - b - (1.75, 5.25, 7.25, 13.75)[i] * height) > .1 * height + 1e-9
+                or any(q[2] != r[0] for q, r in zip(parts, parts[1:]))
+                or any(q[3] != bottom or abs(q[2] - a - offset * pitch) > .1 * pitch + 1e-9
+                       for q, offset in zip(parts, offsets[1:]))):
+            return None
+
+    return a, b, z, w
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -8125,12 +8371,25 @@ def compose_document(
         match = heading_pattern.fullmatch(line.text)
         title = match.group(2) if match else line.text
         anchor = line.fragment if uncertain else _numbered_anchor(line, number, pages_by_number[page_number], layout)
+        appendix = None
+
+        if not uncertain and line.text.startswith("Appendix "):
+            appendix = _appendix_title(layout, pages_by_number[page_number], line, number, title)
+
+            if appendix is not None:
+                anchor = appendix[0]
+                title += anchor.raw_text[len(line.text):]
+
         identifier = "section:" + hashlib.sha256(json.dumps(
             {"doc_id": layout.doc_id, "number": number, "page": page_number,
              "char_ids": anchor.char_ids}, ensure_ascii=False, sort_keys=True,
             separators=(",", ":"), allow_nan=False,
         ).encode("utf-8")).hexdigest()
         support = tuple(asdict(hint) for hint in hints if hint.source != "body")
+
+        if appendix is not None:
+            support += (asdict(appendix[1]),)
+
         section = Section(identifier, number, title, None, (identifier,), anchor, support, "ancestor", uncertain)
         section_records.append(section)
         heading_char_ids.update(anchor.char_ids)
@@ -9488,6 +9747,71 @@ def compose_document(
             regions = [r for r in regions if r not in members]
             regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
                             "parent": None, "diagram_caption": title.id, "bus_example": True,
+                            "candidates": [q for member in members for q in member["candidates"]]})
+
+        # 한 표제 아래의 패킷과 세 범례가 따로 묶인 경우다.
+        for caption in tuple(captions):
+            if (table_failed or not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                    or "MCTP Packet Format" not in caption["run"].text):
+                continue
+
+            title = caption["lines"][0]
+            members = sorted((r for r in regions if r["kind"] == "figure" and r["unknown"]
+                              and 0 < r["bbox"][1] - title.bbox[3] < 24 * title.size),
+                             key=lambda r: r["bbox"][1])
+
+            if len(members) != 2 or any(
+                len(r["candidates"]) != 1 or not r["candidates"][0].get("edges")
+                or r["candidates"][0].get("image_ids") for r in members
+            ):
+                continue
+
+            table = None
+            body, legend = (r["bbox"] for r in members)
+
+            if len(members[0]["candidates"][0]["edges"]) == 1:
+                matches = []
+
+                for region in regions:
+                    if (region["kind"] != "table" or region["unknown"] or region["uncertain"]
+                            or len(region["candidates"]) != 1 or "frame_bbox" in region or "samples" in region
+                            or region["candidates"][0].get("cells") != region["cells"]):
+                        continue
+
+                    grid = _packet_grid(region["bbox"], region["cells"], body)
+
+                    if grid is not None:
+                        matches.append((region, grid))
+
+                if len(matches) != 1:
+                    continue
+
+                table, body = matches[0]
+
+            native = tuple(page_chars.values())
+            area = _packet_area(title, body, legend, native, page.edges)
+            obstacles = tuple(q["bbox"] for q in regions if q not in members and q is not table)
+            obstacles += tuple(q["bbox"] for q in captions if q is not caption)
+            obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+            obstacles += tuple(image.bbox for image in page.image_boxes)
+            obstacles += tuple(q.bbox for q in page.table_candidates if table is None or
+                               (q.bbox, q.cells) != (table["bbox"], table["cells"]))
+
+            if (area is None or area[1] - title.bbox[3] > 3 * title.size
+                    or not _drawing_space(area, caption["bbox"], page, native, obstacles)):
+                continue
+
+            regions = [r for r in regions if r not in members]
+
+            if table is not None:
+                table["frame_bbox"] = area
+                table["samples"] = tuple(r["bbox"] for r in members)
+                table["diagram_caption"] = title.id
+                table["candidates"].extend(q for member in members for q in member["candidates"])
+                continue
+
+            regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
+                            "parent": None, "samples": (body, legend), "diagram_caption": title.id,
                             "candidates": [q for member in members for q in member["candidates"]]})
 
         # 원래 표와 다른 영역의 충돌을 먼저 처리한 뒤 한 후보 안에서만 중첩 표를 나눈다.
