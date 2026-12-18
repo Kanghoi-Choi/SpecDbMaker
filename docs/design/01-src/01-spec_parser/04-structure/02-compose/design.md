@@ -270,6 +270,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 202 `spec_parser.structure.compose._chunk_exchange` | 함수 | 분할 전송의 메시지명, 핸들, 순서 번호와 데이터를 대조한다. | [202-_chunk_exchange/design.md](202-_chunk_exchange/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 203 `spec_parser.structure.compose._transfer_caption` | 함수 | 미연결 번호 표제의 인용과 분할 전송 흐름도 사이의 대응을 확인한다. | [203-_transfer_caption/design.md](203-_transfer_caption/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 204 `spec_parser.structure.compose._chunk_ack` | 함수 | 분할 전송 확인 응답에서 다음 쪽 한 행과 바이트 위치가 이어지는지 확인한다. | [204-_chunk_ack/design.md](204-_chunk_ack/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 205 `spec_parser.structure.compose._letter_subscript` | 함수 | 숫자 순번 항목 안의 변수에 붙은 이탤릭 대문자 아래첨자를 원래 문자 위치로 복원한다. | [205-_letter_subscript/design.md](205-_letter_subscript/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

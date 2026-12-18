@@ -5379,6 +5379,51 @@ def _script_positions(chars: tuple[Char, ...]) -> dict[int, tuple[int, int]]:
     return result
 
 
+def _letter_subscript(head: Line, suffix: Line) -> Line | None:
+    """숫자 목록의 변수명에 붙은 작은 이탤릭 대문자를 실제 원문 위치로 돌린다."""
+
+    if (not re.match(r"[1-9][.)] [A-Z][a-z]", head.text) or not re.fullmatch(r"[A-Z]", suffix.text)
+            or len(suffix.chars) != 1 or head.fragment.page != suffix.fragment.page
+            or any(line.rotation != 0 or line.caption or line.bold or line.fragment.role != "content"
+                   or line.fragment.rotation != 0 or line.bbox != line.fragment.bbox
+                   or line.text != line.fragment.raw_text or line.text != "".join(c.text for c in line.chars)
+                   or line.fragment.char_ids != tuple(c.id for c in line.chars) for line in (head, suffix))):
+        return None
+
+    match = re.search(r" \(the value ([A-Z][a-z]{2,}) used in [A-Za-z ]+\) ", head.text)
+
+    if not match or head.text.count(" (the value ") != 1:
+        return None
+
+    start, end = match.span(1)
+    body, base, lower = head.chars[0], head.chars[end - 1], suffix.chars[0]
+    size = base.size
+    eps = 1e-9
+    chars = head.chars[:end] + (lower,) + head.chars[end:]
+
+    if (size <= 0 or suffix.bbox != lower.bbox or not _source_sequence(chars)
+            or not re.search(r"-Italic", base.font, re.I) or lower.font != base.font
+            or re.sub(r"-italic", "", base.font, flags=re.I) != body.font
+            or any(c.font != (base.font if start <= i < end else body.font)
+                   or abs(c.size - size) > .05 + eps or abs(c.matrix[5] - body.matrix[5]) > .05 + eps
+                   or c.rotation != 0 or len(c.text) != 1 for i, c in enumerate(head.chars))):
+        return None
+
+    if (lower.rotation != 0 or not .55 * size - eps <= lower.size <= .75 * size + eps
+            or not .05 * size - eps <= base.matrix[5] - lower.matrix[5] <= .2 * size + eps
+            or not base.bbox[1] < lower.bbox[1] < lower.bbox[3] <= base.bbox[3] + eps
+            or abs(lower.bbox[0] - base.bbox[2]) > .05 + eps
+            or abs(head.chars[end].bbox[0] - lower.bbox[2]) > .05 + eps):
+        return None
+
+    restored = _restore_row((head, suffix))
+
+    if restored.chars != chars or restored.text != head.text[:end] + suffix.text + head.text[end:]:
+        return None
+
+    return restored
+
+
 def _list_subscript(head: Line, digit: Line) -> Line | None:
     """목록 말미 괄호의 밑과 닫는 기호 사이에서 별도 줄로 떨어진 아래첨자를 복원한다."""
 
@@ -10562,17 +10607,25 @@ def compose_document(
             uid_pairs.add((heads[0].id, tail.id))
 
         # 목록의 괄호 안에서 따로 검출한 아래첨자를 독립 문단이나 다음 항목의 참조로 보내지 않는다.
-        if rules.detect_margin_numbers and not table_failed and any(line.text.endswith("(S )") for line in remaining_lines):
+        if not table_failed and any(
+            rules.detect_margin_numbers and line.text.endswith("(S )") or " (the value " in line.text
+            for line in remaining_lines
+        ):
             rows = sorted(remaining_lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))
 
             for head, digit in zip(rows, rows[1:]):
-                if (head.id not in original_ids or digit.id not in original_ids or not head.text.endswith("(S )")
+                if (head.id not in original_ids or digit.id not in original_ids
                         or ownership[head.bbox][1] != "section" or ownership[head.bbox][3]
                         or ownership[head.bbox] != ownership[digit.bbox]
                         or head.id in separate_lines or digit.id in separate_lines):
                     continue
 
-                restored = _list_subscript(head, digit)
+                if rules.detect_margin_numbers and head.text.endswith("(S )"):
+                    restored = _list_subscript(head, digit)
+                elif " (the value " in head.text:
+                    restored = _letter_subscript(head, digit)
+                else:
+                    continue
 
                 if (not restored or any(box[0] < restored.bbox[2] and restored.bbox[0] < box[2]
                                         and box[1] < restored.bbox[3] and restored.bbox[1] < box[3]
