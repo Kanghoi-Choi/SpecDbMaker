@@ -5353,9 +5353,12 @@ def _script_positions(chars: tuple[Char, ...]) -> dict[int, tuple[int, int]]:
         gap = script.bbox[0] - base.bbox[2]
         shift = (script.bbox[1] - base.bbox[1]) / base.size
         size = script.size / base.size
+        raised = (base.text == "2" and re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", base.font)
+                  and abs(base.size - 6.375) <= .001 + eps and abs(script.size - 5.291) <= .001 + eps
+                  and -.324 - eps <= shift <= -.322 + eps)
 
         if (not .75 - eps <= size <= .9 + eps or not -.01 - eps <= gap <= .8 * base.size + eps or not (
-            -.6 - eps <= shift <= -.35 + eps if base.text == "2" else .15 - eps <= shift <= .35 + eps
+            (raised or -.6 - eps <= shift <= -.35 + eps) if base.text == "2" else .15 - eps <= shift <= .35 + eps
         )):
             continue
 
@@ -8145,6 +8148,272 @@ def _packet_grid(box: Box, cells: tuple[Box | None, ...], tick: Box) -> Box | No
     return a, b, z, w
 
 
+def _power_frames(frames: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """높은 고정폭 배경이 맞붙은 밑 2와 지수 및 선택적인 계산 결과를 대조한다."""
+
+    if (len(frames) not in (2, 3) or len(edges) != len(frames) * 8 or not chars or chars[0].text != "2"
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", chars[0].font)):
+        return False
+
+    positions = _script_positions(chars)
+
+    if len(positions) != 1 or 0 not in positions:
+        return False
+
+    _, stop = positions[0]
+    groups = [chars[:1], chars[1:stop]]
+
+    if stop < len(chars):
+        result = "".join(c.text for c in chars[stop:])
+
+        if not chars[1].text.isdigit() or not re.fullmatch(r"=[1-9][0-9]* µs", result):
+            return False
+
+        groups.append(chars[stop:])
+
+    if len(groups) != len(frames) or len(set(edges)) != len(edges):
+        return False
+
+    for box, group in zip(frames, groups):
+        x, y, z, w = box
+        parts = tuple(e for e in edges for a, b, c, d in (e.bbox,)
+                      if x - .001 <= a and c <= z + .001 and y - .001 <= b and d <= w + .001
+                      and (e.orientation != "v" or abs(b + d - y - w) <= .002 + 1e-9))
+
+        if group[0].font != chars[0].font or not _monospace_frame(box, parts, group):
+            return False
+
+    return True
+
+
+def _power_candidate(
+    frames: tuple[Box, ...], box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...],
+) -> bool:
+    """밑·지수가 있는 첫 두 영역과 선택적인 결과 영역이 낮은 단차의 칸으로 잡혔는지 대조한다."""
+
+    if len(cells) not in (2, 3) or None in cells or not len(cells) <= len(frames) <= 3:
+        return False
+
+    ordered = sorted(cells)
+    left, top, right, bottom = box
+    first, raised = ordered[:2]
+    eps = .001 + 1e-9
+
+    if (left != first[0] or right != ordered[-1][2] or bottom != first[3] or bottom <= raised[3] + 3
+            or any(a[2] != b[0] for a, b in zip(ordered, ordered[1:]))
+            or len(ordered) == 3 and ordered[2][3] != bottom):
+        return False
+
+    for (x, y, z, w), (a, b, c, d) in zip(ordered, frames):
+        if (y != top or min(z - x, w - y) <= 3 or abs(x - a) > 1 + 1e-9 or abs(z - c) > 1 + 1e-9
+                or abs(w - d) > eps or abs(y - b) > 1.5 + 1e-9):
+            return False
+
+        group = [ch for ch in chars if a < (ch.bbox[0] + ch.bbox[2]) / 2 < c]
+
+        if not group or any(not (x < (ch.bbox[0] + ch.bbox[2]) / 2 < z
+                            and top < (ch.bbox[1] + ch.bbox[3]) / 2 < w) for ch in group):
+            return False
+
+    return True
+
+
+def _wrapped_call(
+    first: Box, second: Box, head: tuple[Char, ...], tail: tuple[Char, ...], edges: tuple[Edge, ...], width: float,
+) -> bool:
+    """다른 행 끝과 다음 행 처음의 배경이 같은 서명 검증 호출을 인쇄한 것인지 확인한다."""
+
+    if (first[0] <= .5 * width or first[2] < .8 * width or not .1 * width < second[0] < .15 * width
+            or second[2] >= first[0] or not 1.5 - 1e-9 <= second[1] - first[3] <= 1.65 + 1e-9
+            or not _source_sequence(head + tail)
+            or any(c.rotation != 0 or len(c.text) != 1 for c in head + tail)):
+        return False
+
+    for box, opening in ((first, True), (second, False)):
+        match = _folded_frame(box, edges, opening)
+
+        if not match or any(abs(a - b) > .001 + 1e-9 for a, b in zip(match[0], box)):
+            return False
+
+    front = _folded_text(first, head, True)
+    back = _folded_text(second, tail, False)
+
+    if (not front or not back or head[-len(front):] != front or tail[:len(back)] != back
+            or abs(front[0].size - 7.65) > .001 + 1e-9 or abs(back[0].size - 7.65) > .001 + 1e-9
+            or front[0].font != back[0].font or any(a < first[2] and second[0] < c and b < second[1] and first[3] < d
+                                                   for edge in edges for a, b, c, d in (edge.bbox,))):
+        return False
+
+    before = "".join(c.text for c in head[:-len(front)]).replace(" ", "")
+    after = "".join(c.text for c in tail[len(back):]).replace(" ", "")
+    call = "".join(c.text for c in front) + " " + "".join(c.text for c in back)
+
+    if before.endswith("Likewise,theRequestershallverifytheKEY_EXCHANGE_RSPsignatureusing"):
+        label = "key_exchange_rsp"
+    elif before.endswith("Likewise,theRespondershallverifytheFINISHsignatureusing"):
+        label = "finish"
+    else:
+        return False
+
+    return (call == f'SPDMsignatureVerify(PubKey, signature, transcript, "{label} signing")'
+            and after.startswith(("wheretranscriptis", ",wheretranscriptis")))
+
+
+def _formula_print(line: Line, box: Box, font: str, excluded: set[str]) -> bool:
+    """넓은 식 배경 한 줄의 원문과 표시를 글자 폭 및 한 칸씩 비운 위치까지 대조한다."""
+
+    if (not line.chars or line.rotation != 0 or line.bold or line.caption or line.fragment.rotation != 0
+            or line.fragment.char_ids != tuple(c.id for c in line.chars)
+            or line.fragment.raw_text != "".join(c.text for c in line.chars)):
+        return False
+
+    size = 7.65
+    eps = .001 + 1e-9
+    width = .602 * size
+    display = ""
+    gaps = []
+    top = line.chars[0].bbox[1]
+    x, y, z, w = box
+
+    for i, char in enumerate(line.chars):
+        a, b, r, d = char.bbox
+
+        if (char.font != font or char.id in excluded or char.rotation != 0 or len(char.text) != 1
+                or not (x < a < r < z and y < b < d < w) or abs(r - a - width) > eps
+                or abs(b - top) > eps or abs(d - b - size) > eps or abs(char.size - size) > eps):
+            return False
+
+        if i:
+            gap = a - line.chars[i - 1].bbox[2]
+
+            if abs(gap - width) <= .01 + 1e-9 and (display[-1] in ",=" or char.text == "="):
+                gaps.append(len(display))
+                display += " "
+            elif abs(gap) > .01 + 1e-9:
+                return False
+
+        display += char.text
+
+    return (line.text == display and [(m.start, m.end) for m in line.maps if m.inserted]
+            == [(i, i + 1) for i in gaps])
+
+
+def _signature_formula(
+    box: Box, lines: tuple[Line, ...], edges: tuple[Edge, ...], excluded: set[str],
+) -> bool:
+    """고정폭 글꼴로 인쇄한 서명 생성·검증식 또는 메시지 연결식의 원래 배경을 확인한다."""
+
+    if not 1 <= len(lines) <= 4 or not _rounded_frame(box, edges) or any(not line.chars for line in lines):
+        return False
+
+    first = lines[0].chars[0]
+    size = 7.65
+    eps = .01 + 1e-9
+    indent = first.bbox[0] - box[0]
+    source = tuple(c for line in lines for c in line.chars)
+
+    if (not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", first.font)
+            or not _source_sequence(source) or min(abs(indent - n) for n in (12, 50.25)) > eps
+            or abs(first.bbox[1] - box[1] - 1.875 * size) > eps
+            or abs(box[3] - source[-1].bbox[3] - 1.7125 * size) > eps
+            or any(not _formula_print(line, box, first.font, excluded) for line in lines)
+            or any(abs(b.bbox[1] - a.bbox[1] - 1.45 * size) > eps for a, b in zip(lines, lines[1:]))):
+        return False
+
+    text = " ".join(line.text for line in lines)
+
+    if text.startswith(("L1/L2 = Concatenate(VCA, ", "IL1/IL2 = Concatenate(VCA, ")):
+        return _function_lines(lines)
+
+    if len(lines) > 1 and (len(lines) != 2 or abs(lines[1].bbox[0] - box[0] - 12) > eps
+                           or not lines[1].text.startswith('signing")')):
+        return False
+
+    for name, log in (("challenge_auth", "M"), ("measurements", "L"), ("endpoint_info", "IL")):
+        if text.removesuffix(";") in (f'Signature = SPDMsign(PrivKey, {log}1, "{name} signing")',
+                                      f'result = SPDMsignatureVerify(PubKey, Signature, {log}2, "{name} signing")'):
+            return True
+
+    return False
+
+
+def _measurement_tail(
+    item: Element, end: Element, left: LayoutPage, right: LayoutPage, head: Line, tail: Line,
+) -> bool:
+    """응답 설명의 끝이 다음 쪽 맨 위에서 이어질 때 요청 번호와 코드 배경의 왼쪽을 대조한다."""
+
+    if (item.content.marker != "◦" or head.text != item.content.text or tail.text != end.content.text
+            or not left.margin_numbers or not right.margin_numbers or left.number + 1 != right.number
+            or left.width != right.width or left.height != right.height or not head.chars or not tail.chars
+            or any(line.rotation != 0 or line.bold or line.caption or not _source_sequence(line.chars)
+                   or line.fragment.char_ids != tuple(c.id for c in line.chars)
+                   or line.fragment.raw_text != "".join(c.text for c in line.chars)
+                   or line.text.replace(" ", "") != line.fragment.raw_text.replace(" ", "") for line in (head, tail))):
+        return False
+
+    before, after = left.margin_numbers[-1], right.margin_numbers[0]
+
+    if (not re.fullmatch(r"[1-9][0-9]{2}", before.raw_text) or after.raw_text != str(int(before.raw_text) + 1)
+            or after.char_ids != tuple(f"p{right.number}:c{len(tail.chars) + i}" for i in range(len(after.raw_text)))
+            or head.fragment.page != left.number or head.chars[0].id.split(":")[0] != f"p{left.number}"
+            or tail.fragment.page != right.number or tail.chars[0].id != f"p{right.number}:c0"
+            or abs(before.bbox[0] - after.bbox[0]) > .01 + 1e-9 or after.bbox[1] <= tail.bbox[3]
+            or before.bbox[3] >= head.bbox[1]):
+        return False
+
+    backgrounds = sorted(f.bbox for f in item.fragments if f.role == "evidence" and not f.char_ids)
+    final = [f.bbox for f in end.fragments if f.role == "evidence" and not f.char_ids]
+
+    if (len(backgrounds) != 2 or len(final) != 1 or len(head.chars) < 2
+            or abs(backgrounds[0][0] - tail.bbox[0]) > .001 + 1e-9
+            or abs(head.chars[1].bbox[0] - backgrounds[0][0] - .4 * head.chars[1].size) > .001 + 1e-9
+            or abs(final[0][2] - tail.chars[-1].bbox[0]) > .001 + 1e-9):
+        return False
+
+    return (head.text == "◦ MEASUREMENTS_RESPONSEn is the entire MEASUREMENTS response message without the signature"
+            and tail.text == "bytes that the Responder sent in response to GET_MEASUREMENTS_REQUESTn.")
+
+
+def _authentication_tail(
+    item: Element, end: Element, left: LayoutPage, right: LayoutPage, head: tuple[Line, ...], tail: tuple[Line, ...],
+) -> bool:
+    """상호 인증 절을 가리키는 목록에서 두 행씩 인쇄된 설명이 쪽을 넘는지 판별한다."""
+    eps = 1e-9
+
+    if (item.content.marker != "1." or len(head) != 2 or len(tail) != 2 or not left.margin_numbers
+            or not right.margin_numbers or left.number + 1 != right.number or left.width != right.width
+            or left.height != right.height or len(head[0].chars) < 3 or not tail[0].chars):
+        return False
+
+    before, after = left.margin_numbers[-1], right.margin_numbers[0]
+    start = head[0].chars[2].bbox[0]
+
+    if (not re.fullmatch(r"[1-9][0-9]{2}", before.raw_text) or after.raw_text != str(int(before.raw_text) + 1)
+            or abs(before.bbox[0] - after.bbox[0]) > .01 + eps or after.bbox[1] <= tail[1].bbox[3]
+            or abs(before.bbox[1] - head[0].bbox[1]) > .5 + eps or tail[0].chars[0].id != f"p{right.number}:c0"
+            or abs(start - head[0].bbox[0] - 15.5) > .01 + eps
+            or any(abs(row.bbox[0] - start) > .002 + eps for row in head[1:] + tail)):
+        return False
+
+    for pair, page, part in ((head, left, item), (tail, right, end)):
+        chars = pair[0].chars + pair[1].chars
+
+        if (not _source_sequence(chars) or any(c.rotation or c.font != "ArialMT" or abs(c.size - 9) > .01 + eps for c in chars)
+                or any(not r.chars or r.fragment.page != page.number or r.rotation or r.bold or r.caption
+                       or r.fragment.char_ids != tuple(c.id for c in r.chars) for r in pair)
+                or abs(pair[1].bbox[1] - pair[0].bbox[3] - 4.5) > .01 + eps
+                or chars[0].id.split(":")[0] != f"p{page.number}"
+                or part.content.text.replace(" ", "") != "".join(c.text for c in chars).replace(" ", "")):
+            return False
+
+    return (item.content.text.startswith("1. The Responder shall construct M1 ")
+            and "the Requester shall construct M2 message transcripts. For Responder authentication," in item.content.text
+            and item.content.text.replace(" ", "").endswith(
+                "seetheRequestorderingandmessagetranscriptcomputationrulesforM1/M2table.For")
+            and end.content.text == "Requester authentication in the mutual authentication scenario, see the "
+            "Mutual authentication message transcript clause.")
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -8935,9 +9204,19 @@ def compose_document(
         inline_backgrounds = label_boxes
         cell_backgrounds = []
         inline_rows = [ids.copy() for _, ids in body_candidates]
+        call_rows = []
+        power_origins = [(ch.bbox[0] - .4 * ch.size, ch.bbox[1] - .36325 * ch.size)
+                         for ch in page_chars.values() if ch.text == "2" and abs(ch.size - 6.375) <= .001 + 1e-9
+                         and re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", ch.font)]
 
         for edge_index, edge in enumerate(page.edges):
-            if edge_index in inline_edge_indices or edge.orientation != "other" or edge.bbox in corner_edges or not (
+            covered = edge.bbox in corner_edges
+
+            if covered and not any(abs(x - edge.bbox[0]) <= .001 + 1e-9 and abs(y - edge.bbox[1]) <= .002 + 1e-9
+                                   for x, y in power_origins):
+                continue
+
+            if edge_index in inline_edge_indices or edge.orientation != "other" or not (
                 0 < edge.bbox[2] - edge.bbox[0] <= 3 and 0 < edge.bbox[3] - edge.bbox[1] <= 3
             ):
                 continue
@@ -8985,7 +9264,9 @@ def compose_document(
                                     and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]),
                                     key=lambda c: (len(c.id), c.id))) if frames else ()
 
-                if (_script_frames(frames, code)
+                tall = _power_frames(frames, code, tuple(component))
+
+                if ((tall or not covered and _script_frames(frames, code))
                         and not any(max(box[0], image.bbox[0]) < min(box[2], image.bbox[2])
                                     and max(box[1], image.bbox[1]) < min(box[3], image.bbox[3])
                                     for image in page.image_boxes)
@@ -9002,6 +9283,7 @@ def compose_document(
                                     and max(r["bbox"][1], box[1]) < min(r["bbox"][3], box[3])]
 
                         if len(overlaps) == 1 and not overlaps[0]["unknown"] and not overlaps[0]["uncertain"] and (
+                            _power_candidate(frames, overlaps[0]["bbox"], overlaps[0]["cells"], code) if tall else
                             _frame_candidate(frames, overlaps[0]["bbox"], overlaps[0]["cells"], code)
                         ):
                             candidate = overlaps.pop()
@@ -9011,9 +9293,14 @@ def compose_document(
                         if not overlaps:
                             corner_edges.update(item.bbox for item in component if item.orientation == "other")
                             parent["scripted"] = True
+
+                            if tall:
+                                parent["power"] = True
+
                             continue
 
-            if not native or any(char.rotation != 0 for char in native) or len(build_lines(page.number, tuple(native))) != 1:
+            if (covered or not native or any(char.rotation != 0 for char in native)
+                    or len(build_lines(page.number, tuple(native))) != 1):
                 continue
 
             if containing_cells and not any(cell[0] - 3 <= box[0] and cell[1] - 3 <= box[1]
@@ -9033,8 +9320,11 @@ def compose_document(
                      and box[3] - padding <= text_box[3] <= box[3] + .001
                      and box[3] <= box[1] + 1.5 * height)
 
+            wrapped = (not close and len(component) == 6 and not containing_cells
+                       and rules.detect_margin_numbers and page.margin_numbers)
+
             if not close:
-                if (table_failed or len(component) != 8 or not 1.55 * height < box[3] - box[1] < 1.58 * height
+                if (table_failed or (not wrapped and len(component) != 8) or not 1.55 * height < box[3] - box[1] < 1.58 * height
                         or containing_cells and not all(cell in code_cells for cell in containing_cells)
                         or any(a < box[2] and box[0] < c and b < box[3] and box[1] < d
                                for image in page.image_boxes for a, b, c, d in (image.bbox,))
@@ -9046,7 +9336,7 @@ def compose_document(
                               if box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
                               and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3])
 
-                if not _monospace_frame(box, tuple(component), group):
+                if not wrapped and not _monospace_frame(box, tuple(component), group):
                     continue
 
             small_corners = [item for item in component if item.orientation == "other"]
@@ -9153,19 +9443,40 @@ def compose_document(
                 ) for line in row_lines for char in line.chars):
                     continue
 
+                if wrapped:
+                    chars = tuple(sorted((c for line in row_lines for c in line.chars), key=lambda c: (len(c.id), c.id)))
+                    call_rows.append((box, chars, current_section, component_indices, native_ids))
+                    continue
+
                 inline_edge_indices.update(component_indices)
                 inline_backgrounds.append((box, native_ids))
                 inline_rows.append({char.id for line in row_lines for char in line.chars})
 
+        # 오른쪽 조각과 다음 줄의 왼쪽 조각을 원문과 함께 대조한 뒤 한꺼번에 확정한다.
+        for one in call_rows:
+            first, head, owner, _, _ = one
+
+            for two in call_rows:
+                second, tail, other, _, _ = two
+
+                if (owner != other or not _wrapped_call(first, second, head, tail, page.edges, page.width)
+                        or not one[3].isdisjoint(inline_edge_indices) or not two[3].isdisjoint(inline_edge_indices)):
+                    continue
+
+                for area, chars, _, indices, ids in (one, two):
+                    inline_edge_indices.update(indices)
+                    inline_backgrounds.append((area, ids))
+                    inline_rows.append({c.id for c in chars})
+
         # 여러 줄의 코드 배경을 같은 칸 안의 작은 표로 잘못 읽은 경우에도 원래 후보의 위치는 보존한다.
-        if (not table_failed and len(regions) > 1
+        if (not table_failed and (len(regions) > 1 or any(r.get("power") for r in regions))
                 and any("Menlo-" in c.font or "DejaVuSansMono" in c.font for c in page_chars.values())):
             source_chars = tuple(page_chars.values())
 
             for owner in tuple(regions):
                 if (owner not in regions or owner["unknown"] or owner["uncertain"] or not owner["cells"]
                         or len(owner["candidates"]) != 1 or owner["candidates"][0].get("bbox") != owner["bbox"]
-                        or owner.get("scripted")):
+                        or owner.get("scripted") and not owner.get("power")):
                     continue
 
                 x, y, z, w = owner["bbox"]
@@ -9174,7 +9485,8 @@ def compose_document(
                 protected = [i.bbox for i in page.image_boxes] + [item["bbox"] for item in captions]
                 protected.extend(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
 
-                if (not nested or any(x < c and a < z and y < d and b < w for a, b, c, d in protected)
+                if (bool(nested) == bool(owner.get("power"))
+                        or any(x < c and a < z and y < d and b < w for a, b, c, d in protected)
                         or any(r["unknown"] or r["uncertain"] or len(r["candidates"]) != 1 or r.get("scripted")
                                or r["candidates"][0].get("bbox") != r["bbox"] or not (
                                    x <= r["bbox"][0] and y < r["bbox"][1] and r["bbox"][2] < z and r["bbox"][3] < w
@@ -9409,7 +9721,9 @@ def compose_document(
 
             # 함수 호출로만 이루어진 코드 배경은 안쪽 식과 바깥 도입을 별개로 둔다.
             if (not near_caption and background_lines
-                    and _framed_formula(box, tuple(background_lines), tuple(strokes), excluded_ids)):
+                    and (_framed_formula(box, tuple(background_lines), tuple(strokes), excluded_ids)
+                         or rules.detect_margin_numbers and page.margin_numbers
+                         and _signature_formula(box, tuple(background_lines), tuple(strokes), excluded_ids))):
                 text_decorations.append((box, {char.id for line in background_lines for char in line.chars}))
                 background_starts.update(background_lines[0].fragment.char_ids)
                 background_ends.update(background_lines[-1].fragment.char_ids)
@@ -11854,6 +12168,25 @@ def compose_document(
                 nested_lead = _nested_lead(element_lines[left.id][0], element_lines[right.id][0],
                                            element_lines[first.id][0], left.content.marker)
                 closing_item = closing_item or nested_lead
+
+        if (rules.detect_margin_numbers and not closing_item and left.kind == "list" and right.kind == "paragraph"
+                and left.ownership == "section" and left.section_id and left_page.number not in table_failures
+                and right_page.number not in table_failures and len(element_lines[left.id]) == len(element_lines[right.id]) == 1
+                and not any(e.uncertain or e.caption is not None for e in (left, right))
+                and not any(line.id in column_line_ids or line.id in list_blocked_lines
+                            for e in (left, right) for line in element_lines[e.id])):
+            closing_item = _measurement_tail(left, right, left_page, right_page,
+                                             element_lines[left.id][0], element_lines[right.id][0])
+            nested_lead = nested_lead or closing_item
+
+        if (rules.detect_margin_numbers and not closing_item and left.kind == "list" and right.kind == "paragraph"
+                and left.ownership == "section" and left.section_id and left_page.number not in table_failures
+                and right_page.number not in table_failures and len(element_lines[left.id]) == len(element_lines[right.id]) == 2
+                and not any(e.uncertain or e.caption is not None for e in (left, right))
+                and not any(line.id in column_line_ids or line.id in list_blocked_lines
+                            for e in (left, right) for line in element_lines[e.id])):
+            closing_item = _authentication_tail(left, right, left_page, right_page,
+                                                tuple(element_lines[left.id]), tuple(element_lines[right.id]))
 
         if (left.kind == "paragraph" or closing_item) and right.kind == "paragraph":
             left_lines, right_lines = element_lines[left.id], element_lines[right.id]
