@@ -4052,6 +4052,81 @@ def _framed_ports(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Ed
     return _drawing_extent(box, group, chars, edges, margin)
 
 
+def _message_grid(box: Box, cells: tuple[Box | None, ...]) -> tuple[float, ...]:
+    """판독된 요청 표의 두 필드 행과 아래쪽 전체 폭 다섯 행을 확인한다."""
+
+    present = tuple(c for c in cells if c is not None)
+
+    if len(present) != len(cells) or len(present) != 17:
+        return ()
+
+    x, y, z, w = box
+    rows = sorted({b for _, b, _, _ in present})
+    columns = {a for a, _, _, _ in present}
+
+    pitch = (z - x) / 32
+
+    if len(rows) != 7 or len(columns) != 9 or rows[0] != y or rows[-1] >= w or pitch <= 3:
+        return ()
+
+    for i, (top, bottom) in enumerate(zip(rows, rows[1:] + [w])):
+        group = sorted(c for c in present if c[1] == top)
+
+        widths = (14, 1, 1, 1, 4, 2, 1, 1, 7) if i == 0 else (16, 8, 8) if i == 1 else (32,)
+
+        if (len(group) != len(widths) or group[0][0] != x or group[-1][2] != z or bottom - top <= 3
+                or any(c[3] != bottom or abs((c[2] - c[0]) / pitch - n) > .1 for c, n in zip(group, widths))
+                or any(a[2] != b[0] for a, b in zip(group, group[1:]))):
+            return ()
+
+    return tuple(rows) + (w,)
+
+
+def _message_frame(
+    box: Box, tick: Box, title: str, rows: tuple[float, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> Box | None:
+    """판독된 명령 표의 격자를 유지하고 캡션에 대응할 바깥 눈금 범위만 구한다."""
+
+    x, y, z, w = box
+    pitch = (z - x) / 32
+    a, b, c, d = tick
+
+    if (not re.fullmatch(r"Figure [0-9]+: PCIe Command Request Format", " ".join(title.split()))
+            or len(rows) != 8 or not 0 < c - a <= 1 or abs(x - c) > 1 or not 0 <= y - d <= 1
+            or not pitch < d - b < 2 * pitch or not any(e.orientation == "v" and e.bbox == tick for e in edges)):
+        return None
+
+    group = tuple(sorted((ch for ch in chars if a <= (ch.bbox[0] + ch.bbox[2]) / 2 <= z + 4 * pitch
+                          and y - 2.5 * pitch <= (ch.bbox[1] + ch.bbox[3]) / 2 <= w), key=lambda ch: (len(ch.id), ch.id)))
+
+    if (not _source_sequence(group) or any(ch.rotation != 0 for ch in group)
+            or not _command_axis(group, edges) or not _command_offsets(title, group)):
+        return None
+
+    top = tuple(ch for ch in group if ch.bbox[3] < y)
+    right = tuple(ch for ch in group if ch.bbox[0] > z)
+
+    if (top != group[:40] or "".join(ch.text for ch in right) != "Byte 0<Byte 4<Byte 8<Byte 12<Byte 16<Byte N<Bytes20 to N-1<"
+            or not all(x <= ch.bbox[0] and ch.bbox[2] <= z for ch in top)):
+        return None
+
+    for i, word in enumerate(("PCIe Request Dword 0", "PCIe Request Dword 1", "PCIe Request Dword 2",
+                              "Request Data (optional)", "Message Integrity Check"), 2):
+        row = tuple(ch for ch in group if x <= ch.bbox[0] and ch.bbox[2] <= z
+                    and rows[i] < ch.bbox[1] < ch.bbox[3] < rows[i + 1])
+
+        if ("".join(ch.text for ch in row) != word
+                or any(a.bbox[0] >= b.bbox[0] or abs(a.bbox[1] - b.bbox[1]) > .5 for a, b in zip(row, row[1:]))):
+            return None
+
+    arrows = sorted(ch.bbox[1] for ch in right if ch.text == "<")
+
+    if any(not rows[i] < pos < rows[i + 1] for i, pos in enumerate(arrows)):
+        return None
+
+    return _drawing_extent((min(a, x), b, z, w), group, chars, edges, 1.5)
+
+
 def _scale_frame(box: Box, edges: tuple[Edge, ...]) -> Box:
     """두 줄 눈금 그림에서 격자 경계 밖에 있는 오른쪽 테두리의 바깥 변을 복원한다."""
 
@@ -7329,6 +7404,58 @@ def compose_document(
             if note is not None:
                 region["candidates"].extend(note["candidates"])
                 regions.remove(note)
+
+        # 비트 눈금과 바이트 표기가 판독된 표의 밖에 있으면 격자와 별도로 표제 범위를 기록한다.
+        for caption in captions:
+            if (table_failed or not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                    or "PCIe Command Request Format" not in caption["run"].text):
+                continue
+
+            title = caption["lines"][0]
+            matches = []
+
+            for region in regions:
+                if (region["kind"] != "table" or region["unknown"] or region["uncertain"]
+                        or "frame_bbox" in region or "samples" in region or len(region["cells"]) != 17
+                        or not 0 < region["bbox"][1] - title.bbox[3] <= 5 * title.size):
+                    continue
+
+                row_edges = _message_grid(region["bbox"], region["cells"])
+
+                if not row_edges:
+                    continue
+
+                native = tuple(page_chars.values())
+
+                for tick in regions:
+                    if (tick["kind"] != "figure" or not tick["unknown"] or len(tick["candidates"]) != 1
+                            or tick["candidates"][0].get("image_ids") or len(tick["candidates"][0].get("edges", ())) != 1):
+                        continue
+
+                    area = _message_frame(region["bbox"], tick["bbox"], title.text, row_edges, native, page.edges)
+
+                    if area is None or area[1] - title.bbox[3] > 1.5 * title.size:
+                        continue
+
+                    obstacles = tuple(q["bbox"] for q in regions if q is not tick and q is not region)
+                    obstacles += tuple(q["bbox"] for q in captions if q is not caption)
+                    obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                    obstacles += tuple(item.bbox for item in page.image_boxes)
+
+                    if any(other is not caption and min(q[2], area[2]) > max(q[0], area[0])
+                           and max(q[1], area[1]) - min(q[3], area[3]) <= 1.5 * max(line.size for line in other["lines"])
+                           for other in captions for q in (other["bbox"],)):
+                        continue
+
+                    if _drawing_space(area, caption["bbox"], page, native, obstacles):
+                        matches.append((region, tick, area))
+
+            if len(matches) == 1:
+                region, tick, area = matches[0]
+                region["frame_bbox"] = area
+                region["samples"] = (tick["bbox"],)
+                region["candidates"].extend(tick["candidates"])
+                regions.remove(tick)
 
         regions.sort(key=lambda region: (region["bbox"][1], region["bbox"][0], region["bbox"][3], region["bbox"][2]))
 

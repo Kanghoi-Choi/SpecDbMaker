@@ -223,6 +223,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 159 `spec_parser.structure.compose._layer_area` | 함수 | 오른쪽에 별도로 떨어진 계층 화살표와 글자를 본체에 포함한다. | [159-_layer_area/design.md](159-_layer_area/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 160 `spec_parser.structure.compose._port_frame` | 함수 | 겹친 두 사각형의 네 면을 확인하고 그 안의 첫 포트 화살촉 높이를 찾는다. | [160-_port_frame/design.md](160-_port_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 161 `spec_parser.structure.compose._framed_ports` | 함수 | 겹친 외곽선 안에 포트와 범례가 있는 도메인 및 네임스페이스 그림을 확인한다. | [161-_framed_ports/design.md](161-_framed_ports/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 162 `spec_parser.structure.compose._message_grid` | 함수 | PCIe 요청 표에서 32비트의 필드 두 행과 이어지는 전체 폭 다섯 행을 확인한다. | [162-_message_grid/design.md](162-_message_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 163 `spec_parser.structure.compose._message_frame` | 함수 | 판독된 요청 표의 위쪽 비트 눈금과 오른쪽 바이트 표기를 포함한 바깥 범위를 구한다. | [163-_message_frame/design.md](163-_message_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
