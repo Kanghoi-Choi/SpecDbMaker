@@ -3223,6 +3223,169 @@ def _message_flow(box: Box, lines: tuple[Line, ...], edges: tuple[Edge, ...], si
     return single_grid and phases and _session_phases(lines, edges, left, right, reply, request)
 
 
+def _command_axis(chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """네 바이트의 비트 눈금과 위쪽 오프셋, 각 비트 오른쪽의 세로선을 대조한다."""
+
+    if len(chars) < 40 or any(c.rotation != 0 for c in chars[:40]):
+        return False
+
+    centers, offsets = [], []
+
+    for group in range(4):
+        part = chars[group * 10:group * 10 + 10]
+
+        if [c.text for c in part] != list("76543210+" + str(3 - group)):
+            return False
+
+        centers.extend(((c.bbox[0] + c.bbox[2]) / 2, (c.bbox[1] + c.bbox[3]) / 2) for c in part[:8])
+        offsets.append(((part[8].bbox[0] + part[9].bbox[2]) / 2, part[8].bbox[1], part[9].bbox[1]))
+
+    x0, y = centers[0]
+    pitch = (centers[-1][0] - x0) / 31
+
+    if (pitch <= 3 or any(abs(x0 + i * pitch - x) > .1 * pitch or abs(v - y) > .1 * pitch
+                          for i, (x, v) in enumerate(centers))):
+        return False
+
+    for i, (x, a, b) in enumerate(offsets):
+        if (abs(x - x0 - (8 * i + 3.5) * pitch) > .2 * pitch or abs(a - b) > .1 * pitch
+                or abs(a - offsets[0][1]) > .1 * pitch or not pitch < y - a < 2 * pitch):
+            return False
+
+    lines = [(a + c) / 2 for e in edges if e.orientation == "v" for a, b, c, d in (e.bbox,)
+             if b < y < d and c - a <= .1 * pitch and x0 < (a + c) / 2 < x0 + 32 * pitch]
+    limits = [x0 + (i + .5) * pitch for i in range(32)]
+
+    return (all(any(abs(x - edge) <= .12 * pitch for edge in lines) for x in limits)
+            and all(any(abs(edge - x) <= .12 * pitch for x in limits) for edge in lines))
+
+
+def _command_offsets(title: str, chars: tuple[Char, ...]) -> bool:
+    """메시지 방향과 오른쪽 바이트 위치, 가변 구간 및 끝의 무결성 검사 위치를 확인한다."""
+
+    match = re.fullmatch(r"Figure [0-9]+: (NVMe-MI|NVMe Admin|PCIe) Command (Request|Response)(?: Message)? Format",
+                         " ".join(title.split()))
+
+    if not match or len(chars) < 40 or any(len(c.text) != 1 for c in chars):
+        return False
+
+    text = "".join(c.text for c in chars)
+    kind, direction = match.groups()
+
+    if kind == "NVMe Admin":
+        word = "Submission Queue Entry Dword 1" if direction == "Request" else "Completion Queue Entry Dword 0"
+    else:
+        protocol = "NVMe Management" if kind == "NVMe-MI" else "PCIe"
+        word = f"{protocol} {direction} Dword 0"
+
+    fields = ("Message Integrity Check", "NVMe-MI", "Message Type", " Data (optional)", direction + " Data (optional)")
+
+    if any(text.count(s) != 1 for s in fields) or not re.search(re.escape(word) + r"(?![0-9])", text):
+        return False
+
+    offsets = list(re.finditer(r"Byte ([0-9]{1,4}|N)<|Bytes([0-9]{1,4}) to N-1<", text))
+
+    if len(offsets) < 5 or not len(offsets) == text.count("Byte") == text.count("<"):
+        return False
+
+    offsets.sort(key=lambda m: chars[m.start()].bbox[1])
+    labels = [chars[m.start()].bbox for m in offsets]
+    values = [int(m[1]) for m in offsets[:-2] if m[1] and m[1] != "N"]
+
+    if (len(values) != len(offsets) - 2 or values[:3] != [0, 4, 8] or any(n % 4 for n in values)
+            or any(a >= b for a, b in zip(values, values[1:])) or offsets[-1][1] != "N"
+            or offsets[-2][2] != str(values[-1] + 4)):
+        return False
+
+    data = chars[text.index(direction + " Data (optional)")].bbox
+    check = chars[text.index("Message Integrity Check")].bbox
+    size = labels[0][3] - labels[0][1]
+
+    for m, (x, y, _, _) in zip(offsets, labels):
+        row = [c.bbox for c in chars[m.start():m.end() - 1]]
+        marker = chars[m.end() - 1].bbox
+
+        if (not chars[37].bbox[2] < marker[0] < x or abs(marker[1] - y) >= size
+                or any(not x - .1 * size <= a <= x + 4 * size or abs(b - y) > 1.5 * size for a, b, _, _ in row)
+                or any(not a[0] < b[0] or abs(a[2] - b[0]) > .25 * size or abs(a[1] - b[1]) > .1 * size
+                       for i, (a, b) in enumerate(zip(row, row[1:])) if not (m[2] and i == 4))):
+            return False
+
+    return (all(abs(b[0] - labels[0][0]) < size and b[0] > chars[37].bbox[2] for b in labels)
+            and all(a[3] < b[1] for a, b in zip(labels, labels[1:]))
+            and abs(data[1] - labels[-2][1]) < size and abs(check[1] - labels[-1][1]) < size)
+
+
+def _drawing_extent(
+    box: Box, group: tuple[Char, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...], margin: float,
+) -> Box | None:
+    """도해와 모든 표기를 포함하고 외부 문자나 다른 획을 자르지 않는 여백을 정한다."""
+
+    if not group or not 0 < margin <= 4:
+        return None
+
+    x, y, z, w = box
+    area = (min(x, min(c.bbox[0] for c in group)) - margin, min(y, min(c.bbox[1] for c in group)) - margin,
+            max(z, max(c.bbox[2] for c in group)) + margin, max(w, max(c.bbox[3] for c in group)) + margin)
+    ids = {c.id for c in group}
+    left, top, right, bottom = area
+
+    for char in chars:
+        if char.id in ids:
+            continue
+
+        a, b, c, d = char.bbox
+
+        if (left <= (a + c) / 2 <= right and top <= (b + d) / 2 <= bottom
+                or char.text.strip() and left < c and a < right and top < d and b < bottom):
+            return None
+
+    for edge in edges:
+        a, b, c, d = edge.bbox
+
+        if (left < c and a < right and top < d and b < bottom
+                and not (left <= a <= c <= right and top <= b <= d <= bottom)):
+            return None
+
+    return area
+
+
+def _command_diagram(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> Box | None:
+    """32비트 메시지 도해의 윗눈금과 오른쪽 범위 표기까지 담은 영역을 구한다."""
+
+    x, y, z, w = box
+    nearby = tuple(c for c in chars if x <= (c.bbox[0] + c.bbox[2]) / 2 <= z + 12
+                   and y - 12 <= (c.bbox[1] + c.bbox[3]) / 2 <= w)
+    group = tuple(sorted((c for c in nearby if c.text.strip() or
+                          (c.bbox[0] + c.bbox[2]) / 2 <= z and (c.bbox[1] + c.bbox[3]) / 2 >= y),
+                         key=lambda c: (len(c.id), c.id)))
+
+    if (not _source_sequence(group) or any(c.rotation != 0 for c in group)
+            or not _command_axis(group, edges) or not _command_offsets(title, group)):
+        return None
+
+    return _drawing_extent(box, group, chars, edges, 1.5)
+
+
+def _drawing_space(
+    area: Box, caption: Box, page: LayoutPage, above: tuple[Char, ...], obstacles: tuple[Box, ...],
+) -> bool:
+    """그림과 위쪽 표제 사이에 다른 문자나 영역이 들어오지 않는지 확인한다."""
+
+    x, y, z, w = area
+    a, b, c, d = caption
+
+    if (not 0 <= x < z <= page.width or not 0 <= y < w <= page.height
+            or not 0 < y - d <= 4 * (d - b) or min(c, z) - max(a, x) < .5 * min(c - a, z - x)):
+        return False
+
+    if any(x <= end and start <= z and d <= lower and upper <= w for start, upper, end, lower in obstacles):
+        return False
+
+    return not any(ch.text.strip() and x <= (ch.bbox[0] + ch.bbox[2]) / 2 <= z
+                   and d < (ch.bbox[1] + ch.bbox[3]) / 2 < y for ch in above)
+
+
 def _scale_frame(box: Box, edges: tuple[Edge, ...]) -> Box:
     """두 줄 눈금 그림에서 격자 경계 밖에 있는 오른쪽 테두리의 바깥 변을 복원한다."""
 
@@ -6528,6 +6691,56 @@ def compose_document(
                 captions = [entry for entry in captions if entry["lines"][0].id not in body_refs]
                 original_lines = [replace(line, caption=False) if line.id in body_refs else line for line in original_lines]
 
+        # 셀과 도형이 모두 남은 미판독 후보에서만 위쪽 도해 표제를 다시 확인한다.
+        conflicts = []
+        drawings = []
+
+        for region_index, region in enumerate(regions):
+            if (region["kind"] != "table" or not region["unknown"] or region["cells"]
+                    or region["parent"] is not None or table_failed
+                    or any(child["parent"] == region_index for child in regions)
+                    or not any(candidate.get("cells") for candidate in region["candidates"])
+                    or not any(candidate.get("edges") for candidate in region["candidates"])
+                    or any(candidate.get("image_ids") for candidate in region["candidates"])):
+                continue
+
+            conflicts.append(region_index)
+            x, y, z, w = region["bbox"]
+
+            for index, caption in enumerate(captions):
+                a, b, c, d = caption["bbox"]
+
+                if (not caption["key"] or caption["key"][0] != "figure" or not 0 < y - d <= 4 * (d - b)
+                        or min(z, c) - max(x, a) < .5 * min(z - x, c - a)
+                        or any(i != region_index for _, i in caption["eligible"])
+                        or any(i == region_index for other in captions if other is not caption for _, i in other["eligible"])):
+                    continue
+
+                title = caption["run"].text
+                native = tuple(page_chars.values())
+                area = _command_diagram(region["bbox"], title, native, page.edges)
+
+                if area is None:
+                    continue
+
+                obstacles = tuple(other["bbox"] for other in regions if other is not region)
+                obstacles += tuple(other["bbox"] for other in captions if other is not caption)
+                obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                obstacles += tuple(item.bbox for item in page.image_boxes)
+
+                if _drawing_space(area, caption["bbox"], page, native, obstacles):
+                    drawings.append((region_index, index, area))
+
+        for region_index, index, area in drawings:
+            if sum(i == region_index or j == index for i, j, _ in drawings) != 1:
+                continue
+
+            region = regions[region_index]
+            region["kind"] = "figure"
+            region["bbox"] = area
+            captions[index]["eligible"] = [(area[1] - captions[index]["bbox"][3], region_index)]
+            captions[index]["proposals"] = [region_index]
+
         proposal_owners = {}
 
         for caption_index, caption in enumerate(captions):
@@ -6628,14 +6841,11 @@ def compose_document(
                     figure["candidates"].extend(sample["candidates"])
                     sample["legend_only"] = True
 
-        # 선과 표 후보가 충돌한 임시 표만 재판정한다. 그림으로 남으면 종류 확인 지적을 유지한다.
-        for region_index, region in enumerate(regions):
-            if (region["kind"] != "table" or not region["unknown"] or region["cells"]
-                    or region["parent"] is not None or table_failed
-                    or any(child["parent"] == region_index for child in regions)
-                    or not any(candidate.get("cells") for candidate in region["candidates"])
-                    or not any(candidate.get("edges") for candidate in region["candidates"])
-                    or any(candidate.get("image_ids") for candidate in region["candidates"])):
+        # 남은 충돌 후보만 재판정한다. 그림으로 남으면 종류 확인 지적을 유지한다.
+        for region_index in conflicts:
+            region = regions[region_index]
+
+            if region["kind"] != "table":
                 continue
 
             box = region["bbox"]

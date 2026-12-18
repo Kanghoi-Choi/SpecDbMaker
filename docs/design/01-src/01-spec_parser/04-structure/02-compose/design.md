@@ -196,6 +196,11 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 132 `spec_parser.structure.compose._field_parts` | 함수 | 상위 바이트 범위·설명 도입부와 내부 표, 끝 공백의 원문 순서를 확인한다. | [132-_field_parts/design.md](132-_field_parts/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 133 `spec_parser.structure.compose._range_labels` | 함수 | 바이트 범위와 안쪽 표의 모든 비트 번호 및 설명을 대조한다. | [133-_range_labels/design.md](133-_range_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 134 `spec_parser.structure.compose._bit_column` | 함수 | 별도 후보에 비트 번호만 남은 중첩 표에서 오른쪽 설명 열을 복원한다. | [134-_bit_column/design.md](134-_bit_column/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 135 `spec_parser.structure.compose._command_axis` | 함수 | 32비트 명령 도해의 바이트 오프셋과 눈금 및 구분선을 대조한다. | [135-_command_axis/design.md](135-_command_axis/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 136 `spec_parser.structure.compose._command_offsets` | 함수 | 명령 도해의 요청·응답 표시와 가변 데이터 및 바이트 위치의 연속성을 확인한다. | [136-_command_offsets/design.md](136-_command_offsets/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 137 `spec_parser.structure.compose._command_diagram` | 함수 | 위쪽 눈금과 오른쪽 바이트 끝 표기까지 포함한 명령 도해의 경계를 정한다. | [137-_command_diagram/design.md](137-_command_diagram/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 138 `spec_parser.structure.compose._drawing_space` | 함수 | 도해가 판면 안에 있고 위쪽 단독 표제까지 다른 내용과 충돌하지 않는지 확인한다. | [138-_drawing_space/design.md](138-_drawing_space/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 139 `spec_parser.structure.compose._drawing_extent` | 함수 | 그림 후보와 원문 글자를 모두 담고 주변 문자와 획을 자르지 않는 영역을 정한다. | [139-_drawing_extent/design.md](139-_drawing_extent/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
