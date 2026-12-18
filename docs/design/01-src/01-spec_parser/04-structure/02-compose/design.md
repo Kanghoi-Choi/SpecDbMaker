@@ -208,6 +208,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 144 `spec_parser.structure.compose._port_labels` | 함수 | 포트 구성도의 캡션, 컨트롤러 수와 네임스페이스 식별 정보를 대조한다. | [144-_port_labels/design.md](144-_port_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 145 `spec_parser.structure.compose._port_diagram` | 함수 | 포트 구성도에서 위쪽 이름과 도메인의 통신 경계 범례까지 포함한 영역을 구한다. | [145-_port_diagram/design.md](145-_port_diagram/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 146 `spec_parser.structure.compose._drawing_label` | 함수 | 확인된 구성도 안에서 굵은 장치명과 기능 이름을 별도 표제와 구별한다. | [146-_drawing_label/design.md](146-_drawing_label/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 147 `spec_parser.structure.compose._queue_pairs` | 함수 | 호스트와 컨트롤러 사이 큐 이름과 반환 화살촉의 대응을 확인한다. | [147-_queue_pairs/design.md](147-_queue_pairs/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 148 `spec_parser.structure.compose._thermal_levels` | 함수 | 열 관리 예시에서 세 온도 표기와 대응하는 두 축의 수평선을 확인한다. | [148-_thermal_levels/design.md](148-_thermal_levels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 149 `spec_parser.structure.compose._example_chart` | 함수 | 큐 대응과 온도 변화의 두 예시 그림에서 도해 전체를 담는 영역을 확인한다. | [149-_example_chart/design.md](149-_example_chart/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

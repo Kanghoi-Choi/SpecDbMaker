@@ -3580,6 +3580,9 @@ def _drawing_label(title: str, lines: tuple[Line, ...]) -> bool:
     if "Expansion Connectors" in title:
         return all(word in ("Carrier", "M.2", "NVMe", "Storage", "Device") for word in label.split())
 
+    if title.endswith("Queue Pair Example, 1:1 Mapping"):
+        return re.fullmatch(r"Host|Controller(?: Mgmt)?|Core (?:[0-9]+|N-1)", label) is not None
+
     if "Single Root I/O Virtualization (SR-IOV)" in title:
         pattern = r"Physical Function [0-9]+|Virtual Function \([0-9]+,[0-9]+\)"
     elif "Domain Structure" in title:
@@ -3590,6 +3593,118 @@ def _drawing_label(title: str, lines: tuple[Line, ...]) -> bool:
         return False
 
     return re.fullmatch(rf"(?:{pattern})(?: (?:{pattern}))*", label) is not None
+
+
+def _queue_pairs(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """호스트와 컨트롤러 사이에서 제출 큐와 완료 큐의 쌍과 화살촉 방향을 대조한다."""
+
+    if not _source_sequence(chars) or any(len(c.text) != 1 for c in chars):
+        return False
+
+    text = "".join(c.text for c in chars)
+    start = re.match(r"HostControllerController Mgmt((?:Core [0-9]+)+)Core N-1", text)
+
+    if not start or any(c.rotation != 0 and not (c.rotation is None and text[:i + 1].endswith("Queue N"))
+                        for i, c in enumerate(chars)):
+        return False
+
+    cores = re.findall(r"Core ([0-9]+)", start[1])
+    rows = ["AdminSubmissionQueue", "AdminCompletionQueue"]
+
+    for n in [*(str(i + 1) for i in range(len(cores))), "N"]:
+        rows.extend((f"I/OSubmissionQueue {n}", f"I/OCompletionQueue {n}"))
+
+    if (cores != list(map(str, range(len(cores)))) or text[start.end():] != "".join(rows)
+            or chars[0].bbox[3] >= chars[start.end()].bbox[1] or chars[4].bbox[1] <= chars[-1].bbox[3]):
+        return False
+
+    a, _, c, _ = box
+    arrows = [e.bbox for e in edges if e.orientation == "other" for x, y, z, w in (e.bbox,)
+              if a <= x < z <= c and chars[-1].bbox[3] < y < w < chars[4].bbox[1]
+              and 4 < w - y <= 12 and .25 < (z - x) / (w - y) < .4]
+    points = sorted({(z, y) for x, y, z, w in arrows if any(abs(z - left) < .1 and abs(y - top) < .1
+                     and abs(w - bottom) < .1 and abs(z - x - right + left) < .1 for left, top, right, bottom in arrows)})
+
+    if len(points) != len(rows):
+        return False
+
+    for i, match in enumerate(re.finditer(r"Queue(?: [0-9]+| N)?", text)):
+        x, y = points[i]
+
+        label = chars[match.start():match.end()]
+
+        if (not label[0].bbox[0] < x < label[4].bbox[2] or i % 2 and y >= points[i - 1][1]
+                or any(a.bbox[0] >= b.bbox[0] or abs(a.bbox[1] - b.bbox[1]) > .5 for a, b in zip(label, label[1:]))):
+            return False
+
+    return True
+
+
+def _thermal_levels(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """열 관리 예시의 세 온도 표기와 같은 높이의 눈금, 양쪽 세로축을 확인한다."""
+
+    if (not _source_sequence(chars) or any(len(c.text) != 1 or c.rotation != 0 for c in chars)):
+        return False
+
+    text = "".join(c.text for c in chars)
+    names = ("TMT2", "TMT1", "Vendor Specific")
+
+    if not re.fullmatch(r"TMT1Vendor SpecificTMT2No Thermal Management e\.g\., light throttl(?:e|ing)"
+                        r"e\.g\., heavy (?:thottling|throttle|throttling)Lines represent the Composite Temperature", text):
+        return False
+
+    x, y, z, w = box
+    axes = sorted({a for e in edges if e.orientation == "v" for a, b, c, d in (e.bbox,)
+                   if x < a < z and abs(a - c) < .1 and abs(y - b) < 1 and abs(w - d) < 1})
+
+    if len(axes) != 2:
+        return False
+
+    shafts = [(a, b, c) for e in edges if e.orientation == "h" for a, b, c, d in (e.bbox,)
+              if abs(b - d) < .1 and y < b < w and abs(a - x) < 1 and 0 < axes[0] - c <= 6]
+    levels = sorted({b for _, b, _ in shafts})
+
+    if len(levels) != len(names):
+        return False
+
+    for name, level in zip(names, levels):
+        i = text.index(name)
+        group = chars[i:i + len(name)]
+
+        top = group[:6] if name == "Vendor Specific" else group
+        bottom = group[7:] if name == "Vendor Specific" else ()
+
+        if (max(c.bbox[2] for c in group) >= x or any(not c.bbox[1] < level < c.bbox[3] for c in top)
+                or any(not level < c.bbox[1] <= level + c.size for c in bottom)
+                or any(a.bbox[0] >= b.bbox[0] for row in (top, bottom) for a, b in zip(row, row[1:]))
+                or not any(e.orientation == "h" and abs(a - axes[0]) < .1 and abs(c - axes[1]) < .1
+                           and abs(b - level) < .1 and abs(d - level) < .1 for e in edges for a, b, c, d in (e.bbox,))):
+            return False
+
+    return True
+
+
+def _example_chart(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> Box | None:
+    """큐 대응도와 온도 그래프를 표제와 실제 축·방향 표식으로 구별한다."""
+
+    title = " ".join(title.split())
+    queues = re.fullmatch(r"Figure [0-9]+: Queue Pair Example, 1:1 Mapping", title)
+
+    if not queues and not re.fullmatch(r"Figure [0-9]+: HCTM Example", title):
+        return None
+
+    x, y, z, w = box
+    start = x if queues else x - .2 * (z - x)
+    group = tuple(sorted((c for c in chars if start <= (c.bbox[0] + c.bbox[2]) / 2 <= z
+                          and y <= (c.bbox[1] + c.bbox[3]) / 2 <= w), key=lambda c: (len(c.id), c.id)))
+
+    if queues:
+        if not _queue_pairs(box, group, edges):
+            return None
+    elif not _thermal_levels(box, group, edges):
+        return None
+
+    return _drawing_extent(box, group, chars, edges, 1.5)
 
 
 def _scale_frame(box: Box, edges: tuple[Edge, ...]) -> Box:
@@ -6931,6 +7046,9 @@ def compose_document(
 
                 if area is None:
                     area = _port_diagram(region["bbox"], title, native, page.edges)
+
+                if area is None:
+                    area = _example_chart(region["bbox"], title, native, page.edges)
 
                 if area is None:
                     continue
