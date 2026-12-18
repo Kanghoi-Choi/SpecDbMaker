@@ -309,6 +309,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../162-_message_grid/design.md](../162-_message_grid/design.md) | PCIe 요청 표에서 32비트의 필드 두 행과 이어지는 전체 폭 다섯 행을 확인한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../163-_message_frame/design.md](../163-_message_frame/design.md) | 판독된 요청 표의 위쪽 비트 눈금과 오른쪽 바이트 표기를 포함한 바깥 범위를 구한다. | 계약·선언 | 호출부 작성 전 |
 | [../163-_message_frame/design.md](../163-_message_frame/design.md) | 판독된 요청 표의 위쪽 비트 눈금과 오른쪽 바이트 표기를 포함한 바깥 범위를 구한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../169-_placement_diagram/design.md](../169-_placement_diagram/design.md) | 단위 위치와 핸들의 연결선을 대조해 데이터 배치도 전체 범위를 정한다. | 계약·선언 | 호출부 작성 전 |
+| [../169-_placement_diagram/design.md](../169-_placement_diagram/design.md) | 단위 위치와 핸들의 연결선을 대조해 데이터 배치도 전체 범위를 정한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
@@ -373,7 +375,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - 두 줄 후보라면 첫 줄은 Figure 또는 Table 뒤에 한 칸, 0으로 시작하지 않는 ASCII 십진수 1~5자리, 선택적 공백들 및 마침표 뒤 선택적 공백만 있다. 둘째 줄은 굵고 a. 뒤 한 칸 이상과 ASCII 대문자로 시작하며 첫 줄보다 8~36포인트 들여쓰고 위쪽은 첫 줄 아래보다 첫 줄 크기의 0.65~1배만큼 아래다. 두 줄에 걸친 원문 번호가 이어져야 한다. 둘째 줄 아래로 같은 굵기·수평 0도이며 b. 뒤 한 칸 이상과 ASCII 대문자로 시작하고 제외 문자가 없는 줄이 있어야 한다. 왼쪽 차이는 3포인트 이내, 크기 차이는 0.5포인트 이내다.
    - 두 줄의 전체 가로 범위 안에 세로선이 앞줄 위부터 첫 줄 아래까지와 양의 길이로 겹치거나 그 가로 범위와 겹치는 수평선이 앞줄 아래부터 첫 줄 위까지 사이에 있으면 보류한다. 제외 문자가 없는 다른 비공백 줄이 이 세로 범위와 양의 길이로 겹쳐도 보류한다. 모두 통과한 후보만 목록에서 빼고 해당 블록의 각 원래 줄의 캡션 표시만 지운다. 본문·순번·문자 매핑은 기존 규칙으로 구성한다.
    - 본문 참조를 정리한 다음 원래 셀과 선 후보가 충돌한 1×1 미독 임시 표를 모은다. 표 추출이 성공했고, 남은 격자·상위·하위·래스터 이미지가 없으며 원래 후보에 셀과 선이 각각 있어야 한다. 위쪽 번호 있는 Figure 캡션과의 간격은 0 초과 캡션 높이의 네 배 이하이고 가로 겹침이 둘 중 짧은 쪽 폭의 절반 이상이어야 한다. 표제 또는 영역에 다른 적격 상대가 있으면 제외한다. 선만 있는 단일 벡터 후보도 미확정 그림이면 같은 조건을 적용하되 셀은 요구하지 않으며 공백을 정리한 제목 전체가 `Figure `와 ASCII 십진수 및 `: Queue Pair Example, 1:1 Mapping` 또는 `: Queue Pair Example, n:1 Mapping`인 경우로 한정한다. 이때 남은 표 충돌 후보에는 포함하지 않는다.
-   - [../137-_command_diagram/design.md](../137-_command_diagram/design.md)에 원래 영역, 표제, 쪽의 제외 후 원문 문자와 모든 선을 전달한다. 영역을 얻지 못하면 같은 입력으로 [../142-_device_diagram/design.md](../142-_device_diagram/design.md)에서 계층·장치 구성도를 확인한다. 이 조건도 일치하지 않으면 [../145-_port_diagram/design.md](../145-_port_diagram/design.md)에서 같은 입력으로 포트와 컨트롤러의 대응을 확인한다. 여전히 보류되면 같은 입력으로 [../161-_framed_ports/design.md](../161-_framed_ports/design.md)에서 겹친 외곽선 안에 포트와 범례가 있는 경우를 확인한다. 일치하지 않으면 마지막으로 [../149-_example_chart/design.md](../149-_example_chart/design.md)에서 같은 입력으로 큐와 온도 예시를 확인한다. 영역을 얻으면 [../138-_drawing_space/design.md](../138-_drawing_space/design.md)에 새 영역, 표제 영역, 배치 쪽, 같은 문자와 장애물을 전달한다. 장애물은 대상 외의 모든 영역 및 캡션, 해당 쪽 절 제목과 이미지다.
+   - [../137-_command_diagram/design.md](../137-_command_diagram/design.md)에 원래 영역, 표제, 쪽의 제외 후 원문 문자와 모든 선을 전달한다. 영역을 얻지 못하면 같은 입력으로 [../142-_device_diagram/design.md](../142-_device_diagram/design.md)에서 계층·장치 구성도를 확인한다. 이 조건도 일치하지 않으면 [../145-_port_diagram/design.md](../145-_port_diagram/design.md)에서 같은 입력으로 포트와 컨트롤러의 대응을 확인한다. 여전히 보류되면 같은 입력으로 [../161-_framed_ports/design.md](../161-_framed_ports/design.md)에서 겹친 외곽선 안에 포트와 범례가 있는 경우를 확인한다. 일치하지 않으면 [../149-_example_chart/design.md](../149-_example_chart/design.md)에서 같은 입력으로 큐와 온도 예시를 확인한다. 여기서도 불일치하면 같은 입력을 [../169-_placement_diagram/design.md](../169-_placement_diagram/design.md)에 넘겨 데이터 배치도를 확인한다. 영역을 얻으면 [../138-_drawing_space/design.md](../138-_drawing_space/design.md)에 새 영역, 표제 영역, 배치 쪽, 같은 문자와 장애물을 전달한다. 장애물은 대상 외의 모든 영역 및 캡션, 해당 쪽 절 제목과 이미지다.
    - 확인한 그림에 포함된 장치명과 큐의 내부 제목은 [../146-_drawing_label/design.md](../146-_drawing_label/design.md)로 대조한다. 해당 문구에 번호와 적격 상대가 없고 원래 영역에 완전히 포함되며 모든 문자가 제외 후 원문에 남아 있어야 한다. 이 조건을 충족하면 해당 캡션 후보를 장애물에서 제외하고 그림 근거에 남긴다.
    - 모든 일치 쌍을 모은 뒤 각 표제와 영역이 한 번씩만 일치할 때만 그림으로 전환해 새 영역을 적용한다. 해당 캡션의 적격 상대와 제안을 이 한 곳으로 두고 새 간격을 사용한다. 원래 후보와 종류 확인 지적을 유지한다. 나머지 충돌 후보는 7단계 뒤의 재판정에 남긴다.
 7. 단일 연결이 성립한 캡션만 요소에 배정한다. 블록의 char_ids를 consumed_caption_ids에 넣고 모든 조각의 role을 caption으로 바꾼다. 캡션은 표 셀·그림 내부 문자 배정보다 먼저 소비한다. 연결이 보류된 줄은 원래 role=content로 남겨 본문에 보존한다. 번호 없는 미연결 후보도 일반 본문이며, 번호 있는 미연결 후보는 CAPTION_UNBOUND 지적을 추가한다.
@@ -753,3 +755,5 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-message-grid | 온전한 요청 표와 떨어진 눈금, 오른쪽 바이트 표기 | 표에 캡션이 연결되고 기존 17칸 및 격자 밖 표시 문자가 보존된다. | MI 1.2a의 그림 127과 아래 설명 표 128의 원문 및 매핑·선과 분리된 끝 공백을 대조한다. |
 | compose-message-neighbor | 이웃 제목이나 표가 걸치거나 요청이 아닌 판독 표 | 원래 구성 유지 | 번호가 같아도 제목과 내용이 다르거나 경쟁 관계인 경우를 확인한다. |
 | compose-shared-queues | 관리 큐와 완료 큐를 공유하는 입출력 큐 | 실제 이름과 방향이 맞을 때만 캡션과 도해를 한 그림으로 보존한다. | Base 그림 7과 앞 그림의 원문 문자·외곽선 및 저장 영역을 대조한다. |
+| compose-placement | 단위가 열을 이루며 핸들이 연결된 배치도 | 원문 테두리와 문자를 담은 그림을 보존한다. | Base 2.4의 그림 70에서 제목·여백·화살촉·연결선과 뒤 절을 대조한다. |
+| compose-placement-hold | 일부 선이 없거나 판독한 표와 같은 위치 | 자동 전환을 보류한다. | 입력 획과 셀을 변경하고 인접 표를 비교한다. |

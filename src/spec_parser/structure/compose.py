@@ -3755,6 +3755,149 @@ def _thermal_levels(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) 
     return True
 
 
+def _reclaim_names(chars: tuple[Char, ...]) -> list[tuple[str, Box]]:
+    """데이터 배치도의 원문을 한 줄 또는 두 줄로 적힌 이름과 말줄임표로 나눈다."""
+
+    if not _source_sequence(chars) or any(c.rotation != 0 or len(c.text) != 1 for c in chars):
+        return []
+
+    text = "".join(c.text for c in chars)
+    pattern = (r"Endurance Group| ?Reclaim Unit Handle (?:0|1|N-1)|"
+               r"Reclaim(?:Group (?:0|1|2|P-1)| ?Unit)|\.\.\.")
+    names = []
+    start = 0
+
+    for match in re.finditer(pattern, text):
+        if match.start() != start:
+            return []
+
+        word = match[0].strip()
+        items = chars[match.start():match.end()]
+        split = word.startswith("Reclaim") and "Handle" not in word
+        cut = 8 if word == "Reclaim Unit" else 7
+        rows = (items[:cut], items[cut:]) if split else (items,)
+
+        if (split and (rows[0][-1].bbox[3] >= items[-1].bbox[1]
+                       or abs(items[0].bbox[0] - rows[1][0].bbox[0]) > 10)):
+            return []
+
+        for row in rows:
+            if any(abs(c.bbox[1] - row[0].bbox[1]) > .5 for c in row):
+                return []
+
+            if any(a.bbox[0] >= b.bbox[0] or abs(a.bbox[2] - b.bbox[0]) > 1
+                   for a, b in zip(row, row[1:])):
+                return []
+
+        left, top, right, bottom = zip(*(c.bbox for c in items))
+        names.append((word.replace("Reclaim Unit", "ReclaimUnit") if split else word,
+                      (min(left), min(top), max(right), max(bottom))))
+        start = match.end()
+
+    return names if start == len(chars) else []
+
+
+def _reclaim_grid(names: list[tuple[str, Box]]) -> tuple[Box, ...]:
+    """그룹 이름과 말줄임표에 맞게 배치된 네 열의 단위를 열 순서로 모은다."""
+
+    groups = sorted((b, s) for s, b in names if s.startswith("ReclaimGroup"))
+    units = [b for s, b in names if s == "ReclaimUnit"]
+    dots = [b for s, b in names if s == "..."]
+    base = [b for s, b in names if s == "Endurance Group"]
+
+    if ([s for _, s in groups] != ["ReclaimGroup " + n for n in ("0", "1", "2", "P-1")]
+            or len(units) != 16 or len(dots) != 6 or len(base) != 1
+            or not groups[1][0][0] < base[0][0] < base[0][2] < groups[2][0][2]):
+        return ()
+
+    ordered = []
+
+    for (x, y, z, w), _ in groups:
+        column = sorted((b for b in units if abs(b[0] - x) < 8), key=lambda b: b[1])
+
+        if (len(column) != 4 or abs(y - groups[0][0][1]) > .5 or w >= base[0][1] or column[3][3] >= y
+                or any(a[3] >= b[1] for a, b in zip(column, column[1:]))
+                or not any(x < a < c < z and column[2][3] < b < d < column[3][1] for a, b, c, d in dots)
+                or ordered and any(abs(a[1] - b[1]) > .5 for a, b in zip(ordered[:4], column))):
+            return ()
+
+        ordered.extend(column)
+
+    if (len(set(ordered)) != 16 or not any(groups[2][0][2] < a < c < groups[3][0][0]
+                                         and ordered[0][1] < b < d < ordered[3][3] for a, b, c, d in dots)):
+        return ()
+
+    return tuple(ordered)
+
+
+def _reclaim_links(units: tuple[Box, ...], handles: tuple[Box, ...], edges: tuple[Edge, ...]) -> bool:
+    """세 핸들에서 각 그룹의 서로 다른 단위까지 꺾인 선과 오른쪽 화살촉을 대조한다."""
+
+    if len(handles) != 3 or len(units) != 16:
+        return False
+
+    strokes = {e.bbox for e in edges if e.orientation == "other"}
+    lines = {e.bbox for e in edges if e.orientation == "v"}
+    sides = [(x, y, z, w) for x, y, z, w in strokes if 2.5 < z - x < 5 and 2.5 < w - y < 5]
+
+    if len(sides) != 24:
+        return False
+
+    tips = [(z, w) for x, y, z, w in sides for a, b, c, d in sides
+            if abs(a - x) < .1 and abs(z - c) < .1 and abs(w - b) < .1
+            and any(abs(i - x) < .1 and abs(j - y) < .1 and abs(k - a) < .1
+                    and abs(m - d) < .1 for i, j, k, m in strokes)]
+    links = []
+
+    for i, (left, top, _, bottom) in enumerate(units):
+        for x, y in tips:
+            if not 2 < left - x < 10 or not top < y < bottom:
+                continue
+
+            for a, b, c, d in lines:
+                if not (a < c and 2 < x - c < 4 and abs(y - b) < .5 and abs(y - d) < .5):
+                    continue
+
+                for j, (_, high, _, low) in enumerate(handles):
+                    if any(abs(z - a) < .5 and abs(w - b) < .5 and high - 5 < v < low + 5
+                           and abs(u - z) < 1.5 for u, v, z, w in lines):
+                        links.append((i, j))
+
+    return (len(tips) == len(links) == len({i for i, _ in links}) == 12
+            and len({(i // 4, j) for i, j in links}) == 12)
+
+
+def _placement_diagram(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> Box | None:
+    """그룹과 단위의 배열을 세 핸들의 연결로 대조해 논리 배치도와 표를 구분한다."""
+
+    pattern = r"Figure [0-9]+: Flexible Data Placement Logical View of Non-Volatile Storage"
+
+    if not re.fullmatch(pattern, " ".join(title.split())):
+        return None
+
+    x, y, z, w = box
+    group = tuple(sorted((c for c in chars if x <= (c.bbox[0] + c.bbox[2]) / 2 <= z
+                          and y <= (c.bbox[1] + c.bbox[3]) / 2 <= w), key=lambda c: (len(c.id), c.id)))
+    names = _reclaim_names(group)
+    units = _reclaim_grid(names)
+    handles = sorted(((b, s) for s, b in names if "Handle" in s), key=lambda item: item[0][1])
+
+    if (not units or [s for _, s in handles] != ["Reclaim Unit Handle " + n for n in ("N-1", "1", "0")]
+            or not handles[0][0][3] < handles[1][0][1] < handles[1][0][3] < handles[2][0][1]
+            or not handles[2][0][3] < units[0][1]
+            or not any(s == "..." and handles[0][0][3] < b[1] < b[3] < handles[1][0][1]
+                       and units[4][0] < b[0] < b[2] < units[8][0]
+                       and all(a < b[0] < b[2] < c for (a, _, c, _), _ in handles) for s, b in names)):
+        return None
+
+    inside = tuple(e for e in edges if x <= e.bbox[0] <= e.bbox[2] <= z and y <= e.bbox[1] <= e.bbox[3] <= w)
+
+    if not _reclaim_links(units, tuple(b for b, _ in handles), inside):
+        return None
+
+    return _drawing_extent(box, group, chars, edges, 1.25)
+
+
 def _example_chart(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> Box | None:
     """큐 대응도와 온도 그래프를 표제와 실제 축·방향 표식으로 구별한다."""
 
@@ -7788,6 +7931,9 @@ def compose_document(
 
                 if area is None:
                     area = _example_chart(region["bbox"], title, native, page.edges)
+
+                if area is None:
+                    area = _placement_diagram(region["bbox"], title, native, page.edges)
 
                 if area is None:
                     continue

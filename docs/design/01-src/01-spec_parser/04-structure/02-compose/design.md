@@ -227,6 +227,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 163 `spec_parser.structure.compose._message_frame` | 함수 | 판독된 요청 표의 위쪽 비트 눈금과 오른쪽 바이트 표기를 포함한 바깥 범위를 구한다. | [163-_message_frame/design.md](163-_message_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 164 `spec_parser.structure.compose._queue_tips` | 함수 | 큐 이름과 컨트롤러 사이의 화살촉 위치를 구한다. | [164-_queue_tips/design.md](164-_queue_tips/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 165 `spec_parser.structure.compose._shared_queues` | 함수 | 제출 큐 셋과 완료 큐 하나를 공유하는 구성의 위치와 방향을 확인한다. | [165-_shared_queues/design.md](165-_shared_queues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 166 `spec_parser.structure.compose._reclaim_names` | 함수 | 논리 배치도의 원문에서 그룹·단위·핸들 이름과 말줄임표의 범위를 구한다. | [166-_reclaim_names/design.md](166-_reclaim_names/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 167 `spec_parser.structure.compose._reclaim_grid` | 함수 | 그룹 이름과 생략 위치를 기준으로 단위 열을 구분한다. | [167-_reclaim_grid/design.md](167-_reclaim_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 168 `spec_parser.structure.compose._reclaim_links` | 함수 | 세 핸들에서 네 그룹으로 향하는 열두 연결선과 화살촉을 확인한다. | [168-_reclaim_links/design.md](168-_reclaim_links/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 169 `spec_parser.structure.compose._placement_diagram` | 함수 | 단위 위치와 핸들의 연결선을 대조해 데이터 배치도 전체 범위를 정한다. | [169-_placement_diagram/design.md](169-_placement_diagram/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
