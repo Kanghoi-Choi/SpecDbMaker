@@ -25,6 +25,7 @@
 
 - [../05-text/design.md](../05-text/design.md): 방향별 공통 텍스트 처리.
 - [../07-grid/design.md](../07-grid/design.md)의 독립된 원문 테두리 판정을 사용한다.
+- [../08-headings/design.md](../08-headings/design.md)의 이미지 형태인 절 번호 위치 판정을 사용한다.
 
 ## 사용 조건과 보장
 
@@ -56,6 +57,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | ParsingRules | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 규격별 설정 입력 |
 | build_lines, has_wide_space, inline_neighbors | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 방향별 줄, 연속 공백 폭과 식별자의 이웃 판독 |
 | cell_frame | [../07-grid/design.md](../07-grid/design.md) | 항상·실행용 | `from spec_parser.structure.grid import cell_frame`으로 격자 칸에 대응하는 원문 선을 확인한다. |
+| number_image | [../08-headings/design.md](../08-headings/design.md) | 항상·실행용 | `from spec_parser.structure.headings import number_image`로 제목 바로 앞의 이미지 위치를 대조한다. |
 
 ## 하위 설계
 
@@ -96,6 +98,9 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 33 `spec_parser.structure.layout._table_caption_title` | 함수 | 굵은 번호 제목과 동명인 작은 표 제목을 본문의 참조 문장과 바로 아래 격자로 확인한다. | [33-_table_caption_title/design.md](33-_table_caption_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 34 `spec_parser.structure.layout._packet_edge` | 함수 | 도해 옆에 두 줄이 놓인 열의 세로 변과 행·칸의 양쪽 가로선을 확인한다. | [34-_packet_edge/design.md](34-_packet_edge/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 35 `spec_parser.structure.layout._packet_title` | 함수 | 패킷 형식 그림의 오른쪽 머리부 표식과 본문에 인쇄된 같은 이름의 절 제목을 구분한다. | [35-_packet_title/design.md](35-_packet_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 36 `spec_parser.structure.layout._chapter_boundary` | 함수 | 한 쪽의 동명 하위 절 사이에 놓인 다음 상위 제목을 북마크 순서와 대조한다. | [36-_chapter_boundary/design.md](36-_chapter_boundary/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 37 `spec_parser.structure.layout._twin_titles` | 함수 | 직속 상위 제목을 사이에 둔 같은 이름의 두 하위 절과 각 북마크를 일대일로 대응시킨다. | [37-_twin_titles/design.md](37-_twin_titles/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 38 `spec_parser.structure.layout._image_table_title` | 함수 | 이미지 형태의 절 번호 옆 제목과 표의 첫 행에 반복된 같은 문구를 구분한다. | [38-_image_table_title/design.md](38-_image_table_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -122,6 +127,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | [../../01-types/56-parsingrules/design.md](../../01-types/56-parsingrules/design.md) | 판독 설정 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../05-text/design.md](../05-text/design.md) | 방향별 공통 텍스트 처리 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../07-grid/design.md](../07-grid/design.md) | 표 칸의 원문 테두리 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../08-headings/design.md](../08-headings/design.md) | 절 번호와 이미지 위치 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 검증
 

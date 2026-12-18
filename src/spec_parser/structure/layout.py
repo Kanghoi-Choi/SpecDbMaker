@@ -11,6 +11,7 @@ from dataclasses import asdict, replace
 from statistics import median
 
 from spec_parser.structure.grid import cell_frame
+from spec_parser.structure.headings import number_image
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors
 from spec_parser.types import (
     Box, Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue,
@@ -1343,6 +1344,150 @@ def _packet_title(anchor: Line, label: Line, page: Page, lines: tuple[Line, ...]
     return _packet_edge(label, tail, page.edges)
 
 
+def _chapter_boundary(
+    earlier: HeadingHint, later: HeadingHint, page: Page, source: SourceDocument, hints: list[Hint],
+    lines: tuple[Line, ...],
+) -> Line | None:
+    """동명인 두 하위 절 사이에서 북마크와 인쇄 번호가 일치하는 직속 상위 제목을 찾는다."""
+
+    if (not earlier.number or not later.number or earlier.page != page.number or later.page != page.number
+            or earlier.title != later.title or not earlier.title.strip() or later.order != earlier.order + 2):
+        return None
+
+    left = re.fullmatch(r"([1-9][0-9]*)\.([1-9][0-9]{0,8})\.[1-9][0-9]*", earlier.number)
+    right = re.fullmatch(r"([1-9][0-9]*)\.([1-9][0-9]{0,8})\.[1-9][0-9]*", later.number)
+
+    if not left or not right or left[1] != right[1] or int(left[2]) + 1 != int(right[2]):
+        return None
+
+    parent = earlier.number.rsplit(".", 1)[0]
+    next_parent = later.number.rsplit(".", 1)[0]
+    prior = [h for h in source.outline if h.number == parent]
+    order = [h for h in source.outline if earlier.order <= h.order <= later.order]
+    numbers = (parent, earlier.number, next_parent, later.number)
+
+    if (len(prior) != 1 or not prior[0].page or prior[0].page >= page.number or prior[0].order >= earlier.order
+            or len(order) != 3 or order[0] != earlier or order[2] != later
+            or order[1].order != earlier.order + 1 or order[1].number != next_parent or order[1].page != page.number
+            or any(sum(h.number == n for h in source.outline) != 1 for n in numbers)):
+        return None
+
+    title = order[1].title.strip()
+    targets = [h for h in hints if h.number == next_parent]
+    positions = {h.line_id for h in targets}
+
+    if (not title or len(targets) != 2 or len(positions) != 1 or {h.source for h in targets} != {"body", "outline"}
+            or any(h.title.strip() != title or h.page != page.number for h in targets)):
+        return None
+
+    rows = [line for line in lines if line.id in positions]
+
+    if (len(rows) != 1 or not rows[0].bold or rows[0].rotation != 0
+            or " ".join(rows[0].text.split()) != f"{next_parent} {title}"
+            or any(h.line_id in positions and h.number != next_parent for h in hints)):
+        return None
+
+    a, y, b, w = rows[0].bbox
+
+    if any(a < z and x < b and y < d and c < w for obj in (*page.tables, *page.images)
+           for x, c, z, d in (obj.bbox,)):
+        return None
+
+    return rows[0]
+
+
+def _twin_titles(
+    component: list[tuple[int, str, Hint]], page: Page, source: SourceDocument, hints: list[Hint],
+    lines: tuple[Line, ...],
+) -> set[tuple[int, str]]:
+    """인쇄된 상위 제목 전후의 같은 제목 두 개를 각각 한 번호와 연결한다."""
+    indices = sorted({i for i, _, _ in component})
+    ids = {line_id for _, line_id, _ in component}
+    rows = [line for line in lines if line.id in ids]
+
+    if (page.failed or len(indices) != 2 or len(ids) != 2 or len(rows) != 2 or len(component) != 4
+            or len({(i, key) for i, key, _ in component}) != 4):
+        return set()
+
+    earlier, later = (source.outline[i] for i in indices)
+    middle = _chapter_boundary(earlier, later, page, source, hints, lines)
+
+    if not middle or not earlier.number or not later.number:
+        return set()
+
+    first, last = rows
+    own = {edge[2] for edge in component}
+    marked = {h.line_id for h in hints if h not in own}
+
+    if (first.text.strip() != earlier.title.strip() or first.text != last.text
+            or not first.bbox[3] < middle.bbox[1] < middle.bbox[3] < last.bbox[1]
+            or any(p.id in marked and p is not middle and first.bbox[1] <= p.bbox[1] <= last.bbox[1] for p in lines)
+            or any(h.number in (earlier.number, later.number) and h not in own for h in hints)):
+        return set()
+
+    a = number_image(first, earlier.number, page.images, page.tables, page.edges, lines)
+    b = number_image(last, later.number, page.images, page.tables, page.edges, lines)
+
+    eps = 1e-9
+
+    if (not a or not b or a.id == b.id or first.chars[0].font != last.chars[0].font
+            or abs(first.size - last.size) > .1 + eps
+            or abs(a.bbox[0] - middle.bbox[0]) > .5 + eps or abs(b.bbox[0] - middle.bbox[0]) > .5 + eps
+            or abs(first.bbox[2] - last.bbox[2]) > .5 + eps):
+        return set()
+
+    return {(indices[0], first.id), (indices[1], last.id)}
+
+
+def _image_table_title(
+    component: list[tuple[int, str, Hint]], page: Page, source: SourceDocument, hints: list[Hint],
+    lines: tuple[Line, ...],
+) -> set[str]:
+    """번호 위치에 이미지가 있는 제목과 그 뒤 표 머리글에만 반복된 용어를 나눈다."""
+
+    indices = {i for i, _, _ in component}
+    ids = {line_id for _, line_id, _ in component}
+    rows = [line for line in lines if line.id in ids]
+
+    if page.failed or len(indices) != 1 or len(ids) != 2 or len(rows) != 2 or len(component) != 2:
+        return set()
+
+    entry = source.outline[indices.pop()]
+    first, last = rows
+
+    if (entry.page != page.number or not entry.number or not entry.title.strip() or not last.bold
+            or sum(h.number == entry.number for h in source.outline) != 1
+            or any(h.number == entry.number and h.source != "outline" for h in hints)
+            or not first.text.strip() == last.text.strip() == entry.title.strip()
+            or first.bbox[3] >= last.bbox[1] or not 0 < last.size < first.size):
+        return set()
+
+    if not number_image(first, entry.number, page.images, page.tables, page.edges, lines):
+        return set()
+
+    a, top, b, w = last.bbox
+    tables = [t for t in page.tables if t.bbox[0] < a < b < t.bbox[2] and t.bbox[1] < top < w < t.bbox[3]]
+
+    if len(tables) != 1 or tables[0].bbox[1] <= first.bbox[3]:
+        return set()
+
+    cells = [cell for cell in tables[0].cells if cell is not None]
+    xs = sorted({value for cell in cells for value in cell[::2]})
+    ys = sorted({value for cell in cells for value in cell[1::2]})
+
+    # 빈 자리나 중복이 있으면 첫 행에 보이는 글자만으로 절을 정하지 않는다.
+    if (len(xs) < 3 or len(ys) < 3 or len(cells) != len(tables[0].cells)
+            or len(cells) != (len(xs) - 1) * (len(ys) - 1)
+            or (xs[0], ys[0], xs[-1], ys[-1]) != tables[0].bbox
+            or set(cells) != {(x, y, z, d) for x, z in zip(xs, xs[1:]) for y, d in zip(ys, ys[1:])}):
+        return set()
+
+    if w >= ys[1] or not any(x < a < b < z for x, z in zip(xs, xs[1:])):
+        return set()
+
+    return {first.id}
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -1860,12 +2005,25 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                         remaining_edges.remove(edge)
                         changed = True
 
+            if len(outline_ids) == len(line_ids) == 2 and page.number not in diagram_failures:
+                selected = _twin_titles(component, page, source, hints, tuple(lines))
+
+                if selected:
+                    for index, line_id, hint in component:
+                        if (index, line_id) not in selected:
+                            hints.remove(hint)
+
+                    continue
+
             # 함께 연결된 모든 번호 제목을 확인한 다음 공유되는 셀·본문 단서만 제외한다.
             if len(line_ids) > len(outline_ids):
                 anchors = _numbered_titles(component, source, hints, page, tuple(horizontal), heading_pattern, caption_pattern)
 
                 if not anchors:
                     anchors = _plain_table_title(component, source, hints, page, tuple(horizontal))
+
+                if not anchors and page.number not in diagram_failures:
+                    anchors = _image_table_title(component, page, source, hints, tuple(lines))
 
                 others = [line for line in horizontal if line.id in line_ids and line.id not in anchors]
 
