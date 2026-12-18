@@ -247,6 +247,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 181 `spec_parser.structure.compose._linked_names` | 함수 | 일반 부호 사이의 고정폭 이름, 별표 또는 소유격이 붙은 이름을 주변 본문에서 구별한다. | [181-_linked_names/design.md](181-_linked_names/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 182 `spec_parser.structure.compose._numbered_indent` | 함수 | 고정폭 이름이 있는 문장에서 숫자 순번 뒤의 실제 내어쓰기 간격을 확인한다. | [182-_numbered_indent/design.md](182-_numbered_indent/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 183 `spec_parser.structure.compose._emphasized_input` | 함수 | 본문과 고정폭 식별자가 섞인 행에서 매개변수나 입력 이름 하나의 굵은 서식을 확인한다. | [183-_emphasized_input/design.md](183-_emphasized_input/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 184 `spec_parser.structure.compose._repeated_headers` | 함수 | 쪽을 넘는 표에서 세로 병합 칸이 끝나는 경계까지 두 머리글을 대조해 제거할 반복 행 수를 구한다. | [184-_repeated_headers/design.md](184-_repeated_headers/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -1586,6 +1586,57 @@ def _cell_note(lines: tuple[Line, ...], heading: str, page: LayoutPage, box: Box
                        and note.match(line.text.strip()) for line in page.lines) else None
 
 
+def _repeated_headers(left: TableContent, right: TableContent) -> int:
+    """두 머리글을 대조하고 세로 병합 칸을 자르지 않는 반복 행 수를 구한다."""
+    initial = len(left.header_rows) or 1
+    limit = min(left.rows, right.rows)
+
+    if (left.columns != right.columns or initial > limit
+            or left.header_rows != tuple(range(len(left.header_rows)))):
+        return 0
+
+    count = initial
+    row = 0
+
+    while row < count:
+        before = sorted((c for c in left.cells if c.row == row), key=lambda c: c.column)
+        after = sorted((c for c in right.cells if c.row == row), key=lambda c: c.column)
+
+        if not before or len(before) != len(after):
+            return 0
+
+        for a, b in zip(before, after):
+            if ((a.column, a.colspan, a.rowspan) != (b.column, b.colspan, b.rowspan)
+                    or a.nested_table_ids or b.nested_table_ids or a.value_state != b.value_state
+                    or a.value_state == "unread" or a.text is None or b.text is None):
+                return 0
+
+            if " ".join(unicodedata.normalize("NFC", a.text).split()) != (
+                " ".join(unicodedata.normalize("NFC", b.text).split())
+            ):
+                return 0
+
+            count = max(count, row + a.rowspan)
+
+        if count > limit:
+            return 0
+
+        row += 1
+
+    # 추정한 행보다 더 제거할 때는 양쪽에 열 묶음과 그 아래 열 이름, 뒤따르는 데이터가 필요하다.
+    if count > initial:
+        groups = [c for c in left.cells if c.row < initial and c.colspan > 1]
+
+        if (count == limit or not left.header_rows or left.header_rows != right.header_rows
+                or any(not (c.text or "").strip() for c in left.cells if c.row < count)
+                or any(not any(p.column <= c.column and c.column + c.colspan <= p.column + p.colspan
+                               and p.row + p.rowspan <= c.row and p.colspan > c.colspan for p in groups)
+                       for c in left.cells if initial <= c.row < count)):
+            return 0
+
+    return count
+
+
 def _closed_row_continues(
     table: TableContent, last: list[Cell], first: list[Cell],
 ) -> bool:
@@ -10134,19 +10185,9 @@ def compose_document(
             boundary_position = left_box[3] >= .8 * left_page.height and right_box[1] <= .2 * right_page.height
             merge_allowed = merge_allowed and not any(geometry.get("unknown") or geometry.get("caption_ambiguous")
                                                        for geometry in (left_geometry, right_geometry))
-            header_count = len(left_table.header_rows) if left_table.header_rows else 1
-            repeated = header_count <= right_table.rows
-
-            for row in range(header_count):
-                left_row = sorted((cell for cell in left_table.cells if cell.row == row), key=lambda cell: cell.column)
-                right_row = sorted((cell for cell in right_table.cells if cell.row == row), key=lambda cell: cell.column)
-                left_values = [(cell.column, cell.rowspan, cell.colspan, None if cell.text is None else
-                                " ".join(unicodedata.normalize("NFC", cell.text).split()), bool(cell.nested_table_ids)) for cell in left_row]
-                right_values = [(cell.column, cell.rowspan, cell.colspan, None if cell.text is None else
-                                 " ".join(unicodedata.normalize("NFC", cell.text).split()), bool(cell.nested_table_ids)) for cell in right_row]
-                repeated = repeated and bool(left_row) and left_values == right_values
-
-            remove_rows = header_count if repeated else 0
+            header_count = _repeated_headers(left_table, right_table)
+            repeated = header_count > 0
+            remove_rows = header_count
             last_cells = sorted((cell for cell in left_table.cells if cell.row == left_table.rows - 1), key=lambda cell: cell.column)
             first_cells = sorted((cell for cell in right_table.cells if cell.row == remove_rows), key=lambda cell: cell.column)
             closed = []
@@ -10167,6 +10208,8 @@ def compose_document(
 
             open_row = not any(closed) and bool(last_cells) and bool(first_cells)
             open_row = open_row and all(cell.rowspan == 1 for cell in last_cells + first_cells)
+            open_row = open_row and all(sum(c.colspan for c in cells) == left_table.columns
+                                        for cells in (last_cells, first_cells))
             open_row = open_row and [(cell.column, cell.colspan) for cell in last_cells] == [(cell.column, cell.colspan) for cell in first_cells]
             keys = []
             normalized_captions = []
@@ -10237,7 +10280,7 @@ def compose_document(
                     if cell.row < remove_rows:
                         extra_fragments.extend(replace(fragment, role="repeated_header") for fragment in cell.fragments)
 
-                if repeated and not left_table.header_rows:
+                if remove_rows > len(left_table.header_rows):
                     draft_issues.append(("TABLE_HEADER_CONFIRM", pair_fragments, snapshots, ()))
 
                 if open_row:
@@ -10269,7 +10312,7 @@ def compose_document(
                 cells.extend(replace(cell, row=cell.row + row_offset) for cell in right_table.cells
                              if cell.row >= remove_rows + int(open_row))
                 merged_content = TableContent(left_table.rows + right_table.rows - remove_rows - int(open_row), left_table.columns,
-                                              left_table.header_rows or ((0,) if repeated else ()),
+                                              tuple(range(remove_rows)) if repeated else left_table.header_rows,
                                               tuple(sorted(cells, key=lambda cell: (cell.row, cell.column))))
                 merged_fragments = left.fragments + tuple(replace(fragment, role="evidence") if fragment.role == "caption" else fragment
                                                          for fragment in right.fragments) + tuple(extra_fragments)
