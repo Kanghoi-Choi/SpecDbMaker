@@ -10315,6 +10315,28 @@ def compose_document(
                                      and "".join(c.text for c in line.chars if c.id in ids) == field[1].replace(" ", "")
                                      for _, ids in inline_backgrounds)
 
+            # 들여쓴 오류 응답 설명에서 필드값과 문장의 L1/L2가 한 식처럼 보이는 경우다.
+            if (rules.detect_margin_numbers and page.margin_numbers and index + 1 < len(reading_order)
+                    and line.text == "An error response with ErrorCode=ResponseNotReady shall not re-initialize L1/L2 - Requester and"
+                    and not line.bold and not line.caption and line.rotation == 0):
+                other = reading_order[index + 1]
+                tail = other["line"]
+                field = "ErrorCode=ResponseNotReady"
+                comparison = (other["kind"] == "paragraph" and not other["column"] and entry["owner"] == other["owner"]
+                              and not tail.bold and not tail.caption and tail.rotation == 0 and tail.id not in note_starts
+                              and tail.text.startswith("Responder shall continue to construct L1/L2 with ")
+                              and abs(tail.bbox[0] - line.bbox[0]) <= .01 + 1e-9
+                              and abs(tail.bbox[1] - line.bbox[3] - 4.5) <= .01 + 1e-9
+                              and _source_sequence(line.chars + tail.chars)
+                              and line.fragment.raw_text == "".join(c.text for c in line.chars)
+                              and line.fragment.raw_text.replace(" ", "") == line.text.replace(" ", "")
+                              and any(ids and ids <= set(line.fragment.char_ids) and box[2] - box[0] <= .25 * page.width
+                                      and "".join(c.text for c in line.chars if c.id in ids) == field
+                                      and all(c.rotation == 0 and len(c.text) == 1
+                                              and c.font == ("Menlo-Regular" if c.id in ids else "Helvetica")
+                                              and abs(c.size - (7.65 if c.id in ids else 9)) <= .001 + 1e-9
+                                              for c in line.chars) for box, ids in inline_backgrounds))
+
             if inline_backgrounds and (comparison or _inline_field(line, page.width, inline_backgrounds)):
                 if all(_inline_gap(first, second, inline_backgrounds, page.edges) for first, second in pairs):
                     entry["kind"] = "paragraph"

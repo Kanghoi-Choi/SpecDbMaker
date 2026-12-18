@@ -2258,17 +2258,21 @@ def _offset_marker(line: Line, letter: Char, start: int, visible: dict[str, Char
     font = letter.font
 
     if not native:
-        return font in ("ArialMT", "Arial-ItalicMT")
+        return font in ("ArialMT", "Arial-ItalicMT", "Helvetica", "Menlo-Regular", "DejaVuSansMono")
 
     if native[0].text == "◦":
         mark = native[:1]
-        shift = .863 if font == "SegoeUI" else .257
+        shift = .863 if font in ("SegoeUI", "DejaVuSansMono") else .257
+
+        if font == "Helvetica":
+            shift = -.433
+
         face = "ArialMT"
         gap = 10.047
-    elif (font == "ArialMT" and len(native) >= 2
+    elif (font in ("ArialMT", "Helvetica") and len(native) >= 2
           and native[0].text in ("1", "2") and native[1].text == "."):
         mark = native[:2]
-        shift = .257
+        shift = -.271 if font == "Helvetica" else .257
         face = font
         gap = 5.731
     else:
@@ -2290,7 +2294,7 @@ def _offset_number(line: Line, page: Page, visible: dict[str, Char]) -> Line | N
     """목록의 Arial 계열 여백 숫자를 뒤따르는 글꼴의 기준선과 실제 표식에서 찾는다."""
 
     if (line.rotation != 0 or line.bold or line.caption or page.failed or line.fragment.page != page.number
-            or not .15 * page.width - 1e-9 <= line.bbox[0] <= .2 * page.width + 1e-9
+            or not .12 * page.width - 1e-9 <= line.bbox[0] <= .2 * page.width + 1e-9
             or len(line.chars) < 3 or not re.match(r"[1-9][0-9]{2}", line.fragment.raw_text)):
         return None
 
@@ -2306,22 +2310,62 @@ def _offset_number(line: Line, page: Page, visible: dict[str, Char]) -> Line | N
 
     start = int(digits[0].id.split(":c")[1])
     letter = visible.get(f"p{page.number}:c{start + 3}")
-    shifts = {"ArialMT": .257, "Arial-ItalicMT": .257, "SegoeUI": 1.214, "Consolas": 1.674}
+    shifts = {"ArialMT": .257, "Arial-ItalicMT": .257, "SegoeUI": 1.214, "Consolas": 1.674,
+              "Helvetica": -.271, "Menlo-Regular": .816, "DejaVuSansMono": 2.112}
 
     if not letter or not re.fullmatch(r"[A-Za-z]", letter.text) or letter.font not in shifts:
         return None
 
-    fixed = letter.font == "Consolas"
+    tall = letter.font in ("Menlo-Regular", "DejaVuSansMono")
+    fixed = tall or letter.font == "Consolas"
+
+    if line.bbox[0] < .15 * page.width - 1e-9 and letter.font not in ("Helvetica", "Menlo-Regular"):
+        return None
+
     eps = .01 + 1e-9
 
     if (abs(letter.size - (7.65 if fixed else 9)) > eps
             or abs(letter.bbox[0] - digits[-1].bbox[2] - (24.297 if fixed else 21.237)) > eps
             or abs(letter.bbox[1] - digits[0].bbox[1] - shifts[letter.font]) > eps
-            or not _offset_marker(line, letter, start, visible)
-            or any(_number_barrier(e, digits[-1], letter, page.edges) for e in page.edges)):
+            or not _offset_marker(line, letter, start, visible)):
+        return None
+
+    if tall:
+        if not _offset_frame(digits[-1], letter, page.edges):
+            return None
+    elif any(_number_barrier(e, digits[-1], letter, page.edges) for e in page.edges):
         return None
 
     return parts[0]
+
+
+def _offset_frame(digit: Char, letter: Char, edges: tuple[Edge, ...]) -> bool:
+    """여백 숫자 다음의 높은 코드 배경 여덟 획과 숫자 쪽의 빈 간격을 대조한다."""
+    start, top, end, bottom = letter.bbox
+    size = letter.size
+    x, y, w = start - .4 * size, top - .36325 * size, bottom + .20085 * size
+    radius = 2.25
+    eps = .002 + 1e-9
+    upper = [e for e in edges if e.orientation == "h" and abs(e.bbox[0] - x - radius) <= eps
+             and abs(e.bbox[1] - y) <= eps and e.bbox[2] > end]
+
+    if len(upper) != 1 or not digit.bbox[2] < x or w - y <= 2 * radius:
+        return False
+
+    z = upper[0].bbox[2] + radius
+    local = [e for e in edges for a, b, c, d in (e.bbox,)
+             if digit.bbox[2] < c and a <= z + eps and y - eps <= d and b <= w + eps]
+
+    if len(local) != 8:
+        return False
+
+    parts = [("h", (x + radius, v, z - radius, v)) for v in (y, w)]
+    parts.extend(("v", (u, y + radius, u, w - radius)) for u in (x, z))
+    parts.extend(("other", (u, v, u + radius, v + radius))
+                 for u in (x, z - radius) for v in (y, w - radius))
+
+    return all(any(e.orientation == direction and all(abs(a - b) <= eps for a, b in zip(e.bbox, area))
+                   for e in local) for direction, area in parts)
 
 
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
