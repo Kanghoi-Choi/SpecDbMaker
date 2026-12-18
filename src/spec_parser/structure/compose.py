@@ -1960,11 +1960,20 @@ def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]], in_cell
         opening = (mark is a and 0 <= delta <= tolerance + 1e-9
                    and abs(b.bbox[0] - owned[b.id][0] - .4 * b.size) <= .001 + 1e-9)
 
-        if ((abs(delta) <= .001 + 1e-9 or opening) and re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", code.font)
-                and re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", mark.font)
+        regular = (re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", code.font)
+                   and re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI", mark.font))
+        box = owned[code.id]
+        tall = (re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-(?:Regular|Bold)|DejaVuSansMono(?:-Bold)?)", code.font)
+                and re.fullmatch(r"(?:[A-Z]{6}\+)?(?:SegoeUI|ArialMT|Helvetica)", mark.font)
+                and abs(code.size - .85 * mark.size) <= .001 + 1e-9
+                and 1.55 * code.size + 1e-9 < box[3] - box[1] < 1.58 * code.size - 1e-9)
+        eps = 1e-9 if tall else 0
+
+        if ((regular and (abs(delta) <= .001 + 1e-9 or opening) or tall and abs(delta) <= .001 + 1e-9)
                 and a.rotation == b.rotation == 0 and .75 * mark.size <= code.size <= .95 * mark.size
-                and 0 < b.bbox[0] - a.bbox[2] <= .45 * mark.size
-                and mark.bbox[1] <= code.bbox[1] < code.bbox[3] <= mark.bbox[3] and _source_sequence((a, b))):
+                and eps < b.bbox[0] - a.bbox[2] <= .45 * mark.size + eps
+                and mark.bbox[1] - eps <= code.bbox[1] < code.bbox[3] <= mark.bbox[3] + eps
+                and _source_sequence((a, b))):
             cuts.add(mapping.start)
 
     if not cuts:
@@ -8092,7 +8101,7 @@ def compose_document(
                 if containing_cells:
                     corner_edges.update(item.bbox for item in small_corners)
 
-                    if all(re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", char.font) for char in native):
+                    if not close or all(re.fullmatch(r"(?:[A-Z]{6}\+)?Consolas", char.font) for char in native):
                         cell_backgrounds.append((box, {char.id for char in native}))
 
                     continue
@@ -8215,6 +8224,12 @@ def compose_document(
                     regions.remove(child)
 
                 corner_edges.update(corners)
+
+                for area in frames:
+                    ids = {c.id for c in source_chars if c.text.strip()
+                           and area[0] <= (c.bbox[0] + c.bbox[2]) / 2 <= area[2]
+                           and area[1] <= (c.bbox[1] + c.bbox[3]) / 2 <= area[3]}
+                    cell_backgrounds.append((area, ids))
 
         drawing_edges = []
 
