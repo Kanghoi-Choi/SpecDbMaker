@@ -170,6 +170,139 @@ def _title_wrap(
     return bool(ordinary) and all(g.font == ordinary[0].font and abs(g.size - ordinary[0].size) <= .5 for g in ordinary)
 
 
+def _neighbor_text(
+    edge: Char, previous: bool, page: Page, lines: tuple[Line, ...], protected_ids: set[str],
+) -> tuple[Char, ...]:
+    """원문 번호가 바로 이어지는 보호되지 않은 이웃 행을 찾는다."""
+    match = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", edge.id)
+
+    if not match:
+        return ()
+
+    target = int(match[1]) + (-1 if previous else 1)
+    key = f"p{page.number}:c{target}"
+    adjacent = [part for part in lines if any(c.id == key for c in part.chars)]
+
+    if len(adjacent) != 1 or adjacent[0].id in protected_ids:
+        return ()
+
+    row = _prose_row(adjacent[0], page, lines, protected_ids)
+
+    return row if row and row[-1 if previous else 0].id == key else ()
+
+
+def _prose_subject(
+    name: tuple[Char, ...], row: tuple[Char, ...], other: tuple[Char, ...], page: Page,
+) -> bool:
+    """이전 문단과 떨어져 시작하는 주어 뒤의 온전한 서술문을 확인한다."""
+
+    if not name or not other or row[:len(name)] != name or len(row) <= len(name):
+        return False
+
+    first = row[len(name)]
+    left, right = row[0].bbox[0], row[-1].bbox[2]
+    distance = other[0].matrix[5] - row[0].matrix[5]
+    scale = median(c.size for c in row)
+
+    if (abs(other[0].bbox[0] - left) > .5 or right - left < .6 * page.width
+            or other[-1].bbox[2] - left >= .5 * page.width or not 1.5 * scale - 1e-9 <= distance <= 2.25 * scale + 1e-9
+            or first.font != other[-1].font or re.search(r"courier|mono|consolas", first.font, re.I)):
+        return False
+
+    previous = "".join(c.text for c in other).rstrip()
+    prose = "".join(c.text for c in row[len(name):])
+
+    if (not re.search(r"[a-z][.?!]$", previous) or any(c.font != first.font for c in row[len(name):])
+            or not re.match(r" (?:is|are|has|have|shall|must|may|can)(?: [a-z]+){4,}[.?!](?: |$)", prose)):
+        return False
+
+    top = min(c.bbox[1] for c in row)
+    bottom = max(c.bbox[3] for c in other)
+
+    return (bottom < top and not any(e.orientation == "h" and e.bbox[0] < right and left < e.bbox[2]
+                                     and bottom <= e.bbox[1] <= top for e in page.edges)
+            and not any(b < top and bottom < d and a < right and left < z
+                        for obj in (*page.tables, *page.images) for a, b, z, d in (obj.bbox,)))
+
+
+def _prose_symbol(chars: tuple[Char, ...], start: int, end: int) -> bool:
+    """문장 속 이름에 바로 붙은 문장 부호나 비교·덧셈의 짧은 표기를 확인한다."""
+
+    if not 0 < start < end < len(chars) or chars[start - 1].text != " ":
+        return False
+
+    left, right = chars[start - 1], chars[end]
+
+    if left.font != right.font or re.search(r"courier|mono|consolas", left.font, re.I):
+        return False
+
+    visible = "".join(" " if re.search(r"courier|mono|consolas", c.font, re.I) else c.text for c in chars)
+    prefix, suffix = visible[:start], visible[end:]
+
+    if not re.search(r"\b[A-Za-z]+ $", prefix) or len(re.findall(r"[A-Za-z]{2,}", prefix)) < 3:
+        return False
+
+    if right.text == ".":
+        return not "".join(c.text for c in chars[end + 1:]).strip() and len(prefix.split()) >= 5
+
+    match = re.match(r"(?:,|=(?:True|False)|\+[0-9]{1,4}) [a-z]{2,}\b", suffix)
+
+    if not match or len(re.findall(r"[A-Za-z]{2,}", suffix)) < 2:
+        return False
+
+    return all(c.font == right.font for c in chars[end:end + match.end()] if not c.text.isspace())
+
+
+def _prose_list(
+    row: tuple[Char, ...], start: int, end: int, page: Page, lines: tuple[Line, ...], protected_ids: set[str],
+) -> bool:
+    """두 행에 걸친 괄호 안에서 같은 글꼴로 열거한 이름을 확인한다."""
+
+    if not 0 < start < end < len(row):
+        return False
+
+    text = "".join(c.text for c in row)
+    opening = text[:start].endswith(" (") and text[end:] == ", "
+
+    if not opening and not (text[:start].endswith(", and ") and text[end:].startswith(") ")):
+        return False
+
+    other = _neighbor_text(row[-1] if opening else row[0], not opening, page, lines, protected_ids)
+    upper, lower = (row, other) if opening else (other, row)
+
+    if not _title_wrap(upper, lower, page):
+        return False
+
+    chars = upper + lower
+    source = "".join(c.text for c in chars)
+    name = r"[A-Za-z_][A-Za-z0-9_]+"
+    match = re.fullmatch(rf"([^()]+) \(({name}), ((?:{name}, )+)and ({name})\) ([a-z]{{2,}} .+)", source)
+
+    ordinary = upper[0].font
+
+    if not match or match.end(2) + 2 != len(upper) or re.search(r"courier|mono|consolas", ordinary, re.I):
+        return False
+
+    for group, minimum in ((1, 3), (5, 2)):
+        words = re.compile(r"\b[A-Za-z]{2,}\b").finditer(source, *match.span(group))
+
+        if sum(all(c.font == ordinary for c in chars[m.start():m.end()]) for m in words) < minimum:
+            return False
+
+    x = 0 if opening else len(upper)
+
+    if match.span(2 if opening else 4) != (start + x, end + x):
+        return False
+
+    font = row[start].font
+    spans = {idx for n in re.finditer(name, match[3]) for idx in range(match.start(3) + n.start(), match.start(3) + n.end())}
+    spans.update(range(*match.span(2)))
+    spans.update(range(*match.span(4)))
+
+    return (font != ordinary and all(chars[i].font == (font if i in spans else ordinary)
+                                     for i in range(match.start(2) - 2, source.index(" ", match.start(5)))))
+
+
 def _wrapped_title(
     line: Line, row: tuple[Char, ...], page: Page, lines: tuple[Line, ...], protected_ids: set[str],
 ) -> bool:
@@ -193,19 +326,7 @@ def _wrapped_title(
 
         edge = row[-1]
 
-    match = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", edge.id)
-
-    if not match:
-        return False
-
-    target = int(match[1]) + (-1 if leading else 1)
-    key = f"p{page.number}:c{target}"
-    adjacent = [part for part in lines if any(c.id == key for c in part.chars)]
-
-    if len(adjacent) != 1 or adjacent[0].id in protected_ids:
-        return False
-
-    other = _prose_row(adjacent[0], page, lines, protected_ids)
+    other = _neighbor_text(edge, leading, page, lines, protected_ids)
     upper, lower = (other, row) if leading else (row, other)
 
     if not _title_wrap(upper, lower, page):
@@ -279,7 +400,18 @@ def _prose_title(
         return _spaced_name(line, chars, start)
 
     if start == 0 or not text[end:].strip():
-        return _wrapped_title(line, chars, page, lines, protected_ids)
+        if _wrapped_title(line, chars, page, lines, protected_ids):
+            return True
+
+        if start:
+            return False
+
+        previous = _neighbor_text(chars[0], True, page, lines, protected_ids)
+
+        return _prose_subject(line.chars, chars, previous, page)
+
+    if _prose_symbol(chars, start, end) or _prose_list(chars, start, end, page, lines, protected_ids):
+        return True
 
     fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.I)) for c in chars]
     prose = "".join(" " if mono else c.text for c, mono in zip(chars, fixed))

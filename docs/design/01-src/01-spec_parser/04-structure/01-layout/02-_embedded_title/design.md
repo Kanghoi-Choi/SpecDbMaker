@@ -75,8 +75,8 @@ def _embedded_title(
 | [../../../01-types/design.md](../../../01-types/design.md) | 표·셀·이미지·줄·문자 좌표 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../05-text/03-inline_neighbors/design.md](../../05-text/03-inline_neighbors/design.md) | 식별자의 양쪽 공백을 포함하는 본문 줄 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../05-text/03-inline_neighbors/design.md](../../05-text/03-inline_neighbors/design.md) | 실제 문장 안의 식별자 판정 | 구현·개별 검증 | 연결 검증 전 |
-| [../17-_prose_title/design.md](../17-_prose_title/design.md) | 식별자가 여럿이거나 양쪽 맞춤인 본문 중간에서 제목과 같은 이름을 구별한다. | 계약·선언 | 호출부 작성 전 |
-| [../17-_prose_title/design.md](../17-_prose_title/design.md) | 식별자가 여럿이거나 양쪽 맞춤인 본문 중간에서 제목과 같은 이름을 구별한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../17-_prose_title/design.md](../17-_prose_title/design.md) | 한 행이나 두 행의 본문에서 제목과 같은 이름의 문맥을 대조한다. | 계약·선언 | 호출부 작성 전 |
+| [../17-_prose_title/design.md](../17-_prose_title/design.md) | 한 행이나 두 행의 본문에서 제목과 같은 이름의 문맥을 대조한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../20-_padded_cell_name/design.md](../20-_padded_cell_name/design.md) | 셀 이름 뒤의 공백만 같은 행 오른쪽 빈칸에 놓였는지 확인한다. | 계약·선언 | 호출부 작성 전 |
 | [../20-_padded_cell_name/design.md](../20-_padded_cell_name/design.md) | 셀 이름 뒤의 공백만 같은 행 오른쪽 빈칸에 놓였는지 확인한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
