@@ -964,6 +964,45 @@ def _word_spacing(chars: tuple[Char, ...], space: Char) -> bool:
                     and abs(b.bbox[0] - a.bbox[2] - gap) <= .13 + 1e-9 for a, b in zip(chars, chars[1:])) >= 6)
 
 
+def _numbered_indent(chars: tuple[Char, ...]) -> bool:
+    """번호와 본문 사이의 내어쓰기를 고정폭 이름 앞뒤의 단어 간격과 구별한다."""
+
+    if len(chars) < 6 or not re.match(r"[1-9][.)] [A-Z][a-z]", "".join(c.text for c in chars[:5])):
+        return False
+
+    first = chars[0]
+    indent = chars[3].bbox[0] - first.bbox[0]
+    gap = chars[3].bbox[0] - chars[2].bbox[2]
+    eps = 1e-9
+
+    if (abs(indent - 18) > .5 + eps or not 1.5 * first.size - eps <= indent <= 2 * first.size + eps
+            or not .5 * first.size - eps <= gap <= .8 * first.size + eps or not _source_sequence(chars)
+            or any(c.rotation != 0 or len(c.text) != 1 or abs(c.matrix[5] - first.matrix[5]) > .05 + 1e-9
+                   for c in chars)):
+        return False
+
+    fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.I)) for c in chars]
+
+    if any(fixed[:5]) or any(not mono and (c.font != first.font or abs(c.size - first.size) > .5)
+                             for c, mono in zip(chars, fixed)):
+        return False
+
+    prose = "".join(" " if mono else c.text for c, mono in zip(chars, fixed))
+    words = re.findall(r"\b[A-Za-z]{2,}\b", prose.lower())
+    terms = "".join(c.text if mono else " " for c, mono in zip(chars, fixed))
+    names = list(re.finditer(r"\S+", terms))
+
+    if (not names or len(words) < 6 or len(set(words) & {"if", "the", "of", "is", "on", "and", "to", "by"}) < 2):
+        return False
+
+    text = "".join(c.text for c in chars)
+
+    return all(re.fullmatch(r"[A-Z][A-Za-z0-9_]+", m[0])
+               and re.search(r"[A-Za-z] $", text[:m.start()])
+               and (m.end() == len(text) or text[m.end()] in " ,.")
+               for m in names)
+
+
 def _identifier_spacing(chars: tuple[Char, ...]) -> bool:
     """공백이 실제 단 경계를 가리지 않는지, 넓은 단어 간격이 반복되는지 대조한다."""
 
@@ -976,7 +1015,7 @@ def _identifier_spacing(chars: tuple[Char, ...]) -> bool:
     enumerated = (len(chars) >= 4 and chars[0].text.isascii() and chars[0].text.isalpha()
                   and chars[1].text in (".", ")") and chars[2].text.isspace() and not chars[3].text.isspace())
     tab, spaces = _hex_spacing(chars)
-    enumerated = enumerated or tab
+    enumerated = enumerated or tab or _numbered_indent(chars)
     gaps = [(a, b, b.bbox[0] - a.bbox[2]) for i, (a, b) in enumerate(zip(chars, chars[1:]))
             if a.text.isspace() and not b.text.isspace() and not (i == 1 and chars[0].text in "•◦▪")
             and not (i == 2 and enumerated)]
