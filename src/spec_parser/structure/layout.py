@@ -1209,6 +1209,54 @@ def _numbered_titles(
     return anchors
 
 
+def _table_caption_title(anchor: Line, label: Line, page: Page, lines: tuple[Line, ...]) -> bool:
+    """본문에서 같은 이름으로 참조한 표의 이름과 실제 번호 제목을 구분한다."""
+
+    if (page.failed or anchor.rotation != 0 or not anchor.bold or not label.bold or label.rotation != 0
+            or not anchor.chars or not label.chars
+            or not label.text.strip() or label.size <= 0 or label.text != label.fragment.raw_text
+            or anchor.bbox[3] >= label.bbox[1] or abs(anchor.bbox[0] - label.bbox[0]) > .5
+            or not 1.25 * label.size <= anchor.size <= 2 * label.size):
+        return False
+
+    font = anchor.chars[0].font
+
+    if any(c.font != font or c.rotation != 0 or abs(c.size - line.size) > .1
+           for line in (anchor, label) for c in line.chars if not c.text.isspace()):
+        return False
+
+    start, top, end, bottom = label.bbox
+    tables = [t for t in page.tables if abs(t.bbox[0] - start) <= 2 and end < t.bbox[2]
+              and 0 < t.bbox[1] - bottom <= 1.5 * label.size + 1e-9]
+
+    if len(tables) != 1:
+        return False
+
+    cells = {cell for cell in tables[0].cells if cell}
+    x, y, z, w = tables[0].bbox
+    xs = sorted({p for cell in cells for p in cell[::2]})
+    ys = sorted({p for cell in cells for p in cell[1::2]})
+
+    if (len(xs) < 3 or len(ys) < 3 or (xs[0], ys[0], xs[-1], ys[-1]) != (x, y, z, w)
+            or len(cells) != len(tables[0].cells) or len(cells) != (len(xs) - 1) * (len(ys) - 1)
+            or any((a, c, b, d) not in cells for a, b in zip(xs, xs[1:]) for c, d in zip(ys, ys[1:]))
+            or any(min(x, start) < b and a < z and top < d and c < y - .5
+                   for edge in page.edges for a, c, b, d in (edge.bbox,))
+            or any(min(x, start) < b and a < z and top < d and c < y for obj in (*page.tables, *page.images)
+                   for a, c, b, d in (obj.bbox,))
+            or any(line is not label and top < line.bbox[3] and line.bbox[1] < y and line.text.strip()
+                   for line in lines)):
+        return False
+
+    # 표 이름을 그대로 사용한 설명이 두 제목 사이에 있어야 한다.
+    name = " ".join(unicodedata.normalize("NFC", label.text).split())
+    refs = [line for line in lines if line.rotation == 0 and not line.bold
+            and anchor.bbox[3] < line.bbox[1] < line.bbox[3] < top and abs(line.bbox[0] - start) <= .5
+            and " ".join(unicodedata.normalize("NFC", line.text).split()).startswith(f"The {name} table ")]
+
+    return len(refs) == 1
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -1735,7 +1783,17 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
                 others = [line for line in horizontal if line.id in line_ids and line.id not in anchors]
 
-                if anchors and all(_embedded_title(other, page, tuple(lines), protected) for other in others):
+                embedded = bool(anchors) and all(_embedded_title(other, page, tuple(lines), protected) for other in others)
+
+                if (not embedded and len(anchors) == len(others) == 1 and page.number not in diagram_failures
+                        and rules.allow_unnumbered_caption):
+                    anchor = next(line for line in horizontal if line.id in anchors)
+                    label = others[0]
+                    marked = {h.line_id for h in hints}
+                    between = any(p.id in marked and anchor.bbox[1] < p.bbox[1] < label.bbox[1] for p in lines)
+                    embedded = not between and _table_caption_title(anchor, label, page, tuple(lines))
+
+                if embedded:
                     for _, line_id, hint in component:
                         if line_id not in anchors:
                             hints.remove(hint)

@@ -93,6 +93,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 30 `spec_parser.structure.layout._plain_number_line` | 함수 | 번호 뒤에 여백이 있고 같은 글꼴의 문장이 아래에서 시작하는 보통체 제목을 찾는다. | [30-_plain_number_line/design.md](30-_plain_number_line/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 31 `spec_parser.structure.layout._plain_title_family` | 함수 | 상위 제목과 같은 깊이의 정렬된 번호 제목 셋 이상을 대조한다. | [31-_plain_title_family/design.md](31-_plain_title_family/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 32 `spec_parser.structure.layout._plain_table_title` | 함수 | 반복된 보통체 번호 제목과 그 위의 표에만 놓인 이름을 구별한다. | [32-_plain_table_title/design.md](32-_plain_table_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 33 `spec_parser.structure.layout._table_caption_title` | 함수 | 굵은 번호 제목과 동명인 작은 표 제목을 본문의 참조 문장과 바로 아래 격자로 확인한다. | [33-_table_caption_title/design.md](33-_table_caption_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
