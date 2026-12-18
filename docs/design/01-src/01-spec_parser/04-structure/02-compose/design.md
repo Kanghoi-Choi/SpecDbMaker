@@ -263,6 +263,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 195 `spec_parser.structure.compose._transcript_frame` | 함수 | 서명·인증 목록의 굵은 코드 이름에서 낮은 배경과 실제 원문을 대조한다. | [195-_transcript_frame/design.md](195-_transcript_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 196 `spec_parser.structure.compose._measurement_line` | 함수 | 비트 범위와 한두 비교값이 있는 측정 설명 행의 원문과 코드 배경을 대조한다. | [196-_measurement_line/design.md](196-_measurement_line/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 197 `spec_parser.structure.compose._measurement_flow` | 함수 | 표 참조 뒤의 측정 조건과 필드부터 시작한 행, 다음 요청 문장이 이어지는지 판정한다. | [197-_measurement_flow/design.md](197-_measurement_flow/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 198 `spec_parser.structure.compose._folded_frame` | 함수 | 줄을 바꾼 코드의 반쪽 배경에서 곧은 세로 변과 둥근 모서리 두 개를 확인한다. | [198-_folded_frame/design.md](198-_folded_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 199 `spec_parser.structure.compose._folded_text` | 함수 | 두 줄로 나뉜 코드 조각의 글자 순서와 양끝 여백 및 자폭을 확인한다. | [199-_folded_text/design.md](199-_folded_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 200 `spec_parser.structure.compose._folded_boxes` | 함수 | 한 칸에서 줄바꿈된 연산식이나 메시지 이름의 두 배경을 함께 확인한다. | [200-_folded_boxes/design.md](200-_folded_boxes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

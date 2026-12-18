@@ -7378,6 +7378,21 @@ def _stacked_boxes(
 
     allowed = {e for frame in matched for e in frames[frame]}
 
+    # 하위 칸 밖에서 같은 상위 칸의 다른 필드가 외접 영역에 걸치는 경우다.
+    for frame, parts in frames.items():
+        a, b, c, d = frame
+
+        if (frame in matched or not (left < a < c < right and top < b < d < bottom)
+                or not (a < z and x < c and b < w and y < d)
+                or any(a < r and u < c and b < s and v < d for u, v, r, s in cells)):
+            continue
+
+        native = tuple(ch for ch in chars for u, v, r, s in (ch.bbox,)
+                       if a <= (u + r) / 2 <= c and b <= (v + s) / 2 <= d)
+
+        if _monospace_frame(frame, parts, native):
+            allowed.update(parts)
+
     for edge in edges:
         a, b, c, d = edge.bbox
 
@@ -7533,6 +7548,120 @@ def _measurement_flow(
     return (any(marked.chars[0].id in ids and abs(box[0] - normal.bbox[0]) <= .001 + 1e-9
                 for box, ids in backgrounds)
             and _inline_gap(previous, following, backgrounds, edges))
+
+
+def _folded_frame(cell: Box, edges: tuple[Edge, ...], opening: bool) -> tuple[Box, tuple[Edge, ...]] | None:
+    """한쪽만 둥근 배경에서 곧은 반대쪽 세로 변을 기준으로 나머지 다섯 획을 맞춘다."""
+    left, top, right, bottom = cell
+    radius = 2.25
+    eps = .001 + 1e-9
+    side = right if opening else left
+    upright = [e for e in edges if e.orientation == "v" and abs(e.bbox[0] - side) <= 1 + 1e-9
+               and abs(e.bbox[1] - top) <= 1 + 1e-9 and abs(e.bbox[3] - bottom) <= 1 + 1e-9]
+
+    if len(upright) != 1:
+        return None
+
+    anchor, y, _, w = upright[0].bbox
+    above = [e for e in edges if e.orientation == "h" and abs(e.bbox[1] - y) <= eps
+             and abs(e.bbox[2 if opening else 0] - anchor) <= eps]
+
+    if len(above) != 1 or w - y <= 2 * radius:
+        return None
+
+    a, _, b, _ = above[0].bbox
+    x, z = (a - radius, anchor) if opening else (anchor, b + radius)
+    u = x if opening else z - radius
+    post = x if opening else z
+    parts = tuple(e for e in edges for i, j, k, l in (e.bbox,)
+                  if i <= z + eps and x - eps <= k and j <= w + eps and y - eps <= l)
+
+    if (len(parts) != 6 or b - a <= radius or not x < z
+            or abs(x - left) > 1 + 1e-9 or abs(z - right) > 1 + 1e-9):
+        return None
+
+    expected = [("v", (anchor, y, anchor, w)), ("v", (post, y + radius, post, w - radius)),
+                ("h", (a, y, b, y)), ("h", (a, w, b, w)),
+                ("other", (u, y, u + radius, y + radius)), ("other", (u, w - radius, u + radius, w))]
+
+    if not all(any(e.orientation == kind and all(abs(i - j) <= eps for i, j in zip(e.bbox, box))
+                   for e in parts) for kind, box in expected):
+        return None
+
+    return (x, y, z, w), parts
+
+
+def _folded_text(box: Box, chars: tuple[Char, ...], opening: bool) -> tuple[Char, ...]:
+    """줄을 바꾼 코드의 첫 행은 왼쪽, 둘째 행은 오른쪽에만 패딩이 있는지 확인한다."""
+    x, y, z, w = box
+    group = tuple(sorted((c for c in chars for a, b, r, d in (c.bbox,)
+                          if x <= (a + r) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda c: c.bbox[0]))
+
+    if not group or not _source_sequence(group):
+        return ()
+
+    first = group[0]
+    size = first.size
+    eps = .001 + 1e-9
+    width = .602 * size
+    right = z - group[-1].bbox[2] - (0 if opening else .4 * size)
+
+    if (not 5 <= size <= 8 or first.text.isspace() or group[-1].text.isspace()
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", first.font)
+            or abs(first.bbox[0] - x - (.4 * size if opening else 0)) > eps
+            or abs(first.bbox[1] - y - .36325 * size) > .002 + 1e-9
+            or abs(w - first.bbox[3] - .20085 * size) > .002 + 1e-9 or not -eps <= right <= .005 * size + eps):
+        return ()
+
+    for index, c in enumerate(group):
+        a, b, r, d = c.bbox
+
+        if (c.rotation != 0 or c.font != first.font or len(c.text) != 1 or abs(c.size - size) > eps
+                or abs(r - a - width) > eps or abs(a - first.bbox[0] - index * width) > eps
+                or abs(b - first.bbox[1]) > eps or abs(d - first.bbox[3]) > eps):
+            return ()
+
+    return group
+
+
+def _folded_boxes(
+    cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> dict[Box, tuple[Edge, ...]]:
+    """한 코드가 첫 행의 쉼표나 대입 기호 뒤에서 줄을 바꿨는지 확인한다."""
+
+    if len(cells) != 2 or None in cells:
+        return {}
+
+    head, tail = sorted(cells, key=lambda cell: cell[1])
+
+    if abs(head[3] - tail[1]) > .001 + 1e-9 or abs(head[0] - tail[0]) > .001 + 1e-9:
+        return {}
+
+    first = _folded_frame(head, edges, True)
+    second = _folded_frame(tail, edges, False)
+
+    if not first or not second or abs(first[0][0] - second[0][0]) > .001 + 1e-9:
+        return {}
+
+    left = _folded_text(first[0], chars, True)
+    right = _folded_text(second[0], chars, False)
+
+    if (not left or not right or left[0].font != right[0].font or abs(left[0].size - right[0].size) > .001 + 1e-9
+            or not .15 * left[0].size + 1e-9 < second[0][1] - first[0][3] < .25 * left[0].size - 1e-9
+            or not _source_sequence(left + right)):
+        return {}
+
+    front, back = ("".join(c.text for c in group) for group in (left, right))
+
+    series = re.fullmatch(r"hash\(Concatenation\(([A-Z][A-Za-z0-9_]*)\[0\],", front)
+    message = re.fullmatch(r"[A-Z][0-9]+=\(([A-Z][A-Z0-9_]*),", front)
+
+    if not (series and re.fullmatch(rf"{series[1]}\[1\], \.\.\.(?:, {series[1]}\[n\])?\)\)", back)
+            or message and re.fullmatch(rf"{message[1]}_[A-Z]+\\[A-Z][A-Za-z]+\)", back)
+            or re.fullmatch(r"0x[0-9A-F]{2} =", front) and re.fullmatch(r"[A-Z]+(?:_[A-Z]+)+", back)):
+        return {}
+
+    return dict((first, second))
 
 
 def compose_document(
@@ -8553,7 +8682,7 @@ def compose_document(
                 if (not nested or any(x < c and a < z and y < d and b < w for a, b, c, d in protected)
                         or any(r["unknown"] or r["uncertain"] or len(r["candidates"]) != 1 or r.get("scripted")
                                or r["candidates"][0].get("bbox") != r["bbox"] or not (
-                                   x < r["bbox"][0] and y < r["bbox"][1] and r["bbox"][2] < z and r["bbox"][3] < w
+                                   x <= r["bbox"][0] and y < r["bbox"][1] and r["bbox"][2] < z and r["bbox"][3] < w
                                ) for r in nested)
                         or any(a < g and e < c and b < h and f < d
                                for i, child in enumerate(nested) for a, b, c, d in (child["bbox"],)
@@ -8562,6 +8691,14 @@ def compose_document(
                     continue
 
                 frames = _code_boxes(owner["bbox"], page.edges, source_chars)
+
+                for child in nested:
+                    folded = _folded_boxes(child["cells"], page.edges, source_chars)
+
+                    if folded and not any((x0 < r and a < x1 and y0 < s and b < y1) or not set(parts).isdisjoint(group)
+                                          for (x0, y0, x1, y1), parts in folded.items()
+                                          for (a, b, r, s), group in frames.items()):
+                        frames.update(folded)
 
                 if not frames or not all(_stacked_boxes(r["bbox"], r["cells"], owner["cells"],
                                                         frames, page.edges, source_chars) for r in nested):
