@@ -679,6 +679,89 @@ def _fixed_notation(chars: tuple[Char, ...], text: str, start: int, stop: int) -
     return True
 
 
+def _qualified_name(chars: tuple[Char, ...], text: str, start: int, stop: int) -> bool:
+    """본문의 한정 이름과 빗금으로 연결한 이름 쌍의 경계를 확인한다."""
+
+    if len(text) != len(chars) or not 0 <= start < stop <= len(chars):
+        return False
+
+    word = text[start:stop]
+    name = r"[A-Z][A-Za-z0-9_]+"
+    value = re.fullmatch(rf"{name}\.{name}(?:=(?:True|False|T|F))?", word)
+    pair = re.fullmatch(rf"{name}/{name}", word)
+
+    if not value and not pair:
+        return False
+
+    ordinary = "".join(" " if re.search(r"courier|mono|consolas", c.font, re.I) else c.text for c in chars)
+    before, after = text[:start], text[stop:]
+
+    if (len(re.findall(r"\b[A-Za-z]{2,}\b", ordinary)) < 4
+            or any(abs(c.matrix[5] - chars[0].matrix[5]) > .25 for c in chars)):
+        return False
+
+    if pair and before.endswith("("):
+        return (re.search(r"(?:^| )\($", before) is not None
+                and re.match(r"\) [a-z]{2,}\b", ordinary[stop:]) is not None and after.startswith(") "))
+
+    if before and (not before.endswith(" ") or not re.search(r"\b[A-Za-z]+ $", ordinary[:start])):
+        return False
+
+    if "=" in word:
+        return re.match(r",(?: +[a-z]{2,}\b| *$)", ordinary[stop:]) is not None and after.startswith(",")
+
+    if pair:
+        return re.match(r" [a-z]{2,}\b", ordinary[stop:]) is not None and after.startswith(" ")
+
+    return not after.strip() or re.match(r",? [a-z]{2,}\b", ordinary[stop:]) is not None and after[:1] in (" ", ",")
+
+
+def _hex_notation(chars: tuple[Char, ...], text: str, start: int, stop: int) -> bool:
+    """영문 본문에 놓인 두 묶음의 수치와 바이트 범위의 단어 경계를 확인한다."""
+
+    if len(text) != len(chars) or not 0 <= start < stop <= len(chars):
+        return False
+
+    word = text[start:stop]
+    part = r"[0-9a-fA-F]{4}"
+    byte = r"0[xX][0-9a-fA-F]{2}"
+    interval = re.fullmatch(rf"({byte})-({byte})", word)
+
+    if not interval and not re.fullmatch(rf"0[xX]{part}_{part}", word):
+        return False
+
+    if any(abs(c.matrix[5] - chars[0].matrix[5]) > .25 for c in chars):
+        return False
+
+    ordinary = "".join(" " if re.search(r"courier|mono|consolas", c.font, re.I) else c.text for c in chars)
+    before, after = ordinary[:start], ordinary[stop:]
+    words = re.findall(r"\b[A-Za-z]{2,}\b", ordinary)
+
+    if interval:
+        if int(interval[1], 16) >= int(interval[2], 16):
+            return False
+
+        if len(words) == 1:
+            return (re.fullmatch(r"[A-Z][a-z]{2,} ", before) is not None and text[:start] == before
+                    and re.fullmatch(r"\. *", after) is not None and text[stop:] == after)
+
+        return (len(words) >= 5 and text[:start].endswith(" ") and re.match(r",? ", text[stop:]) is not None
+                and re.search(r"(?:\b[A-Za-z]{2,}|,) $", before) is not None
+                and re.match(r"(?:, | [a-z]{2,}\b)", after) is not None)
+
+    if len(words) < 5:
+        return False
+
+    if start == 0:
+        return re.match(r", (?:and|or|but) [A-Za-z]", after) is not None and text[stop:].startswith(", ")
+
+    if text[start - 1] != " " or not re.search(r"\b[a-z]{2,} $", before):
+        return False
+
+    return (re.match(r"(?:\.(?: +[A-Z][a-z]+\b| *$)| [a-z]{2,}\b)", after) is not None
+            and text[stop:stop + 1] in (".", " "))
+
+
 def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
     """문자 번호와 실제 공백·구두점이 고정폭 단어의 가로 순서를 뒷받침하는지 확인한다."""
 
@@ -726,12 +809,55 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
 
         if start is not None and (index == len(chars) - 1 or not fixed[index + 1]):
             if (not _fixed_token(text, start, index + 1) and not _inline_literal(chars, text, start, index + 1)
-                    and not _fixed_notation(chars, text, start, index + 1)):
+                    and not _fixed_notation(chars, text, start, index + 1)
+                    and not _qualified_name(chars, text, start, index + 1)
+                    and not _hex_notation(chars, text, start, index + 1)):
                 return False
 
             start = None
 
     return True
+
+
+def _word_spacing(chars: tuple[Char, ...], space: Char) -> bool:
+    """고정폭 이름 옆 경계에서 되풀이되는 일반 단어 간격과 기준선을 대조한다."""
+
+    if (space.text != " " or len(chars) < 10 or not _source_sequence(chars)
+            or any(c.rotation != 0 or len(c.text) != 1 or abs(c.matrix[5] - space.matrix[5]) > .05 + 1e-9
+                   for c in chars)):
+        return False
+
+    positions = [i for i, c in enumerate(chars) if c is space]
+
+    if len(positions) != 1 or not 0 < positions[0] < len(chars) - 1:
+        return False
+
+    at = positions[0]
+    fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.I)) for c in chars]
+    text = "".join(c.text for c in chars)
+    ordinary = "".join(c.text if not mono else " " for c, mono in zip(chars, fixed))
+
+    if (len(re.findall(r"\b[A-Za-z]{2,}\b", ordinary)) < 7 or fixed[at - 1] == fixed[at + 1]
+            or not chars[at - 1].text.isalpha() or not chars[at + 1].text.isalpha()):
+        return False
+
+    if fixed[at - 1]:
+        word = re.search(r"(?:^| )([A-Z][A-Za-z0-9_]+(?:\.[A-Z][A-Za-z0-9_]+)?)$", text[:at])
+        body = chars[at + 1]
+        span = word.span(1) if word else None
+    else:
+        word = re.match(r"([A-Z][A-Za-z0-9_]+) ", text[at + 1:])
+        body = chars[at - 1]
+        span = (at + 1, at + 1 + word.end(1)) if word else None
+
+    if not span or not all(fixed[slice(*span)]):
+        return False
+
+    gap = chars[at + 1].bbox[0] - space.bbox[2]
+
+    return (gap > 1 and (fixed[at] or fixed[at - 1] and space.bbox[0] - chars[at - 1].bbox[2] >= -.125 - 1e-9)
+            and sum(a is not space and a.text == " " and b.text.isalpha() and a.font == b.font == body.font
+                    and abs(b.bbox[0] - a.bbox[2] - gap) <= .13 + 1e-9 for a, b in zip(chars, chars[1:])) >= 6)
 
 
 def _identifier_spacing(chars: tuple[Char, ...]) -> bool:
@@ -762,7 +888,7 @@ def _identifier_spacing(chars: tuple[Char, ...]) -> bool:
             if a.id not in spaces:
                 spaces.update(_enum_spaces(chars))
 
-            if a.id not in spaces or gap > .5 * min(a.size, b.size) + eps:
+            if (a.id not in spaces and not _word_spacing(chars, a)) or gap > .5 * min(a.size, b.size) + eps:
                 return False
 
             font = next((c.font for c in chars if c.text.isalpha()
@@ -784,7 +910,7 @@ def _identifier_spacing(chars: tuple[Char, ...]) -> bool:
         space, letter = (a, b) if a.text.isspace() else (b, a)
 
         if (space is not chars[-1] and not re.search(r"courier|mono|consolas", space.font, re.IGNORECASE)
-                and re.search(r"courier|mono|consolas", letter.font, re.IGNORECASE)):
+                and re.search(r"courier|mono|consolas", letter.font, re.IGNORECASE) and not _word_spacing(chars, space)):
             return False
 
     return True

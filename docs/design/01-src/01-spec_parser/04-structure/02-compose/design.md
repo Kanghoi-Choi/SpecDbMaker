@@ -240,6 +240,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 174 `spec_parser.structure.compose._numbered_anchor` | 함수 | 같은 기준선에서 큰 여백을 사이에 두고 분리된 절 번호와 제목을 한 원문 근거로 묶는다. | [174-_numbered_anchor/design.md](174-_numbered_anchor/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 175 `spec_parser.structure.compose._tiled_figure` | 함수 | 공통 캡션과 본문 참조 아래 나란히 맞닿은 두 이미지가 한 그림을 이루는 범위를 구한다. | [175-_tiled_figure/design.md](175-_tiled_figure/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 176 `spec_parser.structure.compose._contents_bookmark` | 함수 | 행 끝 쪽 번호가 있는 목차 북마크와 실제 본문 장 제목을 가리키는 북마크 한 쌍을 구별한다. | [176-_contents_bookmark/design.md](176-_contents_bookmark/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 177 `spec_parser.structure.compose._qualified_name` | 함수 | 일반 본문에서 마침표나 빗금으로 연결된 고정폭 이름과 논릿값의 문맥을 확인한다. | [177-_qualified_name/design.md](177-_qualified_name/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 178 `spec_parser.structure.compose._hex_notation` | 함수 | 일반 문장에서 밑줄로 이은 4자리씩의 16진수 또는 증가하는 바이트 범위가 하나의 값인지 확인한다. | [178-_hex_notation/design.md](178-_hex_notation/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 179 `spec_parser.structure.compose._word_spacing` | 함수 | 고정폭 이름 옆의 공백 한 칸이 반복되는 일반 단어 간격을 따르는지 확인한다. | [179-_word_spacing/design.md](179-_word_spacing/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
