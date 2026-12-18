@@ -68,13 +68,15 @@ def _queue_pairs(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> 
 | [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md) | 선의 방향과 범위 | 계약·선언 | 구현 착수 전 |
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 문자 번호와 연속성 확인 | 계약·선언 | 호출부 작성 전 |
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 문자 번호와 연속성 확인 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../164-_queue_tips/design.md](../164-_queue_tips/design.md) | 큐와 컨트롤러 사이의 화살촉 좌표 확인 | 계약·선언 | 호출부 작성 전 |
+| [../164-_queue_tips/design.md](../164-_queue_tips/design.md) | 큐와 컨트롤러 사이의 화살촉 좌표 확인 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
 1. 원문 번호가 연속인 한 글자 단위의 0° 문자여야 한다. `Queue N` 끝의 N은 회전 미확정도 허용한다.
 2. 이은 원문이 Host, Controller, Controller Mgmt로 시작하고 공백 없이 이어진 Core와 번호의 순서가 0부터 시작하여 한 개 이상 연속으로 증가한 후 Core N-1로 끝나야 한다. Core와 번호 사이는 한 칸이다.
 3. 나머지는 AdminSubmissionQueue, AdminCompletionQueue에 이어 숫자 코어 개수만큼 1부터 시작하고 마지막으로 N인 각 번호에 대해 I/OSubmissionQueue와 I/OCompletionQueue가 한 쌍씩이다. 두 이름 뒤에 각각 한 칸과 같은 번호가 붙는다. 첫 Host 글자는 첫 Admin 글자보다 위에, 첫 Controller 글자는 마지막 큐 번호보다 아래에 있어야 한다.
-4. 마지막 큐 글자와 아래쪽 컨트롤러 첫 글자 사이이면서 후보 폭 안에 있는 other 획 중 높이 4포인트 초과 12포인트 이하, 폭이 높이의 25% 초과 40% 미만인 획을 모은다. 두 획의 맞닿는 가로 위치, 상하 높이 및 폭 차이가 각각 0.1포인트 미만이면 왼쪽 획의 오른쪽 좌표와 위쪽 높이를 하나로 센다.
+4. 마지막 큐 글자의 아래와 컨트롤러 첫 글자의 위를 세로 경계로 하고 가로 경계는 원래 영역을 사용해 화살촉 좌표를 구한다.
 5. 가로 위치와 높이순으로 정렬한 화살촉과 큐 개수가 같고 각각 대응하는 Queue 문구의 양끝 안에 있어야 한다. 짝을 이루는 두 화살촉 중 완료 큐의 화살촉이 더 높아야 한다. 각 Queue와 뒤에 붙은 공백·번호는 왼쪽 좌표가 증가하고 연속한 글자의 위쪽 차이가 0.5포인트 이하여야 한다.
 
 ## 검증

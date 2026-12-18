@@ -77,12 +77,14 @@ def _example_chart(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[E
 | [../148-_thermal_levels/design.md](../148-_thermal_levels/design.md) | 온도 눈금과 수평선 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../139-_drawing_extent/design.md](../139-_drawing_extent/design.md) | 그림에 여백을 추가하고 다른 문자와 걸친 선 대조 | 계약·선언 | 호출부 작성 전 |
 | [../139-_drawing_extent/design.md](../139-_drawing_extent/design.md) | 그림에 여백을 추가하고 다른 문자와 걸친 선 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../165-_shared_queues/design.md](../165-_shared_queues/design.md) | 여러 제출 큐와 연결된 완료 큐와 화살촉 대조 | 계약·선언 | 호출부 작성 전 |
+| [../165-_shared_queues/design.md](../165-_shared_queues/design.md) | 여러 제출 큐와 연결된 완료 큐와 화살촉 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
-1. 공백을 정리한 캡션은 Figure와 공백 뒤 ASCII 십진수와 쌍점, 한 칸과 Queue Pair Example, 1:1 Mapping 또는 HCTM Example 전체여야 한다.
+1. 공백을 정리한 캡션은 Figure와 공백 뒤 ASCII 십진수와 쌍점, 한 칸과 Queue Pair Example, 1:1 Mapping, Queue Pair Example, n:1 Mapping 또는 HCTM Example 전체여야 한다.
 2. 큐 후보는 원래 영역을, 열 관리 후보는 원래 폭의 20%만큼 왼쪽을 넓힌 영역을 쓴다. 중심이 경계를 포함하여 들어오는 문자를 ID 길이, ID 문자열 순서로 정렬한다.
-3. 원래 영역, 모은 문자와 해당 쪽 선으로 캡션에 해당하는 큐 또는 온도 검사를 수행한다. 성공할 경우 원래 영역과 모은 문자, 모든 대상 문자와 원문 선으로 1.5포인트 여백을 확인한 결과를 반환한다.
+3. 원래 영역, 모은 문자와 해당 쪽 선으로 1:1 Mapping은 _queue_pairs, n:1 Mapping은 _shared_queues, HCTM Example은 _thermal_levels로 확인한다. 성공할 경우 원래 영역과 모은 문자, 모든 대상 문자와 원문 선으로 1.5포인트 여백을 확인한 결과를 반환한다.
 
 ## 검증
 

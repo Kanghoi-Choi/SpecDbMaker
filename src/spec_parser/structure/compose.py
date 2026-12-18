@@ -3583,6 +3583,9 @@ def _drawing_label(title: str, lines: tuple[Line, ...]) -> bool:
     if "Expansion Connectors" in title:
         return all(word in ("Carrier", "M.2", "NVMe", "Storage", "Device") for word in label.split())
 
+    if title.endswith("Queue Pair Example, n:1 Mapping"):
+        return label in ("Host", "Controller", "Core A", "Core B", "Controller Mgmt")
+
     if title.endswith("Queue Pair Example, 1:1 Mapping"):
         return re.fullmatch(r"Host|Controller(?: Mgmt)?|Core (?:[0-9]+|N-1)", label) is not None
 
@@ -3596,6 +3599,18 @@ def _drawing_label(title: str, lines: tuple[Line, ...]) -> bool:
         return False
 
     return re.fullmatch(rf"(?:{pattern})(?: (?:{pattern}))*", label) is not None
+
+
+def _queue_tips(box: Box, edges: tuple[Edge, ...]) -> list[tuple[float, float]]:
+    """큐 이름과 컨트롤러 사이에서 폭이 같은 두 사선을 한 화살촉으로 센다."""
+
+    a, b, c, d = box
+    arrows = [e.bbox for e in edges if e.orientation == "other" for x, y, z, w in (e.bbox,)
+              if a <= x < z <= c and b < y < w < d
+              and 4 < w - y <= 12 and .25 < (z - x) / (w - y) < .4]
+
+    return sorted({(z, y) for x, y, z, w in arrows if any(abs(z - left) < .1 and abs(y - top) < .1
+                   and abs(w - bottom) < .1 and abs(z - x - right + left) < .1 for left, top, right, bottom in arrows)})
 
 
 def _queue_pairs(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
@@ -3621,12 +3636,7 @@ def _queue_pairs(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> 
             or chars[0].bbox[3] >= chars[start.end()].bbox[1] or chars[4].bbox[1] <= chars[-1].bbox[3]):
         return False
 
-    a, _, c, _ = box
-    arrows = [e.bbox for e in edges if e.orientation == "other" for x, y, z, w in (e.bbox,)
-              if a <= x < z <= c and chars[-1].bbox[3] < y < w < chars[4].bbox[1]
-              and 4 < w - y <= 12 and .25 < (z - x) / (w - y) < .4]
-    points = sorted({(z, y) for x, y, z, w in arrows if any(abs(z - left) < .1 and abs(y - top) < .1
-                     and abs(w - bottom) < .1 and abs(z - x - right + left) < .1 for left, top, right, bottom in arrows)})
+    points = _queue_tips((box[0], chars[-1].bbox[3], box[2], chars[4].bbox[1]), edges)
 
     if len(points) != len(rows):
         return False
@@ -3641,6 +3651,64 @@ def _queue_pairs(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> 
             return False
 
     return True
+
+
+def _shared_queues(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """두 코어가 있는 큐 예시에서 제출 큐 세 개가 완료 큐 하나와 대응하는지 확인한다."""
+
+    if not _source_sequence(chars) or any(len(c.text) != 1 for c in chars):
+        return False
+
+    text = "".join(c.text for c in chars)
+    prefix = "HostControllerCore BCore A"
+    suffix = "Controller MgmtAdminSubmissionQueueAdminCompletionQueue"
+
+    if not text.startswith(prefix) or not text.endswith(suffix):
+        return False
+
+    ios = list(re.finditer(r"I/O(Submission|Completion)Queue ([A-Z])", text))
+
+    if (len({m[2] for m in ios}) != 6 or prefix + "".join(m[0] for m in ios) + suffix != text
+            or any(c.rotation != 0 and not (c.rotation is None and any(i == m.end() - 1 for m in ios))
+                   for i, c in enumerate(chars))):
+        return False
+
+    rows = re.finditer(r"(I/O|Admin)(Submission|Completion)(Queue(?: [A-Z])?)", text)
+    labels = sorted((chars[m.start(3)].bbox[0], m.start(3), m.end(), m) for m in rows)
+
+    roles = ["Submission", "Completion"] * 2 + ["Submission"] * 3 + ["Completion"]
+
+    if ([m[2] for _, _, _, m in labels] != roles
+            or not labels[1][0] < chars[text.index("Core A")].bbox[0] < labels[3][0]
+            or not labels[4][0] < chars[text.index("Core B")].bbox[0] < labels[7][0]):
+        return False
+
+    mgmt = text.index("Controller Mgmt")
+    headings = chars[len("HostController"):len(prefix)] + chars[mgmt:mgmt + len("Controller Mgmt")]
+    top = min(chars[m.start()].bbox[1] for _, _, _, m in labels)
+
+    if any(not chars[0].bbox[3] < c.bbox[1] < c.bbox[3] < top for c in headings):
+        return False
+
+    bottom = max(chars[end - 1].bbox[3] for _, _, end, _ in labels)
+    tips = _queue_tips((box[0], bottom, box[2], chars[4].bbox[1]), edges)
+
+    if len(tips) != len(labels):
+        return False
+
+    for i, ((left, start, end, role), (x, y)) in enumerate(zip(labels, tips)):
+        row = chars[start:end]
+        kind, action = chars[role.start()], chars[role.start(2)]
+
+        if (not left < x < row[4].bbox[2] or (i < 2) != (role[1] == "Admin")
+                or not chars[0].bbox[3] < kind.bbox[1] < action.bbox[1] < row[0].bbox[1]
+                or not kind.bbox[0] < x < chars[role.start(2) - 1].bbox[2]
+                or not action.bbox[0] < x < chars[start - 1].bbox[2]
+                or any(a.bbox[0] >= b.bbox[0] or abs(a.bbox[1] - b.bbox[1]) > .5 for a, b in zip(row, row[1:]))
+                or abs(y - tips[1 if role[2] == "Completion" else 0][1]) > .5):
+            return False
+
+    return tips[1][1] + 1 < tips[0][1]
 
 
 def _thermal_levels(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
@@ -3691,7 +3759,7 @@ def _example_chart(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[E
     """큐 대응도와 온도 그래프를 표제와 실제 축·방향 표식으로 구별한다."""
 
     title = " ".join(title.split())
-    queues = re.fullmatch(r"Figure [0-9]+: Queue Pair Example, 1:1 Mapping", title)
+    queues = re.fullmatch(r"Figure [0-9]+: Queue Pair Example, (1|n):1 Mapping", title)
 
     if not queues and not re.fullmatch(r"Figure [0-9]+: HCTM Example", title):
         return None
@@ -3702,7 +3770,9 @@ def _example_chart(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[E
                           and y <= (c.bbox[1] + c.bbox[3]) / 2 <= w), key=lambda c: (len(c.id), c.id)))
 
     if queues:
-        if not _queue_pairs(box, group, edges):
+        check = _shared_queues if queues[1] == "n" else _queue_pairs
+
+        if not check(box, group, edges):
             return None
     elif not _thermal_levels(box, group, edges):
         return None
@@ -7701,7 +7771,7 @@ def compose_document(
 
                 title = caption["run"].text
 
-                if standalone and not re.fullmatch(r"Figure [0-9]+: Queue Pair Example, 1:1 Mapping", " ".join(title.split())):
+                if standalone and not re.fullmatch(r"Figure [0-9]+: Queue Pair Example, (?:1|n):1 Mapping", " ".join(title.split())):
                     continue
 
                 native = tuple(page_chars.values())

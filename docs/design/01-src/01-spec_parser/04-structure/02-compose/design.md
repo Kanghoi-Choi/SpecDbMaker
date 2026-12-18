@@ -225,6 +225,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 161 `spec_parser.structure.compose._framed_ports` | 함수 | 겹친 외곽선 안에 포트와 범례가 있는 도메인 및 네임스페이스 그림을 확인한다. | [161-_framed_ports/design.md](161-_framed_ports/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 162 `spec_parser.structure.compose._message_grid` | 함수 | PCIe 요청 표에서 32비트의 필드 두 행과 이어지는 전체 폭 다섯 행을 확인한다. | [162-_message_grid/design.md](162-_message_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 163 `spec_parser.structure.compose._message_frame` | 함수 | 판독된 요청 표의 위쪽 비트 눈금과 오른쪽 바이트 표기를 포함한 바깥 범위를 구한다. | [163-_message_frame/design.md](163-_message_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 164 `spec_parser.structure.compose._queue_tips` | 함수 | 큐 이름과 컨트롤러 사이의 화살촉 위치를 구한다. | [164-_queue_tips/design.md](164-_queue_tips/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 165 `spec_parser.structure.compose._shared_queues` | 함수 | 제출 큐 셋과 완료 큐 하나를 공유하는 구성의 위치와 방향을 확인한다. | [165-_shared_queues/design.md](165-_shared_queues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

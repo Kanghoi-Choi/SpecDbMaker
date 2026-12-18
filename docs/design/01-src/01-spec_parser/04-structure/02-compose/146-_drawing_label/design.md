@@ -62,7 +62,7 @@ def _drawing_label(title: str, lines: tuple[Line, ...]) -> bool:
 
 1. 도해 제목의 양끝과 연속 공백을 정리해 한 칸씩만 남긴다. 모든 줄의 단어를 한 칸씩 띄워 잇는다. 문구가 비면 거짓이다.
 2. Expansion Connectors가 있는 제목이면 Carrier, M.2, NVMe, Storage, Device의 단어만 허용한다.
-3. Telemetry Log Example이 있으면 Block Number와 Telemetry Host-Initiated Data Areas 중 하나만 허용한다. Queue Pair Example, 1:1 Mapping으로 끝나는 제목이면 Host, Controller, Controller Mgmt, Core와 한 칸 뒤의 십진수 또는 N-1 중 하나만 허용한다. Single Root I/O Virtualization (SR-IOV)이 있으면 Physical Function 뒤의 정수나 Virtual Function 뒤의 괄호로 감싼 정수 쌍을 허용한다. 정수는 ASCII 십진수이며 쌍은 공백 없이 쉼표로 구분한다.
+3. Telemetry Log Example이 있으면 Block Number와 Telemetry Host-Initiated Data Areas 중 하나만 허용한다. Queue Pair Example, 1:1 Mapping으로 끝나는 제목이면 Host, Controller, Controller Mgmt, Core와 한 칸 뒤의 십진수 또는 N-1 중 하나만 허용한다. Queue Pair Example, n:1 Mapping으로 끝나면 Host, Controller, Controller Mgmt, Core A, Core B 중 하나만 허용한다. Single Root I/O Virtualization (SR-IOV)이 있으면 Physical Function 뒤의 정수나 Virtual Function 뒤의 괄호로 감싼 정수 쌍을 허용한다. 정수는 ASCII 십진수이며 쌍은 공백 없이 쉼표로 구분한다.
 4. Domain Structure가 있으면 PCI Function 뒤의 정수 또는 Fabric을 허용한다. NVM Express Controller 또는 NVM Subsystem with Two Controllers가 있으면 PCI Function 뒤의 정수만 허용한다.
 5. 기능 이름은 한 개 이상이며 여러 개면 공백 한 칸으로 구분한다. 나열한 형식 외에는 거짓이다.
 
