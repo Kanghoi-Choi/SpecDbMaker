@@ -237,6 +237,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 171 `spec_parser.structure.compose._enum_spaces` | 함수 | 고정폭 열거값과 접속사, 문장 끝에 붙은 실제 구분 공백의 ID를 모은다. | [171-_enum_spaces/design.md](171-_enum_spaces/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 172 `spec_parser.structure.compose._fixed_notation` | 함수 | 본문 안의 별표로 끝나는 명칭, 논릿값 지정 및 별도 고정폭 마침표를 구분한다. | [172-_fixed_notation/design.md](172-_fixed_notation/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 173 `spec_parser.structure.compose._isolated_space_row` | 함수 | 고정폭 공백만 다른 줄로 판독된 일반 본문 행을 확인한다. | [173-_isolated_space_row/design.md](173-_isolated_space_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 174 `spec_parser.structure.compose._numbered_anchor` | 함수 | 같은 기준선에서 큰 여백을 사이에 두고 분리된 절 번호와 제목을 한 원문 근거로 묶는다. | [174-_numbered_anchor/design.md](174-_numbered_anchor/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

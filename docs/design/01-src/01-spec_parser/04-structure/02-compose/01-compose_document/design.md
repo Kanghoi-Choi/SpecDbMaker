@@ -311,6 +311,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../163-_message_frame/design.md](../163-_message_frame/design.md) | 판독된 요청 표의 위쪽 비트 눈금과 오른쪽 바이트 표기를 포함한 바깥 범위를 구한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../169-_placement_diagram/design.md](../169-_placement_diagram/design.md) | 단위 위치와 핸들의 연결선을 대조해 데이터 배치도 전체 범위를 정한다. | 계약·선언 | 호출부 작성 전 |
 | [../169-_placement_diagram/design.md](../169-_placement_diagram/design.md) | 단위 위치와 핸들의 연결선을 대조해 데이터 배치도 전체 범위를 정한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../174-_numbered_anchor/design.md](../174-_numbered_anchor/design.md) | 같은 기준선에서 큰 여백을 사이에 두고 분리된 절 번호와 제목을 한 원문 근거로 묶는다. | 계약·선언 | 호출부 작성 전 |
+| [../174-_numbered_anchor/design.md](../174-_numbered_anchor/design.md) | 같은 기준선에서 큰 여백을 사이에 두고 분리된 절 번호와 제목을 한 원문 근거로 묶는다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
@@ -318,7 +320,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 
 1. layout의 유일 ID·페이지 순서·좌표와 scope의 타입을 검사한다. 실패는 StructureError("INVALID_INPUT",details). N·K는 [../../01-layout/01-layout_source/design.md](../../01-layout/01-layout_source/design.md#캡션-표기-판독)를 따르며 K는 전달받은 rules.caption_pattern을 사용한다. 출력 원문에는 비교용 정규화를 적용하지 않는다.
 2. 번호가 있는 Hint 중 캡션 또는 표 후보·image_box 내부 문자로만 구성된 줄을 제외하고 같은 번호·같은 페이지·같은 line_id를 묶는다. 본문 제목과 북마크·목차 제목의 N이 다르면 HEADING_CONFLICT, 같은 번호의 서로 다른 본문 위치면 HEADING_AMBIGUOUS다. 단서 배열은 버리지 않는다. 번호 없는 북마크는 페이지 보조 hints로만 남긴다.
-3. 본문 line_id가 있는 후보를 (page,top,left,line_id)순으로 Section으로 만든다. 번호 있는 섹션 북마크의 본문 위치를 찾지 못했으면 섹션을 만들지 않고 HEADING_UNLOCATED 지적으로 남긴다. id="section:"+H({doc_id,number,page,char_ids:anchor.char_ids}). uncertain은 해당 후보의 충돌·다중 대응 지적이 있을 때 true, 그 외 false로 시작한다. 제목 줄의 Fragment를 anchor로 쓰고 본문에서 제외한다.
+3. 본문 line_id가 있는 후보를 (page,top,left,line_id)순으로 Section으로 만든다. 번호 있는 섹션 북마크의 본문 위치를 찾지 못했으면 섹션을 만들지 않고 HEADING_UNLOCATED 지적으로 남긴다. id="section:"+H({doc_id,number,page,char_ids:anchor.char_ids}). uncertain은 해당 후보의 충돌·다중 대응 지적이 있을 때 true, 그 외 false로 시작한다. 제목 문자열은 번호가 있으면 번호 뒤에서, 없으면 제목 줄 전체에서 가져온다. 충돌이나 다중 대응이 있으면 제목 줄의 Fragment를 anchor로 쓴다. 나머지는 제목 줄, 번호, 해당 배치 쪽과 전체 배치를 [../174-_numbered_anchor/design.md](../174-_numbered_anchor/design.md)에 넘겨 받은 원문 근거를 쓴다. 이 anchor를 섹션 ID와 위치, 제목 문자 집합 및 본문에서 제외할 section_heading에 동일하게 사용한다. 지원 단서는 원래 줄 ID를 유지한다. 번호만 있는 굵은 줄이 캡션 후보여도 실제 인접 영역과 사이 문구를 확인하고, 복원된 제목 문자를 다시 캡션으로 소비하지 않는다.
 4. 번호에서 마지막 점 뒤를 제거한 번호가 부모 후보다. 부모가 정확히 하나이고 앞에 있으면 parent_id를 연결한다. 루트 번호는 parent_id=null. 부모 누락·중복·역순은 parent_id=null,uncertain=true와 SECTION_PARENT 지적이다. path는 실제로 연결된 부모부터 자신까지다. 없는 섹션 번호·제목을 만들지 않는다.
 5. 직접 내용 범위는 다음 제목 앵커 직전까지다. 요소의 첫 위치가 속한 마지막 제목으로 배정하되 요소 영역에 다음 제목이 들어오거나 제목 자체가 불확실하면 ownership=unresolved,section_id=null,uncertain=true와 SECTION_OWNERSHIP 지적이다. HEADING_UNLOCATED가 있는 페이지의 시작부터 그 뒤 첫 확정 제목 직전까지도 소속 미확정 구간이다. 위치 없는 섹션 북마크의 page=null이면 문서 전체를 확인 구간으로 잡는다. 이 구간의 요소를 이전 섹션으로 확정하지 않는다. 첫 제목 이전은 이 미확정 구간이 아닐 때만 frontmatter다. 문서 앞부분 이외의 미배정 내용을 frontmatter로 바꾸지 않는다.
 6. 접두어 p는 number==p 또는 number.startswith(p+".")로 일치한다. target_prefixes=null이면 모든 섹션이 target, 아니면 target 일치→auxiliary 일치 순으로 분류한다. 선택된 섹션의 실제 조상은 ancestor로 남긴다. 어느 쪽에도 해당하지 않는 Section은 최종 sections에서 빼되 앵커를 PageData.hints에 보존한다. 그 내용은 out_of_scope로 보존하고 요소를 만들지 않는다. frontmatter는 include_frontmatter일 때 auxiliary다. 소속 불명 내용은 제외하지 않고 target+unresolved로 남긴다.
@@ -759,3 +761,4 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-shared-queues | 관리 큐와 완료 큐를 공유하는 입출력 큐 | 실제 이름과 방향이 맞을 때만 캡션과 도해를 한 그림으로 보존한다. | Base 그림 7과 앞 그림의 원문 문자·외곽선 및 저장 영역을 대조한다. |
 | compose-placement | 단위가 열을 이루며 핸들이 연결된 배치도 | 원문 테두리와 문자를 담은 그림을 보존한다. | Base 2.4의 그림 70에서 제목·여백·화살촉·연결선과 뒤 절을 대조한다. |
 | compose-placement-hold | 일부 선이 없거나 판독한 표와 같은 위치 | 자동 전환을 보류한다. | 입력 획과 셀을 변경하고 인접 표를 비교한다. |
+| compose-number-gap | 북마크 제목과 같은 기준선의 번호가 두 줄로 나뉨 | 번호를 앞 절 문장에서 분리해 실제 제목과 함께 제외한다. | Core 81쪽 3.3.10의 ID·경로·원문 범위, 앞 절 마지막 공백과 제목 단서를 대조한다. |

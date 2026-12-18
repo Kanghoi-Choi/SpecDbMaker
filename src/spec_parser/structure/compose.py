@@ -6329,6 +6329,74 @@ def _footer_rules(
     return {pair for group in repeated.values() if len(group) >= max(5, threshold) for pair in group}
 
 
+def _numbered_anchor(line: Line, number: str, page: LayoutPage, layout: Layout) -> Fragment:
+    """큰 간격으로 떨어진 번호와 제목의 원문이 같은 인쇄 행이면 제목 근거를 복원한다."""
+
+    if (not line.bold or line.rotation != 0 or line.caption or page.failed or not line.chars
+            or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", number)):
+        return line.fragment
+
+    targets = [h for h in page.heading_hints if h.line_id == line.id or h.number == number]
+
+    if (not any(h.source == "outline" for h in targets)
+            or any(h.line_id != line.id or h.number != number or h.page != page.number for h in targets)):
+        return line.fragment
+
+    marked = [item for item in layout.outline if item.number == number]
+
+    if (len(marked) != 1 or marked[0].page != page.number or not marked[0].title.strip()
+            or line.text.strip() != marked[0].title.strip() or line.text != line.fragment.raw_text
+            or any(issue.code == "TABLE_CANDIDATE_FAILED" and any(t.get("page") == page.number for t in issue.targets)
+                   for issue in layout.issues)):
+        return line.fragment
+
+    tolerance = .1 + 1e-9
+    a, y, c, w = line.bbox
+    others = [p for p in page.lines if p is not line and y < p.bbox[3] and p.bbox[1] < w]
+
+    if len(others) != 1:
+        return line.fragment
+
+    prefix = others[0]
+    x = prefix.bbox[0]
+    gap = a - prefix.bbox[2]
+    chars = prefix.chars + line.chars
+
+    if (not prefix.bold or prefix.rotation != 0 or prefix.text != number + " "
+            or prefix.fragment.raw_text != prefix.text or not prefix.chars or not _source_sequence(chars)
+            or not chars[0].id.startswith(f"p{page.number}:c")
+            or not max(18, 2 * line.size) + 1e-9 < gap <= 4 * line.size + 1e-9
+            or any(h.line_id == prefix.id for h in page.heading_hints)):
+        return line.fragment
+
+    if "".join(g.text for g in chars) != prefix.text + line.text:
+        return line.fragment
+
+    if any(g.rotation != 0 or len(g.text) != 1 or g.font != chars[0].font or "bold" not in g.font.lower()
+           or abs(g.bbox[1] - y) > tolerance or abs(g.size - chars[0].size) > tolerance
+           or abs(g.matrix[5] - chars[0].matrix[5]) > tolerance
+           or i and g.bbox[0] <= chars[i - 1].bbox[0] for i, g in enumerate(chars)):
+        return line.fragment
+
+    if (any(x < b and d < c and y < f and e < w
+            for obj in (*page.table_candidates, *page.image_boxes) for d, e, b, f in (obj.bbox,))
+            or any(x < g.bbox[2] and g.bbox[0] < c and y < g.bbox[3] and g.bbox[1] < w for g in page.edges)):
+        return line.fragment
+
+    # 굵은 번호만으로도 번호 없는 캡션 후보가 된다. 실제로 연결될 수 있는 영역은 보호한다.
+    if prefix.caption:
+        for obj in (*page.table_candidates, *page.image_boxes):
+            left, top, right, bottom = obj.bbox
+            low, high = (bottom, y) if bottom <= y else (w, top)
+
+            if (left < prefix.bbox[2] and x < right and high - low <= 1.5 * prefix.size + 1e-9
+                    and not any(p.text.strip() and low < p.bbox[3] and p.bbox[1] < high
+                                and x < p.bbox[2] and p.bbox[0] < prefix.bbox[2] for p in page.lines)):
+                return line.fragment
+
+    return _restore_row((prefix, line)).fragment
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -6554,16 +6622,17 @@ def compose_document(
 
         match = heading_pattern.fullmatch(line.text)
         title = match.group(2) if match else line.text
+        anchor = line.fragment if uncertain else _numbered_anchor(line, number, pages_by_number[page_number], layout)
         identifier = "section:" + hashlib.sha256(json.dumps(
             {"doc_id": layout.doc_id, "number": number, "page": page_number,
-             "char_ids": line.fragment.char_ids}, ensure_ascii=False, sort_keys=True,
+             "char_ids": anchor.char_ids}, ensure_ascii=False, sort_keys=True,
             separators=(",", ":"), allow_nan=False,
         ).encode("utf-8")).hexdigest()
         support = tuple(asdict(hint) for hint in hints if hint.source != "body")
-        section = Section(identifier, number, title, None, (identifier,), line.fragment, support, "ancestor", uncertain)
+        section = Section(identifier, number, title, None, (identifier,), anchor, support, "ancestor", uncertain)
         section_records.append(section)
-        heading_char_ids.update(line.fragment.char_ids)
-        excluded_by_page[page_number].append(Excluded("section_heading", line.fragment))
+        heading_char_ids.update(anchor.char_ids)
+        excluded_by_page[page_number].append(Excluded("section_heading", anchor))
 
     for number, anchors in number_anchors.items():
         if len(anchors) <= 1:
