@@ -189,6 +189,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 125 `spec_parser.structure.compose._scale_frame` | 함수 | 두 행의 눈금 그림 오른쪽에서 격자가 놓친 닫힌 테두리를 확인한다. | [125-_scale_frame/design.md](125-_scale_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 126 `spec_parser.structure.compose._ruled_side` | 함수 | 끝 칸 바깥의 두 세로선과 행별 가로 획이 같은 테두리인지 판정한다. | [126-_ruled_side/design.md](126-_ruled_side/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 127 `spec_parser.structure.compose._grid_sides` | 함수 | 완전한 격자의 양끝을 두른 선만 별도 도형 후보에서 가려낸다. | [127-_grid_sides/design.md](127-_grid_sides/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 128 `spec_parser.structure.compose._inset_rows` | 함수 | 각 칸이 이중선으로 닫힌 3행 또는 4행의 안쪽 윤곽을 찾는다. | [128-_inset_rows/design.md](128-_inset_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 129 `spec_parser.structure.compose._atom_fields` | 함수 | Short Atom과 Medium Atom의 필드별 폭과 원문 기호를 확인한다. | [129-_atom_fields/design.md](129-_atom_fields/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 130 `spec_parser.structure.compose._atom_grid` | 함수 | 비트 행의 열과 각 필드의 병합 범위를 대조해 Atom 표의 칸 경계를 복원한다. | [130-_atom_grid/design.md](130-_atom_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

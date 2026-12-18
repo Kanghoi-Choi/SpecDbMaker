@@ -4043,6 +4043,167 @@ def _ruled_side(lines: tuple[Edge, ...], side: float, inner: float, levels: tupl
                     for top, bottom in zip(levels, levels[1:])))
 
 
+def _inset_rows(box: Box, edges: tuple[Edge, ...]) -> tuple[tuple[Box, ...], ...]:
+    """서로 떨어진 칸마다 같은 두께의 이중 테두리가 닫힌 행을 찾는다."""
+
+    left, top, right, bottom = box
+    nearby = [e for e in edges if e.bbox[0] < right - 1 and left + 1 < e.bbox[2]
+              and e.bbox[1] < bottom - 1 and top + 1 < e.bbox[3]]
+
+    if not nearby or any(e.orientation == "other" or not (left <= e.bbox[0] <= e.bbox[2] <= right
+                         and top <= e.bbox[1] <= e.bbox[3] <= bottom) for e in nearby):
+        return ()
+
+    # 위치 이동에 영향을 받지 않도록 안쪽 선 묶음의 원점에서 0.01포인트 단위로 맞춘다.
+    x0, y0 = min(e.bbox[0] for e in nearby), min(e.bbox[1] for e in nearby)
+    horizontal, vertical = {}, set()
+
+    for edge in nearby:
+        a, b, c, d = edge.bbox
+        x, y, z, w = round((a - x0) * 100), round((b - y0) * 100), round((c - x0) * 100), round((d - y0) * 100)
+
+        if (edge.orientation == "h" and abs(b - d) > 1e-9) or (edge.orientation == "v" and abs(a - c) > 1e-9):
+            return ()
+
+        if edge.orientation == "h" and z - x > 500:
+            horizontal.setdefault(y, set()).add((x, z))
+        elif edge.orientation == "v" and w - y > 500:
+            vertical.add((x, y, w))
+
+    levels = sorted(horizontal)
+
+    if len(levels) not in (12, 16):
+        return ()
+
+    rows, required = [], set()
+    thickness = levels[1] - levels[0]
+
+    for i in range(0, len(levels), 4):
+        upper, y, w, lower = levels[i:i + 4]
+        spans = sorted(horizontal[y])
+
+        if (not 50 <= thickness <= 100 or y - upper != thickness or lower - w != thickness or w - y <= 500
+                or i and not 0 < upper - levels[i - 1] <= 400
+                or any(horizontal[k] != horizontal[y] for k in (upper, w, lower))
+                or any(not 2 * thickness < c - b <= 500 for (_, b), (c, _) in zip(spans, spans[1:]))):
+            return ()
+
+        required.update((a, y, w) for x, z in spans for a in (x - thickness, x, z, z + thickness))
+        rows.append(tuple((x0 + x / 100, y0 + y / 100, x0 + z / 100, y0 + w / 100) for x, z in spans))
+
+    if vertical != required or any(a + .01 < e.bbox[2] and e.bbox[0] < c - .01 and b + .01 < e.bbox[3]
+                                   and e.bbox[1] < d - .01 for row in rows for a, b, c, d in row for e in nearby):
+        return ()
+
+    return tuple(rows)
+
+
+def _atom_fields(title: str, widths: tuple[int, ...], labels: tuple[str, ...]) -> bool:
+    """원자 형식의 설명과 필드별 열 수, 마지막 행의 비트 및 데이터 기호를 맞춘다."""
+
+    if len(labels) != len(widths) or not labels:
+        return False
+
+    if labels[0] not in ("Header (1 byte)", "Header (2 bytes)"):
+        return False
+
+    count = 1 if labels[0] == "Header (1 byte)" else 2
+    bits = 8 * count
+    data = count > 1
+    lead = count + 1
+    length = bits - lead - 2
+    unit = "Medium Atom" if data else "Short Atom"
+
+    caption = re.fullmatch(r"Table [0-9]+[.:]? (0-Length Byte Encoding|(?:Short|Medium) Atom(?: Description)?)",
+                           " ".join(title.split()), re.IGNORECASE)
+
+    if not caption:
+        return False
+
+    zero = caption[1].casefold() == "0-length byte encoding"
+
+    if (zero and data) or (not zero and not caption[1].casefold().startswith(unit.casefold())):
+        return False
+
+    # 첫 행 바이트 수와 바이트 순번에 대응하는 열을 먼저 확인한다.
+    start = 5 if data else 1
+    prefix = (bits, 3, 8, 8, 3) if data else (bits,)
+    fields = (lead, 1, 1, length) + ((3,) if data else ())
+    names = (unit, "byte/integer", "sign/continued", "length")
+
+    if (widths != prefix + fields + (1,) * (bits + (3 if data else 0))
+            or labels[start:start + 4] != names
+            or data and labels[1:start] != ("Data", "0", "1", "...")):
+        return False
+
+    values = labels[start + len(fields):]
+
+    if data and (labels[start + 4] != f"(1..{2 ** length - 1} bytes)" or values[bits:] != ("d", "...", "d")):
+        return False
+
+    tail = values[lead + 2:bits]
+
+    if zero and set(tail) != {"0"}:
+        return False
+
+    # 길이가 0인 토큰은 이어지지 않는 바이트열 하나에만 해당한다.
+    if set(tail) == {"0"} and (data or values[lead:lead + 2] != ("1", "0")):
+        return False
+
+    return (values[:lead] == ("1",) * count + ("0",)
+            and values[lead] in ("0", "1", "B") and values[lead + 1] in ("0", "1", "S")
+            and (set(tail) <= {"0", "1"} or set(tail) == {"n"}))
+
+
+def _atom_grid(box: Box, title: str, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> tuple[Box, ...]:
+    """마지막 비트 행에 맞춰 병합 칸을 정렬하고 모든 원문 문자의 순서와 의미를 확인한다."""
+
+    rows = _inset_rows(box, edges)
+
+    if not rows or len(rows[-1]) not in (8, 19) or any(c.rotation != 0 for c in chars):
+        return ()
+
+    bits = rows[-1]
+
+    if (not 1 < bits[0][0] - box[0] <= 4 or not 1 < box[2] - bits[-1][2] <= 4
+            or not 1 < rows[0][0][1] - box[1] <= 4 or not 1 < box[3] - bits[0][3] <= 4):
+        return ()
+
+    left = {cell[0]: i for i, cell in enumerate(bits)}
+    right = {cell[2]: i + 1 for i, cell in enumerate(bits)}
+    xs = [box[0], *((a[2] + b[0]) / 2 for a, b in zip(bits, bits[1:])), box[2]]
+    ys = [box[1], *((a[0][3] + b[0][1]) / 2 for a, b in zip(rows, rows[1:])), box[3]]
+    cells, widths, labels, ordered = [], [], [], []
+
+    for i, row in enumerate(rows):
+        start = 0
+
+        for x, _, z, _ in row:
+            end = right.get(z, -1)
+
+            if left.get(x) != start or end <= start:
+                return ()
+
+            a, b, c, d = xs[start], ys[i], xs[end], ys[i + 1]
+            group = sorted((ch for ch in chars if a < (ch.bbox[0] + ch.bbox[2]) / 2 < c
+                            and b < (ch.bbox[1] + ch.bbox[3]) / 2 < d), key=lambda ch: (len(ch.id), ch.id))
+            label = " ".join("".join(ch.text for ch in group).split())
+            cells.append((a, b, c, d))
+            widths.append(end - start)
+            labels.append(re.sub(r"/ +", "/", label))
+            ordered.extend(group)
+            start = end
+
+        if start != len(bits):
+            return ()
+
+    if (len(ordered) != len(chars) or not _source_sequence(tuple(ordered))
+            or not _atom_fields(title, tuple(widths), tuple(labels))):
+        return ()
+
+    return tuple(cells)
+
+
 def _grid_sides(box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...]) -> set[Edge]:
     """완전한 격자의 좌우에서 따로 떨어진 두 테두리만 도형 후보에서 분리한다."""
 
@@ -6315,7 +6476,7 @@ def compose_document(
                     figure["candidates"].extend(sample["candidates"])
                     sample["legend_only"] = True
 
-        # 선과 표 후보가 충돌한 임시 표만 재판정한다. 원래 후보와 종류 확인 지적은 유지한다.
+        # 선과 표 후보가 충돌한 임시 표만 재판정한다. 그림으로 남으면 종류 확인 지적을 유지한다.
         for region_index, region in enumerate(regions):
             if (region["kind"] != "table" or not region["unknown"] or region["cells"]
                     or region["parent"] is not None or table_failed
@@ -6335,6 +6496,20 @@ def compose_document(
             if caption is not None and native and all(char.rotation == 0 for char in native):
                 title = caption["run"].text
                 key = caption["key"]
+
+                if key and key[0] == "table":
+                    recovered = _atom_grid(box, title, page.edges, native)
+
+                    if recovered:
+                        xs = sorted({x for a, _, b, _ in recovered for x in (a, b)})
+                        ys = sorted({y for _, a, _, b in recovered for y in (a, b)})
+                        grid = [{"row": ys.index(b), "column": xs.index(a), "rowspan": 1,
+                                 "colspan": xs.index(c) - xs.index(a), "bbox": (a, b, c, d), "missing": False}
+                                for a, b, c, d in recovered]
+                        region.update(cells=recovered, grid=grid, rows=len(ys) - 1, columns=len(xs) - 1,
+                                      xs=xs, ys=ys, unknown=False, uncertain=False, atom=True)
+                        continue
+
                 example = re.search(r"\bexample\s*:\s*([a-z]\w*)\s*=\s*\d+\b", title, re.IGNORECASE)
 
                 if key and key[0] == "figure" and example and len(labels) >= 3:
@@ -6666,6 +6841,9 @@ def compose_document(
                             header_rows.append(row)
                         else:
                             break
+
+                if region.get("atom"):
+                    header_rows = list(range(region["rows"] - 1))
 
                 if (not header_rows and not region["unknown"] and region["columns"] == 9 and region["rows"] >= 3
                         and caption and caption["key"] and caption["key"][0] == "table" and not child_regions
