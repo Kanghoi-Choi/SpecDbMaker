@@ -2251,6 +2251,79 @@ def _procedure_item(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
     return all(_procedure_mark(row, page) for row in items)
 
 
+def _offset_marker(line: Line, letter: Char, start: int, visible: dict[str, Char]) -> bool:
+    """번호 줄에 합쳐진 목록 표식의 글꼴·위치와 번호 직전의 원문 순서를 대조한다."""
+    digits = line.chars[:3]
+    native = line.chars[3:]
+    font = letter.font
+
+    if not native:
+        return font in ("ArialMT", "Arial-ItalicMT")
+
+    if native[0].text == "◦":
+        mark = native[:1]
+        shift = .863 if font == "SegoeUI" else .257
+        face = "ArialMT"
+        gap = 10.047
+    elif (font == "ArialMT" and len(native) >= 2
+          and native[0].text in ("1", "2") and native[1].text == "."):
+        mark = native[:2]
+        shift = .257
+        face = font
+        gap = 5.731
+    else:
+        return False
+
+    eps = .01 + 1e-9
+    page = line.fragment.page
+
+    return (abs(mark[0].bbox[0] - digits[2].bbox[2] - gap) <= eps
+            and abs(mark[-1].bbox[2] - digits[2].bbox[2] - 13.23) <= eps
+            and all(c.id == f"p{page}:c{start - len(mark) + i}" and visible.get(c.id) == c
+                    and c.font == face and abs(c.size - 9) <= eps
+                    and abs(c.bbox[1] - digits[0].bbox[1] - shift) <= eps
+                    and (i == 0 or abs(c.bbox[0] - mark[i - 1].bbox[2]) <= eps) for i, c in enumerate(mark))
+            and (len(native) == len(mark) or native[len(mark)] == letter))
+
+
+def _offset_number(line: Line, page: Page, visible: dict[str, Char]) -> Line | None:
+    """목록의 Arial 계열 여백 숫자를 뒤따르는 글꼴의 기준선과 실제 표식에서 찾는다."""
+
+    if (line.rotation != 0 or line.bold or line.caption or page.failed or line.fragment.page != page.number
+            or not .15 * page.width - 1e-9 <= line.bbox[0] <= .2 * page.width + 1e-9
+            or len(line.chars) < 3 or not re.match(r"[1-9][0-9]{2}", line.fragment.raw_text)):
+        return None
+
+    digits = line.chars[:3]
+
+    if any(c.font != "ArialMT" or visible.get(c.id) != c for c in digits):
+        return None
+
+    parts = build_lines(page.number, digits)
+
+    if len(parts) != 1 or not _series_digits(parts[0], 9.75):
+        return None
+
+    start = int(digits[0].id.split(":c")[1])
+    letter = visible.get(f"p{page.number}:c{start + 3}")
+    shifts = {"ArialMT": .257, "Arial-ItalicMT": .257, "SegoeUI": 1.214, "Consolas": 1.674}
+
+    if not letter or not re.fullmatch(r"[A-Za-z]", letter.text) or letter.font not in shifts:
+        return None
+
+    fixed = letter.font == "Consolas"
+    eps = .01 + 1e-9
+
+    if (abs(letter.size - (7.65 if fixed else 9)) > eps
+            or abs(letter.bbox[0] - digits[-1].bbox[2] - (24.297 if fixed else 21.237)) > eps
+            or abs(letter.bbox[1] - digits[0].bbox[1] - shifts[letter.font]) > eps
+            or not _offset_marker(line, letter, start, visible)
+            or any(_number_barrier(e, digits[-1], letter, page.edges) for e in page.edges)):
+        return None
+
+    return parts[0]
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -2415,6 +2488,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
     tail = set()
     restored_markers = set()
     inset_markers = {}
+    offset_numbers = {}
+    outside_numbers = []
 
     for page in source.pages:
         excluded = {}
@@ -2568,6 +2643,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             outer = sorted((line for line in numeric_margin_lines if line.bbox[2] <= .1 * page.width),
                            key=lambda line: (line.bbox[1], line.bbox[0], line.id))
             margin_pool.extend(outer)
+            outside_numbers.extend(line for line in numeric_margin_lines if line.id in margin_ids
+                                   and line.bbox[2] > .1 * page.width)
             confirmed_numbers.update(margin_ids)
             visible = {c.id: c for line in remaining if line.rotation == 0 for c in line.chars
                        if c.rotation == 0 and c.id not in region_char_ids}
@@ -2580,6 +2657,14 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
                     if len(line.chars) > 3:
                         inset_markers[number.id] = line.chars[3].text
+                elif line.id not in margin_ids:
+                    number = _offset_number(line, page, visible)
+
+                    if number is not None:
+                        offset_numbers[line.id] = number
+
+                        if len(line.chars) > 3:
+                            inset_markers[number.id] = line.chars[3].text
 
             if page.number == len(source.pages):
                 tail = _margin_tail(page, tuple(outer), visible)
@@ -2601,6 +2686,13 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
         if not failures and inset_numbers:
             recovered.update(_margin_series(
                 (*margin_pool, *inset_numbers.values()), confirmed_numbers | recovered,
+                _inset_columns(inset_numbers, inset_markers), tail,
+            ))
+
+        if not failures and offset_numbers:
+            inset_numbers.update(offset_numbers)
+            recovered.update(_margin_series(
+                (*margin_pool, *outside_numbers, *inset_numbers.values()), confirmed_numbers | recovered,
                 _inset_columns(inset_numbers, inset_markers), tail,
             ))
 

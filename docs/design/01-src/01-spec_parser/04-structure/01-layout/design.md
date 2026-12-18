@@ -118,6 +118,8 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 53 `spec_parser.structure.layout._procedure_mark` | 함수 | 번호와 점 뒤에서 첫 단어가 시작하는 목록 들여쓰기를 대조한다. | [53-_procedure_mark/design.md](53-_procedure_mark/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 54 `spec_parser.structure.layout._procedure_span` | 함수 | 절차 설명과 항목이 원문에서 연속하고 다른 영역과 분리되는지 확인한다. | [54-_procedure_span/design.md](54-_procedure_span/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 55 `spec_parser.structure.layout._procedure_item` | 함수 | 번호를 붙인 절차와 서명 목록의 항목을 절 제목과 구별한다. | [55-_procedure_item/design.md](55-_procedure_item/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 56 `spec_parser.structure.layout._offset_marker` | 함수 | 세 자리 번호의 원문 직전에서 목록 표식의 위치와 글꼴을 확인한다. | [56-_offset_marker/design.md](56-_offset_marker/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 57 `spec_parser.structure.layout._offset_number` | 함수 | 목록의 세 자리 숫자와 본문 서체별 간격을 대조해 추가 여백 번호 후보를 찾는다. | [57-_offset_number/design.md](57-_offset_number/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

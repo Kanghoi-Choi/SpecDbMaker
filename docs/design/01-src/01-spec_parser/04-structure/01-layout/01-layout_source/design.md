@@ -172,6 +172,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 | [../52-_wrapped_reference/design.md](../52-_wrapped_reference/design.md) | 윗줄에서 시작한 표·그림 참조를 독립된 번호 제목과 구분한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../55-_procedure_item/design.md](../55-_procedure_item/design.md) | 번호를 붙인 절차와 서명 목록의 항목을 절 제목과 구별한다. | 계약·선언 | 호출부 작성 전 |
 | [../55-_procedure_item/design.md](../55-_procedure_item/design.md) | 번호를 붙인 절차와 서명 목록의 항목을 절 제목과 구별한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../57-_offset_number/design.md](../57-_offset_number/design.md) | 목록의 세 자리 숫자와 본문 서체별 간격을 대조해 추가 여백 번호 후보를 찾는다. | 계약·선언 | 호출부 작성 전 |
+| [../57-_offset_number/design.md](../57-_offset_number/design.md) | 목록의 세 자리 숫자와 본문 서체별 간격을 대조해 추가 여백 번호 후보를 찾는다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
@@ -199,6 +201,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
    - 새로 확인된 줄의 조각을 해당 쪽의 margin_numbers에 포함하고 위·왼쪽·문자 ID 순으로 정렬한다. 해당 줄은 본문 및 MARGIN_NUMBER_AMBIGUOUS 후보에서 뺀다. 나머지 모호한 후보의 원문과 지적은 유지한다.
    - 여백 번호 판정을 켰을 때 머리말·꼬리말·인쇄 번호와 표·이미지의 문자를 제외한 수평 본문 문자 색인을 만든다. [../07-_inset_number/design.md](../07-_inset_number/design.md)로 원래 줄 ID와 들여쓴 번호 후보를 연결한다. 마지막 쪽은 왼쪽 10% 안의 숫자 단독 줄을 위·왼쪽·줄 ID 순으로 [../09-_margin_tail/design.md](../09-_margin_tail/design.md)에 전달한다.
    - 판독 실패와 표 후보 추출 실패가 없고 들여쓴 후보가 있으면 [../08-_inset_columns/design.md](../08-_inset_columns/design.md)로 들여쓴 열의 표식 종류와 순번의 반복을 확인하고 [../11-_margin_series/design.md](../11-_margin_series/design.md)에 앞서 확정한 번호 ID와 문서 전체의 왼쪽 10% 후보·들여쓴 후보 및 마지막 쪽의 대응을 준다. 전체 번호가 이어질 때만 별도로 확인한 구간의 번호를 추가한다.
+   - 쪽마다 여백으로 확정한 숫자 중 오른쪽이 쪽 너비 10%를 넘는 독립 줄을 추가 대조용으로 남긴다. 기본 들여쓰기 판정이 실패했고 이미 여백으로 확정한 줄이 아니면 [../57-_offset_number/design.md](../57-_offset_number/design.md)에 원래 줄과 쪽 및 같은 본문 색인을 전달한다. 결과가 있으면 원래 줄 ID로 연결하고 네 번째 글자가 있으면 그 글자를 숫자 줄 ID에 대응하는 표식으로 기록한다.
+   - 실패한 쪽이 없고 추가 들여쓰기 후보가 있으면 기본 들여쓰기 후보와 합쳐 반복 열을 다시 확인한다. 왼쪽 10% 후보와 10% 밖의 확정 줄 및 두 종류의 들여쓰기 후보를 함께 _margin_series에 넘긴다. 기본 판정에서 복원한 번호와 모든 확정 번호 및 끝 구간도 넘긴다. 전체 번호가 연속하고 조건을 통과한 구간만 기존 복원 결과에 추가한다. 기존에 확인한 번호는 유지한다.
    - 왼쪽의 숫자는 기존처럼 줄 조각을 그대로 보존한다. 들여쓴 번호이면 첫 세 숫자로 만든 조각만 여백에 남기고 그 뒤의 원래 문자에 build_lines를 호출한다. 이때 1~9와 점 또는 ◦ 뒤 공백이나 줄 끝이 이어지는 줄 ID를 목록 표식으로 기록한다. 추가로 확인한 후보도 모호성 지적에 넣지 않는다.
 9. 위쪽 25%의 줄을 N(text).casefold()로 비교한다. contents/table of contents는 섹션 목차, table of figures/list of figures/figures 또는 table of tables/list of tables/tables는 표·그림 목록이다. 위 명시적 표식이 없더라도 printed_label이 로마숫자 문자열이고, 남은 비공백 rotation=0 줄 중 같은 종류의 목차 항목식에 맞는 줄이3개 이상이면서80% 이상이면 그 종류의 목차 시작으로 분류한다. 섹션 항목과 그림·표 목록 항목의 비율은 따로 계산하고, 목록에서 섹션 Hint를 만들지 않는다. 인쇄 번호가 없거나 아라비아 숫자, 항목3개 미만·80% 미만·점 리더가 없는 일반 순번 본문은 이 시작 조건에 해당하지 않는다. 다음 쪽은 직전 쪽이 이 분류이고, 아래 항목식에 맞는 줄이 3개 이상일 때 같은 분류를 잇는다. 섹션 항목식은 `^(\d+(?:\.\d+)*)\s+(.+?)\s*(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$`, 목록 항목식은 `^(Figure|Table)\s+\S+.*?(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$`이며 대소문자를 구분하지 않는다. 섹션 목차의 섹션 항목만 Hint(source="toc")로 만든다. 그 밖의 목록 항목에서 섹션 번호를 만들지 않는다. 해당 페이지의 줄은 reason=toc로 보존하고 lines·table_candidates·image_boxes·edges는 빈 배열로 반환한다. 인쇄 페이지를 물리 페이지로 간주하지 않는다.
    - 직전 쪽이 절 목차이고 위의 형식만으로 분류할 수 없는 쪽에서는 표 추출 실패가 없을 때 [../41-_mixed_contents/design.md](../41-_mixed_contents/design.md)에 현재 원문 쪽과 남은 줄 전체, 원래 북마크 목록과 인쇄 번호별 쪽 목록을 전달한다. 문서 전체에서 printed_label이 있는 모든 쪽을 해당 인쇄 번호로 모으며 중복을 지우지 않는다. 참이면 이 쪽 전체를 절 목차로 잇는다. 새로 모은 행은 보조 자료 여부의 근거로만 쓰고 새로운 번호나 제목 단서는 만들지 않는다. 기존 단일 줄 항목식에 맞는 경우는 아래 규칙을 그대로 따른다.
@@ -303,6 +307,7 @@ rotation=0 문자가 없는 페이지는 본문 제목·페이지 번호·여백
 | layout-quantity-label | 2 Bytes/1 Bit 단순용량표기,2 Byte order/2.1 Bytes,명시적outline | 단순표기는body제목아님; 실제다른제목조건및outline근거는유지 | MI87 Figure81의길이표기와정상2 Physical Layer·33/34표소속,합성경계대조 |
 | layout-margin-bounded-gap | 양쪽 확정3개 이상 구간 사이의 오른쪽본문없는연속숫자,한쪽/누락/중복/역순/다른열/세로겹침/표이미지/방향 반례 | 완전한같은열의빈구간만margin_numbers에추가하고원래문자·매핑보존,반례는기존본문/지적유지 | SPDM표지1~14와합성경계,detect_margin_numbers=false인나머지규칙영향대조 |
 | layout-margin-pages | 같은 열에서 전후 쪽의 세 번호와 이어지는 원문 및 판독 실패·비연속·다른 글꼴·규칙 해제 | 양쪽의 번호를 모두 대조할 수 있을 때만 빈 구간을 잇는다. | SPDM 87쪽의 422·423과 다음 쪽 424 및 7종 전체 여백·본문·문자 순서·자산을 비교한다. |
+| layout-offset | 목록 사이로 들어간 여백 숫자와 기존에 확정된 바깥쪽 기준 번호, 끊긴 번호 및 판독 실패 | 연속한 규격에서 검증한 번호만 분리 | SPDM 1.3.0의 436~439와 995 및 1.3.1의 끝부분 목록을 실제 제목, 원문 문자 순서, 모호성 항목과 대조한다. |
 | layout-printed-footer | 하단5%와겹치는단독아라비아/로마번호,반복확정footer의단독번호와끝의Page번호,날짜/개정/연도/추가문구/다중후보/영역내문자 | 원래인쇄문자열과전체footer근거보존,비후보는거부하고다중후보는기존null/모호성,물리번호추정없음 | 대표19쪽기대인쇄번호와footer전체문맥·합성경계/목차Hint영향대조 |
 | layout-unheaded-toc | 로마인쇄번호·3항목이상/80%이상 무표식목차,부족한항목/밀도·아라비아/null·일반순번·그림표목록·리더앞공백없음 | 강한형식의로마목차만시작하고원문을toc로보존,본문제목충돌없음,목록은sectionHint없음 | Core4~7실제원문과19/22소속·목차Hint/전체문자소유,합성경계·본문보호 |
 | layout-mixed-contents | 직전 절 목차 뒤의 소형 대문자와 문자·이미지 번호가 갈라진 쪽 | 물리 행 전체가 대상 쪽·북마크와 맞을 때만 목차로 보존 | MI 3~6쪽의 제외 근거·본문·그림·인쇄 번호와 다른 여섯 규격의 변화, 중복 번호·추출 실패·다른 종류의 목차를 확인한다. |
