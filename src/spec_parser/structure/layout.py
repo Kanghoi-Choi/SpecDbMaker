@@ -17,17 +17,34 @@ from spec_parser.types import (
 )
 
 
+def _repeated_space(chars: tuple[Char, ...], space: Char, gap: float) -> bool:
+    """같은 행의 일반 어절에서 해당 공백 간격이 반복되는지 확인한다."""
+    counts = {}
+    fixed = re.search(r"courier|mono|consolas", space.font, re.I)
+
+    for left, right in zip(chars, chars[1:]):
+        if (left is space or left.text != " " or right.text.isspace() or left.font != right.font
+                or re.search(r"courier|mono|consolas", left.font, re.I) or not fixed and left.font != space.font):
+            continue
+
+        if abs(right.bbox[0] - left.bbox[2] - gap) <= .25 + 1e-9:
+            counts[left.font] = counts.get(left.font, 0) + 1
+
+            if counts[left.font] >= 3:
+                return True
+
+    return False
+
+
 def _prose_gaps(chars: tuple[Char, ...]) -> bool:
     """직접 기록된 공백과 같은 행에서 반복되는 양쪽 맞춤 간격을 확인한다."""
 
     if not chars or has_wide_space(chars):
         return False
 
-    ordinary = []
-    wide = []
     eps = 1e-9
 
-    for left, right in zip(chars, chars[1:]):
+    for i, (left, right) in enumerate(zip(chars, chars[1:])):
         gap = right.bbox[0] - left.bbox[2]
         scale = min(left.size, right.size)
 
@@ -36,25 +53,33 @@ def _prose_gaps(chars: tuple[Char, ...]) -> bool:
 
         if gap < -.1 - eps and left.text.isspace() != right.text.isspace():
             if right is not chars[-1] and left.font != right.font:
-                return False
+                following = chars[i + 2]
+                after = following.bbox[0] - right.bbox[2]
 
-        if left.text != " " or right.text.isspace():
-            if gap > .25 * scale + eps:
-                return False
+                if (gap < -.125 - eps or right.text != " " or not left.text.isalpha()
+                        or not re.search(r"courier|mono|consolas", left.font, re.I)
+                        or re.search(r"courier|mono|consolas", right.font, re.I)
+                        or not following.text.isalpha() or right.font != following.font
+                        or after <= .25 * min(right.size, following.size) + eps):
+                    return False
 
+        if gap <= .25 * scale + eps:
             continue
 
-        if left.font == right.font and not re.search(r"courier|mono|consolas", left.font, re.I):
-            ordinary.append((left, gap))
+        if left.text != " " or gap > .8 * scale + eps:
+            return False
 
-        if gap > .25 * scale + eps:
-            if gap > .8 * scale + eps:
-                return False
+        if right.text.isspace() and (
+            right.text != " " or i == 0 or chars[i - 1].text not in ".?!" or i + 2 >= len(chars)
+            or not chars[i + 2].text.isupper() or not left.font == right.font == chars[i + 2].font
+            or abs(chars[i + 2].bbox[0] - right.bbox[2] - gap) > .25 + eps
+        ):
+            return False
 
-            wide.append((left, gap))
+        if not _repeated_space(chars, left, gap):
+            return False
 
-    return all(sum(c is not left and c.font == left.font and abs(distance - gap) <= .25 + eps
-                   for c, distance in ordinary) >= 3 for left, gap in wide)
+    return True
 
 
 def _prose_row(
@@ -197,12 +222,44 @@ def _wrapped_title(
             and before[-1].font == after[0].font != line.chars[0].font)
 
 
+def _spaced_name(line: Line, chars: tuple[Char, ...], start: int) -> bool:
+    """공백까지 같은 고정폭 글꼴로 찍힌 이름의 양쪽 문구를 확인한다."""
+    end = start + len(line.chars)
+
+    if (start <= 0 or end >= len(chars) or chars[start:end] != line.chars
+            or not re.fullmatch(r" ?[A-Za-z_][A-Za-z0-9_]+ ", line.text)
+            or any(c.font != line.chars[0].font for c in line.chars)):
+        return False
+
+    left = start if line.text.startswith(" ") else start - 1
+
+    if left < 1 or chars[left].text != " " or chars[left - 1].font != chars[end].font:
+        return False
+
+    if chars[start - 1].font != chars[end].font or re.search(r"courier|mono|consolas", chars[end].font, re.I):
+        return False
+
+    prose = "".join(" " if re.search(r"courier|mono|consolas", c.font, re.I) else c.text for c in chars)
+    prefix, suffix = prose[:left], prose[end:]
+
+    if not re.search(r"\b[A-Za-z]+$", prefix) or not re.match(r"[a-z]{2,}\b", suffix):
+        return False
+
+    if len(re.findall(r"[A-Za-z]{2,}", prose)) >= 3:
+        return True
+
+    tail = "".join(c.text for c in chars[end:])
+
+    return (suffix == tail and re.fullmatch(r"[a-z]{2,}", prefix) is not None
+            and re.fullmatch(r"[a-z]{2,}\. *", tail) is not None)
+
+
 def _prose_title(
     line: Line, page: Page, lines: tuple[Line, ...], protected_ids: set[str],
 ) -> bool:
     """번호 제목과 같은 고정폭 이름의 앞뒤에서 실제 문장을 확인한다."""
 
-    if (not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]+", line.text)
+    if (not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]+", line.text.strip(" "))
             or not all(re.search(r"courier|mono|consolas", c.font, re.I) for c in line.chars)):
         return False
 
@@ -217,6 +274,9 @@ def _prose_title(
 
     if chars[start:end] != line.chars or text[start:end] != line.text:
         return False
+
+    if " " in line.text:
+        return _spaced_name(line, chars, start)
 
     if start == 0 or not text[end:].strip():
         return _wrapped_title(line, chars, page, lines, protected_ids)

@@ -79,6 +79,8 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 18 `spec_parser.structure.layout._title_wrap` | 함수 | 앞 행이 오른쪽 여백까지 차고 다음 행이 같은 왼쪽 여백에서 이어지는지 확인한다. | [18-_title_wrap/design.md](18-_title_wrap/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 19 `spec_parser.structure.layout._wrapped_title` | 함수 | 행 끝과 다음 행 처음에 걸친 본문에서 제목과 같은 식별자를 구분한다. | [19-_wrapped_title/design.md](19-_wrapped_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 20 `spec_parser.structure.layout._padded_cell_name` | 함수 | 셀 이름 뒤의 공백만 같은 행 오른쪽 빈칸에 놓였는지 확인한다. | [20-_padded_cell_name/design.md](20-_padded_cell_name/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 21 `spec_parser.structure.layout._repeated_space` | 함수 | 한 행에서 같은 일반 글꼴의 어절 간격이 세 곳 이상 반복되는지 찾는다. | [21-_repeated_space/design.md](21-_repeated_space/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 22 `spec_parser.structure.layout._spaced_name` | 함수 | 구분 공백까지 고정폭으로 인쇄된 식별자의 양쪽 문장을 대조한다. | [22-_spaced_name/design.md](22-_spaced_name/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
