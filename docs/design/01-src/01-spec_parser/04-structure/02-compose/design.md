@@ -243,6 +243,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 177 `spec_parser.structure.compose._qualified_name` | 함수 | 일반 본문에서 마침표나 빗금으로 연결된 고정폭 이름과 논릿값의 문맥을 확인한다. | [177-_qualified_name/design.md](177-_qualified_name/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 178 `spec_parser.structure.compose._hex_notation` | 함수 | 일반 문장에서 밑줄로 이은 4자리씩의 16진수 또는 증가하는 바이트 범위가 하나의 값인지 확인한다. | [178-_hex_notation/design.md](178-_hex_notation/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 179 `spec_parser.structure.compose._word_spacing` | 함수 | 고정폭 이름 옆의 공백 한 칸이 반복되는 일반 단어 간격을 따르는지 확인한다. | [179-_word_spacing/design.md](179-_word_spacing/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 180 `spec_parser.structure.compose._byte_expression` | 함수 | 본문에 있는 따옴표 속 수치·바이트 집합·UID 지정 구간의 전체 표기와 원문 글꼴을 확인한다. | [180-_byte_expression/design.md](180-_byte_expression/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 181 `spec_parser.structure.compose._linked_names` | 함수 | 일반 부호 사이의 고정폭 이름, 별표 또는 소유격이 붙은 이름을 주변 본문에서 구별한다. | [181-_linked_names/design.md](181-_linked_names/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

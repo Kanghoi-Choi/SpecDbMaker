@@ -762,6 +762,109 @@ def _hex_notation(chars: tuple[Char, ...], text: str, start: int, stop: int) -> 
             and text[stop:stop + 1] in (".", " "))
 
 
+def _byte_expression(chars: tuple[Char, ...], text: str, start: int, stop: int) -> bool:
+    """영문 설명에 포함된 바이트 집합과 값 지정의 구분자·글꼴·문맥을 확인한다."""
+
+    if (len(text) != len(chars) or not 0 <= start < stop <= len(chars)
+            or any(abs(c.matrix[5] - chars[0].matrix[5]) > .05 + 1e-9 for c in chars)):
+        return False
+
+    fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.I)) for c in chars]
+    prose = "".join(" " if mono else c.text for c, mono in zip(chars, fixed))
+    byte = r"0[xX][0-9a-fA-F]{2}"
+
+    if len(re.findall(r"\b[A-Za-z]{2,}\b", prose)) < 4:
+        return False
+
+    for found in re.finditer(rf'(?<= )"({byte})( = [A-Za-z_][A-Za-z_0-9]*)?"(?=[ .])', text):
+        a, b = found.span()
+        value = found.end(1)
+
+        if not a <= start < stop <= b or not all(fixed[a + 1:value]):
+            continue
+
+        if (not re.search(r"\b[A-Za-z]+ $", prose[:a]) or not re.match(r"(?: [a-z]{2,}\b|\. *$)", prose[b:])):
+            continue
+
+        if found[2] is None:
+            return fixed[a] != fixed[b - 1]
+
+        return (not fixed[a] and not fixed[b - 1] and all(fixed[a + 1:b - 1])
+                or fixed[a] and not any(fixed[value:b]))
+
+    for found in re.finditer(rf"(?<= )\{{({byte}(?:, {byte}){{1,15}})\}}(?= )", text):
+        a, b = found.span(1)
+
+        if (a <= start < stop <= b and not fixed[a - 1] and not fixed[b] and all(fixed[a:b])
+                and re.search(r"\b[a-z]+ \{$", prose[:a]) and re.match(r"\} [A-Za-z]{2,}\b", prose[b:])):
+            return True
+
+    for found in re.finditer(rf"(?<= )(UID={byte}(?: {byte}){{7}})(?: and (Name=“[A-Z][A-Z0-9_]+”))?(?=[ .])", text):
+        a, b = found.span()
+
+        if (a <= start < stop <= b and all(fixed[slice(*found.span(1))])
+                and not re.match(r"\s+and\s+Name\s*=", text[b:])
+                and (not found[2] or all(fixed[slice(*found.span(2))]) and not any(fixed[found.end(1):found.start(2)]))
+                and re.search(r"\b[a-z]+ $", prose[:a]) and re.match(r"(?: [a-z]{2,}\b|\. *$)", prose[b:])):
+            return True
+
+    return False
+
+
+def _linked_names(chars: tuple[Char, ...], text: str, start: int, stop: int) -> bool:
+    """일반 부호 양옆의 고정폭 이름과 명사 뒤에 붙은 표기를 확인한다."""
+
+    if (len(text) != len(chars) or not 0 <= start < stop <= len(chars)
+            or any(abs(c.matrix[5] - chars[0].matrix[5]) > .05 + 1e-9 for c in chars)):
+        return False
+
+    fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.I)) for c in chars]
+    prose = "".join(" " if mono else c.text for c, mono in zip(chars, fixed))
+    name = r"[A-Z][A-Za-z0-9_]+"
+    word = text[start:stop]
+
+    if re.fullmatch(r"[A-Z]_\*", word) and re.fullmatch(r"[a-z]{2,} for [a-z]{2,}ing ", text[:start]):
+        if (not any(fixed[:start]) and re.fullmatch(r" table\. *", text[stop:])
+                and not any(fixed[stop:stop + 7])):
+            return True
+
+    if len(re.findall(r"\b[A-Za-z]{2,}\b", prose)) < 5:
+        return False
+
+    if re.fullmatch(rf"{name}\.", word) and re.search(r"\bname $", prose[:start]):
+        again = re.match(r"  (?:A|The) [a-z]{2,} (" + re.escape(word[:-1]) + r") [a-z]{2,}\b", text[stop:])
+
+        if not again:
+            return False
+
+        a, b = again.span(1)
+
+        return (all(fixed[stop:stop + 2]) and not any(fixed[stop + 2:stop + a])
+                and all(fixed[stop + a:stop + b]) and not any(fixed[stop + b:stop + again.end()]))
+
+    if re.fullmatch(rf"{name}['’]s", word):
+        return (re.search(r"\b[a-z]+ $", prose[:start]) is not None and text[:start].endswith(" ")
+                and re.match(rf" {name} [a-z]{{2,}}\b", text[stop:]) is not None)
+
+    if re.fullmatch(r"[A-Z]_\*", word):
+        return (re.search(r"\b[a-z]+ \(?$", prose[:start]) is not None and text[:start].endswith((" ", " ("))
+                and (text[:start].endswith("(") == text[stop:].startswith(")"))
+                and re.match(r"\)? [a-z]{2,}\b", prose[stop:]) is not None)
+
+    if not re.fullmatch(name, word):
+        return False
+
+    for found in re.finditer(rf"(?<= ){name}(?:-{name}(?:-{name})?|\.{name})(?=[ .])", text):
+        a, b = found.span()
+
+        if (a <= start < stop <= b and all(fixed[i] == (text[i] not in ".-") for i in range(a, b))
+                and re.search(r"\b[A-Za-z]+ $", prose[:a])
+                and (re.fullmatch(r"\.? *", text[b:]) or re.match(r" [a-z]{2,}\b", prose[b:]))):
+            return True
+
+    return False
+
+
 def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
     """문자 번호와 실제 공백·구두점이 고정폭 단어의 가로 순서를 뒷받침하는지 확인한다."""
 
@@ -808,10 +911,11 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
             start = index
 
         if start is not None and (index == len(chars) - 1 or not fixed[index + 1]):
-            if (not _fixed_token(text, start, index + 1) and not _inline_literal(chars, text, start, index + 1)
-                    and not _fixed_notation(chars, text, start, index + 1)
-                    and not _qualified_name(chars, text, start, index + 1)
-                    and not _hex_notation(chars, text, start, index + 1)):
+            checks = (_inline_literal, _fixed_notation, _qualified_name, _hex_notation, _byte_expression, _linked_names)
+
+            if not _fixed_token(text, start, index + 1) and not any(
+                check(chars, text, start, index + 1) for check in checks
+            ):
                 return False
 
             start = None

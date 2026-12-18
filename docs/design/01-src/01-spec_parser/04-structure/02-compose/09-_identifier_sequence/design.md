@@ -70,6 +70,10 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
 | [../177-_qualified_name/design.md](../177-_qualified_name/design.md) | 일반 본문에서 마침표나 빗금으로 연결된 고정폭 이름과 논릿값의 문맥을 확인한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../178-_hex_notation/design.md](../178-_hex_notation/design.md) | 일반 문장에서 밑줄로 이은 4자리씩의 16진수 또는 증가하는 바이트 범위가 하나의 값인지 확인한다. | 계약·선언 | 호출부 작성 전 |
 | [../178-_hex_notation/design.md](../178-_hex_notation/design.md) | 일반 문장에서 밑줄로 이은 4자리씩의 16진수 또는 증가하는 바이트 범위가 하나의 값인지 확인한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../180-_byte_expression/design.md](../180-_byte_expression/design.md) | 본문에 있는 따옴표 속 수치·바이트 집합·UID 지정 구간의 전체 표기와 원문 글꼴을 확인한다. | 계약·선언 | 호출부 작성 전 |
+| [../180-_byte_expression/design.md](../180-_byte_expression/design.md) | 본문에 있는 따옴표 속 수치·바이트 집합·UID 지정 구간의 전체 표기와 원문 글꼴을 확인한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../181-_linked_names/design.md](../181-_linked_names/design.md) | 일반 부호 사이의 고정폭 이름, 별표 또는 소유격이 붙은 이름을 주변 본문에서 구별한다. | 계약·선언 | 호출부 작성 전 |
+| [../181-_linked_names/design.md](../181-_linked_names/design.md) | 일반 부호 사이의 고정폭 이름, 별표 또는 소유격이 붙은 이름을 주변 본문에서 구별한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
@@ -77,7 +81,14 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
 2. 글꼴 이름에 대소문자와 관계없이 courier·mono·consolas가 포함되고 공백이 아닌 문자를 고정폭으로 본다. 나머지 비공백 문자에서 •·◦·▪를 제외한 문자가 본문이다. 적어도 고정폭 문자 하나가 있고, 본문에 문자 isalpha가 참인 글자가 세 개 이상이거나 줄이 위 세 글머리표 중 하나와 공백으로 시작해야 한다. 문장 끝의 단독 값은 예외로 둔다. 줄 전체가 0x 또는 0X로 시작하는 ASCII 16진수 1~16자리, 마침표, ASCII 공백 0개 이상의 순서이고 고정폭 글자와 본문 글자가 모두 있으면 본문에 영문자가 없어도 허용한다. 이때 수치 양쪽의 곧은 큰따옴표 한 쌍도 허용한다.
 3. 본문 첫 문자를 기준으로 삼고 글머리표 뒤에 식별자만 있으면 두 번째 문자인 공백을 기준으로 삼는다. 본문 글꼴과 고정폭 글꼴은 각각 한 종류이고 각 종류의 첫 문자와 위쪽 좌표 차이가 0.5 이내여야 한다. 첫 고정폭 문자는 기준보다 기준 size의 10~50%만큼 낮아야 한다. 각 공백은 자기 size의 80%보다 넓을 수 없다.
 4. 모든 인접 문자 사이의 간격은 -0.5 이상이다. 상한은 두 size 중 작은 값의 25%, 실제 공백 다음은 80%, 첫 글머리표 바로 뒤 공백 다음은 150%다. [../32-_hex_spacing/design.md](../32-_hex_spacing/design.md)의 첫 값이 참이면 셋째 문자와 넷째 문자 사이만 100%로 둔다. 두 문자 모두 비공백이면 삽입 공백을 만들지 않도록 상한에 부동소수 오차를 더하지 않는다.
-5. 행 전체의 각 글자를 원래 순서로 이어 하나의 문자열을 만든다. 연속한 고정폭 부분마다 공백은 제외하고 첫 글자 위치와 끝 글자 다음 위치를 [../31-_fixed_token/design.md](../31-_fixed_token/design.md)에 전달한다. 거짓이면 전체 원문 문자, 문자열과 같은 인덱스 두 개로 [../170-_inline_literal/design.md](../170-_inline_literal/design.md)을 호출한다. 두 판정이 모두 거짓이면 같은 입력으로 [../172-_fixed_notation/design.md](../172-_fixed_notation/design.md)을 확인한다. 앞 판정이 모두 거짓이면 같은 입력으로 [../177-_qualified_name/design.md](../177-_qualified_name/design.md)을 확인한다. 그래도 거짓이면 같은 입력으로 [../178-_hex_notation/design.md](../178-_hex_notation/design.md)을 확인한다. 한 구간이라도 모두 거짓이면 보류한다. 원문에 있는 구두점·이름·숫자는 교정하지 않는다.
+5. 행 전체의 각 글자를 원래 순서로 이어 하나의 문자열을 만든다. 연속한 고정폭 부분마다 공백은 제외하고 첫 글자 위치와 끝 글자 다음 위치를 [../31-_fixed_token/design.md](../31-_fixed_token/design.md)에 전달한다. 참이면 해당 구간을 인정한다.
+6. 기본 판정에서 보류된 구간은 아래 순서대로 확인한다. 각 함수에는 전체 원문 문자 배열과 문자열, 구간의 시작과 끝 직후 인덱스를 넘긴다. 참이면 이 구간에서 나머지 판정을 건너뛴다. 한 구간이라도 모두 거짓이면 행 전체를 보류한다. 원문에 있는 구두점·이름·숫자는 교정하지 않는다.
+   - [../170-_inline_literal/design.md](../170-_inline_literal/design.md)에서 기호에 바로 붙은 값과 구두점까지 찍힌 열거값을 확인한다.
+   - [../172-_fixed_notation/design.md](../172-_fixed_notation/design.md)에서 별표로 끝난 이름과 논릿값 지정·마침표를 확인한다.
+   - [../177-_qualified_name/design.md](../177-_qualified_name/design.md)에서 마침표·빗금까지 같은 글꼴로 연결한 이름을 확인한다.
+   - [../178-_hex_notation/design.md](../178-_hex_notation/design.md)에서 네 자리씩 나눈 수치와 바이트 범위를 확인한다.
+   - [../180-_byte_expression/design.md](../180-_byte_expression/design.md)에서 따옴표 속 바이트·바이트 집합·UID 지정을 확인한다.
+   - [../181-_linked_names/design.md](../181-_linked_names/design.md)에서 연결 부호의 글꼴이 다른 이름과 소유격, 짧은 표 참조와 다음 문장에서 되풀이되는 이름을 확인한다.
 
 ## 검증
 
@@ -90,3 +101,5 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
 | sequence-pattern | 별표·완전한 논릿값 지정·마침표가 고정폭인 문장 | 원래 글자 순서와 문맥이 맞을 때만 참 | Core 265·275·293쪽의 이름·기호 경계와 잘린 원문을 대조한다. |
 | sequence-name | 마침표·빗금과 논릿값이 끼어 있는 본문 | 이름의 경계와 일반 본문 문맥을 확인한 구간만 결합 | Core 202·215·216쪽의 괄호와 값, 한 행에 두 구간이 나오는 경우를 비교한다. |
 | sequence-grouped | 두 묶음으로 표시한 수치와 연속한 바이트 범위 | 수치와 문맥이 맞을 때만 결합 | Core 23·33·41쪽의 값과 접두어·부호를 대조한다. |
+| sequence-bytes | 두 글꼴에 걸친 따옴표·집합·UID | 전체 표기와 본문이 맞을 때만 참 | Core 48·60·128·170·232·277쪽의 기호와 값 경계를 확인한다. |
+| sequence-joined | 일반 글꼴 부호로 나뉜 고정폭 이름·별표와 소유격 | 완전한 표기일 때만 결합 | Core 107·110·115·161·208·221·293쪽의 문자와 연결 부호를 대조한다. |
