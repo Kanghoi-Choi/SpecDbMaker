@@ -113,6 +113,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 48 `spec_parser.structure.layout._byte_example` | 함수 | Example 아래의 비트 배치 설명이 새 부록 제목으로 읽히는 것을 막는다. | [48-_byte_example/design.md](48-_byte_example/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 49 `spec_parser.structure.layout._byte_reference` | 함수 | 실제 비트 지도 캡션이 별도로 있는 쪽에서 같은 번호로 시작한 참조문을 본문에 둔다. | [49-_byte_reference/design.md](49-_byte_reference/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 50 `spec_parser.structure.layout._caption_sentence` | 함수 | 거듭 인용한 번호 제목과 설명 동사가 한 문장을 이룰 때 본문을 구분한다. | [50-_caption_sentence/design.md](50-_caption_sentence/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 51 `spec_parser.structure.layout._event_list` | 함수 | 동일 들여쓰기의 사건 목록에서 긴 C 항목을 부록 제목과 구별한다. | [51-_event_list/design.md](51-_event_list/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

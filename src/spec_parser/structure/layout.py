@@ -2029,6 +2029,70 @@ def _caption_sentence(line: Line, lines: tuple[Line, ...], margins: tuple[Fragme
     return len(twins) == 1
 
 
+def _event_list(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
+    """번호 뒤의 이벤트 이름만 굵게 인쇄한 A·B·C 목록과 설명 줄을 대조한다."""
+
+    if not line.text.startswith("C. ") or not line.bold or not 9 + 1e-9 < line.size < 11 - 1e-9 or page.failed:
+        return False
+
+    x, y, _, _ = line.bbox
+    size = line.size
+    rows = sorted((q for q in lines if y - 14 * size - 1e-9 <= q.bbox[1] <= y and q.text.strip()
+                   and abs(q.bbox[0] - x) <= .2 + 1e-9), key=lambda q: q.bbox[1])[-3:]
+
+    if len(rows) != 3 or rows[-1] != line:
+        return False
+
+    prefix = f"p{page.number}:c"
+
+    for tag, row in zip("ABC", rows):
+        item = re.fullmatch(rf"{tag}\. ([A-Z][A-Za-z]+(?: [A-Za-z]+)* event:) Indicates that [a-z].* ", row.text)
+        chars = row.chars
+        following = [q for q in lines if 1e-9 < q.bbox[1] - row.bbox[3] < .25 * size - 1e-9 and q.text.strip()]
+
+        if (not item or row.caption or row.rotation != 0 or row.fragment.page != page.number
+                or row.text != row.fragment.raw_text or row.text != "".join(c.text for c in chars)
+                or len(row.text) != len(chars) or not re.fullmatch(rf"{prefix}[0-9]{{1,19}}", chars[0].id)
+                or not 1.7 * size - 1e-9 <= chars[3].bbox[0] - row.bbox[0] <= 1.9 * size + 1e-9 or len(following) != 1):
+            return False
+
+        start = int(chars[0].id[len(prefix):])
+        tail = following[0]
+
+        if (tail.bold or tail.caption or tail.rotation != 0 or not tail.chars or tail.fragment.page != page.number
+                or not re.match(r"[a-z(]", tail.text) or not tail.fragment.raw_text.startswith(tail.text[0])
+                or tail.chars[0].text != tail.text[0] or tail.chars[0].rotation != 0
+                or abs(tail.bbox[0] - chars[3].bbox[0]) > .1 + 1e-9 or abs(tail.size - size) > .1 + 1e-9
+                or tail.chars[0].id != f"{prefix}{start + len(chars)}"
+                or any(c.rotation != 0 or c.id != f"{prefix}{start + i}" or abs(c.size - size) > .1 + 1e-9
+                       or c.font != ("Arial-BoldMT" if 3 <= i < item.end(1) else "ArialMT")
+                       for i, c in enumerate(chars))):
+            return False
+
+    top, bottom = rows[0].bbox[1], tail.bbox[3]
+    block = sorted((q for q in lines if q.text.strip() and q.bbox[1] < bottom and top < q.bbox[3]),
+                   key=lambda q: q.bbox[1])
+    left, right = min(q.bbox[0] for q in block), max(q.bbox[2] for q in block)
+
+    if any(left < c and a < right and top < d and b < bottom
+           for obj in (*page.tables, *page.images, *page.edges) for a, b, c, d in (obj.bbox,)):
+        return False
+
+    start = int(rows[0].chars[0].id[len(prefix):])
+
+    for q in block:
+        if (q.caption or q.rotation != 0 or not q.chars or q.fragment.page != page.number
+                or q.fragment.rotation != 0 or q.fragment.char_ids != tuple(c.id for c in q.chars)
+                or q.fragment.raw_text != "".join(c.text for c in q.chars)
+                or q not in rows and (q.bold or abs(q.bbox[0] - line.chars[3].bbox[0]) > .3 + 1e-9)
+                or any(c.id != f"{prefix}{start + i}" or c.rotation != 0 for i, c in enumerate(q.chars))):
+            return False
+
+        start += len(q.chars)
+
+    return all(1e-9 < b.bbox[1] - a.bbox[3] < .25 * size - 1e-9 for a, b in zip(block, block[1:]))
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -2476,7 +2540,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                 match = toc_pattern.fullmatch(normalized)
 
                 # 제목처럼 보이는 관사나 도해 기호도 명시적인 목차가 있으면 보호한다.
-                if line.rotation == 0 and re.match(r"(?:[A-Z]|[0-9]+) ", normalized):
+                if line.rotation == 0 and re.match(r"(?:[A-Z]\.?|[0-9]+) ", normalized):
                     article_titles.add(normalized)
                     article_titles.add(re.sub(r"(?:\s*(?:[.…]\s*)+|\s+)(?:\d+|[ivxlcdm]+)$", "", normalized, flags=re.I))
 
@@ -2510,6 +2574,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
         page_size = median(sizes) if sizes else None
         hints = []
         byte_examples = []
+        event_ids = set()
         outline_edges = []
         protected = set()
 
@@ -2552,7 +2617,15 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                 byte_examples.append(line)
                 diagram = True
 
-            if body and not article and not diagram:
+            event = (body and not article and not diagram and match[1] == "C" and page.number not in diagram_failures
+                     and normalized not in article_titles and normalized.replace("C. ", "C ", 1) not in article_titles
+                     and not any(hint.line_id == line.id for hint in hints)
+                     and _event_list(line, tuple(horizontal), page))
+
+            if event:
+                event_ids.add(line.id)
+
+            if body and not article and not diagram and not event:
                 hints.append(Hint(match[1], match[2], line.id, page.number, "body"))
 
         remaining_edges = list(outline_edges)
@@ -2653,7 +2726,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             match = caption_pattern.fullmatch(normalized)
             caption = line.rotation == 0 and line.id not in hint_line_ids and not internal and (
                 match is not None and (match[3] is not None or line.bold)
-                or match is None and rules.allow_unnumbered_caption and line.bold
+                or match is None and rules.allow_unnumbered_caption and line.bold and line.id not in event_ids
                 and any(not char.isspace() and not unicodedata.category(char).startswith("P") for char in normalized)
             )
             updated_lines.append(replace(line, caption=caption))
