@@ -5326,13 +5326,22 @@ def _raised_digit(before: Char, digit: Char, after: Char) -> bool:
     height = left[3] - left[1]
     aligned = abs(before.size - after.size) <= .01 + size_tol and abs(left[1] - right[1]) <= .01 + eps
 
-    # 두 공백 사이의 번호 뒤에 작은 공백만 따로 식자한 경우다.
+    # 앞뒤 공백 사이의 번호 또는 짧은 대문자 머리글의 번호 뒤에 더 작은 공백이 따르는 경우다.
     if not aligned:
-        aligned = (rotation == 0 and before.text == " "
-                   and before.font == digit.font == after.font and abs(before.size - digit.size) <= .01 + eps
-                   and abs(after.size - 2 * before.size / 3) <= .01 + eps
-                   and abs(left[1] - right[1] - .07 * height) <= .01 + eps
-                   and abs(left[1] - mid[1] - .56 * height) <= .01 + eps)
+        spaces = (before.text == " " and before.font == digit.font == after.font
+                  and abs(before.size - digit.size) <= .01 + eps
+                  and abs(after.size - 2 * before.size / 3) <= .01 + eps
+                  and abs(left[1] - mid[1] - .56 * height) <= .01 + eps)
+        letter = (re.fullmatch(r"[A-Z]", before.text) and before.font == digit.font
+                  and re.fullmatch(r"(?:[A-Z]{6}\+)?Arial-BoldMT", before.font)
+                  and .64 * height - eps <= after.size <= .68 * height + eps
+                  and .5 * height - eps <= digit.matrix[5] - before.matrix[5] <= .57 * height + eps
+                  and abs(mid[0] - left[2]) <= .2 + eps and abs(right[0] - mid[2]) <= .2 + eps
+                  and (after.font == before.font and .89 * height - eps <= digit.size <= .92 * height + eps
+                       or after.font in (before.font, before.font.replace("-Bold", ""))
+                       and abs(digit.size - height) <= .01 + eps))
+        shift = abs(left[1] - right[1] - .07 * height)
+        aligned = (rotation == 0 and (spaces and shift <= .01 + eps or bool(letter) and shift <= .01 * height + eps))
 
     return (aligned and .35 * height - eps <= left[1] - mid[1] <= .6 * height + eps
             and abs(mid[0] - left[2]) <= .3 + eps and abs(right[0] - mid[2]) <= .3 + eps)
@@ -5402,7 +5411,8 @@ def _header_cell(cell: Cell, lines: tuple[Line, ...]) -> Cell:
             if after.text != " " or not _raised_digit(before, digit, after):
                 continue
 
-            if abs(before.size - after.size) > .01 + 1e-6 and (host is not body[-1] or i + 1 != len(host.chars)):
+            if (abs(before.size - after.size) > .01 + 1e-6 and (host is not body[-1] or i + 1 != len(host.chars)
+                    or before.text != " " and (len(body) != 1 or not re.fullmatch(r"[A-Z]{1,4} ", host.text)))):
                 return cell
 
             if not re.search(r"[A-Za-z)]$", host.text[:i].rstrip()):
