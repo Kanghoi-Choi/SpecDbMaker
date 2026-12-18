@@ -3714,15 +3714,105 @@ def _session_phases(
     return False
 
 
+def _chunk_frames(
+    corridor: Box, lines: tuple[Line, ...], edges: tuple[Edge, ...],
+    reply: tuple[float, ...], request: tuple[float, ...],
+) -> tuple[tuple[str, ...], ...]:
+    """분할 전송 흐름도에서 닫힌 메시지 상자와 양쪽 화살촉을 위에서 아래로 대응시킨다."""
+    left, top, right, bottom = corridor
+    span = right - left
+
+    if len(request) != len(reply) or len(request) not in (3, 4):
+        return ()
+
+    eps = 1e-9
+    sides = {(a, b, d) for e in edges for a, b, c, d in (e.bbox,)
+             if e.orientation == "v" and left < a <= c < right and top < b < d < bottom and c - a <= eps}
+    bars = {(a, b, c) for e in edges for a, b, c, d in (e.bbox,)
+            if e.orientation == "h" and left < a < c < right and top < b <= d < bottom
+            and d - b <= eps and c - a > .25 * span}
+    frames = sorted((b, d, a, c) for a, b, c in bars for x, y, d in sides
+                    if abs(x - a) <= eps and abs(y - b) <= eps and b < d
+                    and any(max(abs(u - c), abs(v - b), abs(w - d)) <= eps for u, v, w in sides)
+                    and any(max(abs(u - a), abs(v - d), abs(w - c)) <= eps for u, v, w in bars))
+
+    if len(frames) != 2 * len(request):
+        return ()
+
+    messages = []
+    lower = top
+
+    for index, (b, d, a, c) in enumerate(frames):
+        tip = (reply if index % 2 else request)[index // 2]
+
+        if not lower < b < tip < d:
+            return ()
+
+        rows = sorted((line for line in lines if line.rotation == 0
+                       and a < (line.bbox[0] + line.bbox[2]) / 2 < c
+                       and b < (line.bbox[1] + line.bbox[3]) / 2 < d), key=lambda line: line.bbox[1])
+
+        if not rows or any(one.bbox[1] + .5 * one.size > two.bbox[1] + eps for one, two in zip(rows, rows[1:])):
+            return ()
+
+        messages.append(tuple(line.text.strip() for line in rows))
+        lower = d
+
+    return tuple(messages)
+
+
+def _chunk_exchange(messages: tuple[tuple[str, ...], ...]) -> bool:
+    """요청과 응답 세 쌍의 핸들, 순서 번호, 전송 쪽의 크기와 데이터 표기를 대조한다."""
+
+    if len(messages) not in (6, 8) or any(not rows for rows in messages):
+        return False
+
+    reading = len(messages) == 8
+    pairs = messages[2:] if reading else messages
+    names = ("CHUNK_GET", "CHUNK_RESPONSE") if reading else ("CHUNK_SEND", "CHUNK_SEND_ACK")
+
+    if any(len(rows) < 3 or rows[0] != names[i % 2] for i, rows in enumerate(pairs)):
+        return False
+
+    handle = re.fullmatch(r"Handle ([0-9]{1,3})", pairs[0][1])
+
+    if not handle or any(rows[1] != pairs[0][1] for rows in pairs):
+        return False
+
+    if reading and (messages[0][0] != "GET_MEASUREMENTS" or messages[1] != (
+        "ERROR", "ErrorCode=LargeResponse", "Handle = " + handle[1]
+    )):
+        return False
+
+    previous = -1
+
+    for i in range(0, 6, 2):
+        request, reply = pairs[i:i + 2]
+        sequence = re.fullmatch(r"Chunk Sequence ([0-9]{1,5})", request[2])
+        payload = reply if reading else request
+
+        if (not sequence or request[2] != reply[2] or int(sequence[1]) <= previous
+                or i == 0 and sequence[1] != "0"
+                or payload.count("Chunk " + sequence[1] + " Data") != 1
+                or sum(bool(re.fullmatch(r"Chunk Size:? [1-9][0-9]* Bytes", row)) for row in payload) != 1
+                or payload.count("Last Chunk") != (i == 4)):
+            return False
+
+        previous = int(sequence[1])
+
+    return True
+
+
 def _message_flow(box: Box, lines: tuple[Line, ...], edges: tuple[Edge, ...], single_grid: bool) -> bool:
     """참여자·요청과 응답의 표기·서로 반대인 두 화살촉이 한 도해에 대응하는지 확인한다."""
 
     parties = [line for line in lines if line.rotation == 0 and line.text.strip() in ("Requester", "Responder")]
 
-    if len(parties) != 2 or len(lines) < 6 or abs(parties[0].bbox[1] - parties[1].bbox[1]) > 1:
+    if len(parties) != 2 or len(lines) < 6:
         return False
 
     origin, target = sorted(parties, key=lambda line: line.bbox[0])
+    gap = abs(origin.bbox[1] - target.bbox[1])
     left, right = ((line.bbox[0] + line.bbox[2]) / 2 for line in (origin, target))
 
     if (origin.text.strip() != "Requester" or target.text.strip() != "Responder"
@@ -3730,7 +3820,23 @@ def _message_flow(box: Box, lines: tuple[Line, ...], edges: tuple[Edge, ...], si
             or max(line.bbox[1] for line in parties) > box[1] + .25 * (box[3] - box[1])):
         return False
 
+    # 분할 전송 예제는 한 상자에 여러 줄이 있어 화살촉이 이름 아래의 핸들 또는 순서 줄을 가리킨다.
     marks = {line.text.strip() for line in lines if line.rotation == 0}
+
+    if ({"CHUNK_SEND", "CHUNK_SEND_ACK"} <= marks or {"CHUNK_GET", "CHUNK_RESPONSE"} <= marks) and (
+        [(line.rotation, line.text.strip()) for line in lines if line.rotation != 0] == [(90, "...")]
+    ):
+        if gap > .2 * min(origin.size, target.size) + 1e-9:
+            return False
+
+        reply, request = _exchange_arrows(box, edges, left, right, False)
+        corridor = (left, max(origin.bbox[3], target.bbox[3]), right, box[3])
+
+        return _chunk_exchange(_chunk_frames(corridor, lines, edges, reply, request))
+
+    if gap > 1:
+        return False
+
     phases = {"Legend", "Session Handshake Phase", "Application Phase"} <= marks
     reply, request = _exchange_arrows(box, edges, left, right, not phases and {"Legend:", "Encrypted Session"} <= marks)
     messages = [line for line in lines if line.rotation == 0 and left < line.bbox[0] < line.bbox[2] < right
@@ -7664,6 +7770,89 @@ def _folded_boxes(
     return dict((first, second))
 
 
+def _transfer_caption(
+    intro: Element, label: Element, drawing: Element, line: Line,
+    first: LayoutPage, last: LayoutPage, topic: str,
+) -> bool:
+    """설명에서 인용한 표제와 따로 인쇄된 표제가 분할 전송 흐름도의 주제와 맞는지 확인한다."""
+
+    if (intro.kind != "paragraph" or label.kind != "paragraph" or drawing.kind != "figure"
+            or intro.uncertain or label.uncertain or label.related_ids or drawing.related_ids
+            or not intro.section_id or any(e.section_id != intro.section_id or e.ownership != "section"
+                                           or e.caption is not None for e in (intro, label, drawing))
+            or first.failed or last.failed or first.width != last.width or first.height != last.height
+            or first.number != line.fragment.page or last.number != drawing.fragments[0].page
+            or intro.fragments[-1].page != first.number or not line.caption or not line.bold or line.rotation
+            or len(label.fragments) != 1 or label.fragments[0].char_ids != line.fragment.char_ids
+            or label.content.text != line.text or not _source_sequence(line.chars)
+            or tuple(c.id for c in line.chars) != line.fragment.char_ids
+            or line.text.replace(" ", "") != "".join(c.text for c in line.chars).replace(" ", "")):
+        return False
+
+    if (topic not in ("SET_CERTIFICATE", "MEASUREMENT")
+            or not re.fullmatch(rf"Figure [1-9][0-9]* — Large {topic} example", line.text)
+            or not intro.content.text.startswith(line.text + " illustrates the sending ")):
+        return False
+
+    marks = [f for f in first.margin_numbers if f.char_ids and re.fullmatch(r"[1-9][0-9]*", f.raw_text)
+             and re.fullmatch(rf"p{first.number}:c[0-9]{{1,19}}", f.char_ids[-1]) and f.bbox[2] < line.bbox[0]
+             and abs(f.bbox[1] - line.bbox[1]) <= .15 * line.size + 1e-9
+             and line.chars[0].id == f"p{first.number}:c{int(f.char_ids[-1].split(':c')[-1]) + 1}"]
+
+    if len(marks) != 1:
+        return False
+
+    x, y, z, w = drawing.fragments[0].bbox
+    a, b, c, d = line.bbox
+
+    if (abs(a - x) > .01 + 1e-9 or c >= z or w - y < .3 * last.height
+            or z - x < .7 * last.width or intro.fragments[-1].bbox[3] >= b):
+        return False
+
+    if first.number == last.number:
+        return 1.5 * line.size < y - d <= 1.6 * line.size + 1e-9
+
+    return first.number + 1 == last.number and y <= .15 * last.height
+
+
+def _chunk_ack(
+    left: TableContent, right: TableContent, title: str, end: float, height: float, ys: list[float],
+) -> bool:
+    """분할 전송 확인 응답 표에서 마지막 가변 길이 필드가 다음 쪽으로 넘어갔는지 확인한다."""
+
+    if (not re.fullmatch(r"Table [1-9][0-9]* — CHUNK_SEND_ACK response message format", title)
+            or not .75 * height - 1e-9 <= end < .8 * height - 1e-9
+            or len(ys) != 3 or not 0 < ys[0] <= .15 * height + 1e-9
+            or not ys[0] < ys[1] < ys[2] or end + ys[2] - ys[0] <= .9 * height + 1e-9
+            or left.header_rows != (0,) or right.header_rows != (0,)
+            or left.rows != 6 or right.rows != 2 or left.columns != 4 or right.columns != 4):
+        return False
+
+    rows = []
+
+    for table in (left, right):
+        cells = sorted(table.cells, key=lambda c: (c.row, c.column))
+
+        if (len(cells) != 4 * table.rows
+                or any((c.row, c.column) != divmod(i, 4) or c.colspan != 1 or c.rowspan != 1
+                       or c.nested_table_ids or c.value_state == "unread" or not (c.text or "").strip()
+                       or not any(f.char_ids for f in c.fragments) or any(f.rotation != 0 for f in c.fragments if f.char_ids)
+                       for i, c in enumerate(cells))):
+            return False
+
+        for i in range(0, len(cells), 4):
+            rows.append(tuple(" ".join(c.text.split()) for c in cells[i:i + 4]))
+
+    return (rows[0] == rows[6] == ("Byte offset", "Field", "Size (bytes)", "Description")
+            and [row[:3] for row in rows[1:6]] == [
+                ("0", "SPDMVersion", "1"), ("1", "RequestResponseCode", "1"), ("2", "Param1", "1"),
+                ("3", "Param2", "1"), ("4", "ChunkSeqNo", "2")]
+            and rows[7][:3] == ("6", "ResponseToLargeRequest", "Variable")
+            and "CHUNK_SEND_ACK response" in rows[2][3] and "CHUNK_SEND request" in rows[4][3]
+            and "corresponding request" in rows[5][3]
+            and "LastChunk" in rows[7][3] and "EarlyErrorDetected" in rows[7][3])
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -7993,6 +8182,7 @@ def compose_document(
 
     elements = []
     asset_requests = {}
+    transfer_titles = {}
     element_geometry = {}
     element_lines = {}
     column_line_ids = set()
@@ -9801,6 +9991,17 @@ def compose_document(
                                       sum(bool(candidate.get("cells")) for candidate in region["candidates"]) == 1)):
                 region["kind"] = "figure"
                 region["message_flow"] = True
+                names = [line.text.strip() for line in labels if line.rotation == 0]
+
+                if names.count("CHUNK_SEND") == names.count("CHUNK_SEND_ACK") == 3 and (
+                    "Large SET_CERTIFICATE Message" in names and "Response: SET_CERTIFICATE_RSP" in names
+                ):
+                    region["transfer"] = "SET_CERTIFICATE"
+                elif names.count("CHUNK_GET") == names.count("CHUNK_RESPONSE") == 3 and (
+                    "Large MEASUREMENTS Message" in names and "GET_MEASUREMENTS" in names
+                ):
+                    region["transfer"] = "MEASUREMENT"
+
                 enlarged = _flow_bounds(box, tuple(original_lines), excluded_ids | consumed_caption_ids)
 
                 if enlarged != box and not any(
@@ -9816,6 +10017,13 @@ def compose_document(
                 draft_issues.append(("ELEMENT_KIND_CONFIRM", (fragment,), copy.deepcopy(tuple(region["candidates"])), ()))
 
         if unbound_without_region and page.width > 0 and page.height > 0:
+            figures = [row for row in unbound_without_region if not re.fullmatch(r"Table [1-9][0-9]* — .+", row.text)]
+
+            if len(figures) == 1 and re.fullmatch(
+                r"Figure [1-9][0-9]* — Large (?:SET_CERTIFICATE|MEASUREMENT) example", figures[0].text
+            ):
+                transfer_titles[page.number] = (figures[0], tuple(unbound_without_region))
+
             box = (0, 0, page.width, page.height)
             regions.append({"bbox": box, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
                             "parent": None, "caption": None, "reference": True,
@@ -10172,6 +10380,7 @@ def compose_document(
                                              "boundary_decoration": boundary_decoration,
                                              "numbered": bool(caption and caption["key"]),
                                              "message_flow": region.get("message_flow", False),
+                                             "transfer": region.get("transfer"),
                                              "reference": region.get("reference", False),
                                              "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
             snapshot = asdict(element)
@@ -10984,6 +11193,51 @@ def compose_document(
 
         elements.extend(page_elements)
 
+    # 미연결 그림 표제가 하나이고 실제 본문에서 도해와 이어질 때만 결합한다.
+    for number, (line, unbound) in transfer_titles.items():
+        group = [e for e in elements if e.fragments[0].page in (number, number + 1)]
+        copies = [e for e in group if e.fragments[0].page == number and element_geometry[e.id].get("reference")]
+        ordered = [e for e in group if not element_geometry[e.id].get("reference")
+                   and not element_geometry[e.id].get("boundary_decoration")]
+        indices = [i for i, e in enumerate(ordered) if e.kind == "paragraph" and len(e.fragments) == 1
+                   and e.fragments[0].char_ids == line.fragment.char_ids]
+
+        if len(copies) != 1 or len(indices) != 1 or not 0 < indices[0] < len(ordered) - 1:
+            continue
+
+        reference = copies[0]
+        intro, label, drawing = ordered[indices[0] - 1:indices[0] + 2]
+        geometry = element_geometry[drawing.id]
+        topic = geometry.get("transfer")
+        end = drawing.fragments[0].page
+
+        if (not topic or number in table_failures or end in table_failures or reference.related_ids
+                or any(label.id in e.related_ids or reference.id in e.related_ids for e in elements)
+                or not _transfer_caption(intro, label, drawing, line, pages_by_number[number], pages_by_number[end], topic)):
+            continue
+
+        run = join_lines((line,), "caption", "caption.text")
+        maps = tuple(replace(m, fragment=None if m.inserted else m.fragment + len(drawing.fragments)) for m in run.maps)
+        paired = replace(drawing, caption=TextContent(run.text, None), maps=drawing.maps + maps,
+                         fragments=drawing.fragments + run.fragments)
+        remaining = tuple(row for row in unbound if row is not line)
+        consumed = {label.id} if remaining else {label.id, reference.id}
+        elements = [paired if e.id == drawing.id else e for e in elements if e.id not in consumed]
+        geometry["numbered"] = True
+
+        # 같은 원문을 지목한 이 연결의 지적만 회수하고 도해 종류의 불확실성은 보존한다.
+        combined = tuple(row.fragment for row in unbound)
+        draft_issues = [item for item in draft_issues if not (
+            item[0] == "CAPTION_UNBOUND" and item[1] == (line.fragment,)
+            or item[0] == "FIGURE_REGION" and item[1] == combined
+            or item[0] == "CAPTION_MISSING" and item[1] == drawing.fragments
+            or not remaining and item[0] == "SECTION_OWNERSHIP" and item[1] == reference.fragments
+        )]
+
+        if remaining:
+            draft_issues.append(("FIGURE_REGION", tuple(row.fragment for row in remaining),
+                                 tuple(asdict(row) for row in remaining), ()))
+
     # 도입, 독립 식, 변수 설명이 바로 이웃할 때만 페이지 밖의 번호 항목까지 확인한다.
     formula_pairs = set()
 
@@ -11262,6 +11516,13 @@ def compose_document(
                         and right.caption is None and not left.uncertain and not right.uncertain
                         and _row_overflows(left_table, right_table, left_box[3], left_page.height,
                                            right_geometry["ys"], right_page.height))
+
+            if (merge_allowed and not boundary_position and not long_row and repeated and all(closed)
+                    and not left.uncertain and not right.uncertain and keys[0] and keys[0][0] == "table"
+                    and left.merge is None and right.caption is None and left_page.width == right_page.width
+                    and left_page.height == right_page.height and rules.detect_margin_numbers):
+                long_row = _chunk_ack(left_table, right_table, normalized_captions[0], left_box[3], left_page.height,
+                                      right_geometry["ys"])
 
             # 이미 두 쪽 이상에서 이어진 대기 시간 표는 실제 남은 공간과 다음 행의 높이를 비교한다.
             if (merge_allowed and not boundary_position and not long_row and repeated and all(closed)

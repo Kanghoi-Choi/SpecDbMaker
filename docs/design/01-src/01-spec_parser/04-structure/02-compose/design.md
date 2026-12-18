@@ -266,6 +266,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 198 `spec_parser.structure.compose._folded_frame` | 함수 | 줄을 바꾼 코드의 반쪽 배경에서 곧은 세로 변과 둥근 모서리 두 개를 확인한다. | [198-_folded_frame/design.md](198-_folded_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 199 `spec_parser.structure.compose._folded_text` | 함수 | 두 줄로 나뉜 코드 조각의 글자 순서와 양끝 여백 및 자폭을 확인한다. | [199-_folded_text/design.md](199-_folded_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 200 `spec_parser.structure.compose._folded_boxes` | 함수 | 한 칸에서 줄바꿈된 연산식이나 메시지 이름의 두 배경을 함께 확인한다. | [200-_folded_boxes/design.md](200-_folded_boxes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 201 `spec_parser.structure.compose._chunk_frames` | 함수 | 전송 순서도에서 닫힌 상자 안의 문구와 화살촉을 대조한다. | [201-_chunk_frames/design.md](201-_chunk_frames/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 202 `spec_parser.structure.compose._chunk_exchange` | 함수 | 분할 전송의 메시지명, 핸들, 순서 번호와 데이터를 대조한다. | [202-_chunk_exchange/design.md](202-_chunk_exchange/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 203 `spec_parser.structure.compose._transfer_caption` | 함수 | 미연결 번호 표제의 인용과 분할 전송 흐름도 사이의 대응을 확인한다. | [203-_transfer_caption/design.md](203-_transfer_caption/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 204 `spec_parser.structure.compose._chunk_ack` | 함수 | 분할 전송 확인 응답에서 다음 쪽 한 행과 바이트 위치가 이어지는지 확인한다. | [204-_chunk_ack/design.md](204-_chunk_ack/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
