@@ -7165,6 +7165,64 @@ def _code_row(
     return replace(row, caption=role == "caption"), frames
 
 
+def _stacked_boxes(
+    box: Box, cells: tuple[Box | None, ...], outer: tuple[Box, ...],
+    frames: dict[Box, tuple[Edge, ...]], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> bool:
+    """한 상위 칸의 서로 다른 줄에 찍힌 코드 배경이 별도 표의 칸으로 잡혔는지 대조한다."""
+    x, y, z, w = box
+
+    if (len(cells) < 2 or None in cells or len(set(cells)) != len(cells)
+            or (min(c[0] for c in cells), min(c[1] for c in cells),
+                max(c[2] for c in cells), max(c[3] for c in cells)) != box):
+        return False
+
+    owners = [(a, b, c, d) for a, b, c, d in outer if a <= x < z <= c and b <= y < w <= d]
+
+    if len(owners) != 1:
+        return False
+
+    left, top, right, bottom = owners[0]
+    matched = set()
+
+    for cell in cells:
+        a, b, c, d = cell
+
+        if min(c - a, d - b) <= 3 + 1e-9 or any(a < r and u < c and b < s and v < d
+                                                  for u, v, r, s in cells if (u, v, r, s) != cell):
+            return False
+
+        found = [f for f in frames if all(abs(a - b) <= 3 + 1e-9 for a, b in zip(cell, f))
+                 and left < f[0] < f[2] < right and top < f[1] < f[3] < bottom]
+
+        if len(found) != 1 or found[0] in matched:
+            return False
+
+        matched.add(found[0])
+
+    if max(f[1] for f in matched) < min(f[3] for f in matched):
+        return False
+
+    allowed = {e for frame in matched for e in frames[frame]}
+
+    for edge in edges:
+        a, b, c, d = edge.bbox
+
+        if (edge not in allowed and max(x - .001, left + 1) < c and a < min(z + .001, right - 1)
+                and max(y - .001, top + 1) < d and b < min(w + .001, bottom - 1)):
+            return False
+
+    for char in chars:
+        a, b, c, d = char.bbox
+        i, j = (a + c) / 2, (b + d) / 2
+
+        if (char.text.strip() not in ("", ",", ".") and any(u < i < r and v < j < s for u, v, r, s in cells)
+                and not any(u < i < r and v < j < s for u, v, r, s in matched)):
+            return False
+
+    return True
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -8111,6 +8169,52 @@ def compose_document(
                 inline_edge_indices.update(component_indices)
                 inline_backgrounds.append((box, native_ids))
                 inline_rows.append({char.id for line in row_lines for char in line.chars})
+
+        # 여러 줄의 코드 배경을 같은 칸 안의 작은 표로 잘못 읽은 경우에도 원래 후보의 위치는 보존한다.
+        if (not table_failed and len(regions) > 1
+                and any("Menlo-" in c.font or "DejaVuSansMono" in c.font for c in page_chars.values())):
+            source_chars = tuple(page_chars.values())
+
+            for owner in tuple(regions):
+                if (owner not in regions or owner["unknown"] or owner["uncertain"] or not owner["cells"]
+                        or len(owner["candidates"]) != 1 or owner["candidates"][0].get("bbox") != owner["bbox"]
+                        or owner.get("scripted")):
+                    continue
+
+                x, y, z, w = owner["bbox"]
+                nested = [r for r in regions if r is not owner for a, b, c, d in (r["bbox"],)
+                          if x < c and a < z and y < d and b < w]
+                protected = [i.bbox for i in page.image_boxes] + [item["bbox"] for item in captions]
+                protected.extend(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                if (not nested or any(x < c and a < z and y < d and b < w for a, b, c, d in protected)
+                        or any(r["unknown"] or r["uncertain"] or len(r["candidates"]) != 1 or r.get("scripted")
+                               or r["candidates"][0].get("bbox") != r["bbox"] or not (
+                                   x < r["bbox"][0] and y < r["bbox"][1] and r["bbox"][2] < z and r["bbox"][3] < w
+                               ) for r in nested)
+                        or any(a < g and e < c and b < h and f < d
+                               for i, child in enumerate(nested) for a, b, c, d in (child["bbox"],)
+                               for other in nested[i + 1:] for e, f, g, h in (other["bbox"],))
+                        or not _monospace_cells(owner["bbox"], owner["cells"], source_chars)):
+                    continue
+
+                frames = _code_boxes(owner["bbox"], page.edges, source_chars)
+
+                if not frames or not all(_stacked_boxes(r["bbox"], r["cells"], owner["cells"],
+                                                        frames, page.edges, source_chars) for r in nested):
+                    continue
+
+                corners = {e.bbox for parts in frames.values() for e in parts if e.orientation == "other"}
+
+                if any(e.orientation == "other" and e.bbox not in corner_edges and e.bbox not in corners
+                       and x <= e.bbox[0] and y <= e.bbox[1] and e.bbox[2] <= z and e.bbox[3] <= w for e in page.edges):
+                    continue
+
+                for child in nested:
+                    owner.setdefault("script_evidence", []).append(child["bbox"])
+                    regions.remove(child)
+
+                corner_edges.update(corners)
 
         drawing_edges = []
 
