@@ -20,7 +20,7 @@
 - [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md)의 표식·크기·굵기·방향·영역 계약을 따른다.
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 문자와 좌표 계약을 따른다.
 - [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md)의 원문 쪽과 문자 순서 계약을 따른다.
-- [../14-_source_sequence/design.md](../14-_source_sequence/design.md)의 같은 쪽 연속 문자 번호 확인 계약을 따른다.
+- [../154-_paragraph_pair/design.md](../154-_paragraph_pair/design.md)의 쪽 경계 본문 비교 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -67,14 +67,14 @@ def _split_term(left: tuple[Line, ...], right: tuple[Line, ...], width: float) -
 | [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md) | 표식·크기·굵기·방향·영역 | 계약·선언 | 구현 착수 전 |
 | [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md) | 문자와 좌표 | 계약·선언 | 구현 착수 전 |
 | [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md) | 원문 쪽과 문자 순서 | 계약·선언 | 구현 착수 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 같은 쪽 연속 문자 번호 확인 | 계약·선언 | 구현 착수 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
+| [../154-_paragraph_pair/design.md](../154-_paragraph_pair/design.md) | 문단의 줄·서체 대조 및 공백 정리 | 계약·선언 | 호출부 작성 전 |
+| [../154-_paragraph_pair/design.md](../154-_paragraph_pair/design.md) | 문단의 줄·서체 대조 및 공백 정리 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
-1. 각 문단에 두 줄 이상 있고 앞 문단의 마지막 줄은 ASCII 공백으로 끝난다. 뒷문단은 바로 다음 쪽에서 시작한다. 앞 문단의 마지막 줄은 쪽 너비의 60% 이상이고 오른쪽이 쪽 너비의 80% 이상이어야 한다.
-2. 문단별로 모든 줄에 원문 문자가 있고 첫 줄과 쪽이 같으며 수평 0도이고 캡션이나 굵은 줄이 아니어야 한다. 줄의 왼쪽은 앞 문단 마지막 줄과 3포인트 이내, 글자 크기는 0.5포인트 이내다. 인접 줄마다 뒤쪽 위에서 앞쪽 아래를 뺀 값은 앞줄 크기의 -0.2~0.4배다. 각 문단 안의 모든 문자 번호가 이어져야 한다.
-3. 각 문단을 한 칸으로 연결하고 양끝 공백을 빼며 연속 공백을 한 칸으로 줄인다. 앞 문단은 80자 이상, 뒤 문단은 40자 이상으로 마침표로 끝난다. 뒤 첫 줄의 첫 글자는 대문자이고 앞 마지막 문자와 글꼴이 같다. 다음 두 경우만 허용하며 표기와 대소문자를 구분한다.
+1. 두 문단의 줄과 앞쪽 너비를 [../154-_paragraph_pair/design.md](../154-_paragraph_pair/design.md)에 전달한다.
+2. 결과가 없거나 뒤쪽 첫 줄의 첫 글자가 대문자가 아니면 거짓이다.
+3. 반환된 앞뒤 문단 문자열로 다음 두 경우만 허용하며 표기와 대소문자를 구분한다.
 4. 앞 문단은 공백 다음 or NVM으로 끝나고 Create NVM Set operation과 Endurance Group or NVM을 포함한다. 뒤 문단은 Set to be created. 다음 한 칸으로 시작한다.
 5. 또는 앞 문단이 공백 다음 in all NVMe-MI로 끝나고 양옆 공백과 함께 in all NVMe-MI Messages가 등장한다. 뒤 문단은 Messages in the out-of-band mechanism. 다음 한 칸으로 시작하고 공백 다음 in all NVMe-MI Messages in the in-band tunneling mechanism.을 포함한다.
 

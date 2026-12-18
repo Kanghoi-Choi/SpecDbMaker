@@ -215,6 +215,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 151 `spec_parser.structure.compose._telemetry_axis` | 함수 | 텔레메트리 그림의 머리 칸 위쪽 경계와 블록 방향 화살표를 확인한다. | [151-_telemetry_axis/design.md](151-_telemetry_axis/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 152 `spec_parser.structure.compose._telemetry_area` | 함수 | 테두리에 포함된 텔레메트리 표제를 분리하고 주석을 포함한 그림을 확인한다. | [152-_telemetry_area/design.md](152-_telemetry_area/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 153 `spec_parser.structure.compose._telemetry_rows` | 함수 | 블록 번호와 영역 표기, 주석의 글자 순서와 열·행 위치를 확인한다. | [153-_telemetry_rows/design.md](153-_telemetry_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 154 `spec_parser.structure.compose._paragraph_pair` | 함수 | 쪽 경계 두 문단의 행 배치와 서체를 대조하고 비교용 문자열을 만든다. | [154-_paragraph_pair/design.md](154-_paragraph_pair/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 155 `spec_parser.structure.compose._split_reference` | 함수 | 두 쪽에서 나뉜 괄호 속 절 참조가 고유한 본문 제목을 가리키는지 확인한다. | [155-_split_reference/design.md](155-_split_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 156 `spec_parser.structure.compose._listed_figure` | 함수 | 완결된 목록의 네임스페이스 이름과 바로 다음 쪽에 예고된 그림을 대조한다. | [156-_listed_figure/design.md](156-_listed_figure/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -3956,31 +3956,43 @@ def _flow_bounds(box: Box, lines: tuple[Line, ...], excluded: set[str]) -> Box:
     return x, y, right, bottom
 
 
-def _split_term(left: tuple[Line, ...], right: tuple[Line, ...], width: float) -> bool:
-    """쪽 경계의 약어와 대문자 명사가 같은 문단에 다시 등장하는 한 용어인지 본다."""
+def _paragraph_pair(left: tuple[Line, ...], right: tuple[Line, ...], width: float) -> tuple[str, str] | None:
+    """쪽 경계 양쪽의 본문 행을 대조하고 비교용 공백을 정리한다."""
 
     if (len(left) < 2 or len(right) < 2 or not left[-1].text.endswith(" ")
             or left[-1].fragment.page + 1 != right[0].fragment.page
             or left[-1].bbox[2] < .8 * width or left[-1].bbox[2] - left[-1].bbox[0] < .6 * width):
-        return False
+        return None
 
     for block in (left, right):
         if any(line.rotation != 0 or line.caption or line.bold or not line.chars
                or line.fragment.page != block[0].fragment.page or abs(line.bbox[0] - left[-1].bbox[0]) > 3
                or abs(line.size - left[-1].size) > .5 for line in block):
-            return False
+            return None
 
         if any(not -.2 * a.size <= b.bbox[1] - a.bbox[3] <= .4 * a.size for a, b in zip(block, block[1:])):
-            return False
+            return None
 
         if not _source_sequence(tuple(char for line in block for char in line.chars)):
-            return False
+            return None
 
     a, b = (" ".join(" ".join(line.text for line in block).split()) for block in (left, right))
 
-    if (left[-1].chars[-1].font != right[0].chars[0].font or len(a) < 80 or len(b) < 40
-            or not b.endswith(".") or not right[0].text[:1].isupper()):
+    if (left[-1].chars[-1].font != right[0].chars[0].font or len(a) < 80 or len(b) < 40 or not b.endswith(".")):
+        return None
+
+    return a, b
+
+
+def _split_term(left: tuple[Line, ...], right: tuple[Line, ...], width: float) -> bool:
+    """쪽 경계의 약어와 대문자 명사가 같은 문단에 다시 등장하는 한 용어인지 본다."""
+
+    pair = _paragraph_pair(left, right, width)
+
+    if pair is None or not right[0].text[:1].isupper():
         return False
+
+    a, b = pair
 
     if (a.endswith(" or NVM") and b.startswith("Set to be created. ")
             and "Create NVM Set operation" in a and "Endurance Group or NVM" in a):
@@ -3989,6 +4001,90 @@ def _split_term(left: tuple[Line, ...], right: tuple[Line, ...], width: float) -
     return (a.endswith(" in all NVMe-MI") and " in all NVMe-MI Messages " in a
             and b.startswith("Messages in the out-of-band mechanism. ")
             and " in all NVMe-MI Messages in the in-band tunneling mechanism." in b)
+
+
+def _split_reference(
+    left: tuple[Line, ...], right: tuple[Line, ...], width: float, sections: tuple[Section, ...],
+) -> bool:
+    """쪽 경계에서 끊긴 괄호 안의 절 참조를 문서의 실제 절 번호와 대조한다."""
+
+    if not left or not right or not left[-1].text.endswith("section ") or not right[0].text[:1].isdigit():
+        return False
+
+    pair = _paragraph_pair(left, right, width)
+
+    if pair is None:
+        return False
+
+    a, b = pair
+    prefix, mark, citation = a.rpartition("(")
+
+    if (not mark or not prefix.endswith(" ") or "(" in prefix or ")" in prefix
+            or not re.fullmatch(r"refer to (?:the [A-Za-z][A-Za-z0-9 -]+ field in Figure [1-9][0-9]* and )?section", citation)):
+        return False
+
+    number = re.match(r"([1-9][0-9]*(?:\.[0-9]+)+)\)\. [A-Z]", b)
+
+    if not number or not right[0].text.startswith(number[1] + ")."):
+        return False
+
+    targets = [s for s in sections if s.number == number[1]]
+
+    return len(targets) == 1 and not targets[0].uncertain and bool(targets[0].anchor.char_ids)
+
+
+def _listed_figure(intro: Element, items: tuple[Element, ...], figure: Element) -> bool:
+    """도입문에서 예고한 네임스페이스 수와 목록의 이름을 다음 쪽 그림에서 대조한다."""
+
+    if (intro.kind != "paragraph" or not intro.section_id or figure.kind != "figure" or not figure.caption
+            or figure.section_id != intro.section_id or figure.ownership != "section" or not 2 <= len(items) <= 9
+            or any(item.kind != "list" for item in items)
+            or any(e.ownership != "section" or e.section_id != intro.section_id or e.uncertain or e.caption
+                   or len(e.fragments) != 1 or e.fragments[0].page != intro.fragments[0].page
+                   or e.fragments[0].role != "content" or e.fragments[0].raw_text != e.content.text
+                   or not e.fragments[0].char_ids for e in (intro, *items))):
+        return False
+
+    count = ("two", "three", "four", "five", "six", "seven", "eight", "nine")
+    lead = re.fullmatch(r"Figure ([1-9][0-9]*) shows the following ([a-z]+|[2-9]) namespaces:", intro.content.text.strip())
+    heading = [f for f in figure.fragments if f.role == "caption"]
+
+    if (not lead or len(heading) != 1 or heading[0].raw_text.strip() != figure.caption.text.strip()
+            or not re.fullmatch(rf"Figure {lead[1]}: Multiple Namespace [Gg]roups", heading[0].raw_text.strip())
+            or any(f.page != intro.fragments[0].page + 1 or f.rotation != 0 or not f.char_ids
+                   for f in figure.fragments if f.raw_text.strip())):
+        return False
+
+    names = []
+
+    for i, item in enumerate(items):
+        ending = "." if i == len(items) - 1 else "; and" if i == len(items) - 2 else ";"
+        line = item.content.text.rstrip()
+
+        if (not line.startswith("• ") or item.content.marker != "•" or not line.endswith(ending)
+                or not 12 <= item.fragments[0].bbox[0] - intro.fragments[0].bbox[0] <= 36
+                or abs(item.fragments[0].bbox[0] - items[0].fragments[0].bbox[0]) > 3):
+            return False
+
+        found = re.findall(r"\bnamespace ([A-Z])(?= |,|;|\.(?: |$))", line)
+
+        if not found or len(found) != line.count("namespace"):
+            return False
+
+        names.extend(found)
+
+    marks = [f.bbox for f in figure.fragments if f.role == "evidence" and f.raw_text.strip() == "NS"]
+    labels = [f for f in figure.fragments if f.role == "evidence" and re.fullmatch("[A-Z]", f.raw_text.strip())]
+
+    if (not 2 <= len(names) <= 9 or lead[2] not in (str(len(names)), count[len(names) - 2])
+            or len(set(names)) != len(names) or len(set(marks)) != len(marks) or len(marks) != len(names)
+            or sorted(names) != sorted(f.raw_text.strip() for f in labels)):
+        return False
+
+    pairs = [(i, j) for i, (x, y, z, w) in enumerate(marks) for j, f in enumerate(labels)
+             if x < f.bbox[0] < f.bbox[2] < z and 0 <= f.bbox[1] - w <= .5 * (w - y)]
+
+    return len({i for i, _ in pairs}) == len({j for _, j in pairs}) == len(pairs) == len(marks)
 
 
 def _paired_borders(
@@ -8802,6 +8898,9 @@ def compose_document(
                         and not any(line.id in list_blocked_lines for line in left_lines + right_lines)):
                     merge_allowed = _split_term(left_lines, right_lines, left_page.width)
 
+                    if not merge_allowed and not any(line.id in column_line_ids for line in left_lines + right_lines):
+                        merge_allowed = _split_reference(left_lines, right_lines, left_page.width, tuple(section_records))
+
                     if (not merge_allowed and recovered_bands.get(page_number) == tuple(line.id for line in left_lines)
                             and recovered_bands.get(page_number + 1) == tuple(line.id for line in right_lines)
                             and band_pairs[page_number][2] and not band_pairs[page_number + 1][2]):
@@ -9053,17 +9152,26 @@ def compose_document(
                             for e in (left, right)) and _separate_assignments(element_lines[left.id][0], element_lines[right.id][0])):
                 continue
 
-            # 도해 종류·캡션 확인과 별도로 명시한 항목 수와 예시 제목에 근거가 있으면 페이지 연결만 생략한다.
-            if (left.id in continued_lists and right.kind == "figure" and right_geometry["message_flow"]
-                    and not right_geometry["reference"] and right_box[1] <= .2 * right_page.height):
+            # 도해 자체의 불확실성과 목록이 다음 쪽으로 이어지는지를 구분한다.
+            if (right.kind == "figure" and not right_geometry["reference"] and right_box[1] <= .2 * right_page.height
+                    and (left.id in continued_lists and right_geometry["message_flow"]
+                         or left.kind == "list" and right_geometry["numbered"])):
                 ordered = sorted(left_candidates, key=lambda e: (e.fragments[0].bbox[1], e.fragments[0].bbox[0], e.id))
                 start = next((i for i in reversed(range(len(ordered))) if ordered[i].kind != "list"), None)
 
-                if (start is not None and ordered[-1].id == left.id
-                        and _numbered_example(ordered[start], tuple(ordered[start + 1:]), right)
+                if (start is not None and ordered[start].kind == "paragraph" and ordered[-1].id == left.id
                         and all(line.rotation == 0 and line.id not in list_blocked_lines
                                 for e in ordered[start:] for line in element_lines[e.id])):
-                    continue
+                    intro, group = ordered[start], tuple(ordered[start + 1:])
+
+                    if (left.id in continued_lists and right_geometry["message_flow"]
+                            and _numbered_example(intro, group, right)):
+                        continue
+
+                    if (right_geometry["numbered"] and _listed_figure(intro, group, right)
+                            and _source_sequence(tuple(ch for e in ordered[start:]
+                                                       for line in element_lines[e.id] for ch in line.chars))):
+                        continue
 
             # 번호 캡션이 연결된 독립 도해와 참조용 전면 이미지가 가린 다음 순번을 구분한다.
             if ((left.id in continued_lists or list_end) and not left.uncertain and left.section_id is not None
