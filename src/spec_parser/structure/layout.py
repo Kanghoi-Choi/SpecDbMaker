@@ -994,13 +994,16 @@ def _boxed_indices(line: Line, lines: tuple[Line, ...], edges: tuple[Edge, ...])
 
 
 def _article_clause(line: Line, page_size: float) -> bool:
-    """표 글자가 작은 쪽에서 관사 A로 시작하는 요청자·응답자 문장을 확인한다."""
+    """표 글자가 작은 쪽에서 관사 A로 시작하는 요청자·응답자 문장과 용어 정의를 확인한다."""
 
     if line.bold or line.size > 1.25 * page_size or line.rotation != 0:
         return False
 
     prefix = re.match(
-        r"A (?:Requester|Responder) (?:shall|should|may|can|must|will|intending to) [a-z]", line.fragment.raw_text
+        r"A (?:(?:Requester|Responder) (?:shall|should|may|can|must|will|intending to) [a-z]"
+        r"|measurement manifest refers to a data structure that [a-z]"
+        r"|large SPDM message is an SPDM message whose size is [a-z])",
+        line.fragment.raw_text,
     )
 
     if not prefix or not line.text.startswith(prefix[0]):
@@ -1701,6 +1704,104 @@ def _phase_label(anchor: Line, label: Line, page: Page, lines: tuple[Line, ...])
     return _phase_words(anchor, label, cells[0], tuple(members))
 
 
+def _appendix_marker(mark: HeadingHint, page: Page, lines: tuple[Line, ...]) -> Line | None:
+    """실제 부록 A의 번호와 인쇄 제목이 북마크에 맞는지 확인한다."""
+
+    if page.failed or mark.number != "A" or mark.page != page.number or not lines:
+        return None
+
+    rows = sorted(lines, key=lambda l: (l.bbox[1], l.bbox[0], l.id))
+    first = rows[0]
+    match = re.fullmatch(r"(?:Annex A\.|Appendix A) (.+) ", first.text)
+
+    if (not match or first.bbox[1] > .2 * page.height or not mark.title.strip()
+            or not 12 <= first.size <= 16 or not first.chars):
+        return None
+
+    used = [first]
+
+    if match[1] != mark.title.strip():
+        if (len(rows) < 2 or not re.fullmatch(r"[A-Z][A-Za-z]* *", rows[1].text)
+                or mark.title.strip() != match[1] + " " + rows[1].text.strip()
+                or abs(first.bbox[0] - rows[1].bbox[0]) > .1 + 1e-9
+                or not 0 < rows[1].bbox[1] - first.bbox[3] <= .3 * first.size + 1e-9):
+            return None
+
+        used.append(rows[1])
+
+    left = min(row.bbox[0] for row in used)
+    right = max(row.bbox[2] for row in used)
+
+    if any(a < right and left < z and b < used[-1].bbox[3] and first.bbox[1] < w
+           for obj in (*page.tables, *page.images) for a, b, z, w in (obj.bbox,)):
+        return None
+
+    for line in used:
+        if (line.rotation != 0 or not line.bold or line.text != line.fragment.raw_text
+                or line.text != "".join(c.text for c in line.chars)
+                or any(not re.fullmatch(r"(?:[A-Z]{6}\+)?Arial-BoldMT", c.font)
+                       or c.rotation != 0 or abs(c.size - first.size) > .1 + 1e-9 for c in line.chars)
+                or line.fragment.page != page.number):
+            return None
+
+    return first
+
+
+def _annex_article(
+    line: Line, page: Page, size: float, marker: Line, lines: tuple[Line, ...],
+) -> bool:
+    """부록보다 앞쪽의 작은 보통체 문장과 목록 도입에서 관사 A를 구별한다."""
+    a, y, z, w = line.bbox
+    text = line.text
+    eps = 1e-9
+
+    if (not page.number < marker.fragment.page or line.bold or line.rotation != 0
+            or not 9 <= line.size <= 11 or line.size > 1.25 * size + eps
+            or not 1.3 * line.size - eps <= marker.size <= 1.5 * line.size + eps
+            or abs(marker.bbox[0] - a) > .1 + eps or not re.match(r"A \S", text) or not text.endswith(" ")
+            or line.fragment.raw_text != text or not line.chars or "".join(c.text for c in line.chars) != text
+            or any(c.font != "ArialMT" or c.rotation != 0 or len(c.text) != 1
+                   or abs(c.size - line.size) > .01 + eps for c in line.chars)):
+        return False
+
+    prefix = f"p{page.number}:c"
+
+    if not re.fullmatch(rf"{prefix}[0-9]{{1,19}}", line.chars[0].id):
+        return False
+
+    start = int(line.chars[0].id[len(prefix):])
+
+    if any(ch.id != f"{prefix}{start + i}" for i, ch in enumerate(line.chars)):
+        return False
+
+    if any(a < r and l < z and y < v and u < w
+           for obj in (*page.tables, *page.images) for l, u, r, v in (obj.bbox,)):
+        return False
+
+    if z - a >= .7 * page.width - eps and re.search(r" (?:is|has|shall|should|may|indicates|uses|returns) [a-z]", text):
+        return True
+
+    if not re.fullmatch(r"A (?:short device self-test operation|Keep Alive Timeout Interval on the "
+                        r"(?:controller|host) starts when): ", text):
+        return False
+
+    following = [p for p in lines if 0 < p.bbox[1] - w <= line.size + eps and p.text.strip()]
+
+    if len(following) != 1:
+        return False
+
+    row = following[0]
+    left, _, right, bottom = row.bbox
+    intro = re.match(r"(?:a\) shall |• a )[A-Za-z]", row.text)
+
+    return (not row.bold and row.rotation == 0 and not row.caption and abs(row.size - line.size) <= .1 + eps
+            and line.size - eps <= left - a <= 3 * line.size + eps and intro is not None
+            and row.fragment.raw_text.startswith(intro[0]) and "".join(c.text for c in row.chars).startswith(intro[0])
+            and row.chars[0].id == f"{prefix}{start + len(line.chars)}"
+            and not any(left < r and l < right and w < v and u < bottom
+                        for obj in (*page.tables, *page.images) for l, u, r, v in (obj.bbox,)))
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -2160,6 +2261,16 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
         stage["lines"] = []
 
+    # 실제 부록의 첫 줄을 미리 확인해야 앞쪽 문장에서 같은 글자가 관사인지 판정할 수 있다.
+    marker = None
+    marks = [item for item in source.outline if item.number == "A"]
+
+    if len(marks) == 1:
+        for stage in stages:
+            if stage["page"].number == marks[0].page and marks[0].page not in diagram_failures:
+                marker = _appendix_marker(marks[0], stage["page"], tuple(stage["lines"]))
+                break
+
     for stage in stages:
         page = stage["page"]
         lines = stage["lines"]
@@ -2186,7 +2297,9 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             body = (match is not None and not quantity_label and line.id not in restored_markers
                     and (line.bold or page_size is not None and line.size >= page_size + 1))
             article = (body and match[1] == "A" and normalized not in article_titles and page_size is not None
-                       and _article_clause(line, page_size))
+                       and (_article_clause(line, page_size) or marker is not None
+                            and page.number not in diagram_failures
+                            and _annex_article(line, page, page_size, marker, tuple(lines))))
 
             for outline_index, outline in enumerate(source.outline):
                 if outline.page != page.number or outline.number is None:
