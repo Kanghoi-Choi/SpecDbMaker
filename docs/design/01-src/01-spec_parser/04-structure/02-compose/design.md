@@ -261,6 +261,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 193 `spec_parser.structure.compose._code_bridge` | 함수 | 설명 행에 이어서 나온 코드 두 개와 연결 표현을 세 칸짜리 표와 구별한다. | [193-_code_bridge/design.md](193-_code_bridge/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 194 `spec_parser.structure.compose._transcript_items` | 함수 | 인증 목록의 첫 항목과 도입구가 같은 쪽 또는 바로 뒤쪽에서 이어지는지 대조한다. | [194-_transcript_items/design.md](194-_transcript_items/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 195 `spec_parser.structure.compose._transcript_frame` | 함수 | 서명·인증 목록의 굵은 코드 이름에서 낮은 배경과 실제 원문을 대조한다. | [195-_transcript_frame/design.md](195-_transcript_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 196 `spec_parser.structure.compose._measurement_line` | 함수 | 비트 범위와 한두 비교값이 있는 측정 설명 행의 원문과 코드 배경을 대조한다. | [196-_measurement_line/design.md](196-_measurement_line/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 197 `spec_parser.structure.compose._measurement_flow` | 함수 | 표 참조 뒤의 측정 조건과 필드부터 시작한 행, 다음 요청 문장이 이어지는지 판정한다. | [197-_measurement_flow/design.md](197-_measurement_flow/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

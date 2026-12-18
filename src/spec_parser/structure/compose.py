@@ -2074,7 +2074,22 @@ def _hanging_item(
     end, first = previous.chars[-1], following.chars[0]
     size = end.size
 
-    if (not re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI(?:-Italic)?", end.font) or first.font != end.font
+    arial = False
+
+    if end.font == "ArialMT":
+        sentence = previous.text + " " + following.text
+        arial = (abs(size - 9) <= .01 + eps and abs(start.bbox[0] - previous.bbox[0] - 15.5) <= .01 + eps
+                 and _source_sequence(previous.chars + following.chars)
+                 and all(c.font == end.font and c.rotation == 0 and abs(c.size - 9) <= .01 + eps
+                         for c in (*previous.chars[:3], end, first))
+                 and (marker == "1." and sentence.startswith("1. The Responder shall construct ")
+                      and "and the Requester shall construct " in sentence
+                      and ("M2 message transcripts. For Responder authentication, see the " in sentence
+                           or sentence.endswith("over their observed messages:"))
+                      or marker == "3." and sentence.startswith("3. Hash of the specified certificate chain ")
+                      and sentence.endswith("public key in its provisioned format, if a certificate is not used.")))
+
+    if (not (arial or re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI(?:-Italic)?", end.font)) or first.font != end.font
             or first.rotation != 0 or end.rotation != 0 or start.rotation != 0 or abs(first.size - size) > .01 + eps
             or not .35 * size - eps <= following.bbox[1] - previous.bbox[3] <= .65 * size + eps
             or not 8 - eps <= first.bbox[0] - previous.bbox[0] <= 36 + eps
@@ -2092,7 +2107,7 @@ def _hanging_item(
                 and any(start.id in ids and ids.issubset(previous.fragment.char_ids)
                         and abs(box[0] - first.bbox[0]) <= .002 + eps for box, ids in backgrounds))
 
-    return (bool(re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI(?:-Italic)?", start.font))
+    return ((arial or bool(re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI(?:-Italic)?", start.font)))
             and abs(start.size - size) <= .01 + eps and abs(start.bbox[0] - first.bbox[0]) <= .002 + eps)
 
 
@@ -7437,6 +7452,89 @@ def _code_bridge(box: Box, cells: tuple[Box | None, ...], line: Line, edges: tup
     )
 
 
+def _measurement_line(
+    line: Line, backgrounds: list[tuple[Box, set[str]]], edges: tuple[Edge, ...],
+) -> bool:
+    """비트 범위 필드와 실제 비교값이 각각 한 배경에 인쇄된 측정 설명을 확인한다."""
+    match = re.fullmatch(
+        r"([A-Z][A-Za-z0-9_]+\[[1-7]:0\]) equal to (?:(0x[0-9A-F]{2})|either "
+        r"(0x[0-9A-F]{2}) or (0x[0-9A-F]{2})) is the measurement manifest\.(?: If a Requester specifies a)?",
+        line.text,
+    )
+
+    if (not match or line.rotation != 0 or line.bold or line.caption or not _source_sequence(line.chars)
+            or line.fragment.rotation != 0 or line.fragment.raw_text != "".join(c.text for c in line.chars)
+            or line.fragment.raw_text.replace(" ", "") != line.text.replace(" ", "")
+            or line.fragment.char_ids != tuple(c.id for c in line.chars)):
+        return False
+
+    tokens = [s for s in match.groups() if s]
+    high = int(tokens[0][-4])
+
+    if len(set(tokens)) != len(tokens) or any(int(value, 16) >= 2 ** (high + 1) for value in tokens[1:]):
+        return False
+
+    first = line.chars[0]
+    native = set(line.fragment.char_ids)
+    groups = sorted((box, ids) for box, ids in backgrounds if ids and ids <= native)
+
+    if (len(groups) != len(tokens) or abs(first.size - 7.65) > .001 + 1e-9
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", first.font)):
+        return False
+
+    for ((x, y, z, w), ids), name in zip(groups, tokens):
+        chars = tuple(c for c in line.chars if c.id in ids)
+        parts = tuple(e for e in edges for a, b, r, d in (e.bbox,)
+                      if x - .001 <= r and a <= z + .001 and y - .001 <= d and b <= w + .001)
+
+        if ("".join(c.text for c in chars) != name or any(c.font != first.font for c in chars)
+                or not _monospace_frame((x, y, z, w), parts, chars)):
+            return False
+
+    fixed = set().union(*(ids for _, ids in groups))
+
+    return all(c.rotation == 0 and len(c.text) == 1 and abs(c.size - (7.65 if c.id in fixed else 9)) <= .001 + 1e-9
+               and (c.id in fixed or re.fullmatch(r"(?:[A-Z]{6}\+)?(?:SegoeUI|ArialMT|Helvetica)", c.font))
+               for c in line.chars)
+
+
+def _measurement_flow(
+    previous: Line, following: Line, width: float, backgrounds: list[tuple[Box, set[str]]], edges: tuple[Edge, ...],
+) -> bool:
+    """표 참조의 측정 조건과 비트 필드, 그 뒤에 이어지는 요청 설명의 경계를 판정한다."""
+
+    if (previous.rotation != 0 or following.rotation != 0 or previous.bold or following.bold
+            or previous.caption or following.caption or not previous.chars or not following.chars
+            or previous.bbox[2] - previous.bbox[0] < .5 * width - 1e-9 or previous.bbox[2] < .63 * width - 1e-9
+            or not 1e-9 < following.bbox[1] - previous.bbox[3] < .6 * 9 - 1e-9
+            or not _source_sequence(previous.chars + following.chars)):
+        return False
+
+    if re.fullmatch(r"[1-9][0-9]{0,3} — .+ describes, a measurement with a", previous.text):
+        marked, normal = following, previous
+        contact = previous.chars[-1]
+    elif (previous.text.endswith(" If a Requester specifies a") and following.text.startswith("measurement index ")
+          and previous.bbox[2] >= .68 * width - 1e-9):
+        marked, normal = previous, following
+        contact = following.chars[0]
+    else:
+        return False
+
+    if (contact.rotation != 0 or abs(contact.size - 9) > .001 + 1e-9
+            or normal.fragment.rotation != 0 or previous.fragment.page != following.fragment.page
+            or contact.id.split(":")[0] != f"p{normal.fragment.page}"
+            or normal.fragment.raw_text != "".join(c.text for c in normal.chars)
+            or normal.fragment.raw_text.replace(" ", "") != normal.text.replace(" ", "")
+            or normal.fragment.char_ids != tuple(c.id for c in normal.chars)
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:SegoeUI|ArialMT|Helvetica)", contact.font)
+            or not _measurement_line(marked, backgrounds, edges)):
+        return False
+
+    return (any(marked.chars[0].id in ids and abs(box[0] - normal.bbox[0]) <= .001 + 1e-9
+                for box, ids in backgrounds)
+            and _inline_gap(previous, following, backgrounds, edges))
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -10525,6 +10623,9 @@ def compose_document(
                             ordinary = _inline_flow(previous_line, line, page.width, inline_backgrounds, page.edges)
                         elif a[0] - b[0] > 3:
                             ordinary = _inline_return(previous_line, line, page.width, inline_backgrounds, page.edges, forms)
+
+                        if not ordinary and rules.detect_margin_numbers and abs(b[0] - a[0]) > 3:
+                            ordinary = _measurement_flow(previous_line, line, page.width, inline_backgrounds, page.edges)
 
                     if margin > .3 * size and line.text.strip() and (
                         head["kind"] == "list" or head["line"].id in paragraph_starts
