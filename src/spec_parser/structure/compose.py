@@ -6397,6 +6397,52 @@ def _numbered_anchor(line: Line, number: str, page: LayoutPage, layout: Layout) 
     return _restore_row((prefix, line)).fragment
 
 
+def _tiled_figure(page: LayoutPage, title: Line, number: str) -> Box | None:
+    """공통 제목과 본문 참조가 있는 두 이미지의 맞닿은 경계를 확인한다."""
+
+    if (page.failed or len(page.image_boxes) != 2 or not title.bold or not title.caption or title.rotation != 0
+            or not any(p is title for p in page.lines) or not _source_sequence(title.chars)
+            or title.text != title.fragment.raw_text or title.text != "".join(c.text for c in title.chars)
+            or not re.fullmatch(r"[1-9][0-9]*", number)
+            or not re.fullmatch(rf"Figure +{number} +[A-Za-z][A-Za-z0-9 -]*", title.text.strip())):
+        return None
+
+    left, right = sorted(page.image_boxes, key=lambda image: image.bbox[0])
+    x, a, seam, b = left.bbox
+    join, c, z, d = right.bbox
+    y, w = min(a, c), max(b, d)
+    eps = 1e-9
+
+    if (left.id == right.id or not 0 <= join - seam <= .01 + eps or abs(b - d) > 1 + eps
+            or min(seam - x, z - join) < .25 * page.width or z - x < .65 * page.width
+            or min(b - a, d - c) < .1 * page.height or abs(c - a) < 2 * title.size):
+        return None
+
+    start, top, end, bottom = title.bbox
+
+    if (not x < start < seam <= join < end < z or abs((start + end - x - z) / 2) > title.size + eps
+            or not -3 <= y - bottom <= title.size + eps
+            or any((g.bbox[1] + g.bbox[3]) / 2 >= y for g in title.chars if g.text.strip())):
+        return None
+
+    # 두 조각 사이의 빈 영역에 놓인 표, 본문, 경계선까지 확인한다.
+    if (any(x < f and u < z and top < h and v < w for obj in (*page.table_candidates, *page.edges)
+            for u, v, f, h in (obj.bbox,))
+            or any(line is not title and top < line.bbox[3] and line.bbox[1] < w
+                   and (line.text.strip() or x < line.bbox[2] and line.bbox[0] < z) for line in page.lines)):
+        return None
+
+    refs = [line for line in page.lines if not line.caption and not line.bold and line.rotation == 0
+            and 0 <= top - line.bbox[3] <= 8 * title.size + eps
+            and re.search(rf"\bFigure +{number} +below\b", line.text)]
+
+    if len(refs) != 1 or any(h.line_id == line.id and refs[0].bbox[1] <= line.bbox[1] < w
+                             for h in page.heading_hints for line in page.lines):
+        return None
+
+    return x, y, z, w
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -7307,6 +7353,14 @@ def compose_document(
                 drawing_edges = [e for e in drawing_edges if e not in borders]
 
         figures = [{"bbox": image.bbox, "image_ids": [image.id], "edges": []} for image in page.image_boxes]
+
+        if (not table_failed and len(captions) == 1 and captions[0]["key"] and captions[0]["key"][0] == "figure"
+                and len(captions[0]["lines"]) == 1):
+            area = _tiled_figure(page, captions[0]["lines"][0], captions[0]["key"][1])
+
+            if area is not None:
+                figures = [{"bbox": area, "image_ids": [image.id for image in page.image_boxes], "edges": []}]
+
         detached_strokes = []
 
         while drawing_edges:
