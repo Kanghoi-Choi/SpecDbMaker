@@ -7031,6 +7031,140 @@ def _monospace_cells(box: Box, cells: tuple[Box | None, ...], chars: tuple[Char,
     return True
 
 
+def _code_boxes(box: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> dict[Box, tuple[Edge, ...]]:
+    """지정 영역에서 위쪽 모서리와 두 변이 만나는 글자 배경을 여덟 획으로 다시 확인한다."""
+    x, y, z, w = box
+    local = tuple(edge for edge in edges for a, b, c, d in (edge.bbox,) if x < c and a < z and y < d and b < w)
+    frames = {}
+    eps = .001 + 1e-9
+
+    for corner in local:
+        a, b, c, d = corner.bbox
+
+        if (corner.orientation != "other" or not 1 - 1e-9 <= c - a <= 3 + 1e-9 or abs((c - a) - (d - b)) > eps
+                or a <= x or b <= y):
+            continue
+
+        top = [e.bbox[2] for e in local if e.orientation == "h" and abs(e.bbox[0] - c) <= eps
+               and abs(e.bbox[1] - b) <= eps]
+        left = [e.bbox[3] for e in local if e.orientation == "v" and abs(e.bbox[0] - a) <= eps
+                and abs(e.bbox[1] - d) <= eps]
+
+        if len(top) != 1 or len(left) != 1:
+            continue
+
+        u, v = top[0] + (c - a), left[0] + (d - b)
+
+        if u >= z or v >= w or not 7.75 < v - b < 12.64:
+            continue
+
+        parts = tuple(e for e in local for i, j, k, l in (e.bbox,)
+                      if a - eps <= k and i <= u + eps and b - eps <= l and j <= v + eps)
+        native = tuple(char for char in chars for i, j, k, l in (char.bbox,)
+                       if a <= (i + k) / 2 <= u and b <= (j + l) / 2 <= v)
+        area = (a, b, u, v)
+
+        if _monospace_frame(area, parts, native):
+            frames[area] = parts
+
+    return frames
+
+
+def _code_role(
+    row: Line, boxes: tuple[Box, ...], lines: tuple[Line, ...],
+) -> Literal["caption", "label", "reference"] | None:
+    """코드가 포함된 실제 표제와 표를 언급하는 문장, 목록의 도입구를 구분한다."""
+    size = row.size
+    marked = {c.id for c in row.chars for a, b, z, w in boxes
+              if a < (c.bbox[0] + c.bbox[2]) / 2 < z and b < (c.bbox[1] + c.bbox[3]) / 2 < w}
+    ordinary = r"SegoeUI-Bold|Arial-BoldMT|Helvetica-Bold" if row.bold else r"SegoeUI|ArialMT|Helvetica"
+    fixed = r"Menlo-Bold|DejaVuSansMono-Bold" if row.bold else r"Menlo-Regular|DejaVuSansMono"
+
+    for char in row.chars:
+        code = char.id in marked
+        font = fixed if code else ordinary
+
+        if (char.rotation != 0 or len(char.text) != 1 or abs(char.size - (.85 if code else 1) * size) > .001 + 1e-9
+                or not re.fullmatch(rf"(?:[A-Z]{{6}}\+)?(?:{font})", char.font)):
+            return None
+
+    names = ["".join(c.text for c in row.chars if a < c.bbox[0] and c.bbox[2] < z) for a, _, z, _ in boxes]
+
+    if not names or len(names) > 2 or len(set(names)) != 1 or not re.fullmatch(r"[A-Z][A-Z_0-9]+", names[0]):
+        return None
+
+    key = names[0]
+    prefix = r"(?:Table|Figure) [1-9][0-9]* — "
+
+    if not row.bold:
+        statement = rf".*\b{key}\b.* (?:shows the|defines the format for the) {key} .+"
+
+        if re.fullmatch(prefix + statement, row.text):
+            return "reference"
+
+    elif len(names) == 1 and re.fullmatch(
+        prefix + key + r" (?:(?:request|response) message (?:format|attributes)|flow leading to completion)", row.text
+    ):
+        return "caption"
+
+    elif len(names) == 1 and re.fullmatch(
+        f"Transcript for {key} " + r"(?:HMAC|signature)(?:, (?:mutual|Responder-only) authentication)?", row.text
+    ) and any(other.text == "1. VCA" and row.bbox[3] < other.bbox[1] < row.bbox[3] + 2 * size
+              and _source_sequence((row.chars[-1], *other.chars)) for other in lines):
+        return "label"
+
+    return None
+
+
+def _code_row(
+    seed: Line, page: LayoutPage, lines: tuple[Line, ...], excluded: set[str],
+) -> tuple[Line, dict[Box, tuple[Edge, ...]]] | None:
+    """같은 여백 번호의 한 행에서 표제와 코드 이름의 배치를 원문 순서로 복원한다."""
+    x, y, _, w = seed.bbox
+    size = seed.size
+
+    if (not seed.caption or not 8 < size < 10 or not .08 * page.width < x < .25 * page.width
+            or not seed.text.startswith(("Transcript for", "Figure ", "Table "))):
+        return None
+
+    margins = [m for m in page.margin_numbers if m.bbox[2] < x and m.bbox[1] < (y + w) / 2 < m.bbox[3]]
+    parts = tuple(line for line in lines if y < (line.bbox[1] + line.bbox[3]) / 2 < w
+                  and not excluded.issuperset(line.fragment.char_ids))
+
+    if (len(margins) != 1 or not margins[0].raw_text.strip().isdigit() or seed not in parts
+            or any(line.rotation != 0 or not line.chars or not excluded.isdisjoint(line.fragment.char_ids)
+                   or line.bbox[0] < x or abs(line.bbox[1] - y) > .2 * size + 1e-9 for line in parts)):
+        return None
+
+    row = _restore_row(parts)
+    a, b, c, d = row.bbox
+
+    if (not _source_sequence(row.chars) or row.size != size or row.bold != seed.bold
+            or any(a < u and i < c and b < v and j < d for item in (*page.table_candidates, *page.image_boxes)
+                   for i, j, u, v in (item.bbox,))):
+        return None
+
+    for p, q in zip(row.chars, row.chars[1:]):
+        gap = q.bbox[0] - p.bbox[2]
+        kerned = (p.font == q.font and re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI(?:-Bold)?", p.font)
+                  and abs(p.bbox[1] - q.bbox[1]) <= .001 + 1e-9 and abs(p.bbox[3] - q.bbox[3]) <= .001 + 1e-9
+                  and re.fullmatch(r"[A-Za-z][A-Za-z-]", p.text + q.text))
+        minimum = -min(.11 * size, .5 * (p.bbox[2] - p.bbox[0]), .5 * (q.bbox[2] - q.bbox[0])) if kerned else -.1
+
+        if not minimum - 1e-9 <= gap < size:
+            return None
+
+    frames = _code_boxes((a, b - size, c, d + size), page.edges, row.chars)
+    role = _code_role(row, tuple(frames), lines)
+    strokes = {e for group in frames.values() for e in group}
+
+    if not role or any(i < c and a < u and b < v and j < d and edge not in strokes
+                       for edge in page.edges for i, j, u, v in (edge.bbox,)):
+        return None
+
+    return replace(row, caption=role == "caption"), frames
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -7441,6 +7575,39 @@ def compose_document(
         table_failed = any(issue.code == "TABLE_CANDIDATE_FAILED"
                            and any(target.get("page") == page.number for target in issue.targets) for issue in layout.issues)
 
+        # 실제 번호 제목과 한 행인 코드 배경이 그림에 들어가기 전에 원문 글자를 먼저 연결한다.
+        label_edges = set()
+        label_boxes = []
+
+        if (not table_failed and rules.detect_margin_numbers and page.margin_numbers
+                and any("Menlo-" in c.font or "DejaVuSansMono" in c.font for c in page_chars.values())):
+            page_rows = tuple(original_lines)
+            used = set()
+            notices = []
+
+            for seed in page_rows:
+                if not seed.caption or not used.isdisjoint(seed.fragment.char_ids):
+                    continue
+
+                result = _code_row(seed, page, page_rows, excluded_ids)
+
+                if result is None or not used.isdisjoint(result[0].fragment.char_ids):
+                    continue
+
+                row, frames = result
+                notices.append(row)
+                used.update(row.fragment.char_ids)
+
+                for area, parts in frames.items():
+                    label_edges.update(parts)
+                    ids = {c.id for c in row.chars if area[0] < (c.bbox[0] + c.bbox[2]) / 2 < area[2]}
+                    label_boxes.append((area, ids))
+
+            if notices:
+                original_lines = [line for line in original_lines if used.isdisjoint(line.fragment.char_ids)]
+                original_lines.extend(notices)
+                original_lines.sort(key=lambda line: (line.bbox[1], line.bbox[0], line.id))
+
         for line in original_lines:
             if not line.caption or line.rotation != 0 or set(line.fragment.char_ids) & excluded_ids:
                 continue
@@ -7719,13 +7886,13 @@ def compose_document(
         # 한 줄의 문자를 밀착해 둘러싼 작은 둥근 배경은 셀·본문 문맥을 구분한다.
         inspected_cell_edges = set()
         inspected_body_edges = set()
-        inline_edge_indices = set()
-        inline_backgrounds = []
+        inline_edge_indices = {i for i, edge in enumerate(page.edges) if edge in label_edges}
+        inline_backgrounds = label_boxes
         cell_backgrounds = []
         inline_rows = []
 
         for edge_index, edge in enumerate(page.edges):
-            if edge.orientation != "other" or edge.bbox in corner_edges or not (
+            if edge_index in inline_edge_indices or edge.orientation != "other" or edge.bbox in corner_edges or not (
                 0 < edge.bbox[2] - edge.bbox[0] <= 3 and 0 < edge.bbox[3] - edge.bbox[1] <= 3
             ):
                 continue

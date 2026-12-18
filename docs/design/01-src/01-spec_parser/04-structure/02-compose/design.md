@@ -254,6 +254,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 186 `spec_parser.structure.compose._heading_images` | 함수 | 유일한 북마크와 확정된 절 경로, 여러 쪽의 반복된 위치로 절 번호 이미지를 구별한다. | [186-_heading_images/design.md](186-_heading_images/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 187 `spec_parser.structure.compose._monospace_frame` | 함수 | Menlo와 DejaVu의 높은 코드 배경을 글자 폭·실제 여백 및 네 변과 대조한다. | [187-_monospace_frame/design.md](187-_monospace_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 188 `spec_parser.structure.compose._monospace_cells` | 함수 | 코드 배경 때문에 가려진 격자에서 원문과 맞지 않는 칸이나 빈자리를 먼저 확인한다. | [188-_monospace_cells/design.md](188-_monospace_cells/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 189 `spec_parser.structure.compose._code_boxes` | 함수 | 한 행이나 여러 셀에 인쇄된 코드 배경을 원래 모서리와 변에서 대조한다. | [189-_code_boxes/design.md](189-_code_boxes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 190 `spec_parser.structure.compose._code_role` | 함수 | 고정폭 이름이 들어간 그림·표 제목, 참조문 및 목록의 도입구를 구분한다. | [190-_code_role/design.md](190-_code_role/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 191 `spec_parser.structure.compose._code_row` | 함수 | 여백 번호와 코드 배경이 확인된 한 줄의 표제나 소개 문장을 조합한다. | [191-_code_row/design.md](191-_code_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
