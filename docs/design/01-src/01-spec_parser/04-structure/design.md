@@ -22,6 +22,7 @@
 - [05-text/design.md](05-text/design.md): 공통 텍스트 또는 규격별 파서 연결.
 
 - [06-parsers/design.md](06-parsers/design.md): 공통 텍스트 또는 규격별 파서 연결.
+- [07-grid/design.md](07-grid/design.md)의 원문 테두리 판정을 배치와 문서 구성이 공유한다.
 
 ## 사용 조건과 보장
 
@@ -66,6 +67,7 @@ structure/
 | 04 `__init__.py` | 소스 파일 | __init__ 소스의 선언·import·파일 상태 | [04-__init__/design.md](04-__init__/design.md) | [../../../../../src/spec_parser/structure/__init__.py](../../../../../src/spec_parser/structure/__init__.py) |
 | 05 `spec_parser.structure.text` | 소스 파일 | 방향별 줄 구성과 원문 매핑을 가진 줄 연결 | [05-text/design.md](05-text/design.md) | [../../../../../src/spec_parser/structure/text.py](../../../../../src/spec_parser/structure/text.py) |
 | 06 `spec_parser.structure.parsers` | 소스 파일 | 규격·버전에 대응하는 파서 선택과 불변 판독 설정 | [06-parsers/design.md](06-parsers/design.md) | [../../../../../src/spec_parser/structure/parsers.py](../../../../../src/spec_parser/structure/parsers.py) |
+| 07 `spec_parser.structure.grid` | 소스 파일 | 원문 표의 독립된 칸 테두리 확인 | [07-grid/design.md](07-grid/design.md) | [../../../../../src/spec_parser/structure/grid.py](../../../../../src/spec_parser/structure/grid.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -80,6 +82,7 @@ structure/
 | --- | --- | --- | --- |
 | [05-text/design.md](05-text/design.md) | 공통 텍스트 또는 규격별 파서 연결 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [06-parsers/design.md](06-parsers/design.md) | 공통 텍스트 또는 규격별 파서 연결 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [07-grid/design.md](07-grid/design.md) | 공통 테두리 판정 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 검증
 

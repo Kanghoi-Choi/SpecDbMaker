@@ -54,7 +54,7 @@ def _padded_cell_name(line: Line, page: Page, occupied: list[Box]) -> bool:
   - 타입: `list[Box]`
   - 전달 방식: 위치 또는 이름
   - 의미: 문자 중심이 경계 또는 내부에 있는 셀 영역 목록
-  - 제약: 누락·중복 제거 없이 표에서 찾은 모든 셀을 전달한다.
+  - 제약: 누락·중복 제거 없이 표에서 찾은 모든 셀을 전달한다. 원래 접촉한 한 칸에 이어진 오른쪽 공백 칸 하나를 원문 선과 격자로 별도 확인했을 때에는 그 칸도 포함한다.
 
 ## 반환값
 
@@ -83,4 +83,4 @@ def _padded_cell_name(line: Line, page: Page, occupied: list[Box]) -> bool:
 | --- | --- | --- | --- |
 | padding-right | 두 셀이 검출된 한 행에서 두 칸에 걸친 공백 두 개와 왼쪽의 이름 | 오른쪽에 공백만 한 개 또는 두 개 있을 때 참 | Core 164쪽 ColumnNumber·ProtectMechanisms와 끝 공백 두 개가 모두 옆 칸에 든 예의 문자별 위치를 확인한다. |
 | padding-guard | 오른쪽 비공백·다른 행·공백 개수 차이·경계 접촉·중복 셀·첫 셀에 다른 글자 | 거짓 | 경계 조건을 하나씩 바꾸고 두 칸의 원문과 소속이 유지되는지 확인한다. |
-| padding-missing | 두 셀 중 하나가 검출되지 않은 표 후보 | 확인된 셀만으로는 참이 될 수 없음 | Core 232쪽 위 표의 RevisionNumber·MaxInstances가 놓인 행에서 원래 검출한 셀 수와 끝 공백을 비교한다. |
+| padding-missing | 두 셀 중 하나가 검출되지 않은 표 후보 | 직접 검출한 셀만 전달하면 거짓 | Core 232쪽 위 표의 RevisionNumber·MaxInstances가 놓인 행에서 원래 검출한 셀 수와 끝 공백을 비교한다. 확인된 두 칸을 전달한 경우도 따로 대조한다. |

@@ -10,6 +10,7 @@ import unicodedata
 from dataclasses import asdict, replace
 from statistics import median
 
+from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors
 from spec_parser.types import (
     Box, Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue,
@@ -473,6 +474,85 @@ def _padded_cell_name(line: Line, page: Page, occupied: list[Box]) -> bool:
     return region == chars
 
 
+def _name_slot(
+    x: float, y: float, cells: list[Box],
+) -> Box | None:
+    """다른 칸에서 같은 행·열 경계를 확인한 누락 칸 하나를 찾는다."""
+    xs = sorted({v for cell in cells for v in (cell[0], cell[2])})
+    ys = sorted({v for cell in cells for v in (cell[1], cell[3])})
+    columns = [(a, b) for a, b in zip(xs, xs[1:]) if a < x < b]
+    rows = [(a, b) for a, b in zip(ys, ys[1:]) if a < y < b]
+
+    if not columns or not rows:
+        return None
+
+    left, right = columns[0]
+    top, bottom = rows[0]
+
+    if (right - left <= 3 or bottom - top <= 3
+            or any(a < right and left < c and b < bottom and top < d for a, b, c, d in cells)):
+        return None
+
+    if (not any(a == left and c == right and not any(b < level < d for level in ys) for a, b, c, d in cells)
+            or not any(b == top and d == bottom and not any(a < level < c for level in xs) for a, b, c, d in cells)):
+        return None
+
+    return left, top, right, bottom
+
+
+def _framed_cell_name(line: Line, page: Page, table: TableCandidate, occupied: list[Box]) -> bool:
+    """원문 선으로 확인한 누락 칸의 이름 또는 이름 옆 공백을 구분한다."""
+    chars = line.chars
+    raw = "".join(c.text for c in chars)
+    cells = [cell for cell in table.cells if cell is not None]
+
+    if (not chars or line.bold or line.caption or len(occupied) > 1 or len(cells) != len(set(cells))
+            or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]+ {1,2}", raw) or line.text.strip() != raw.rstrip()
+            or any(t is not table and t.bbox[0] < table.bbox[2] and table.bbox[0] < t.bbox[2]
+                   and t.bbox[1] < table.bbox[3] and table.bbox[1] < t.bbox[3] for t in (*page.tables, *page.images))):
+        return False
+
+    target = chars[-1] if occupied else chars[0]
+    slot = _name_slot((target.bbox[0] + target.bbox[2]) / 2, (target.bbox[1] + target.bbox[3]) / 2, cells)
+
+    if not slot:
+        return False
+
+    frame = cell_frame(slot, page.edges)
+
+    if not frame:
+        return False
+
+    a, b, c, d = slot
+    x, y, z, w = frame
+
+    # 내부를 가르는 선이 여러 조각이거나 격자와 실선이 어긋나는 경우도 보류한다.
+    if any(x + 1 < edge.bbox[2] and edge.bbox[0] < z - 1 and y + 1 < edge.bbox[3] and edge.bbox[1] < w - 1
+           for edge in page.edges):
+        return False
+
+    inside = tuple(g for g in page.chars if min(a, x) <= (g.bbox[0] + g.bbox[2]) / 2 <= max(c, z)
+                   and min(b, y) <= (g.bbox[1] + g.bbox[3]) / 2 <= max(d, w))
+    hits = [x < (g.bbox[0] + g.bbox[2]) / 2 < z and y < (g.bbox[1] + g.bbox[3]) / 2 < w for g in inside]
+
+    if not any(hits) or any(not hit and not g.text.isspace() for hit, g in zip(hits, inside)):
+        return False
+
+    if any(not (a < (g.bbox[0] + g.bbox[2]) / 2 < c and b < (g.bbox[1] + g.bbox[3]) / 2 < d) for g in inside):
+        return False
+
+    if occupied:
+        return occupied[0][2] == a and _padded_cell_name(line, page, [occupied[0], slot])
+
+    first = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", chars[0].id)
+
+    return (first is not None and inside == chars and all(
+        g.id == f"p{page.number}:c{int(first[1]) + i}" and len(g.text) == 1 and g.rotation == 0
+        and g.font == chars[0].font and abs(g.matrix[5] - chars[0].matrix[5]) <= .25
+        and (i == 0 or chars[i - 1].bbox[0] < g.bbox[0]) for i, g in enumerate(chars)
+    ))
+
+
 def _embedded_title(
     line: Line, page: Page, lines: tuple[Line, ...], protected_ids: set[str],
 ) -> bool:
@@ -504,8 +584,11 @@ def _embedded_title(
         if len(occupied) == 2:
             return _padded_cell_name(line, page, occupied)
 
-        return len(occupied) == 1 and all(occupied[0][0] < x < occupied[0][2] and occupied[0][1] < y < occupied[0][3]
-                                          for x, y in points)
+        if len(occupied) == 1 and all(occupied[0][0] < x < occupied[0][2] and occupied[0][1] < y < occupied[0][3]
+                                      for x, y in points):
+            return True
+
+        return _framed_cell_name(line, page, tables[0], occupied)
 
     neighbors = inline_neighbors(line, lines)
 

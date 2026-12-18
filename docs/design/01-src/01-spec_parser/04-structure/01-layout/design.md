@@ -24,6 +24,7 @@
 - [../../01-types/56-parsingrules/design.md](../../01-types/56-parsingrules/design.md): 판독 설정.
 
 - [../05-text/design.md](../05-text/design.md): 방향별 공통 텍스트 처리.
+- [../07-grid/design.md](../07-grid/design.md)의 독립된 원문 테두리 판정을 사용한다.
 
 ## 사용 조건과 보장
 
@@ -54,6 +55,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | --- | --- | --- | --- |
 | ParsingRules | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 규격별 설정 입력 |
 | build_lines, has_wide_space, inline_neighbors | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 방향별 줄, 연속 공백 폭과 식별자의 이웃 판독 |
+| cell_frame | [../07-grid/design.md](../07-grid/design.md) | 항상·실행용 | `from spec_parser.structure.grid import cell_frame`으로 격자 칸에 대응하는 원문 선을 확인한다. |
 
 ## 하위 설계
 
@@ -86,6 +88,8 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 25 `spec_parser.structure.layout._prose_subject` | 함수 | 고정폭 이름으로 새 문단을 시작한 뒤 한 행 안에서 문장이 끝나는지 확인한다. | [25-_prose_subject/design.md](25-_prose_subject/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 26 `spec_parser.structure.layout._prose_symbol` | 함수 | 고정폭 이름에 바로 붙은 쉼표·마침표·논릿값 대입·정수 덧셈이 문장 안에 있는지 확인한다. | [26-_prose_symbol/design.md](26-_prose_symbol/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 27 `spec_parser.structure.layout._prose_list` | 함수 | 연속한 두 행의 괄호 목록에서 첫 이름과 마지막 이름을 구분한다. | [27-_prose_list/design.md](27-_prose_list/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 28 `spec_parser.structure.layout._name_slot` | 함수 | 문자 중심 위치에서 이웃 행·열로 검증할 수 있는 누락 칸의 격자 좌표를 찾는다. | [28-_name_slot/design.md](28-_name_slot/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 29 `spec_parser.structure.layout._framed_cell_name` | 함수 | 후보 셀이 빠진 표에서 이름 또는 바로 옆의 공백을 네 변과 원문으로 확인한다. | [29-_framed_cell_name/design.md](29-_framed_cell_name/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -111,6 +115,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | --- | --- | --- | --- |
 | [../../01-types/56-parsingrules/design.md](../../01-types/56-parsingrules/design.md) | 판독 설정 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../05-text/design.md](../05-text/design.md) | 방향별 공통 텍스트 처리 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../07-grid/design.md](../07-grid/design.md) | 표 칸의 원문 테두리 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 검증
 
