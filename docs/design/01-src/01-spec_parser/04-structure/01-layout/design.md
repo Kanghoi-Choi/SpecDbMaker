@@ -38,7 +38,7 @@
 | --- | --- | --- | --- |
 | `layout_source` | 원문 문자에서 줄·캡션 후보·제외 근거·제목 단서를 구성한다. | [01-layout_source/design.md](01-layout_source/design.md) | 직접 정의 |
 
-layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 반환한다. 설정은 파서가 제공하고 방향별 줄 생성과 문장 안 식별자의 이웃 확인은 text.build_lines와 text.inline_neighbors를 사용한다.
+layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 반환한다. 설정은 파서가 제공하고 방향별 줄 생성과 문장 안 식별자의 이웃 확인은 text.build_lines와 text.inline_neighbors를 사용한다. 같은 인쇄 기준선의 전체 공백 폭은 text.has_wide_space로 검사한다.
 
 ## import·참조
 
@@ -53,7 +53,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | ParsingRules | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 규격별 설정 입력 |
-| build_lines, inline_neighbors | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 방향별 줄과 식별자의 이웃 판독 |
+| build_lines, has_wide_space, inline_neighbors | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 방향별 줄, 연속 공백 폭과 식별자의 이웃 판독 |
 
 ## 하위 설계
 
@@ -73,6 +73,9 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 12 `spec_parser.structure.layout._number_barrier` | 함수 | 번호와 본문 사이의 수직선에서 코드 배경의 변을 구별한다. | [12-_number_barrier/design.md](12-_number_barrier/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 13 `spec_parser.structure.layout._axis_ticks` | 함수 | 도해의 연속한 두 눈금과 양쪽 윗변·모서리·세로선을 함께 확인한다. | [13-_axis_ticks/design.md](13-_axis_ticks/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 14 `spec_parser.structure.layout._boxed_indices` | 함수 | 같은 기호와 연속한 아래첨자가 각각 별도 상자 안에 있는지 확인한다. | [14-_boxed_indices/design.md](14-_boxed_indices/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 15 `spec_parser.structure.layout._prose_gaps` | 함수 | 본문 한 행에서 문자 간격과 양쪽 맞춤 공백을 확인한다. | [15-_prose_gaps/design.md](15-_prose_gaps/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 16 `spec_parser.structure.layout._prose_row` | 함수 | 인쇄 기준선과 연속한 원문 번호로 본문 한 행의 문자를 구한다. | [16-_prose_row/design.md](16-_prose_row/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 17 `spec_parser.structure.layout._prose_title` | 함수 | 식별자가 여럿이거나 양쪽 맞춤인 본문 중간에서 제목과 같은 이름을 구별한다. | [17-_prose_title/design.md](17-_prose_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

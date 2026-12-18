@@ -10,17 +10,147 @@ import unicodedata
 from dataclasses import asdict, replace
 from statistics import median
 
-from spec_parser.structure.text import build_lines, inline_neighbors
+from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors
 from spec_parser.types import (
     Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue,
     Layout, LayoutPage, Line, Page, ParsingRules, SourceDocument, StructureError, TableCandidate,
 )
 
 
+def _prose_gaps(chars: tuple[Char, ...]) -> bool:
+    """직접 기록된 공백과 같은 행에서 반복되는 양쪽 맞춤 간격을 확인한다."""
+
+    if not chars or has_wide_space(chars):
+        return False
+
+    ordinary = []
+    wide = []
+    eps = 1e-9
+
+    for left, right in zip(chars, chars[1:]):
+        gap = right.bbox[0] - left.bbox[2]
+        scale = min(left.size, right.size)
+
+        if gap < -.5 - eps or not left.bbox[0] < right.bbox[0]:
+            return False
+
+        if gap < -.1 - eps and left.text.isspace() != right.text.isspace():
+            if right is not chars[-1] and left.font != right.font:
+                return False
+
+        if left.text != " " or right.text.isspace():
+            if gap > .25 * scale + eps:
+                return False
+
+            continue
+
+        if left.font == right.font and not re.search(r"courier|mono|consolas", left.font, re.I):
+            ordinary.append((left, gap))
+
+        if gap > .25 * scale + eps:
+            if gap > .8 * scale + eps:
+                return False
+
+            wide.append((left, gap))
+
+    return all(sum(c is not left and c.font == left.font and abs(distance - gap) <= .25 + eps
+                   for c, distance in ordinary) >= 3 for left, gap in wide)
+
+
+def _prose_row(
+    line: Line, page: Page, lines: tuple[Line, ...], protected_ids: set[str],
+) -> tuple[Char, ...]:
+    """같은 인쇄 기준선의 원문과 문자 번호가 뒷받침하는 본문 행을 찾는다."""
+
+    if not line.chars or line.rotation != 0 or line.caption or line.bold:
+        return ()
+
+    _, top, _, bottom = line.bbox
+    parts = [p for p in lines if min(bottom, p.bbox[3]) - max(top, p.bbox[1])
+             >= .6 * min(bottom - top, p.bbox[3] - p.bbox[1]) - 1e-9]
+
+    for part in parts:
+        if not part.chars or part.rotation != 0 or part.caption or part.bold:
+            return ()
+
+        if part is not line and part.id in protected_ids and not (
+            re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]+", part.text)
+            and all(re.search(r"courier|mono|consolas", c.font, re.I) for c in part.chars)
+        ):
+            return ()
+
+    if not any(p is line for p in parts):
+        return ()
+
+    chars = tuple(sorted((c for p in parts for c in p.chars), key=lambda c: c.bbox[0]))
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", chars[0].id) if chars else None
+
+    if not start:
+        return ()
+
+    first = int(start[1])
+
+    if any(c.id != f"p{page.number}:c{first + i}" or c.rotation != 0 or len(c.text) != 1
+           or abs(c.matrix[5] - line.chars[0].matrix[5]) > .25
+           or c.text.isspace() and (c.text != " " or c.bbox[2] - c.bbox[0] > .8 * c.size)
+           for i, c in enumerate(chars)):
+        return ()
+
+    x, y = chars[0].bbox[0], min(c.bbox[1] for c in chars)
+    z, w = chars[-1].bbox[2], max(c.bbox[3] for c in chars)
+
+    if (any(x < c and a < z and y < d and b < w for r in (*page.tables, *page.images) for a, b, c, d in (r.bbox,))
+            or any(e.orientation == "v" and x < e.bbox[0] < z and y < e.bbox[3] and e.bbox[1] < w for e in page.edges)):
+        return ()
+
+    return chars if _prose_gaps(chars) else ()
+
+
+def _prose_title(
+    line: Line, page: Page, lines: tuple[Line, ...], protected_ids: set[str],
+) -> bool:
+    """번호 제목과 같은 고정폭 이름의 앞뒤에서 실제 문장을 확인한다."""
+
+    if (not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]+", line.text)
+            or not all(re.search(r"courier|mono|consolas", c.font, re.I) for c in line.chars)):
+        return False
+
+    chars = _prose_row(line, page, lines, protected_ids)
+
+    if not chars or line.chars[0] not in chars:
+        return False
+
+    start = chars.index(line.chars[0])
+    end = start + len(line.chars)
+    text = "".join(c.text for c in chars)
+
+    if chars[start:end] != line.chars or text[start:end] != line.text:
+        return False
+
+    if start == 0 or end == len(chars):
+        return False
+
+    fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.I)) for c in chars]
+    prose = "".join(" " if mono else c.text for c, mono in zip(chars, fixed))
+    other = any(fixed[i] and c.text.isalpha() for i, c in enumerate(chars) if not start <= i < end)
+    justified = chars[start].bbox[0] - chars[start - 1].bbox[2] > .25 * min(chars[start - 1].size, chars[start].size) + 1e-9
+
+    if (not other and not justified) or len(re.findall(r"[A-Za-z]{2,}", prose)) < 3:
+        return False
+
+    if (not re.search(r"[A-Za-z]", prose[:start]) or not re.search(r"[A-Za-z]", prose[end:])
+            or chars[start - 1].font != chars[end].font or chars[end].font == line.chars[0].font):
+        return False
+
+    return (text[start - 1] == text[end] == " "
+            or text[start - 1] == "(" and text[end] == ")" and text[:start - 1].endswith(" ")
+            and re.match(r" |[.,;:]", text[end + 1:]) is not None)
+
+
 def _embedded_title(
     line: Line, page: Page, lines: tuple[Line, ...], protected_ids: set[str],
 ) -> bool:
-    """번호 없는 제목 후보가 한 표 셀이나 앞뒤 공백이 있는 문장 안에 놓였는지 확인한다."""
+    """번호 없는 제목 후보가 표 한 칸 또는 문장 안의 고정폭 이름인지 확인한다."""
 
     if not line.chars or line.rotation != 0 or any(
         max(line.bbox[0], image.bbox[0]) < min(line.bbox[2], image.bbox[2])
@@ -50,7 +180,10 @@ def _embedded_title(
 
     neighbors = inline_neighbors(line, lines)
 
-    if line.bold or not neighbors or any(part.bold or part.id in protected_ids for part in neighbors):
+    if not neighbors:
+        return _prose_title(line, page, lines, protected_ids)
+
+    if line.bold or any(part.bold or part.id in protected_ids for part in neighbors):
         return False
 
     return not any(
