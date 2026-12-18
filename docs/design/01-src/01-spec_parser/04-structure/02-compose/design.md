@@ -221,6 +221,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 157 `spec_parser.structure.compose._layer_axis` | 함수 | 계층을 나누는 눈금 다섯 개와 그 사이 양방향 화살표의 획을 대조한다. | [157-_layer_axis/design.md](157-_layer_axis/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 158 `spec_parser.structure.compose._layer_text` | 함수 | 양방향 화살표마다 두 줄인 층 이름과 전송 경로 세 열의 실제 위치를 대조한다. | [158-_layer_text/design.md](158-_layer_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 159 `spec_parser.structure.compose._layer_area` | 함수 | 오른쪽에 별도로 떨어진 계층 화살표와 글자를 본체에 포함한다. | [159-_layer_area/design.md](159-_layer_area/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 160 `spec_parser.structure.compose._port_frame` | 함수 | 겹친 두 사각형의 네 면을 확인하고 그 안의 첫 포트 화살촉 높이를 찾는다. | [160-_port_frame/design.md](160-_port_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 161 `spec_parser.structure.compose._framed_ports` | 함수 | 겹친 외곽선 안에 포트와 범례가 있는 도메인 및 네임스페이스 그림을 확인한다. | [161-_framed_ports/design.md](161-_framed_ports/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

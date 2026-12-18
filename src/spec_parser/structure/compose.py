@@ -3982,6 +3982,76 @@ def _layer_area(
     return _drawing_extent((x, min(y, b), c, max(w, d)), group, chars, edges, 1.5)
 
 
+def _port_frame(box: Box, edges: tuple[Edge, ...]) -> float | None:
+    """조금 어긋나 겹쳐진 두 외곽 사각형 안의 첫 포트 화살촉 높이를 찾는다."""
+
+    x, y, z, w = box
+    lines = [e.bbox for e in edges if e.orientation == "h" and e.bbox[1] == e.bbox[3]
+             and x <= e.bbox[0] <= x + 6 and z - 6 <= e.bbox[2] <= z]
+    heads = sorted({(a, b, c) for a, b, c, _ in lines if y <= b <= y + .1})
+
+    if len(heads) != 2:
+        return None
+
+    (left, top, right), (a, b, c) = heads
+    shift = a - left
+
+    if (not .01 < shift <= .1 or abs(top - y) > .01
+            or max(abs(b - top - shift), abs(c - right - shift)) > .01):
+        return None
+
+    sides = [e.bbox for e in edges if e.orientation == "v" and e.bbox[0] == e.bbox[2]]
+
+    for (a, b, c), bottom in zip(heads, (w - shift, w)):
+        if not any(max(abs(p - a), abs(q - bottom), abs(r - c)) < .01 for p, q, r, _ in lines):
+            return None
+
+        for side in (a, c):
+            if not any(max(abs(p - side), abs(q - b), abs(s - bottom)) < .01 for p, q, _, s in sides):
+                return None
+
+    tips = [b for e in edges if e.orientation == "other" for a, b, c, d in (e.bbox,)
+            if left < a < c < right and y + 8 <= b <= y + 30 and 3 < d - b <= 10 and .4 <= (c - a) / (d - b) <= .6]
+
+    return min(tips, default=None)
+
+
+def _framed_ports(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> Box | None:
+    """포트와 통신 경계 범례가 외곽 사각형 안에 있는 구성도만 분리한다."""
+
+    caption = " ".join(title.split())
+
+    if not re.fullmatch(r"Figure [0-9]+: (?:Example [1-9][0-9]* Domain Structure|Multiple Namespace groups)", caption):
+        return None
+
+    top = _port_frame(box, edges)
+
+    if top is None or not _component_edges(box, edges):
+        return None
+
+    x, y, z, w = box
+    group = tuple(sorted((c for c in chars if x <= (c.bbox[0] + c.bbox[2]) / 2 <= z
+                          and y <= (c.bbox[1] + c.bbox[3]) / 2 <= w), key=lambda c: (len(c.id), c.id)))
+
+    if not _source_sequence(group) or any(c.rotation != 0 for c in group):
+        return None
+
+    heads = _port_heads((x, top, z, w), group, edges)
+
+    if not _port_labels(caption, heads, group):
+        return None
+
+    text = "".join(c.text for c in group).rstrip()
+
+    if "Fabric" in text or "Key:" in text or "Dashed Line" in text:
+        if text.count("Key:") != 1 or not re.search(r"Key: (?:- ){2,}\(Dashed Line\) [–-] Communication Boundary$", text):
+            return None
+
+    margin = 4 if "To Domain " in text else 1.25
+
+    return _drawing_extent(box, group, chars, edges, margin)
+
+
 def _scale_frame(box: Box, edges: tuple[Edge, ...]) -> Box:
     """두 줄 눈금 그림에서 격자 경계 밖에 있는 오른쪽 테두리의 바깥 변을 복원한다."""
 
@@ -7473,20 +7543,24 @@ def compose_document(
                 captions = [entry for entry in captions if entry["lines"][0].id not in body_refs]
                 original_lines = [replace(line, caption=False) if line.id in body_refs else line for line in original_lines]
 
-        # 셀과 도형이 모두 남은 미판독 후보에서만 위쪽 도해 표제를 다시 확인한다.
+        # 셀과 선이 충돌한 후보 또는 하나의 벡터로 남은 큐 예시에서 위쪽 표제를 다시 확인한다.
         conflicts = []
         drawings = []
 
         for region_index, region in enumerate(regions):
-            if (region["kind"] != "table" or not region["unknown"] or region["cells"]
+            standalone = region["kind"] == "figure" and len(region["candidates"]) == 1
+
+            if (not region["unknown"] or region["cells"]
                     or region["parent"] is not None or table_failed
                     or any(child["parent"] == region_index for child in regions)
-                    or not any(candidate.get("cells") for candidate in region["candidates"])
+                    or not (standalone or region["kind"] == "table" and any(q.get("cells") for q in region["candidates"]))
                     or not any(candidate.get("edges") for candidate in region["candidates"])
                     or any(candidate.get("image_ids") for candidate in region["candidates"])):
                 continue
 
-            conflicts.append(region_index)
+            if not standalone:
+                conflicts.append(region_index)
+
             x, y, z, w = region["bbox"]
 
             for index, caption in enumerate(captions):
@@ -7499,6 +7573,10 @@ def compose_document(
                     continue
 
                 title = caption["run"].text
+
+                if standalone and not re.fullmatch(r"Figure [0-9]+: Queue Pair Example, 1:1 Mapping", " ".join(title.split())):
+                    continue
+
                 native = tuple(page_chars.values())
                 area = _command_diagram(region["bbox"], title, native, page.edges)
 
@@ -7507,6 +7585,9 @@ def compose_document(
 
                 if area is None:
                     area = _port_diagram(region["bbox"], title, native, page.edges)
+
+                if area is None:
+                    area = _framed_ports(region["bbox"], title, native, page.edges)
 
                 if area is None:
                     area = _example_chart(region["bbox"], title, native, page.edges)
