@@ -154,6 +154,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 | [../38-_image_table_title/design.md](../38-_image_table_title/design.md) | 이미지 형태의 절 번호 옆 제목과 표의 첫 행에 반복된 같은 문구를 구분한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../41-_mixed_contents/design.md](../41-_mixed_contents/design.md) | 직전 절 목차 뒤에서 여러 줄과 번호 이미지가 섞인 쪽 전체를 확인한다. | 계약·선언 | 호출부 작성 전 |
 | [../41-_mixed_contents/design.md](../41-_mixed_contents/design.md) | 직전 절 목차 뒤에서 여러 줄과 번호 이미지가 섞인 쪽 전체를 확인한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../43-_phase_label/design.md](../43-_phase_label/design.md) | 세션 단계 그림 안의 두 줄 표식과 같은 문구의 절 제목을 구분한다. | 계약·선언 | 호출부 작성 전 |
+| [../43-_phase_label/design.md](../43-_phase_label/design.md) | 세션 단계 그림 안의 두 줄 표식과 같은 문구의 절 제목을 구분한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
@@ -198,6 +200,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
    - [../02-_embedded_title/design.md](../02-_embedded_title/design.md)에서 나머지 줄을 수평 줄의 순서로 확인한다. 모든 줄이 각각 표 한 칸의 이름(같은 행 오른쪽 빈칸에 기록한 끝 공백 포함)이거나 문장 안의 고정폭 식별자로 확인되는지 본다.
    - 위 확인이 되지 않고 번호 제목과 나머지 줄이 각각 하나이며 TABLE_CANDIDATE_FAILED가 없을 때는 표 참조와 도해 표식을 살핀다. 두 줄의 위쪽 좌표 사이에 다른 제목 단서 줄의 위쪽이 없어야 한다. 번호 없는 캡션을 허용할 때만 [../33-_table_caption_title/design.md](../33-_table_caption_title/design.md)에 번호 제목과 나머지 한 줄, 원문 쪽 및 그 쪽에 남은 모든 방향의 줄을 전달한다. 참일 때만 작은 제목을 표 제목으로 구분한다.
    - 두 제목 사이에 다른 절이 없고 표 제목으로 확인하지 못했다면 [../35-_packet_title/design.md](../35-_packet_title/design.md)에 같은 네 인수를 넘겨 패킷 그림의 오른쪽 머리부 표식인지 확인한다.
+   - 앞 방법에서 확인하지 못한 동명 한 줄이 있고 번호 없는 캡션을 허용하면 같은 조건과 인수로 [../43-_phase_label/design.md](../43-_phase_label/design.md)에서 세션 단계 그림의 표식인지 확인한다.
    - 위의 방법 중 하나로 모든 동명 줄을 확인한 경우에만 연결 성분의 순서로 번호 제목 이외의 해당 outline 단서를 모두 제외한다. 한 줄이라도 불일치하면 어떤 단서도 제외하지 않는다. 줄과 그 원문 문자는 그대로 남긴다. 나머지 경우에 북마크 하나에 줄 여러 개 또는 줄 하나에 번호 여러 개가 대응하면 후보 전부를 보존하고 HEADING_AMBIGUOUS를 남긴다. 목차의 유일성은 이 판정 후 확인한다.
 12. 남은 줄 중 heading_hints가 참조하거나 문자 중심이 표 후보·image_box 안에 하나라도 있는 줄은 캡션 후보에서 제외한다. 나머지는 (a) 번호 표기식에 맞고 구분자가 있거나 bold=true, 또는 (b) rules.allow_unnumbered_caption=true이고 번호 표기식에 맞지 않고 bold=true이며 N(text)에 공백도 Unicode 일반 범주 P(구두점)도 아닌 문자가 하나 이상 있으면 caption=true다. 번호 없는 제목도 (b)에 포함되지만 `...`·`…`·괄호·대시처럼 구두점과 공백만 있는 줄은 포함되지 않는다. 문자·숫자·수학 기호가 포함된 기존 후보에는 이 제한을 확대하지 않는다. 후보 여부와 무관하게 원문 조각·줄을 소비하지 않으며 연결되지 않으면 본문으로 남는다.
 13. lines는 (top,left,id), heading_hints는 (line 위치,source,number 또는 빈 문자열), excluded는 (page,top,left,reason)순으로 반환한다. 목차·목록 페이지 이외의 표 후보·이미지·도형은 원래 정규 좌표로 전달한다. 실패 페이지는 lines=()이며 실패 지적을 유지한다.
@@ -271,4 +274,5 @@ rotation=0 문자가 없는 페이지는 본문 제목·페이지 번호·여백
 | layout-printed-footer | 하단5%와겹치는단독아라비아/로마번호,반복확정footer의단독번호와끝의Page번호,날짜/개정/연도/추가문구/다중후보/영역내문자 | 원래인쇄문자열과전체footer근거보존,비후보는거부하고다중후보는기존null/모호성,물리번호추정없음 | 대표19쪽기대인쇄번호와footer전체문맥·합성경계/목차Hint영향대조 |
 | layout-unheaded-toc | 로마인쇄번호·3항목이상/80%이상 무표식목차,부족한항목/밀도·아라비아/null·일반순번·그림표목록·리더앞공백없음 | 강한형식의로마목차만시작하고원문을toc로보존,본문제목충돌없음,목록은sectionHint없음 | Core4~7실제원문과19/22소속·목차Hint/전체문자소유,합성경계·본문보호 |
 | layout-mixed-contents | 직전 절 목차 뒤의 소형 대문자와 문자·이미지 번호가 갈라진 쪽 | 물리 행 전체가 대상 쪽·북마크와 맞을 때만 목차로 보존 | MI 3~6쪽의 제외 근거·본문·그림·인쇄 번호와 다른 여섯 규격의 변화, 중복 번호·추출 실패·다른 종류의 목차를 확인한다. |
+| layout-phase | 세션 단계 그림과 같은 이름의 번호 제목 | 실제 절 후보 하나와 도해 캡션 및 원문 표식을 유지한다. | SPDM 118쪽에서 원문과 제목 지적, 실제 그림·소속·문자 및 다른 규격의 동명 제목을 대조한다. |
 | layout-punctuation-caption | 굵은 점·말줄임표·괄호·대시·공백 조합과 문자/숫자/수학기호 혼합, 규칙 false·정상 번호 캡션 | 구두점과 공백만 있는 번호 없는 줄은 caption=false, 원문/매핑 유지; 기존 다른 후보·보호 조건 유지 | Base35 그림 내부 생략점과 Figure12 연결, SPDM 번호 없는 캡션, Unicode 범주·경계 합성 대조 |

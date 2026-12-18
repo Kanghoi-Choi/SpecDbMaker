@@ -1629,6 +1629,78 @@ def _mixed_contents(
             and max(starts) - min(starts) <= 1 + 1e-9)
 
 
+def _phase_words(anchor: Line, label: Line, box: Box, lines: tuple[Line, ...]) -> bool:
+    """도해의 같은 칸에 있는 두 단어의 원문 연속성과 글꼴 및 줄바꿈 위치를 확인한다."""
+
+    if len(lines) != 2 or not anchor.chars or label.size <= 0:
+        return False
+
+    first, second = sorted(lines, key=lambda line: line.bbox[1])
+    x, y, z, w = box
+
+    if (second is not label or first.text != "Secure " or second.text != "Session"
+            or abs(first.bbox[0] - second.bbox[0]) > .5 + 1e-9
+            or not 0 < second.bbox[1] - first.bbox[3] <= .4 * label.size + 1e-9
+            or not 0 < w - second.bbox[3] <= label.size + 1e-9 or any(
+                line.rotation != 0 or line.bold or line.caption or not line.chars or line.text != line.fragment.raw_text
+                or line.fragment.page != anchor.fragment.page or line.text != "".join(c.text for c in line.chars)
+                or not x < line.bbox[0] < line.bbox[2] < z or not y < line.bbox[1] < line.bbox[3] < w
+                for line in lines)):
+        return False
+
+    chars = first.chars + second.chars
+    prefix = f"p{anchor.fragment.page}:c"
+    font = chars[0].font
+
+    if (not re.fullmatch(rf"{prefix}[0-9]{{1,15}}", chars[0].id) or font == anchor.chars[0].font
+            or "".join(c.text for c in chars) != "Secure Session"):
+        return False
+
+    start = int(chars[0].id[len(prefix):])
+
+    return all(c.id == f"{prefix}{start + i}" and c.font == font and c.rotation == 0
+               and len(c.text) == 1 and abs(c.size - label.size) <= .05 + 1e-9 for i, c in enumerate(chars))
+
+
+def _phase_label(anchor: Line, label: Line, page: Page, lines: tuple[Line, ...]) -> bool:
+    """세션 단계 그림의 왼쪽 두 줄이 하나의 표식이며 번호 제목과 별개인지 확인한다."""
+
+    if (page.failed or page.images or len(page.tables) != 1 or not anchor.bold or anchor.rotation != 0
+            or anchor.fragment.page != page.number or not anchor.chars or label.text != "Session"
+            or not 0 < label.size < anchor.size):
+        return False
+
+    table = page.tables[0]
+    cells = sorted(cell for cell in table.cells if cell is not None)
+    x, y, z, w = table.bbox
+
+    if (len(cells) != 3 or len(table.cells) != 3 or any(cell[1::2] != (y, w) for cell in cells)
+            or not x == cells[0][0] < cells[0][2] == cells[1][0] < cells[1][2] == cells[2][0] < cells[2][2] == z):
+        return False
+
+    keys = ("Session phases", "Requester", "Responder", "Legend", "Session Handshake Phase", "Application Phase")
+    groups = [[line for line in lines if line.rotation == 0 and line.text.strip() == key] for key in keys]
+
+    if any(len(group) != 1 for group in groups):
+        return False
+
+    caption, left, right, legend, handshake, app = (group[0] for group in groups)
+    size = label.size
+    a, _, b, _ = cells[1]
+
+    if (not caption.bold or abs(caption.bbox[0] - anchor.bbox[0]) > .5 + 1e-9
+            or not anchor.bbox[3] < caption.bbox[1] < caption.bbox[3] < left.bbox[1] < y
+            or abs(left.bbox[1] - right.bbox[1]) > 1 + 1e-9 or abs(sum(left.bbox[::2]) - 2 * a) > size + 1e-9
+            or abs(sum(right.bbox[::2]) - 2 * b) > size + 1e-9 or not y < legend.bbox[1] < handshake.bbox[1] < w < app.bbox[1]
+            or any(t.bbox[0] <= z for t in (legend, handshake, app))):
+        return False
+
+    members = [line for line in lines if line.text.strip() and x < line.bbox[2] and line.bbox[0] < a
+               and y < line.bbox[3] and line.bbox[1] < w]
+
+    return _phase_words(anchor, label, cells[0], tuple(members))
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -2187,7 +2259,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
                     if not between:
                         embedded = (rules.allow_unnumbered_caption and _table_caption_title(anchor, label, page, tuple(lines))
-                                    or _packet_title(anchor, label, page, tuple(lines)))
+                                    or _packet_title(anchor, label, page, tuple(lines))
+                                    or rules.allow_unnumbered_caption and _phase_label(anchor, label, page, tuple(lines)))
 
                 if embedded:
                     for _, line_id, hint in component:

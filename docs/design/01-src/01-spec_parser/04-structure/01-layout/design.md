@@ -104,6 +104,8 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 39 `spec_parser.structure.layout._contents_rows` | 함수 | 갈라진 목차 줄의 가로 위치를 원문 문자 순서와 대조해 실제 행을 모은다. | [39-_contents_rows/design.md](39-_contents_rows/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 40 `spec_parser.structure.layout._contents_match` | 함수 | 목차 한 행의 문구와 문자 또는 이미지 번호 근거를 대상 쪽의 북마크와 대조한다. | [40-_contents_match/design.md](40-_contents_match/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 41 `spec_parser.structure.layout._mixed_contents` | 함수 | 직전 절 목차 뒤에서 여러 줄과 번호 이미지가 섞인 쪽 전체를 확인한다. | [41-_mixed_contents/design.md](41-_mixed_contents/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 42 `spec_parser.structure.layout._phase_words` | 함수 | 도해 왼쪽 칸 아래에서 줄바꿈한 두 단어가 연속된 원문 표식인지 확인한다. | [42-_phase_words/design.md](42-_phase_words/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 43 `spec_parser.structure.layout._phase_label` | 함수 | 세션 단계 그림 안의 두 줄 표식과 같은 문구의 절 제목을 구분한다. | [43-_phase_label/design.md](43-_phase_label/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
