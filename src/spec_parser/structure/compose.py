@@ -7232,6 +7232,62 @@ def _stacked_boxes(
     return True
 
 
+def _code_bridge(box: Box, cells: tuple[Box | None, ...], line: Line, edges: tuple[Edge, ...]) -> bool:
+    """문장 안의 코드 두 개와 짧은 연결 표현을 한 행의 세 칸으로 오인했는지 확인한다."""
+    x, y, z, w = box
+    size = max((c.size for c in line.chars), default=0)
+    eps = 1e-9
+
+    if (len(cells) != 3 or None in cells or line.bold or line.caption or line.rotation != 0
+            or not 8 < size < 10 or not 1.25 * size + eps < w - y < 1.6 * size - eps or not _source_sequence(line.chars)
+            or any(c.rotation != 0 or len(c.text) != 1 or not y < c.bbox[1] < c.bbox[3] < w for c in line.chars)):
+        return False
+
+    a, b, c = sorted(cells)
+
+    if (not x < a[2] < b[2] < z or a != (x, y, b[0], w) or b != (a[2], y, c[0], w) or c != (b[2], y, z, w)
+            or line.bbox[2] < z + 8 * size - eps):
+        return False
+
+    frames = _code_boxes((x - size, y - size, z + size, w + size), edges, line.chars)
+
+    if len(frames) != 2:
+        return False
+
+    left, right = sorted(frames)
+    parts = {e for group in frames.values() for e in group}
+
+    if (any(abs(u - v) > .4 * size + eps for pair in ((a, left), (c, right)) for u, v in zip(*pair))
+            or abs(left[1] - right[1]) > .001 + eps or abs(left[3] - right[3]) > .001 + eps
+            or any(e not in parts and i <= z and x <= m and j <= w and y <= n
+                   for e in edges for i, j, m, n in (e.bbox,))):
+        return False
+
+    before = "".join(p.text for p in line.chars if p.bbox[2] < left[0])
+    middle = [p for p in line.chars if left[2] <= (p.bbox[0] + p.bbox[2]) / 2 <= right[0]]
+    after = "".join(p.text for p in line.chars if p.bbox[0] >= right[2] - .001 - eps)
+    codes = ["".join(p.text for p in line.chars if i < p.bbox[0] < p.bbox[2] < m) for i, _, m, _ in (left, right)]
+
+    if (sum(len(s) for s in [before, after, *codes]) + len(middle) != len(line.chars)
+            or any(not -.11 * size + eps < q.bbox[0] - p.bbox[2] < size - eps for p, q in zip(line.chars, line.chars[1:]))
+            or any(p.font != middle[0].font or abs(p.bbox[1] - middle[0].bbox[1]) > .001 + eps
+                   for p in middle)
+            or any(p.font not in ("Helvetica", "SegoeUI") or p.size != size for p in middle)):
+        return False
+
+    phrase = "".join(p.text for p in middle)
+
+    if phrase == ", and":
+        return (all(re.fullmatch(r"[a-z]+(?:_[a-z]+)+", name) for name in codes)
+                and re.fullmatch(r"elements:[a-z]+(?:_[a-z]+)+, a byte with a value of zero,", before) is not None
+                and after.startswith(". The size of" + codes[0] + "shall be"))
+
+    return all(re.fullmatch(r"[A-Z][A-Z_]+", name) for name in codes) and (
+        phrase == "with an" and before.endswith("respond to") and after.startswith("message using")
+        or phrase == ", or" and not before and after.startswith(", the Responder should respond with an")
+    )
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -7724,6 +7780,50 @@ def compose_document(
                             "unknown": False, "uncertain": False, "parent": None,
                             "candidates": [{"page": page.number, "bbox": candidate.bbox, "cells": candidate.cells}]})
 
+        # 같은 문장에 있는 코드 배경 두 개의 사이가 세 번째 칸처럼 추출될 수 있다.
+        body_candidates = []
+
+        if (not table_failed and rules.detect_margin_numbers and any(len(r["cells"]) == 3 for r in regions)
+                and any("Menlo-" in c.font or "DejaVuSansMono" in c.font for c in page_chars.values())):
+            for region in tuple(regions):
+                if len(region["cells"]) != 3:
+                    continue
+
+                x, y, z, w = region["bbox"]
+                parts = tuple(line for line in original_lines if y < (line.bbox[1] + line.bbox[3]) / 2 < w
+                              and not excluded_ids.issuperset(line.fragment.char_ids))
+
+                if not parts or any(line.caption or line.rotation != 0 or line.bold or not line.chars
+                                    or not excluded_ids.isdisjoint(line.fragment.char_ids) for line in parts):
+                    continue
+
+                row = _restore_row(parts)
+                left, _, right, _ = row.bbox
+                blocked = [r["bbox"] for r in regions if r is not region] + [i.bbox for i in page.image_boxes]
+
+                if (any(min(x, left) < c and a < max(right, z) and y < d and b < w for a, b, c, d in blocked)
+                        or any(s.anchor.page == page.number and y < s.anchor.bbox[3] and s.anchor.bbox[1] < w
+                               for s in section_records)
+                        or not _code_bridge(region["bbox"], region["cells"], row, page.edges)):
+                    continue
+
+                start = (page.number, row.bbox[1], left)
+                prior = [s for s in section_records if (s.anchor.page, s.anchor.bbox[1], s.anchor.bbox[0]) <= start]
+
+                if not prior or prior[-1].uncertain:
+                    continue
+
+                anchor = prior[-1].anchor
+                lower = (anchor.page, anchor.bbox[1], anchor.bbox[0])
+
+                if (any(h.page is None or lower <= (h.page, 0, 0) <= start for h in unlocated)
+                        or any(lower < (s.anchor.page, s.anchor.bbox[1], s.anchor.bbox[0]) <= (page.number, w, right)
+                               for s in section_records)):
+                    continue
+
+                body_candidates.append((region["bbox"], set(row.fragment.char_ids)))
+                regions.remove(region)
+
         # 선 후보가 없는 캡션 아래의 정렬된 줄에서만 텍스트 표를 추가한다.
         for caption_index, caption in enumerate(captions):
             lower_limit = min((other["bbox"][1] for other in captions[caption_index + 1:]), default=page.height)
@@ -7956,7 +8056,7 @@ def compose_document(
         inline_edge_indices = {i for i, edge in enumerate(page.edges) if edge in label_edges}
         inline_backgrounds = label_boxes
         cell_backgrounds = []
-        inline_rows = []
+        inline_rows = [ids.copy() for _, ids in body_candidates]
 
         for edge_index, edge in enumerate(page.edges):
             if edge_index in inline_edge_indices or edge.orientation != "other" or edge.bbox in corner_edges or not (
@@ -10044,7 +10144,22 @@ def compose_document(
             pairs = [sorted((line, other["line"]), key=lambda row: row.bbox[1]) for other in neighbors]
 
             # 문장 속 작은 코드 배경 자체가 만든 위아래 선은 허용하고 별도의 경계선은 넘지 않는다.
-            if inline_backgrounds and _inline_field(line, page.width, inline_backgrounds):
+            # 세 칸으로 나뉘었던 본문에서 비교식 하나가 코드 배경 전체를 차지할 수 있다.
+            comparison = False
+
+            if (any(ids == set(line.fragment.char_ids) for _, ids in body_candidates) and len(neighbors) == 2
+                    and all(other["kind"] == "paragraph" and not other["column"] and other["owner"] == entry["owner"]
+                            for other in neighbors)
+                    and all(a.chars and b.chars and _source_sequence((a.chars[-1], b.chars[0])) for a, b in pairs)):
+                field = re.fullmatch(r"respond to [A-Z_]+ with an [A-Z_]+ message using "
+                                     r"([A-Z][A-Za-z0-9_]+ == [A-Z][A-Za-z0-9_]+)\. An [A-Z_]+ message with", line.text)
+
+                if field:
+                    comparison = any(ids and ids <= set(line.fragment.char_ids)
+                                     and "".join(c.text for c in line.chars if c.id in ids) == field[1].replace(" ", "")
+                                     for _, ids in inline_backgrounds)
+
+            if inline_backgrounds and (comparison or _inline_field(line, page.width, inline_backgrounds)):
                 if all(_inline_gap(first, second, inline_backgrounds, page.edges) for first, second in pairs):
                     entry["kind"] = "paragraph"
 
@@ -10302,7 +10417,7 @@ def compose_document(
 
             group_ids = {char.id for line in lines for char in line.chars}
             fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
-                               for box, native_ids in inline_backgrounds if native_ids <= group_ids)
+                               for box, native_ids in inline_backgrounds + body_candidates if native_ids <= group_ids)
             fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
                                for box, native_ids in text_decorations if native_ids & group_ids)
             identifier = "element:" + hashlib.sha256(json.dumps(

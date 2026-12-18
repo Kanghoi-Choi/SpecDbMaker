@@ -258,6 +258,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 190 `spec_parser.structure.compose._code_role` | 함수 | 고정폭 이름이 들어간 그림·표 제목, 참조문 및 목록의 도입구를 구분한다. | [190-_code_role/design.md](190-_code_role/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 191 `spec_parser.structure.compose._code_row` | 함수 | 여백 번호와 코드 배경이 확인된 한 줄의 표제나 소개 문장을 조합한다. | [191-_code_row/design.md](191-_code_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 192 `spec_parser.structure.compose._stacked_boxes` | 함수 | 여러 줄에 놓인 고정폭 코드 배경과 중첩 표 후보를 대조한다. | [192-_stacked_boxes/design.md](192-_stacked_boxes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 193 `spec_parser.structure.compose._code_bridge` | 함수 | 설명 행에 이어서 나온 코드 두 개와 연결 표현을 세 칸짜리 표와 구별한다. | [193-_code_bridge/design.md](193-_code_bridge/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
