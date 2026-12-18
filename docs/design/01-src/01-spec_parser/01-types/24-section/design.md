@@ -55,7 +55,7 @@ class Section:
 | `parent_id` | `str \| None` | 실제 직속 상위 ID | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `path` | `tuple[str, ...]` | 루트부터 자신까지 ID | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `anchor` | `Fragment` | 제목 원문 위치 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
-| `support` | `tuple[dict[str, JsonValue], ...]` | 북마크·목차 대조 근거 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
+| `support` | `tuple[dict[str, JsonValue], ...]` | 북마크·목차 대조 근거, 확인된 절 번호 이미지 위치 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `scope` | `Literal["target", "auxiliary", "ancestor"]` | 범위 역할 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `uncertain` | `bool` | 번호·소속 미확정 여부 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 
@@ -64,6 +64,8 @@ class Section:
 ## 필드 간 제약
 
 부모 경로 뒤에 자신의 ID를 붙인다. 존재하지 않는 부모를 만들지 않으며 부모 누락·중복·역순은 uncertain과 지적을 남긴다. 상세 식별자·범위 판정은 compose_document, 무결성 검사는 check_document가 담당한다.
+
+절 번호가 이미지인 근거를 보존할 때는 기존 support 뒤에 source가 `number_image`인 객체 한 개를 붙인다. page는 anchor와 같은 쪽 번호, image_id는 원문 이미지 ID, bbox는 원문 이미지의 왼쪽·위쪽·오른쪽·아래쪽 좌표 순서인 JSON 배열이다. 제목 원문 문자열·문자 ID와 anchor 영역은 인쇄 문자 기준을 유지한다. 이 객체는 글자나 판독한 숫자를 추가하지 않는다.
 
 ## 생성·변경 규칙
 

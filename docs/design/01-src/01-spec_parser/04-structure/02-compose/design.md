@@ -25,6 +25,7 @@
 
 - [../05-text/design.md](../05-text/design.md): 방향별 공통 텍스트 처리.
 - [../07-grid/design.md](../07-grid/design.md)의 독립된 원문 테두리 판정을 사용한다.
+- [../08-headings/design.md](../08-headings/design.md)의 이미지 형태인 절 번호 위치 판정을 사용한다.
 
 ## 사용 조건과 보장
 
@@ -49,7 +50,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | datetime.date | Python 표준 라이브러리 | 항상·실행용 | 발행일의 실재 여부와 시간 순서 비교 |
 | copy, json, hashlib, dataclasses.asdict·fields·is_dataclass·replace | Python 표준 라이브러리 | 항상·실행용 | 후보의 독립 사본, 정규 JSON, 해시와 불변 값 구성 |
 | types.UnionType, typing.Literal·TypeAliasType·Union·get_args·get_origin·get_type_hints | Python 표준 라이브러리 | 항상·실행용 | 중첩 입력 타입 해석과 검사 |
-| Box, Char, Edge, DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, HeadingHint, Hint, Issue, Line, LayoutPage, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableContent, Cell, TextMap, TextRun, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| Box, Char, Edge, DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, HeadingHint, Hint, ImageBox, Issue, Line, LayoutPage, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableContent, Cell, TextMap, TextRun, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -58,6 +59,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | ParsingRules | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 규격별 설정 입력 |
 | build_lines, has_wide_space, inline_neighbors, join_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 공통 문자·매핑 처리와 식별자 위치 검사 |
 | cell_frame | [../07-grid/design.md](../07-grid/design.md) | 항상·실행용 | `from spec_parser.structure.grid import cell_frame`으로 격자 칸에 대응하는 원문 선을 확인한다. |
+| number_image | [../08-headings/design.md](../08-headings/design.md) | 항상·실행용 | `from spec_parser.structure.headings import number_image`로 제목 바로 앞의 이미지 위치를 대조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
@@ -248,6 +250,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 182 `spec_parser.structure.compose._numbered_indent` | 함수 | 고정폭 이름이 있는 문장에서 숫자 순번 뒤의 실제 내어쓰기 간격을 확인한다. | [182-_numbered_indent/design.md](182-_numbered_indent/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 183 `spec_parser.structure.compose._emphasized_input` | 함수 | 본문과 고정폭 식별자가 섞인 행에서 매개변수나 입력 이름 하나의 굵은 서식을 확인한다. | [183-_emphasized_input/design.md](183-_emphasized_input/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 184 `spec_parser.structure.compose._repeated_headers` | 함수 | 쪽을 넘는 표에서 세로 병합 칸이 끝나는 경계까지 두 머리글을 대조해 제거할 반복 행 수를 구한다. | [184-_repeated_headers/design.md](184-_repeated_headers/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 185 `spec_parser.structure.compose._image_family` | 함수 | 절 번호 위치의 이미지와 제목 첫 글자가 다른 두 쪽 이상에서 같은 서식으로 정렬되는지 확인한다. | [185-_image_family/design.md](185-_image_family/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 186 `spec_parser.structure.compose._heading_images` | 함수 | 유일한 북마크와 확정된 절 경로, 여러 쪽의 반복된 위치로 절 번호 이미지를 구별한다. | [186-_heading_images/design.md](186-_heading_images/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -264,6 +268,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | `spec_parser.types.DocumentData`: [../../01-types/27-documentdata/design.md](../../01-types/27-documentdata/design.md) | 원문 대응을 가진 파싱 문서 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.HeadingHint`: [../../01-types/09-headinghint/design.md](../../01-types/09-headinghint/design.md) | 북마크의 번호·문구와 대상 쪽 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Hint`: [../../01-types/28-hint/design.md](../../01-types/28-hint/design.md) | 배치 분석의 제목 단서 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.ImageBox`: [../../01-types/07-imagebox/design.md](../../01-types/07-imagebox/design.md) | 원문 이미지의 ID와 영역 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Line`: [../../01-types/29-line/design.md](../../01-types/29-line/design.md) | 배치 분석의 줄 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | [../../01-types/04-issue/design.md](../../01-types/04-issue/design.md) | 원문·배치 단계의 지적과 구조 판독 근거 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../01-types/30-layoutpage/design.md](../../01-types/30-layoutpage/design.md) | 쪽별 줄·선·이미지·제외 영역 | 계약 확정·선언 준비 | 구현 착수 전 |
@@ -290,6 +295,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | [../../01-types/56-parsingrules/design.md](../../01-types/56-parsingrules/design.md) | 판독 설정 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../05-text/design.md](../05-text/design.md) | 방향별 공통 텍스트 처리 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../07-grid/design.md](../07-grid/design.md) | 표 칸의 원문 테두리 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../08-headings/design.md](../08-headings/design.md) | 절 번호와 이미지 위치 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 검증
 

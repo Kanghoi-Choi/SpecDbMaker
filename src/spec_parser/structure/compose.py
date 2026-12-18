@@ -15,10 +15,11 @@ from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
 from spec_parser.structure.grid import cell_frame
+from spec_parser.structure.headings import number_image
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
     Box, Cell, Char, DocumentData, DocumentSpec, Edge, Element, Excluded, FigureContent, Fragment,
-    HeadingHint, Hint, Issue, Layout, LayoutPage, Line, Merge, PageData, ParsingRules,
+    HeadingHint, Hint, ImageBox, Issue, Layout, LayoutPage, Line, Merge, PageData, ParsingRules,
     RegionRequest, ScopePolicy, Section, StructureError, TableContent, TextContent, TextMap, TextRun,
 )
 
@@ -6884,6 +6885,70 @@ def _contents_bookmark(heading: HeadingHint, layout: Layout, sections: list[Sect
     return found[1].strip().casefold() == title.casefold()
 
 
+def _image_family(
+    section: Section, line: Line, image: ImageBox, candidates: list[tuple[Section, Line, ImageBox]],
+) -> bool:
+    """같은 깊이의 다른 절에서 이미지 왼쪽과 본문 첫 글자의 반복 정렬을 확인한다."""
+    eps = 1e-9
+    left = image.bbox[0]
+    first = next(c for c in line.chars if c.text.strip())
+    pages = set()
+
+    for other, row, picture in candidates:
+        if (other.anchor.page == section.anchor.page or other.number == section.number
+                or other.number.count(".") != section.number.count(".")
+                or abs(left - picture.bbox[0]) > 1 + eps or abs(line.size - row.size) > .5 + eps):
+            continue
+
+        letter = next(c for c in row.chars if c.text.strip())
+
+        if (first.font == letter.font and abs(first.bbox[0] - letter.bbox[0]) <= 1 + eps
+                and abs(image.bbox[3] - image.bbox[1] - (picture.bbox[3] - picture.bbox[1])) <= .5 + eps):
+            pages.add(other.anchor.page)
+
+    return len(pages) >= 2
+
+
+def _heading_images(
+    layout: Layout, sections: list[Section], lines: dict[str, Line],
+) -> dict[str, ImageBox]:
+    """본문 제목과 같은 정렬이 여러 쪽에서 확인되는 절 번호 이미지의 원래 위치를 얻는다."""
+    skipped = {t.get("page") for issue in layout.issues if issue.code == "TABLE_CANDIDATE_FAILED"
+               for t in issue.targets}
+    certain = {s.id for s in sections if not s.uncertain}
+    candidates: list[tuple[Section, Line, ImageBox]] = []
+
+    for s in sections:
+        page = layout.pages[s.anchor.page - 1]
+
+        if (not page.image_boxes or page.failed or page.number in skipped
+                or s.id not in certain or any(p not in certain for p in s.path)):
+            continue
+
+        marks = [h for h in page.heading_hints if h.number == s.number]
+        ids = {h.line_id for h in marks}
+
+        if (len(ids) != 1 or sum(h.source == "outline" for h in marks) != 1
+                or any(h.title.strip() != s.title.strip() for h in marks)
+                or any(h.line_id in ids and h.number != s.number for h in page.heading_hints)):
+            continue
+
+        line = lines.get(next(iter(ids)) or "")
+
+        if (not line or line.fragment != s.anchor or line.text != s.title
+                or sum(h.number == s.number for h in layout.outline) != 1
+                or not any(h.number == s.number and h.page == page.number and h.title.strip() == s.title.strip()
+                           for h in layout.outline)):
+            continue
+
+        image = number_image(line, s.number, page.image_boxes, page.table_candidates, page.edges, page.lines)
+
+        if image is not None and sum(im.id == image.id for im in page.image_boxes) == 1:
+            candidates.append((s, line, image))
+
+    return {s.id: image for s, line, image in candidates if _image_family(s, line, image, candidates)}
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -7171,6 +7236,21 @@ def compose_document(
                 "SECTION_PARENT", (section.anchor,) + tuple(candidate.anchor for _, candidate in candidates),
                 (asdict(section),) + tuple(asdict(candidate) for _, candidate in candidates), (),
             ))
+
+    # 원본을 보존하면서 여러 쪽에 반복된 절 번호 이미지만 별도의 그림에서 제외한다.
+    numbered = _heading_images(layout, section_records, lines_by_id)
+    number_images = set()
+
+    for index, section in enumerate(section_records):
+        image = numbered.get(section.id)
+
+        if image is None:
+            continue
+
+        number_images.add((section.anchor.page, image.id))
+        record = {"source": "number_image", "page": section.anchor.page, "image_id": image.id,
+                  "bbox": list(image.bbox)}
+        section_records[index] = replace(section, support=(*section.support, record))
 
     direct_scopes = {}
     kept_ids = set()
@@ -7798,9 +7878,11 @@ def compose_document(
             if borders:
                 drawing_edges = [e for e in drawing_edges if e not in borders]
 
-        figures = [{"bbox": image.bbox, "image_ids": [image.id], "edges": []} for image in page.image_boxes]
+        figures = [{"bbox": image.bbox, "image_ids": [image.id], "edges": []}
+                   for image in page.image_boxes if (page.number, image.id) not in number_images]
 
-        if (not table_failed and len(captions) == 1 and captions[0]["key"] and captions[0]["key"][0] == "figure"
+        if (not table_failed and len(figures) == len(page.image_boxes)
+                and len(captions) == 1 and captions[0]["key"] and captions[0]["key"][0] == "figure"
                 and len(captions[0]["lines"]) == 1):
             area = _tiled_figure(page, captions[0]["lines"][0], captions[0]["key"][1])
 
