@@ -3386,6 +3386,82 @@ def _drawing_space(
                    and d < (ch.bbox[1] + ch.bbox[3]) / 2 < y for ch in above)
 
 
+def _component_edges(box: Box, edges: tuple[Edge, ...]) -> bool:
+    """여러 구성 요소의 모서리와 연결선이 그림 전체에 분포하는지 확인한다."""
+
+    x, y, z, w = box
+    corners = [set() for _ in range(4)]
+    shaft = False
+
+    for edge in edges:
+        a, b, c, d = edge.bbox
+
+        if not (x <= a and c <= z and y <= b and d <= w):
+            continue
+
+        if edge.orientation == "other" and .2 < c - a <= 10 and .2 < d - b <= 10:
+            corners[int(a + c > x + z) + 2 * int(b + d > y + w)].add(edge.bbox)
+        elif edge.orientation == "v" and d - b > 3 and c - a <= 1:
+            shaft = True
+
+    return (shaft and all(corners) and sum(len(group) >= 2 for group in corners) >= 3
+            and sum(map(len, corners)) >= 16)
+
+
+def _device_labels(title: str, chars: tuple[Char, ...]) -> bool:
+    """장치 구성도에서 층 이름이나 장치·슬롯·관리 프로세스의 관계를 확인한다."""
+
+    if any(c.rotation != 0 and not (c.text == "." and c.rotation in (180, 270)) for c in chars):
+        return False
+
+    text = "".join("".join(c.text for c in chars).split())
+    caption = " ".join(title.split())
+
+    if re.fullmatch(r"Figure [0-9]+: NVMe-MI Out-of-Band Protocol Layering", caption):
+        return (all(text.count(name + "Layer") == 1 for name in ("Physical", "Transport", "Protocol", "Application"))
+                and all(label in text for label in ("ManagementApplications", "MCTPoverSMBus/I2CBinding",
+                                                    "MCTPoverPCIeBinding", "NVMeManagementInterface")))
+
+    if re.fullmatch(r"Figure [0-9]+: NVMe Storage Device with Expansion Connectors(?: \(i\.e\., a Carrier\))?", caption):
+        count = text.count("ExpansionConnector")
+
+        return (count >= 2 and text.count("NVMSubsystem") == text.count("PCIePort") == count
+                and text.count("M.2NVMeStorageDevice") == count and "CarrierNVMeStorageDevice" in text
+                and "SMBus/I2C" in text and "FRUInformationDevice" in text)
+
+    match = re.fullmatch(r"Figure [0-9]+: Example NVMe Enclosure(?: with (Multiple Enclosure Services Processes|Subenclosures))?",
+                         caption)
+
+    if not match or "NVMeEnclosure" not in text:
+        return False
+
+    count = text.count("EnclosureServicesProcess")
+    devices = text.count("NVMeStorageDevice")
+
+    if (count < 1 or text.count("NVMSubsystem") != count or devices < 2 or text.count("Slot") != devices
+            or any(s not in text for s in ("TemperatureSensors", "CoolingObjects", "PowerSupplies", "ManagementInterface"))):
+        return False
+
+    if match[1] == "Subenclosures":
+        return (count > 1 and text.count("PrimarySubenclosure") == 1
+                and text.count("SecondarySubenclosure") == count - 1)
+
+    return "Subenclosure" not in text and (count > 1 if match[1] else count == 1)
+
+
+def _device_diagram(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> Box | None:
+    """장치 구성도 내부의 원문과 모서리 분포를 확인해 영역에 여백을 남긴다."""
+
+    x, y, z, w = box
+    group = tuple(sorted((c for c in chars if x <= (c.bbox[0] + c.bbox[2]) / 2 <= z
+                          and y <= (c.bbox[1] + c.bbox[3]) / 2 <= w), key=lambda c: (len(c.id), c.id)))
+
+    if not _source_sequence(group) or not _device_labels(title, group) or not _component_edges(box, edges):
+        return None
+
+    return _drawing_extent(box, group, chars, edges, 1.5)
+
+
 def _scale_frame(box: Box, edges: tuple[Edge, ...]) -> Box:
     """두 줄 눈금 그림에서 격자 경계 밖에 있는 오른쪽 테두리의 바깥 변을 복원한다."""
 
@@ -6721,10 +6797,24 @@ def compose_document(
                 area = _command_diagram(region["bbox"], title, native, page.edges)
 
                 if area is None:
+                    area = _device_diagram(region["bbox"], title, native, page.edges)
+
+                if area is None:
                     continue
 
+                # 확장 장치 안에 있는 굵은 장치명을 별도 캡션과 구별한다.
+                labels = set()
+
+                if "Expansion Connectors" in title:
+                    labels = {i for i, other in enumerate(captions) if other["key"] is None and not other["eligible"]
+                              and x <= other["bbox"][0] and other["bbox"][2] <= z
+                              and y <= other["bbox"][1] and other["bbox"][3] <= w
+                              and all(word in ("Carrier", "M.2", "NVMe", "Storage", "Device")
+                                      for line in other["lines"] for word in line.text.split())
+                              and all(ch.id in page_chars for line in other["lines"] for ch in line.chars)}
+
                 obstacles = tuple(other["bbox"] for other in regions if other is not region)
-                obstacles += tuple(other["bbox"] for other in captions if other is not caption)
+                obstacles += tuple(other["bbox"] for i, other in enumerate(captions) if other is not caption and i not in labels)
                 obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
                 obstacles += tuple(item.bbox for item in page.image_boxes)
 

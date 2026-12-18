@@ -201,6 +201,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 137 `spec_parser.structure.compose._command_diagram` | 함수 | 위쪽 눈금과 오른쪽 바이트 끝 표기까지 포함한 명령 도해의 경계를 정한다. | [137-_command_diagram/design.md](137-_command_diagram/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 138 `spec_parser.structure.compose._drawing_space` | 함수 | 도해가 판면 안에 있고 위쪽 단독 표제까지 다른 내용과 충돌하지 않는지 확인한다. | [138-_drawing_space/design.md](138-_drawing_space/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 139 `spec_parser.structure.compose._drawing_extent` | 함수 | 그림 후보와 원문 글자를 모두 담고 주변 문자와 획을 자르지 않는 영역을 정한다. | [139-_drawing_extent/design.md](139-_drawing_extent/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 140 `spec_parser.structure.compose._component_edges` | 함수 | 구성도에 분포하는 모서리 획과 세로 연결선을 확인한다. | [140-_component_edges/design.md](140-_component_edges/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 141 `spec_parser.structure.compose._device_labels` | 함수 | NVMe 관리 장치 그림의 캡션과 계층·장치·슬롯·서비스 관계를 대조한다. | [141-_device_labels/design.md](141-_device_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 142 `spec_parser.structure.compose._device_diagram` | 함수 | 계층도와 장치 구성도에서 전체 원문 글자와 외곽선을 포함한 그림 좌표를 구한다. | [142-_device_diagram/design.md](142-_device_diagram/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
