@@ -14,7 +14,7 @@ from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors
 from spec_parser.types import (
-    Box, Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue,
+    Box, Char, DocumentSpec, Edge, Excluded, Fragment, HeadingHint, Hint, ImageBox, Issue,
     Layout, LayoutPage, Line, Page, ParsingRules, SourceDocument, StructureError, TableCandidate,
 )
 
@@ -1974,6 +1974,61 @@ def _byte_reference(line: Line, lines: tuple[Line, ...], examples: tuple[Line, .
     return True
 
 
+def _caption_sentence(line: Line, lines: tuple[Line, ...], margins: tuple[Fragment, ...]) -> bool:
+    """번호 제목을 인용하고 설명 동사로 이어지는 본문 줄인지 확인한다."""
+
+    if (not line.caption or line.bold or line.rotation != 0 or not 8 < line.size < 10
+            or not line.chars or any("Menlo-" in c.font or "DejaVuSansMono" in c.font for c in line.chars)):
+        return False
+
+    label = re.match(r"((?:Figure|Table) [1-9][0-9]{0,3} — .+?) (shows|illustrates|describes|defines)(?:,? |$)", line.text)
+
+    if not label or not label[1][-1].isalnum() or line.fragment.rotation != 0:
+        return False
+
+    title = label[1]
+    n = len(title)
+    start = line.chars[0].id
+    first = re.fullmatch(rf"p{line.fragment.page}:c([0-9]{{1,19}})", start)
+    group = line.chars[:n + len(label[2])]
+
+    if (not first or tuple(c.id for c in group) != line.fragment.char_ids[:len(group)]
+            or "".join(c.text for c in group) != title + label[2]
+            or not line.fragment.raw_text.startswith(title + label[2])
+            or not any(m.inserted and m.start == n and m.end == n + 1 for m in line.maps)
+            or any(len(c.text) != 1 or c.rotation != 0 or abs(c.size - line.size) > .01 + 1e-9
+                   or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:SegoeUI|ArialMT|Helvetica)", c.font)
+                   or c.id != f"p{line.fragment.page}:c{int(first[1]) + i}" for i, c in enumerate(group))):
+        return False
+
+    end = group[n - 1].bbox[2]
+
+    if not end + .25 * line.size + 1e-9 < group[n].bbox[0] < end + .31 * line.size - 1e-9:
+        return False
+
+    x, y, _, w = line.bbox
+
+    if any("Menlo-" in c.font or "DejaVuSansMono" in c.font for other in lines
+           if other.fragment.page == line.fragment.page and y < (other.bbox[1] + other.bbox[3]) / 2 < w
+           for c in other.chars):
+        return False
+
+    numbers = [m for m in margins if m.page == line.fragment.page and m.bbox[2] < x
+               and m.bbox[1] < (y + w) / 2 < m.bbox[3]]
+
+    if numbers:
+        mark = numbers[0]
+
+        return (len(numbers) == 1 and bool(mark.char_ids) and mark.raw_text.isdigit()
+                and mark.char_ids[-1] == f"p{mark.page}:c{int(first[1]) - 1}")
+
+    twins = [other for other in lines if other.caption and other.bold and other.rotation == 0 and other.text == title
+             and other.fragment.page == line.fragment.page and abs(other.bbox[0] - x) <= .5 + 1e-9
+             and w + 1e-9 < other.bbox[1] < w + 8 * line.size - 1e-9 and abs(other.size - line.size) <= .01 + 1e-9]
+
+    return len(twins) == 1
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -2610,6 +2665,12 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             examples = tuple(byte_examples)
             updated_lines = [replace(line, caption=False)
                              if line.caption and _byte_reference(line, candidates, examples) else line
+                             for line in candidates]
+
+        if not page.failed and rules.detect_margin_numbers:
+            candidates = tuple(updated_lines)
+            updated_lines = [replace(line, caption=False)
+                             if line.caption and _caption_sentence(line, candidates, stage["margin_numbers"]) else line
                              for line in candidates]
 
         stage["lines"] = updated_lines

@@ -48,7 +48,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | --- | --- | --- | --- |
 | re; math; statistics; unicodedata | Python 표준 라이브러리 | 항상·실행용 | 문자·좌표·정규화 계산 |
 | json; hashlib; dataclasses.asdict, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
-| Box, Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue, Layout, LayoutPage, Line, Page, ParsingRules, SourceDocument, StructureError, TableCandidate | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| Box, Char, DocumentSpec, Edge, Excluded, Fragment, HeadingHint, Hint, ImageBox, Issue, Layout, LayoutPage, Line, Page, ParsingRules, SourceDocument, StructureError, TableCandidate | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -112,6 +112,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 47 `spec_parser.structure.layout._byte_grid` | 함수 | 바이트마다 머리 칸 하나와 비트 칸 여덟 개에 인쇄된 순서를 확인한다. | [47-_byte_grid/design.md](47-_byte_grid/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 48 `spec_parser.structure.layout._byte_example` | 함수 | Example 아래의 비트 배치 설명이 새 부록 제목으로 읽히는 것을 막는다. | [48-_byte_example/design.md](48-_byte_example/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 49 `spec_parser.structure.layout._byte_reference` | 함수 | 실제 비트 지도 캡션이 별도로 있는 쪽에서 같은 번호로 시작한 참조문을 본문에 둔다. | [49-_byte_reference/design.md](49-_byte_reference/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 50 `spec_parser.structure.layout._caption_sentence` | 함수 | 거듭 인용한 번호 제목과 설명 동사가 한 문장을 이룰 때 본문을 구분한다. | [50-_caption_sentence/design.md](50-_caption_sentence/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

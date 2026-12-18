@@ -164,6 +164,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 | [../48-_byte_example/design.md](../48-_byte_example/design.md) | Example 아래의 비트 배치 설명이 새 부록 제목으로 읽히는 것을 막는다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../49-_byte_reference/design.md](../49-_byte_reference/design.md) | 실제 비트 지도 캡션이 별도로 있는 쪽에서 같은 번호로 시작한 참조문을 본문에 둔다. | 계약·선언 | 호출부 작성 전 |
 | [../49-_byte_reference/design.md](../49-_byte_reference/design.md) | 실제 비트 지도 캡션이 별도로 있는 쪽에서 같은 번호로 시작한 참조문을 본문에 둔다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../50-_caption_sentence/design.md](../50-_caption_sentence/design.md) | 거듭 인용한 번호 제목과 설명 동사가 한 문장을 이룰 때 본문을 구분한다. | 계약·선언 | 호출부 작성 전 |
+| [../50-_caption_sentence/design.md](../50-_caption_sentence/design.md) | 거듭 인용한 번호 제목과 설명 동사가 한 문장을 이룰 때 본문을 구분한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
@@ -215,6 +217,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
    - 위의 방법 중 하나로 모든 동명 줄을 확인한 경우에만 연결 성분의 순서로 번호 제목 이외의 해당 outline 단서를 모두 제외한다. 한 줄이라도 불일치하면 어떤 단서도 제외하지 않는다. 줄과 그 원문 문자는 그대로 남긴다. 나머지 경우에 북마크 하나에 줄 여러 개 또는 줄 하나에 번호 여러 개가 대응하면 후보 전부를 보존하고 HEADING_AMBIGUOUS를 남긴다. 목차의 유일성은 이 판정 후 확인한다.
 12. 남은 줄 중 heading_hints가 참조하거나 문자 중심이 표 후보·image_box 안에 하나라도 있는 줄은 캡션 후보에서 제외한다. 나머지는 (a) 번호 표기식에 맞고 구분자가 있거나 bold=true, 또는 (b) rules.allow_unnumbered_caption=true이고 번호 표기식에 맞지 않고 bold=true이며 N(text)에 공백도 Unicode 일반 범주 P(구두점)도 아닌 문자가 하나 이상 있으면 caption=true다. 번호 없는 제목도 (b)에 포함되지만 `...`·`…`·괄호·대시처럼 구두점과 공백만 있는 줄은 포함되지 않는다. 문자·숫자·수학 기호가 포함된 기존 후보에는 이 제한을 확대하지 않는다. 후보 여부와 무관하게 원문 조각·줄을 소비하지 않으며 연결되지 않으면 본문으로 남는다.
    - 위에서 제목 후보와 아래 비트 격자가 같은 예시로 판정된 줄이 있을 때만 예시 설명을 따로 모은다. 모든 줄의 기본 캡션 판정을 마친 뒤 [../49-_byte_reference/design.md](../49-_byte_reference/design.md)에 각 후보와 모든 줄, 확인된 예시 설명을 전달한다. 참인 소개 문장은 본문에서 다음 그림을 참조하므로 caption을 거짓으로 바꾼다. 원문 위치와 매핑은 그대로 둔다.
+   - 여백 번호를 판독하는 규격에서 추출에 실패하지 않은 쪽은 앞 검사를 마친 뒤 남은 후보·현재 줄 전체·여백 번호를 [../50-_caption_sentence/design.md](../50-_caption_sentence/design.md)에 전달한다. 참인 줄은 바로 앞의 표에 연결하지 않고 본문으로 남긴다. 실제 캡션과 다른 참조는 그대로 둔다.
 13. lines는 (top,left,id), heading_hints는 (line 위치,source,number 또는 빈 문자열), excluded는 (page,top,left,reason)순으로 반환한다. 목차·목록 페이지 이외의 표 후보·이미지·도형은 원래 정규 좌표로 전달한다. 실패 페이지는 lines=()이며 실패 지적을 유지한다.
 
 ### 공통 오류 처리·자원 정리
@@ -264,6 +267,7 @@ rotation=0 문자가 없는 페이지는 본문 제목·페이지 번호·여백
 | layout-axis | 도해의 경계에 걸친 두 수와 다른 상자 속의 기호·아래첨자, 제목·목차·북마크·실패 반례 | 명시적인 제목 근거를 보호하고 확인된 도해 표식만 본문 제목에서 제외한다. | Base 33·83·94·95·97쪽과 SPDM 108쪽의 제목·소속·그림·문자와 다른 5종의 결과를 대조한다. |
 | layout-byte | 크기가 큰 예시, 같은 단어를 포함한 절·표제·목차 | 예시에만 본문 제목 단서가 생기지 않는다. | SPDM 5판, 각 두 그림의 비트 칸·설명·표제와 실제 제목을 대조한다. |
 | layout-byte-ref | 한·두 바이트 표와 두 번째 그림을 소개하는 보통체 문장 | 본문 참조가 앞 표의 캡션으로 붙지 않는다. | SPDM 1.2.3·1.3.1·1.3.2·1.4.0·1.4.1의 두 표 및 실제 굵은 캡션과 본문 참조를 확인한다. |
+| layout-caption-sentence | 번호·명칭과 설명 동사의 한 줄 참조, 실제 굵은 제목과 앞 표 | 참조문만 캡션 후보에서 제외 | SPDM 그림 25·표 114의 앞뒤 제목과 이전 판본의 원문 문자·매핑·표를 대조한다. |
 | layout-series | 문서 내내 증가하는 번호에 목록 들여쓰기와 마지막 제목 및 첫 문단이 섞인 경우 | 확인한 번호만 분리한다. 목록 표식과 문장 순서·위치 및 명시적 제목 단서를 보존한다. | SPDM의 646개 번호와 27개 표식, 73쪽 첫 항목, 7종 원문·소속·표·그림·지적과 단계별 반례를 대조한다. |
 | layout_source-10 12단계 번호 캡션 | 굵은 "Figure 2: Acronym definitions"·"Table 01 Global Terminology" | caption=true, K=(figure,2)·(table,01), 원문 표기 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-11 12단계 본문 참조 | 보통 글씨 "Table 31 specifies the interactions ..." | K는 있어도 caption=false, 본문 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
