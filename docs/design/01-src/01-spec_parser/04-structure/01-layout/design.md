@@ -78,6 +78,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 17 `spec_parser.structure.layout._prose_title` | 함수 | 식별자가 여럿이거나 양쪽 맞춤인 본문 중간에서 제목과 같은 이름을 구별한다. | [17-_prose_title/design.md](17-_prose_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 18 `spec_parser.structure.layout._title_wrap` | 함수 | 앞 행이 오른쪽 여백까지 차고 다음 행이 같은 왼쪽 여백에서 이어지는지 확인한다. | [18-_title_wrap/design.md](18-_title_wrap/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 19 `spec_parser.structure.layout._wrapped_title` | 함수 | 행 끝과 다음 행 처음에 걸친 본문에서 제목과 같은 식별자를 구분한다. | [19-_wrapped_title/design.md](19-_wrapped_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 20 `spec_parser.structure.layout._padded_cell_name` | 함수 | 셀 이름 뒤의 공백만 같은 행 오른쪽 빈칸에 놓였는지 확인한다. | [20-_padded_cell_name/design.md](20-_padded_cell_name/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

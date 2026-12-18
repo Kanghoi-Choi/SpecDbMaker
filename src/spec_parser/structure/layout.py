@@ -12,7 +12,7 @@ from statistics import median
 
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors
 from spec_parser.types import (
-    Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue,
+    Box, Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue,
     Layout, LayoutPage, Line, Page, ParsingRules, SourceDocument, StructureError, TableCandidate,
 )
 
@@ -238,6 +238,49 @@ def _prose_title(
             and re.match(r" |[.,;:]", text[end + 1:]) is not None)
 
 
+def _padded_cell_name(line: Line, page: Page, occupied: list[Box]) -> bool:
+    """이름 뒤에 붙은 공백만 같은 행의 빈칸으로 넘어갔는지 확인한다."""
+
+    chars = line.chars
+    raw = "".join(c.text for c in chars)
+
+    if (len(occupied) != 2 or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]+  ", raw)
+            or line.bold or line.caption or line.text.strip() != raw[:-2]):
+        return False
+
+    left, right = sorted(occupied)
+
+    if left[2] != right[0] or left[1::2] != right[1::2]:
+        return False
+
+    first = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", chars[0].id)
+
+    if not first:
+        return False
+
+    previous = left[0]
+
+    for i, char in enumerate(chars):
+        x = (char.bbox[0] + char.bbox[2]) / 2
+        y = (char.bbox[1] + char.bbox[3]) / 2
+
+        if (char.id != f"p{page.number}:c{int(first[1]) + i}" or len(char.text) != 1 or char.rotation != 0
+                or abs(char.matrix[5] - chars[0].matrix[5]) > .25 or char.font != chars[0].font
+                or not left[1] < y < left[3] or not previous < x < right[2] or x == left[2]
+                or not char.text.isspace() and x > left[2]):
+            return False
+
+        previous = x
+
+    if previous < right[0]:
+        return False
+
+    region = tuple(c for c in page.chars if left[0] <= (c.bbox[0] + c.bbox[2]) / 2 <= right[2]
+                   and left[1] <= (c.bbox[1] + c.bbox[3]) / 2 <= left[3])
+
+    return region == chars
+
+
 def _embedded_title(
     line: Line, page: Page, lines: tuple[Line, ...], protected_ids: set[str],
 ) -> bool:
@@ -265,6 +308,9 @@ def _embedded_title(
             return False
 
         occupied = [cell for cell in cells if any(cell[0] <= x <= cell[2] and cell[1] <= y <= cell[3] for x, y in points)]
+
+        if len(occupied) == 2:
+            return _padded_cell_name(line, page, occupied)
 
         return len(occupied) == 1 and all(occupied[0][0] < x < occupied[0][2] and occupied[0][1] < y < occupied[0][3]
                                           for x, y in points)
