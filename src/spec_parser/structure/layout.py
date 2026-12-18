@@ -1257,6 +1257,92 @@ def _table_caption_title(anchor: Line, label: Line, page: Page, lines: tuple[Lin
     return len(refs) == 1
 
 
+def _packet_edge(label: Line, tail: Line, edges: tuple[Edge, ...]) -> bool:
+    """도해 오른쪽 두 줄과 접한 칸과 행의 가로선 쌍 및 세로 변을 대조한다."""
+    x, y, _, _ = label.bbox
+    w = tail.bbox[3]
+    size = label.size
+    eps = 1e-9
+    tolerance = .01 + eps
+    sides = set()
+
+    for edge in edges:
+        a, top, b, bottom = edge.bbox
+
+        if (b - a > tolerance or not .5 * size - eps <= x - b <= 2 * size + eps
+                or not top < y < w < bottom or bottom - top > 4 * size + eps):
+            continue
+
+        # 같은 획이 거듭 그려진 경우 두 줄의 오른쪽 끝과 높이가 일치하는 선만 비교한다.
+        upper, lower = [], []
+
+        for link in edges:
+            left, start, right, end = link.bbox
+
+            if end - start > tolerance or right - left < 4 * size - eps or abs(right - b) > tolerance:
+                continue
+
+            if abs(start - top) <= tolerance:
+                upper.append(left)
+
+            if abs(end - bottom) <= tolerance:
+                lower.append(left)
+
+        matches = {i for i in upper for j in lower if abs(i - j) <= tolerance}
+
+        if any(b - i >= x / 2 - eps for i in matches) and any(b - i <= 8 * size + eps for i in matches):
+            sides.add((a, top, b, bottom))
+
+    return len(sides) == 1
+
+
+def _packet_title(anchor: Line, label: Line, page: Page, lines: tuple[Line, ...]) -> bool:
+    """인쇄 제목이 패킷 도해 오른쪽의 머리부 표식에 다시 나타났는지 확인한다."""
+
+    eps = 1e-9
+
+    if (page.failed or not anchor.bold or not anchor.chars
+            or anchor.rotation != 0 or label.bold or not label.chars or label.rotation != 0 or not 0 < label.size < anchor.size
+            or label.text != label.fragment.raw_text or label.bbox[0] < page.width * .75 - eps
+            or not re.fullmatch(r"[A-Za-z0-9]+(?: [A-Za-z0-9]+)* Packet", label.text)):
+        return False
+
+    name = re.escape(label.text)
+    captions = [line for line in lines if line.rotation == 0 and line.bold
+                and anchor.bbox[3] < line.bbox[1] < line.bbox[3] < label.bbox[1]
+                and re.fullmatch(rf"Figure [1-9][0-9]*: {name} Format", line.text.strip())]
+    x, _, z, w = label.bbox
+    tails = [line for line in lines if line.rotation == 0 and not line.bold and line.chars
+             and line.text == line.fragment.raw_text == "Header" and -eps <= line.bbox[1] - w < .5 * label.size
+             and x < line.bbox[0] < line.bbox[2] < z and abs(sum(line.bbox[::2]) - x - z) <= 1 + 2 * eps]
+
+    if len(captions) != 1 or len(tails) != 1:
+        return False
+
+    tail = tails[0]
+    zones = (anchor.bbox, captions[0].bbox, (x, label.bbox[1], z, tail.bbox[3]))
+
+    if any(left <= c and a <= right and top <= d and b <= bottom
+           for item in (*page.images, *page.tables) for a, b, c, d in (item.bbox,)
+           for left, top, right, bottom in zones):
+        return False
+
+    chars = label.chars + tail.chars
+    prefix = f"p{page.number}:c"
+
+    if (not re.fullmatch(rf"{prefix}[0-9]{{1,15}}", chars[0].id)
+            or "".join(c.text for c in chars) != label.text + tail.text):
+        return False
+
+    start = int(chars[0].id[len(prefix):])
+
+    if any(c.id != f"{prefix}{start + i}" or c.rotation != 0 or c.font != chars[0].font
+           or c.font == anchor.chars[0].font or abs(c.size - label.size) > .05 + eps for i, c in enumerate(chars)):
+        return False
+
+    return _packet_edge(label, tail, page.edges)
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -1785,13 +1871,15 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
                 embedded = bool(anchors) and all(_embedded_title(other, page, tuple(lines), protected) for other in others)
 
-                if (not embedded and len(anchors) == len(others) == 1 and page.number not in diagram_failures
-                        and rules.allow_unnumbered_caption):
+                if not embedded and len(anchors) == len(others) == 1 and page.number not in diagram_failures:
                     anchor = next(line for line in horizontal if line.id in anchors)
                     label = others[0]
                     marked = {h.line_id for h in hints}
                     between = any(p.id in marked and anchor.bbox[1] < p.bbox[1] < label.bbox[1] for p in lines)
-                    embedded = not between and _table_caption_title(anchor, label, page, tuple(lines))
+
+                    if not between:
+                        embedded = (rules.allow_unnumbered_caption and _table_caption_title(anchor, label, page, tuple(lines))
+                                    or _packet_title(anchor, label, page, tuple(lines)))
 
                 if embedded:
                     for _, line_id, hint in component:
