@@ -4001,6 +4001,78 @@ def _plain_rows(box: Box, cells: tuple[Box, ...]) -> tuple[tuple[Box, ...], ...]
     return expected if set(cells) == {c for row in expected for c in row} else ()
 
 
+def _ruled_side(lines: tuple[Edge, ...], side: float, inner: float, levels: tuple[float, ...]) -> bool:
+    """표 끝 칸의 바깥을 따라 매 행을 잇는 띠와 위아래 가로 획을 확인한다."""
+
+    direction = 1 if inner > side else -1
+    width = abs(inner - side)
+    vertical = [(direction * (side - x), y, w) for e in lines if e.orientation == "v"
+                for x, y, z, w in (e.bbox,) if x == z and y < w]
+    horizontal = [(max(a, b), min(a, b), y) for e in lines if e.orientation == "h"
+                  for x, y, z, w in (e.bbox,) if y == w and x < z
+                  for a, b in ((direction * (side - x), direction * (side - z)),)]
+
+    if not vertical or len(lines) != len(vertical) + len(horizontal) or width <= 6:
+        return False
+
+    outside = max(x for x, _, _ in vertical)
+    inside = min(x for x, _, _ in vertical)
+    tol = .002 + 1e-9
+
+    if not 3 < inside < outside <= 4 or outside - inside < .25:
+        return False
+
+    spans = sorted({(y, w) for x, y, w in vertical if abs(x - outside) <= tol})
+    pairs = {(y, w) for x, y, w in vertical if abs(x - inside) <= tol}
+
+    if (set(spans) != pairs or any(min(abs(x - outside), abs(x - inside)) > tol for x, _, _ in vertical)
+            or any(b > a + tol for (_, a), (b, _) in zip(spans, spans[1:]))):
+        return False
+
+    joints = {y for a, b, y in horizontal if abs(a - outside) <= tol and abs(b - inside) <= tol}
+    ends = {y for a, b, y in horizontal if abs(a - inside) <= tol and abs(b + width) <= 3}
+
+    if (joints != {p for span in spans for p in span}
+            or any(min(abs(y - level) for level in levels) > 3 for y in joints)
+            or any(not (abs(a - outside) <= tol and abs(b - inside) <= tol
+                        or abs(a - inside) <= tol and abs(b + width) <= 3) for a, b, y in horizontal)):
+        return False
+
+    return (ends <= joints and {spans[0][0], spans[-1][1]} <= ends
+            and all(any(abs(y - top) <= 3 and abs(w - bottom) <= 3 for y, w in spans)
+                    for top, bottom in zip(levels, levels[1:])))
+
+
+def _grid_sides(box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...]) -> set[Edge]:
+    """완전한 격자의 좌우에서 따로 떨어진 두 테두리만 도형 후보에서 분리한다."""
+
+    x, y, z, w = box
+    nearby = tuple(e for e in edges if e.bbox[0] <= z + 4 and e.bbox[2] >= x - 4
+                   and e.bbox[1] <= w + 3 and e.bbox[3] >= y - 3)
+
+    if not nearby or None in cells or any(e.orientation == "other" or e.bbox[0] < x - 4
+            or e.bbox[2] > z + 4 or e.bbox[1] < y - 3 or e.bbox[3] > w + 3 for e in nearby):
+        return set()
+
+    left = tuple(e for e in nearby if e.bbox[0] < x - 3)
+    right = tuple(e for e in nearby if e.bbox[2] > z + 3)
+
+    if not left or not right or len(left) + len(right) != len(nearby):
+        return set()
+
+    rows = _plain_rows(box, tuple(c for c in cells if c is not None))
+
+    if not rows or any(row[0][3] - row[0][1] <= 6 for row in rows):
+        return set()
+
+    levels = (y, *(row[0][3] for row in rows))
+
+    if _ruled_side(left, x, rows[0][0][2], levels) and _ruled_side(right, z, rows[0][-1][0], levels):
+        return set(nearby)
+
+    return set()
+
+
 def _cell_dividers(box: Box, edges: tuple[Edge, ...]) -> set[Box]:
     """같은 축에서 맞닿거나 겹치는 선분을 이어 단위 셀 안을 가르는 선을 찾는다."""
 
@@ -5504,6 +5576,37 @@ def compose_document(
                 and edge.bbox[3] <= region["bbox"][3] + tolerance for region in regions
             ):
                 drawing_edges.append(edge)
+
+        # 격자 밖의 선만 대조한다. 양쪽 끝 칸과 한 쌍을 이루는 테두리 외에는 그대로 둔다.
+        if drawing_edges and not table_failed:
+            outside = tuple(drawing_edges)
+            borders = set()
+
+            for region in regions:
+                if region["unknown"] or region["uncertain"] or region["kind"] != "table":
+                    continue
+
+                box = region["bbox"]
+                sides = _grid_sides(box, region["cells"], outside)
+
+                if not sides:
+                    continue
+
+                x, y, z, w = box
+
+                if (any(a <= z + 4 and c >= x - 4 and b <= w + 3 and d >= y - 3 for a, b, c, d in
+                        [r["bbox"] for r in regions if r is not region] + [i.bbox for i in page.image_boxes]
+                        + [e.bbox for e in page.edges if e.orientation == "other"])
+                        or any(y - 3 <= (a[1] + a[3]) / 2 <= w + 3 and x - 4 <= (a[0] + a[2]) / 2 <= z + 4
+                               and not (x < (a[0] + a[2]) / 2 < z and y < (a[1] + a[3]) / 2 < w)
+                               for char in page_chars.values() for a in (char.bbox,))):
+                    continue
+
+                borders.update(sides)
+
+            if borders:
+                drawing_edges = [e for e in drawing_edges if e not in borders]
+
         figures = [{"bbox": image.bbox, "image_ids": [image.id], "edges": []} for image in page.image_boxes]
         detached_strokes = []
 

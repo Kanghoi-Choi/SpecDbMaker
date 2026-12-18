@@ -187,6 +187,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 123 `spec_parser.structure.compose._word_margins` | 함수 | 바깥 표의 머리 칸과 안쪽 표의 여백에 다른 내용이 없는지 확인한다. | [123-_word_margins/design.md](123-_word_margins/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 124 `spec_parser.structure.compose._word_tables` | 함수 | 추출 중 한 경계로 묶인 바이트 표와 두 바이트 값 표를 분리한다. | [124-_word_tables/design.md](124-_word_tables/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 125 `spec_parser.structure.compose._scale_frame` | 함수 | 두 행의 눈금 그림 오른쪽에서 격자가 놓친 닫힌 테두리를 확인한다. | [125-_scale_frame/design.md](125-_scale_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 126 `spec_parser.structure.compose._ruled_side` | 함수 | 끝 칸 바깥의 두 세로선과 행별 가로 획이 같은 테두리인지 판정한다. | [126-_ruled_side/design.md](126-_ruled_side/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 127 `spec_parser.structure.compose._grid_sides` | 함수 | 완전한 격자의 양끝을 두른 선만 별도 도형 후보에서 가려낸다. | [127-_grid_sides/design.md](127-_grid_sides/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
