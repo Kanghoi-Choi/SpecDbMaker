@@ -6949,6 +6949,76 @@ def _heading_images(
     return {s.id: image for s, line, image in candidates if _image_family(s, line, image, candidates)}
 
 
+def _monospace_frame(box: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> bool:
+    """글자보다 높은 고정폭 코드 배경의 실제 글꼴·양옆 간격·위아래 여백을 대조한다."""
+
+    if not chars or not _rounded_frame(box, edges):
+        return False
+
+    group = tuple(sorted(chars, key=lambda c: (c.bbox[0], c.bbox[1], c.id)))
+    first = group[0]
+    size = first.size
+    eps = .001 + 1e-9
+
+    if (not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-(?:Regular|Bold)|DejaVuSansMono(?:-Bold)?)", first.font)
+            or not 5 <= size <= 8 or not _source_sequence(group)
+            or first.text.isspace() or group[-1].text.isspace()):
+        return False
+
+    x, y, z, w = box
+    width = .602 * size
+
+    if (abs(first.bbox[0] - x - .4 * size) > eps
+            or abs(first.bbox[1] - y - .36325 * size) > .002 + 1e-9
+            or abs(w - first.bbox[3] - .20085 * size) > .002 + 1e-9
+            or not .4 * size - eps <= z - group[-1].bbox[2] <= .405 * size + eps):
+        return False
+
+    for index, char in enumerate(group):
+        a, b, c, d = char.bbox
+
+        if (char.font != first.font or char.rotation != 0 or len(char.text) != 1 or abs(char.size - size) > eps
+                or abs(c - a - width) > eps or abs(b - first.bbox[1]) > eps or abs(d - first.bbox[3]) > eps
+                or abs(a - first.bbox[0] - index * width) > eps):
+            return False
+
+    return True
+
+
+def _monospace_cells(box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...]) -> bool:
+    """코드 배경을 제외하기 전에 원문 글자가 잘리지 않는 온전한 격자인지 확인한다."""
+    x, y, z, w = box
+
+    if len(cells) < 2 or None in cells:
+        return False
+
+    xs = sorted({a for cell in cells for a in cell[::2]})
+    ys = sorted({b for cell in cells for b in cell[1::2]})
+
+    if ((xs[0], ys[0], xs[-1], ys[-1]) != box or min(len(xs), len(ys)) < 2
+            or any(v - u <= 3 for axis in (xs, ys) for u, v in zip(axis, axis[1:]))):
+        return False
+
+    # 세로로 합친 칸도 각 수평 띠를 한 번씩 채워야 한다.
+    for top, bottom in zip(ys, ys[1:]):
+        spans = sorted((a, c) for a, b, c, d in cells if b <= top and bottom <= d)
+
+        if (not spans or spans[0][0] != x or spans[-1][1] != z
+                or any(c != u for (_, c), (u, _) in zip(spans, spans[1:]))):
+            return False
+
+    for char in chars:
+        a, b, c, d = char.bbox
+
+        if not char.text.strip() or not (x < c and a < z and y < d and b < w):
+            continue
+
+        if not any(l <= a < c <= r and u <= b < d <= v for l, u, r, v in cells):
+            return False
+
+    return True
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -7588,6 +7658,23 @@ def compose_document(
 
                 region["cells"] = _ruled_columns(box, region["cells"], page.edges, tuple(page_chars.values()))
 
+        # 높이가 큰 코드 배경은 다른 표나 이미지와 겹치지 않는 완전한 격자에서만 허용한다.
+        code_cells = set()
+
+        if not table_failed and any("Menlo-" in c.font or "DejaVuSansMono" in c.font for c in page_chars.values()):
+            for region in regions:
+                if region["unknown"] or region["uncertain"] or not region["cells"]:
+                    continue
+
+                x, y, z, w = region["bbox"]
+                others = [r["bbox"] for r in regions if r is not region] + [q.bbox for q in page.image_boxes]
+
+                if any(x < c and a < z and y < d and b < w for a, b, c, d in others):
+                    continue
+
+                if _monospace_cells(region["bbox"], region["cells"], tuple(page_chars.values())):
+                    code_cells.update(region["cells"])
+
         # 원래 선으로 종류를 확인하고, 표 밖 선들의 연결 성분을 그림 후보로 만든다.
         corner_edges = set()
 
@@ -7714,15 +7801,29 @@ def compose_document(
 
             text_box = (min(char.bbox[0] for char in native), min(char.bbox[1] for char in native),
                         max(char.bbox[2] for char in native), max(char.bbox[3] for char in native))
-            padding = 3 if containing_cells else .5 * median(char.size for char in native)
+            height = median(char.size for char in native)
+            padding = 3 if containing_cells else .5 * height
+            close = (box[0] - .001 <= text_box[0] <= box[0] + padding
+                     and box[1] - .001 <= text_box[1] <= box[1] + padding
+                     and box[2] - padding <= text_box[2] <= box[2] + .001
+                     and box[3] - padding <= text_box[3] <= box[3] + .001
+                     and box[3] <= box[1] + 1.5 * height)
 
-            if not (
-                box[0] - .001 <= text_box[0] <= box[0] + padding
-                and box[1] - .001 <= text_box[1] <= box[1] + padding
-                and box[2] - padding <= text_box[2] <= box[2] + .001
-                and box[3] - padding <= text_box[3] <= box[3] + .001
-            ) or box[3] > box[1] + 1.5 * median(char.size for char in native):
-                continue
+            if not close:
+                if (table_failed or len(component) != 8 or not 1.55 * height < box[3] - box[1] < 1.58 * height
+                        or containing_cells and not all(cell in code_cells for cell in containing_cells)
+                        or any(a < box[2] and box[0] < c and b < box[3] and box[1] < d
+                               for image in page.image_boxes for a, b, c, d in (image.bbox,))
+                        or any(i not in component_indices and e.bbox[0] < box[2] and box[0] < e.bbox[2]
+                               and e.bbox[1] < box[3] and box[1] < e.bbox[3] for i, e in enumerate(page.edges))):
+                    continue
+
+                group = tuple(char for char in page_chars.values()
+                              if box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
+                              and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3])
+
+                if not _monospace_frame(box, tuple(component), group):
+                    continue
 
             small_corners = [item for item in component if item.orientation == "other"]
 

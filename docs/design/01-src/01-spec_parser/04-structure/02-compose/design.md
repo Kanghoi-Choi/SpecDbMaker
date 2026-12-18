@@ -252,6 +252,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 184 `spec_parser.structure.compose._repeated_headers` | 함수 | 쪽을 넘는 표에서 세로 병합 칸이 끝나는 경계까지 두 머리글을 대조해 제거할 반복 행 수를 구한다. | [184-_repeated_headers/design.md](184-_repeated_headers/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 185 `spec_parser.structure.compose._image_family` | 함수 | 절 번호 위치의 이미지와 제목 첫 글자가 다른 두 쪽 이상에서 같은 서식으로 정렬되는지 확인한다. | [185-_image_family/design.md](185-_image_family/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 186 `spec_parser.structure.compose._heading_images` | 함수 | 유일한 북마크와 확정된 절 경로, 여러 쪽의 반복된 위치로 절 번호 이미지를 구별한다. | [186-_heading_images/design.md](186-_heading_images/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 187 `spec_parser.structure.compose._monospace_frame` | 함수 | Menlo와 DejaVu의 높은 코드 배경을 글자 폭·실제 여백 및 네 변과 대조한다. | [187-_monospace_frame/design.md](187-_monospace_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 188 `spec_parser.structure.compose._monospace_cells` | 함수 | 코드 배경 때문에 가려진 격자에서 원문과 맞지 않는 칸이나 빈자리를 먼저 확인한다. | [188-_monospace_cells/design.md](188-_monospace_cells/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
