@@ -218,6 +218,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 154 `spec_parser.structure.compose._paragraph_pair` | 함수 | 쪽 경계 두 문단의 행 배치와 서체를 대조하고 비교용 문자열을 만든다. | [154-_paragraph_pair/design.md](154-_paragraph_pair/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 155 `spec_parser.structure.compose._split_reference` | 함수 | 두 쪽에서 나뉜 괄호 속 절 참조가 고유한 본문 제목을 가리키는지 확인한다. | [155-_split_reference/design.md](155-_split_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 156 `spec_parser.structure.compose._listed_figure` | 함수 | 완결된 목록의 네임스페이스 이름과 바로 다음 쪽에 예고된 그림을 대조한다. | [156-_listed_figure/design.md](156-_listed_figure/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 157 `spec_parser.structure.compose._layer_axis` | 함수 | 계층을 나누는 눈금 다섯 개와 그 사이 양방향 화살표의 획을 대조한다. | [157-_layer_axis/design.md](157-_layer_axis/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 158 `spec_parser.structure.compose._layer_text` | 함수 | 양방향 화살표마다 두 줄인 층 이름과 전송 경로 세 열의 실제 위치를 대조한다. | [158-_layer_text/design.md](158-_layer_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 159 `spec_parser.structure.compose._layer_area` | 함수 | 오른쪽에 별도로 떨어진 계층 화살표와 글자를 본체에 포함한다. | [159-_layer_area/design.md](159-_layer_area/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -3864,6 +3864,124 @@ def _telemetry_area(
     return _drawing_extent((x, top, z, w), body, chars, content, 1.5)
 
 
+def _layer_axis(box: Box, edges: tuple[Edge, ...]) -> tuple[float, ...]:
+    """다섯 눈금 사이에 양방향 화살표가 하나씩 있는지 실제 획의 좌표로 확인한다."""
+
+    x, y, z, w = box
+    spans = {e.bbox for e in edges if x <= e.bbox[0] and e.bbox[2] <= z and y <= e.bbox[1] and e.bbox[3] <= w}
+    ticks = sorted(b for a, b, c, d in spans if abs(a - x) < .01 and abs(c - z) < .01 and d - b < .01)
+    stems = sorted((b, d, a) for a, b, c, d in spans if c - a < .01 and d - b > 10)
+
+    if (len(ticks) != 5 or len(stems) != 4 or len(spans) != 33 or not 8 <= z - x <= 30
+            or ticks[0] - y >= .01 or w - ticks[-1] >= .01):
+        return ()
+
+    for (start, end, axis), top, bottom in zip(stems, ticks, ticks[1:]):
+        if (not .35 < (axis - x) / (z - x) < .65 or abs(axis - stems[0][2]) > .1
+                or not 2 <= start - top <= 9 or not 2 <= bottom - end <= 9):
+            return ()
+
+        for tip, direction, near in ((top, 1, start), (bottom, -1, end)):
+            sides = [(a, b, c, d) for a, b, c, d in spans if 3 <= d - b <= 10
+                     and .4 < (c - a) / (d - b) < .6 and abs((b if direction == 1 else d) - tip) < .01]
+
+            if len(sides) != 2:
+                return ()
+
+            (a, b, c, d), (p, q, r, s) = sorted(sides)
+            base = d if direction == 1 else b
+
+            if (max(abs(c - axis), abs(p - axis), abs(b - q), abs(d - s), abs(c - a - r + p)) > .1
+                    or not 0 <= direction * (base - near) <= 2
+                    or not any(max(abs(left - a), abs(right - r), abs(up - base), abs(low - base)) < .01
+                               for left, up, right, low in spans)):
+                return ()
+
+    return tuple(ticks)
+
+
+def _layer_text(body: Box, axis: Box, rows: tuple[float, ...], chars: tuple[Char, ...]) -> bool:
+    """네 층의 이름과 장치 쪽 세 전송 경로를 같은 높이의 화살표와 대조한다."""
+
+    if len(rows) != 5 or not _source_sequence(chars) or any(len(c.text) != 1 or c.rotation != 0 for c in chars):
+        return False
+
+    x, _, z, _ = body
+    left = tuple(c for c in chars if c.bbox[2] <= z)
+    right = tuple(c for c in chars if c.bbox[0] > axis[2])
+    text = "".join(c.text for c in left)
+    names = ("Application", "Protocol", "Transport", "Physical")
+
+    blocks = re.fullmatch(r"(Management Applications \((?:i\.e\.|e\.g\.), Remote Console\))(Management Controller)"
+                          r"(\(BMC or Host Processor\))(NVMe Management Interface)(Management Component Transport Protocol \(MCTP\))"
+                          r"(MCTP overSMBus/I2C Binding)(MCTP overPCIe Binding)(SMBus/I2C)(PCIe VDM)(MCTP overI3C Binding)(I3C)", text)
+
+    if (not blocks or len(left) + len(right) != len(chars)
+            or "".join(c.text for c in right) != "".join(s + "Layer" for s in names)):
+        return False
+
+    last = rows[0]
+
+    for n, band in enumerate((0, 0, 0, 1, 2), 1):
+        row = left[blocks.start(n):blocks.end(n)]
+
+        if (any(not max(last, rows[band]) < c.bbox[1] < c.bbox[3] < rows[band + 1] for c in row)
+                or any(a.bbox[0] >= b.bbox[0] or abs(a.bbox[1] - b.bbox[1]) > .5 for a, b in zip(row, row[1:]))):
+            return False
+
+        last = max(c.bbox[3] for c in row)
+
+    start = 0
+
+    for i, name in enumerate(names):
+        top = right[start:start + len(name)]
+        bottom = right[start + len(name):start + len(name) + 5]
+
+        if (any(not rows[i] < c.bbox[1] < c.bbox[3] < rows[i + 1] for c in top + bottom)
+                or max(c.bbox[3] for c in top) >= min(c.bbox[1] for c in bottom)
+                or any(a.bbox[0] >= b.bbox[0] or abs(a.bbox[1] - b.bbox[1]) > .5
+                       for row in (top, bottom) for a, b in zip(row, row[1:]))):
+            return False
+
+        start += len(name) + 5
+
+    for i, indices in enumerate(((6, 8), (10, 11), (7, 9))):
+        for n, index in enumerate(indices):
+            group = left[blocks.start(index):blocks.end(index)]
+
+            if any(not (x + i * (z - x) / 3 < (c.bbox[0] + c.bbox[2]) / 2 < x + (i + 1) * (z - x) / 3
+                        and max(last, rows[n + 2]) < c.bbox[1] < c.bbox[3] < rows[n + 3]) for c in group):
+                return False
+
+    return True
+
+
+def _layer_area(
+    body: Box, axis: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> Box | None:
+    """전송 경로 세 개와 독립된 계층 화살표, 오른쪽 명칭을 한 범위로 모은다."""
+
+    x, y, z, w = body
+    a, b, c, d = axis
+
+    if (not re.fullmatch(r"Figure [0-9]+: NVMe-MI Out-of-Band Protocol Layering", " ".join(title.split()))
+            or not 0 < a - z <= c - a or max(abs(y - b), abs(w - d)) > 1):
+        return None
+
+    rows = _layer_axis(axis, edges)
+
+    if not rows:
+        return None
+
+    group = tuple(sorted((ch for ch in chars if x <= (ch.bbox[0] + ch.bbox[2]) / 2 <= c + 4 * (c - a)
+                          and min(y, b) <= (ch.bbox[1] + ch.bbox[3]) / 2 <= max(w, d)), key=lambda ch: (len(ch.id), ch.id)))
+
+    if not _layer_text(body, axis, rows, group):
+        return None
+
+    return _drawing_extent((x, min(y, b), c, max(w, d)), group, chars, edges, 1.5)
+
+
 def _scale_frame(box: Box, edges: tuple[Edge, ...]) -> Box:
     """두 줄 눈금 그림에서 격자 경계 밖에 있는 오른쪽 테두리의 바깥 변을 복원한다."""
 
@@ -7003,6 +7121,37 @@ def compose_document(
             regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
                             "parent": None, "samples": boxes, "diagram_caption": title.id,
                             "candidates": [c for member in members for c in member["candidates"]]})
+
+        # 본체 오른쪽에 별도 화살표와 네 층의 이름이 있는 구성도다.
+        for caption in tuple(captions):
+            if (table_failed or not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                    or "Out-of-Band Protocol Layering" not in caption["run"].text):
+                continue
+
+            title = caption["lines"][0]
+            members = sorted((r for r in regions if 0 < r["bbox"][1] - title.bbox[3] <= 3 * title.size
+                              and r["kind"] == "figure" and r["unknown"] and len(r["candidates"]) == 1
+                              and r["candidates"][0].get("edges") and not r["candidates"][0].get("image_ids")),
+                             key=lambda r: r["bbox"][0])
+
+            if len(members) != 2:
+                continue
+
+            boxes = tuple(r["bbox"] for r in members)
+            native = tuple(page_chars.values())
+            area = _layer_area(boxes[0], boxes[1], title.text, native, page.edges)
+            obstacles = tuple(q["bbox"] for q in regions if q not in members)
+            obstacles += tuple(q["bbox"] for q in captions if q is not caption)
+            obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+            obstacles += tuple(item.bbox for item in page.image_boxes)
+
+            if area is None or not _drawing_space(area, caption["bbox"], page, native, obstacles):
+                continue
+
+            regions = [r for r in regions if r not in members]
+            regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
+                            "parent": None, "samples": boxes, "diagram_caption": title.id,
+                            "candidates": [q for member in members for q in member["candidates"]]})
 
         # 원래 표와 다른 영역의 충돌을 먼저 처리한 뒤 한 후보 안에서만 중첩 표를 나눈다.
         for region in tuple(regions):
