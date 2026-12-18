@@ -49,7 +49,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | datetime.date | Python 표준 라이브러리 | 항상·실행용 | 발행일의 실재 여부와 시간 순서 비교 |
 | copy, json, hashlib, dataclasses.asdict·fields·is_dataclass·replace | Python 표준 라이브러리 | 항상·실행용 | 후보의 독립 사본, 정규 JSON, 해시와 불변 값 구성 |
 | types.UnionType, typing.Literal·TypeAliasType·Union·get_args·get_origin·get_type_hints | Python 표준 라이브러리 | 항상·실행용 | 중첩 입력 타입 해석과 검사 |
-| Box, Char, Edge, DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, Hint, Issue, Line, LayoutPage, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableContent, Cell, TextMap, TextRun, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| Box, Char, Edge, DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, HeadingHint, Hint, Issue, Line, LayoutPage, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableContent, Cell, TextMap, TextRun, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -239,6 +239,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 173 `spec_parser.structure.compose._isolated_space_row` | 함수 | 고정폭 공백만 다른 줄로 판독된 일반 본문 행을 확인한다. | [173-_isolated_space_row/design.md](173-_isolated_space_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 174 `spec_parser.structure.compose._numbered_anchor` | 함수 | 같은 기준선에서 큰 여백을 사이에 두고 분리된 절 번호와 제목을 한 원문 근거로 묶는다. | [174-_numbered_anchor/design.md](174-_numbered_anchor/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 175 `spec_parser.structure.compose._tiled_figure` | 함수 | 공통 캡션과 본문 참조 아래 나란히 맞닿은 두 이미지가 한 그림을 이루는 범위를 구한다. | [175-_tiled_figure/design.md](175-_tiled_figure/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 176 `spec_parser.structure.compose._contents_bookmark` | 함수 | 행 끝 쪽 번호가 있는 목차 북마크와 실제 본문 장 제목을 가리키는 북마크 한 쌍을 구별한다. | [176-_contents_bookmark/design.md](176-_contents_bookmark/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -253,6 +254,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | `spec_parser.types.Element`: [../../01-types/25-element/design.md](../../01-types/25-element/design.md) | 파싱한 문단·그림·표 등 요소 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.PageData`: [../../01-types/26-pagedata/design.md](../../01-types/26-pagedata/design.md) | 구조화한 페이지 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.DocumentData`: [../../01-types/27-documentdata/design.md](../../01-types/27-documentdata/design.md) | 원문 대응을 가진 파싱 문서 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.types.HeadingHint`: [../../01-types/09-headinghint/design.md](../../01-types/09-headinghint/design.md) | 북마크의 번호·문구와 대상 쪽 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Hint`: [../../01-types/28-hint/design.md](../../01-types/28-hint/design.md) | 배치 분석의 제목 단서 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Line`: [../../01-types/29-line/design.md](../../01-types/29-line/design.md) | 배치 분석의 줄 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | [../../01-types/04-issue/design.md](../../01-types/04-issue/design.md) | 원문·배치 단계의 지적과 구조 판독 근거 | 계약 확정·선언 준비 | 구현 착수 전 |

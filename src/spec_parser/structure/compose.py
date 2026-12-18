@@ -18,7 +18,7 @@ from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
     Box, Cell, Char, DocumentData, DocumentSpec, Edge, Element, Excluded, FigureContent, Fragment,
-    Hint, Issue, Layout, LayoutPage, Line, Merge, PageData, ParsingRules,
+    HeadingHint, Hint, Issue, Layout, LayoutPage, Line, Merge, PageData, ParsingRules,
     RegionRequest, ScopePolicy, Section, StructureError, TableContent, TextContent, TextMap, TextRun,
 )
 
@@ -6443,6 +6443,61 @@ def _tiled_figure(page: LayoutPage, title: Line, number: str) -> Box | None:
     return x, y, z, w
 
 
+def _contents_bookmark(heading: HeadingHint, layout: Layout, sections: list[Section]) -> bool:
+    """목차의 행과 실제 장을 각각 가리키는 북마크 한 쌍을 구별한다."""
+
+    if not heading.page or not heading.number or not re.fullmatch(r"[1-9][0-9]*", heading.number):
+        return False
+
+    entries = [item for item in layout.outline if item.number == heading.number]
+    matches = [item for item in sections if item.number == heading.number]
+
+    if (len(entries) != 2 or len(matches) != 1 or matches[0].uncertain
+            or entries[0] != heading or entries[1].order <= heading.order):
+        return False
+
+    other = entries[1]
+    section = matches[0]
+    title = " ".join(unicodedata.normalize("NFC", section.title).split())
+    pages = {p.number: p for p in layout.pages if not p.failed}
+
+    if (not title or other.page != section.anchor.page or other.page <= heading.page
+            or other.page not in pages or heading.page not in pages
+            or " ".join(unicodedata.normalize("NFC", other.title).split()) != title):
+        return False
+
+    body, toc = pages[other.page], pages[heading.page]
+    label = body.printed_label
+    clues = [h for h in body.heading_hints if h.number == heading.number]
+
+    if (not label or not re.fullmatch(r"[1-9][0-9]*", label)
+            or sum(p.printed_label == label for p in layout.pages) != 1
+            or " ".join(unicodedata.normalize("NFC", heading.title).split()) != f"{title} {label}"
+            or toc.lines or toc.heading_hints or len(clues) != 2 or {h.source for h in clues} != {"body", "outline"}
+            or len({h.line_id for h in clues}) != 1
+            or any(h.page != body.number or " ".join(unicodedata.normalize("NFC", h.title).split()) != title
+                   for h in clues)):
+        return False
+
+    lines = [line for line in body.lines if line.id == clues[0].line_id]
+
+    if (len(lines) != 1 or not lines[0].bold or lines[0].caption or lines[0].rotation != 0
+            or lines[0].text != lines[0].fragment.raw_text or lines[0].fragment != section.anchor
+            or " ".join(unicodedata.normalize("NFC", lines[0].text).split()) != f"{heading.number} {title}"):
+        return False
+
+    rows = [" ".join(unicodedata.normalize("NFC", e.fragment.raw_text).split())
+            for e in toc.excluded if e.reason == "toc" and e.fragment.rotation == 0
+            and e.fragment.page == heading.page and e.fragment.char_ids]
+    printed = [row for row in rows if row.startswith(heading.number + " ")]
+    pattern = rf"{heading.number} (.+?) *(?:\. *){{3,}}{label}"
+
+    if len(printed) != 1 or not (found := re.fullmatch(pattern, printed[0])):
+        return False
+
+    return found[1].strip().casefold() == title.casefold()
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -6701,6 +6756,11 @@ def compose_document(
                     and section.anchor.page == heading.page]
 
         if not matching:
+            if _contents_bookmark(heading, layout, section_records):
+                page_hints[heading.page].append(asdict(heading))
+
+                continue
+
             unlocated.append(heading)
             target_pages = (heading.page,) if heading.page is not None else tuple(pages_by_number)
             draft_issues.append((
