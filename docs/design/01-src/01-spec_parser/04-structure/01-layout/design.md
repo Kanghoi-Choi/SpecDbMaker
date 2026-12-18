@@ -46,7 +46,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | --- | --- | --- | --- |
 | re; math; statistics; unicodedata | Python 표준 라이브러리 | 항상·실행용 | 문자·좌표·정규화 계산 |
 | json; hashlib; dataclasses.asdict, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
-| Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue, Layout, LayoutPage, Line, Page, SourceDocument, StructureError, TableCandidate | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| Box, Char, DocumentSpec, Edge, Excluded, HeadingHint, Hint, ImageBox, Issue, Layout, LayoutPage, Line, Page, ParsingRules, SourceDocument, StructureError, TableCandidate | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -81,6 +81,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 20 `spec_parser.structure.layout._padded_cell_name` | 함수 | 셀 이름 뒤의 공백만 같은 행 오른쪽 빈칸에 놓였는지 확인한다. | [20-_padded_cell_name/design.md](20-_padded_cell_name/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 21 `spec_parser.structure.layout._repeated_space` | 함수 | 한 행에서 같은 일반 글꼴의 어절 간격이 세 곳 이상 반복되는지 찾는다. | [21-_repeated_space/design.md](21-_repeated_space/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 22 `spec_parser.structure.layout._spaced_name` | 함수 | 구분 공백까지 고정폭으로 인쇄된 식별자의 양쪽 문장을 대조한다. | [22-_spaced_name/design.md](22-_spaced_name/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 23 `spec_parser.structure.layout._numbered_titles` | 함수 | 같은 제목의 각 북마크에 고유한 인쇄 번호가 있고 나머지 줄은 공유하는 이름인지 확인한다. | [23-_numbered_titles/design.md](23-_numbered_titles/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

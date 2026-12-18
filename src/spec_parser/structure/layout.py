@@ -797,6 +797,60 @@ def _article_clause(line: Line, page_size: float) -> bool:
                     and "bold" not in c.font.casefold() for c in chars))
 
 
+def _numbered_titles(
+    component: list[tuple[int, str, Hint]], source: SourceDocument, hints: list[Hint], page: Page,
+    lines: tuple[Line, ...], heading_pattern: re.Pattern[str], caption_pattern: re.Pattern[str],
+) -> set[str]:
+    """각 북마크에 인쇄된 번호 제목이 하나씩 있고 나머지는 모두 같은 이름인지 확인한다."""
+    pairs = {(i, line_id) for i, line_id, _ in component}
+    indices = sorted({i for i, _ in pairs})
+    ids = {line_id for _, line_id in pairs}
+
+    if len(pairs) != len(component) or not indices or len(ids) <= len(indices):
+        return set()
+
+    names = {" ".join(unicodedata.normalize("NFC", source.outline[i].title).split()) for i in indices}
+
+    if len(names) != 1:
+        return set()
+
+    title = names.pop()
+
+    if not title or heading_pattern.fullmatch(title) or caption_pattern.fullmatch(title):
+        return set()
+
+    candidates = {line.id: line for line in lines if line.id in ids}
+    anchors = set()
+
+    for i in indices:
+        number = source.outline[i].number
+        body = [hint for hint in hints if hint.source == "body" and hint.number == number]
+
+        if (not number or sum(o.number == number for o in source.outline) != 1 or len(body) != 1
+                or body[0].title != title or body[0].line_id is None or (i, body[0].line_id) not in pairs):
+            return set()
+
+        anchor = candidates.get(body[0].line_id)
+
+        if (not anchor or not anchor.bold or anchor.id in anchors or any(
+            anchor.bbox[0] < c and a < anchor.bbox[2] and anchor.bbox[1] < d and b < anchor.bbox[3]
+            for obj in (*page.tables, *page.images) for a, b, c, d in (obj.bbox,)
+        )):
+            return set()
+
+        anchors.add(anchor.id)
+
+    others = ids - anchors
+
+    if (len(pairs) != len(indices) * (1 + len(others))
+            or any((i, key) not in pairs for key in others for i in indices)
+            or any(k not in candidates or " ".join(unicodedata.normalize("NFC", candidates[k].text).split()) != title
+                   for k in others)):
+        return set()
+
+    return anchors
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -1314,30 +1368,17 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                         remaining_edges.remove(edge)
                         changed = True
 
-            # 모든 동명 후보가 표의 셀이나 문장에 있음을 확인한 뒤에만 번호 제목을 단독으로 남긴다.
-            if len(component) == len(line_ids) >= 2 and len(outline_ids) == 1:
-                outline = source.outline[component[0][0]]
-                title = " ".join(unicodedata.normalize("NFC", outline.title).split())
-                body = [hint for hint in hints if hint.source == "body" and hint.number == outline.number]
-                matching = [line for line in horizontal if line.id in line_ids]
+            # 함께 연결된 모든 번호 제목을 확인한 다음 공유되는 셀·본문 단서만 제외한다.
+            if len(line_ids) > len(outline_ids):
+                anchors = _numbered_titles(component, source, hints, page, tuple(horizontal), heading_pattern, caption_pattern)
+                others = [line for line in horizontal if line.id in line_ids and line.id not in anchors]
 
-                if (title and len(body) == 1 and body[0].line_id in line_ids and body[0].title == title
-                        and sum(item.number == outline.number for item in source.outline) == 1):
-                    anchor, *others = sorted(matching, key=lambda line: line.id != body[0].line_id)
-                    touches_region = any(
-                        max(anchor.bbox[0], region.bbox[0]) < min(anchor.bbox[2], region.bbox[2])
-                        and max(anchor.bbox[1], region.bbox[1]) < min(anchor.bbox[3], region.bbox[3])
-                        for region in (*page.tables, *page.images))
+                if anchors and all(_embedded_title(other, page, tuple(lines), protected) for other in others):
+                    for _, line_id, hint in component:
+                        if line_id not in anchors:
+                            hints.remove(hint)
 
-                    if (anchor.bold and not touches_region and heading_pattern.fullmatch(title) is None
-                            and caption_pattern.fullmatch(title) is None
-                            and all(" ".join(unicodedata.normalize("NFC", other.text).split()) == title
-                                    and _embedded_title(other, page, tuple(lines), protected) for other in others)):
-                        for _, line_id, hint in component:
-                            if line_id != anchor.id:
-                                hints.remove(hint)
-
-                        continue
+                    continue
 
             if any(sum(edge[0] == outline_id for edge in component) > 1 for outline_id in outline_ids) or any(
                 len({edge[2].number for edge in component if edge[1] == line_id}) > 1 for line_id in line_ids
