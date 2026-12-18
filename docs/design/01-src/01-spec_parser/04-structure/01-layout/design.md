@@ -108,6 +108,10 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 43 `spec_parser.structure.layout._phase_label` | 함수 | 세션 단계 그림 안의 두 줄 표식과 같은 문구의 절 제목을 구분한다. | [43-_phase_label/design.md](43-_phase_label/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 44 `spec_parser.structure.layout._appendix_marker` | 함수 | 같은 번호의 본문 문장과 구별할 수 있도록 부록 A의 실제 큰 글자 제목을 대조한다. | [44-_appendix_marker/design.md](44-_appendix_marker/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 45 `spec_parser.structure.layout._annex_article` | 함수 | 실제 부록 A 앞에 있는 보통체 문장의 관사와 목록 도입을 인쇄 제목에서 구별한다. | [45-_annex_article/design.md](45-_annex_article/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 46 `spec_parser.structure.layout._split_indices` | 함수 | 두 S 기호의 아래첨자 2와 3이 서로 다른 한 글자 줄로 나뉜 경우 원문 순서를 대조한다. | [46-_split_indices/design.md](46-_split_indices/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 47 `spec_parser.structure.layout._byte_grid` | 함수 | 바이트마다 머리 칸 하나와 비트 칸 여덟 개에 인쇄된 순서를 확인한다. | [47-_byte_grid/design.md](47-_byte_grid/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 48 `spec_parser.structure.layout._byte_example` | 함수 | Example 아래의 비트 배치 설명이 새 부록 제목으로 읽히는 것을 막는다. | [48-_byte_example/design.md](48-_byte_example/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 49 `spec_parser.structure.layout._byte_reference` | 함수 | 실제 비트 지도 캡션이 별도로 있는 쪽에서 같은 번호로 시작한 참조문을 본문에 둔다. | [49-_byte_reference/design.md](49-_byte_reference/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

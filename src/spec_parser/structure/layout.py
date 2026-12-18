@@ -948,6 +948,47 @@ def _axis_ticks(line: Line, edges: tuple[Edge, ...]) -> bool:
                for a, y, first in leading for second, top, d in trailing)
 
 
+def _split_indices(head: Line, lines: tuple[Line, ...]) -> tuple[Char, ...]:
+    """S₂와 S₃의 숫자 둘이 각각 한 글자짜리 줄로 나뉘었는지 확인한다."""
+
+    if (head.caption or head.text != "S S" or head.fragment.raw_text != "SS" or len(head.chars) != 2
+            or head.bold or head.rotation != 0 or head.size <= 0):
+        return ()
+
+    size = head.size
+    marks = []
+    prefix = f"p{head.fragment.page}:c"
+
+    for ch, value in zip(head.chars, "23"):
+        nearby = [line for line in lines if len(line.chars) == 1
+                  and abs(line.bbox[0] - ch.bbox[2]) < .5 * size and 0 < line.bbox[1] - ch.bbox[1] < size]
+
+        if len(nearby) != 1:
+            return ()
+
+        digit = nearby[0]
+
+        if (digit.text != value or digit.fragment.raw_text != value or digit.bold or digit.rotation != 0
+                or digit.caption or digit.fragment.page != head.fragment.page):
+            return ()
+
+        marks.append(digit.chars[0])
+
+    # 실제 PDF에서는 오른쪽의 S와 3을 왼쪽보다 먼저 기록했다.
+    native = (head.chars[1], marks[1], head.chars[0], marks[0])
+
+    if not re.fullmatch(rf"{prefix}[0-9]{{1,19}}", native[0].id):
+        return ()
+
+    start = int(native[0].id[len(prefix):])
+
+    if any(c.id != f"{prefix}{start + i}" or c.text != "S3S2"[i] or c.rotation != 0
+           or c.font != "ArialMT" or abs(c.size - size) > .01 + 1e-9 for i, c in enumerate(native)):
+        return ()
+
+    return tuple(marks)
+
+
 def _boxed_indices(line: Line, lines: tuple[Line, ...], edges: tuple[Edge, ...]) -> bool:
     """서로 다른 상자에 있는 같은 기호와 연속된 아래첨자를 제목에서 구별한다."""
 
@@ -960,25 +1001,30 @@ def _boxed_indices(line: Line, lines: tuple[Line, ...], edges: tuple[Edge, ...])
     group = [item for item in lines if len(item.chars) == 2 and item.rotation == 0 and not item.bold
              and abs(item.bbox[0] - line.bbox[0]) < size and abs(item.bbox[1] - line.bbox[1]) < size]
 
-    if len(group) != 2:
+    if len(group) == 1 and group[0] is line:
+        head = line
+        numbers = _split_indices(head, lines)
+    elif len(group) == 2:
+        head, digits = sorted(group, key=lambda row: row.bbox[1])
+
+        if (not re.fullmatch(r"([A-Z]) \1", head.text) or not re.fullmatch(r"[0-9] [0-9]", digits.text)
+                or any(row.fragment.raw_text != row.text.replace(" ", "") for row in group)
+                or int(digits.text[0]) + 1 != int(digits.text[-1])
+                or any(c.rotation != 0 or c.text != row.text[i * 2] or c.font != line.chars[0].font
+                       or abs(c.size - size) > .01 + 1e-9 for row in group for i, c in enumerate(row.chars))):
+            return False
+
+        numbers = digits.chars
+    else:
         return False
 
-    head, digits = sorted(group, key=lambda row: row.bbox[1])
-
-    if (not re.fullmatch(r"([A-Z]) \1", head.text) or not re.fullmatch(r"[0-9] [0-9]", digits.text)
-            or any(row.fragment.raw_text != row.text.replace(" ", "") for row in group)
-            or int(digits.text[0]) + 1 != int(digits.text[-1])
-            or any(c.rotation != 0 or c.text != row.text[i * 2] or c.font != line.chars[0].font
-                   or abs(c.size - size) > .01 + 1e-9 for row in group for i, c in enumerate(row.chars))):
-        return False
-
-    if head.chars[1].bbox[0] - digits.chars[0].bbox[2] < size - eps:
+    if not numbers or head.chars[1].bbox[0] - numbers[0].bbox[2] < size - eps:
         return False
 
     horizontal = {e.bbox for e in edges if e.orientation == "h" and e.bbox[1] == e.bbox[3]}
     vertical = {e.bbox for e in edges if e.orientation == "v" and e.bbox[0] == e.bbox[2]}
 
-    for symbol, index in zip(head.chars, digits.chars):
+    for symbol, index in zip(head.chars, numbers):
         a, b, c, _ = symbol.bbox
         start, top, end, bottom = index.bbox
 
@@ -1802,6 +1848,132 @@ def _annex_article(
                         for obj in (*page.tables, *page.images) for l, u, r, v in (obj.bbox,)))
 
 
+def _byte_grid(table: TableCandidate, chars: tuple[Char, ...], offset: int, count: int) -> bool:
+    """한 바이트씩 묶인 머리 칸과 각 비트 번호가 위에서 아래로 겹치는지 확인한다."""
+    x, y, z, w = table.bbox
+    split = (y + w) / 2
+    pitch = (z - x) / (8 * count) if count in (1, 2) else 0
+
+    if (not 22 < pitch < 26 or not 2.3 * pitch < w - y < 2.5 * pitch
+            or len(table.cells) != count * 9 or None in table.cells):
+        return False
+
+    original = tuple(c for c in chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z
+                     and y < (c.bbox[1] + c.bbox[3]) / 2 < w and not c.text.isspace())
+
+    if any(c.rotation != 0 or c.font != "ArialMT" or abs(c.size - 12) > .01 + 1e-9 for c in original):
+        return False
+
+    labels = set()
+
+    for i, cell in enumerate(sorted(table.cells)):
+        block, bit = divmod(i, 9)
+        left = x + (8 * block + max(0, bit - 1)) * pitch
+        right = left + (1 if bit else 8) * pitch
+        target = (left, split, right, w) if bit else (left, y, right, split)
+
+        if any(abs(a - b) > .08 * pitch + 1e-9 for a, b in zip(cell, target)):
+            return False
+
+        a, b, c, d = cell
+        rows = sorted((q for q in original if a < (q.bbox[0] + q.bbox[2]) / 2 < c
+                       and b < (q.bbox[1] + q.bbox[3]) / 2 < d), key=lambda q: (q.bbox[1], q.bbox[0]))
+        name = f"Bit{(count - block) * 8 - bit}" if bit else f"ByteOffset{offset + count - block - 1}"
+
+        if "".join(q.text for q in rows) != name or any(q.id in labels for q in rows):
+            return False
+
+        labels.update(q.id for q in rows)
+
+    return len(labels) == len(original)
+
+
+def _byte_example(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
+    """Example 아래의 한·두 바이트 예시와 실제 비트 칸의 대응을 확인한다."""
+    count = {"A One-Byte Field Starting at Byte Offset 3": 1,
+             "A Two-Byte Field Starting at Byte Offset 5": 2}.get(line.text)
+
+    if not count or page.failed or line.bold or line.caption or line.rotation != 0 or not line.chars:
+        return False
+
+    x, y, z, w = line.bbox
+    size = line.size
+    examples = [q for q in lines if 0 < y - q.bbox[3] < .5 * size
+                and q.bbox[0] < z and x < q.bbox[2] and q.text.strip()]
+    grids = [q for q in page.tables if 0 < q.bbox[1] - w < .35 * size and q.bbox[0] < z and x < q.bbox[2]]
+
+    if len(examples) != 1 or len(grids) != 1 or abs(size - (12 if count == 1 else 16.5)) > .01 + 1e-9:
+        return False
+
+    intro = examples[0]
+    grid = grids[0]
+    left, right = min(x, grid.bbox[0]), max(z, grid.bbox[2])
+
+    if any(q is not grid and a < right and left < c and b < grid.bbox[3] and intro.bbox[1] < d
+           for q in (*page.images, *page.tables) for a, b, c, d in (q.bbox,)):
+        return False
+
+    chars = intro.chars + line.chars
+    prefix = f"p{page.number}:c"
+
+    if (intro.bold or intro.caption or intro.rotation != 0 or intro.text != "Example:" + " " * count
+            or abs(sum(intro.bbox[::2]) - x - z) > .1 * size + 1e-9
+            or abs(sum(grid.bbox[::2]) - x - z) > .4 * size + 1e-9
+            or any(q.fragment.page != page.number or q.text != q.fragment.raw_text
+                   or q.text != "".join(c.text for c in q.chars) for q in (intro, line))
+            or not re.fullmatch(rf"{prefix}[0-9]{{1,19}}", chars[0].id)):
+        return False
+
+    start = int(chars[0].id[len(prefix):])
+
+    if any(ch.id != f"{prefix}{start + i}" or ch.rotation != 0 or ch.font != "ArialMT"
+           or abs(ch.size - size) > .01 + 1e-9 for i, ch in enumerate(chars)):
+        return False
+
+    return _byte_grid(grid, page.chars, 3 if count == 1 else 5, count)
+
+
+def _byte_reference(line: Line, lines: tuple[Line, ...], examples: tuple[Line, ...]) -> bool:
+    """비트 지도 예시를 소개하는 참조문과 같은 쪽의 굵은 캡션을 대조한다."""
+
+    if not line.caption or line.bold or line.rotation != 0 or not 8 < line.size < 10:
+        return False
+
+    match = re.fullmatch(r"Figure [1-9][0-9]* — (One|Two)-byte field bit map", line.text.partition(" shows ")[0])
+
+    if not match:
+        return False
+
+    title = match[0]
+    tail = f"shows the {match[1].lower()}-byte field bit map:"
+    caps = [r for r in lines if r.caption and r.text == title]
+    labels = [r for r in examples if r.text.startswith(f"A {match[1]}-Byte ")]
+
+    if (len(caps) != 1 or len(labels) != 1 or line.fragment.raw_text != title + tail
+            or line.text != title + " " + tail):
+        return False
+
+    caption = caps[0]
+    label = labels[0]
+    size = line.size
+
+    if (not caption.bold or caption.rotation != 0 or not line.bbox[3] < label.bbox[1] < line.bbox[3] + 6 * size
+            or not (line.bbox[3] < caption.bbox[1] < caption.bbox[3] < label.bbox[1]
+                    or label.bbox[3] < caption.bbox[1] < label.bbox[3] + 9 * size)):
+        return False
+
+    for row, font in ((line, "ArialMT"), (caption, "Arial-BoldMT")):
+        first = re.fullmatch(rf"p{label.fragment.page}:c([0-9]{{1,19}})", row.chars[0].id) if row.chars else None
+
+        if (not first or row.fragment.page != label.fragment.page or row.fragment.raw_text != "".join(
+                c.text for c in row.chars) or row is caption and row.fragment.raw_text != title
+                or any(c.rotation != 0 or c.font != font or len(c.text) != 1 or abs(c.size - size) > .01 + 1e-9
+                       or c.id != f"p{label.fragment.page}:c{int(first[1]) + i}" for i, c in enumerate(row.chars))):
+            return False
+
+    return True
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -2282,6 +2454,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
         sizes = [char.size for char in page.chars if char.rotation == 0]
         page_size = median(sizes) if sizes else None
         hints = []
+        byte_examples = []
         outline_edges = []
         protected = set()
 
@@ -2316,9 +2489,13 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                     protected.add(line.id)
                     article = False
 
-            diagram = (body and not article and page.number not in diagram_failures and normalized not in article_titles
-                       and not any(hint.line_id == line.id for hint in hints)
-                       and (_axis_ticks(line, page.edges) or _boxed_indices(line, tuple(horizontal), page.edges)))
+            implicit = (body and not article and page.number not in diagram_failures and normalized not in article_titles
+                        and not any(hint.line_id == line.id for hint in hints))
+            diagram = implicit and (_axis_ticks(line, page.edges) or _boxed_indices(line, tuple(horizontal), page.edges))
+
+            if implicit and not diagram and _byte_example(line, tuple(horizontal), page):
+                byte_examples.append(line)
+                diagram = True
 
             if body and not article and not diagram:
                 hints.append(Hint(match[1], match[2], line.id, page.number, "body"))
@@ -2427,6 +2604,14 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             updated_lines.append(replace(line, caption=caption))
 
         positions = {line.id: (line.bbox[1], line.bbox[0], line.id) for line in lines}
+
+        if byte_examples:
+            candidates = tuple(updated_lines)
+            examples = tuple(byte_examples)
+            updated_lines = [replace(line, caption=False)
+                             if line.caption and _byte_reference(line, candidates, examples) else line
+                             for line in candidates]
+
         stage["lines"] = updated_lines
         stage["hints"] = sorted(set(hints), key=lambda hint: (positions[hint.line_id], hint.source, hint.number or ""))
 
