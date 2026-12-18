@@ -1951,6 +1951,20 @@ def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]], in_cell
 
         if a.id in owned and b.id not in owned and b.text in ".,;:)]":
             code, mark, delta = a, b, owned[a.id][2] - b.bbox[0]
+        elif (in_cell and a.text == "." and a.id not in owned and b.id in owned and offset >= 4
+              and _field_words((a,), line.chars[offset - 4:offset - 1], line.chars[offset:offset + 2])):
+            left = owned.get(line.chars[offset - 2].id)
+            box = owned[b.id]
+
+            if (left is None or left == box or abs(left[2] - a.bbox[0]) > .001 + 1e-9
+                    or sum(v == left for v in owned.values()) != 3 or sum(v == box for v in owned.values()) != 2
+                    or not 0 <= box[0] - a.bbox[2] <= .01 + 1e-9
+                    or abs(b.bbox[0] - box[0] - .4 * b.size) > .001 + 1e-9
+                    or any(owned.get(ch.id) != left for ch in line.chars[offset - 4:offset - 1])
+                    or owned.get(line.chars[offset + 1].id) != box):
+                continue
+
+            code, mark, delta = b, a, 0
         elif b.id in owned and a.id not in owned and a.text in "([":
             code, mark, delta = b, a, owned[b.id][0] - a.bbox[2]
         else:
@@ -7493,11 +7507,93 @@ def _code_row(
     return replace(row, caption=role == "caption"), frames
 
 
+def _field_words(
+    words: tuple[Char, ...], left: tuple[Char, ...], right: tuple[Char, ...],
+) -> bool:
+    """필드 배경 사이에 인쇄된 접속사·조건·점 표기가 원문 순서와 일치하는지 확인한다."""
+
+    if (not words or not right or not _source_sequence(left + words + right)
+            or any(c.rotation or len(c.text) != 1 or abs(c.size - 7.5) > .01 + 1e-9
+                   or abs(c.bbox[1] - words[0].bbox[1]) > .001 + 1e-9 for c in words)
+            or any(a.bbox[2] > b.bbox[0] + .001 + 1e-9 or b.bbox[0] - a.bbox[2] > 6 + 1e-9
+                   for a, b in zip(left + words + right, (left + words + right)[1:]))):
+        return False
+
+    first, phrase, second = ("".join(c.text for c in run) for run in (left, words, right))
+    font = right[0].font
+    regular = {"Menlo-Regular": "Helvetica", "DejaVuSansMono": "SegoeUI"}.get(font)
+
+    if (not regular or any(c.font != regular for c in words)
+            or any(c.font != font or c.rotation or abs(c.size - 6.375) > .01 + 1e-9
+                   or not .70 - 1e-9 <= c.bbox[1] - words[0].bbox[1] <= .95 + 1e-9 for c in left + right)):
+        return False
+
+    if phrase == "or":
+        return (first, second) in (("PSK_FINISH", "KEY_UPDATE"), ("KEY_UPDATE", "HEARTBEAT"))
+
+    if phrase == ". If":
+        return first == "KeyPairID" and second in ("KeyUsageCap", "AsymAlgoCap")
+
+    if phrase == ".":
+        return first == "SVH" and second == "ID"
+
+    if phrase == "the same as":
+        return not first and second == "SPDMVersion"
+
+    return phrase == "of the" and first == "SPDMVersion" and second == "DELIVER_ENCAPSULATED_RESPONSE"
+
+
+def _field_links(
+    area: Box, owner: Box, frames: dict[Box, tuple[Edge, ...]], chars: tuple[Char, ...],
+) -> tuple[set[Box], set[str]]:
+    """후보 칸의 일반 글자와 양쪽 이름이 놓인 코드 배경을 한 줄에서 찾는다."""
+    x, y, z, w = area
+    a, b, r, s = owner
+    eps = .001 + 1e-9
+
+    words = tuple(sorted((c for c in chars for i, j, u, v in (c.bbox,)
+                          if x < (i + u) / 2 < z and y < j < v < w and c.font in ("Helvetica", "SegoeUI")),
+                         key=lambda c: c.bbox[0]))
+
+    if (not words or not 10.5 < w - y < 11.5 or not x - eps <= words[0].bbox[0] < words[-1].bbox[2] <= z + eps):
+        return set(), set()
+
+    start, end = words[0].bbox[0], words[-1].bbox[2]
+    chosen = set()
+    left = right = ()
+
+    for box, parts in frames.items():
+        h, t, k, d = box
+        before = -eps <= start - k <= 2.2 + eps
+        after = -eps <= h - end <= 2.2 + eps
+
+        if not (before or after) or not a < h < k < r or not b < t < d < s or max(abs(t - y), abs(d - w)) > 1 + eps:
+            continue
+
+        code = tuple(sorted((c for c in chars for i, j, u, v in (c.bbox,)
+                             if h < (i + u) / 2 < k and t < (j + v) / 2 < d), key=lambda c: c.bbox[0]))
+
+        if (before and left or after and right or len(parts) != 8 or not _monospace_frame(box, parts, code)):
+            return set(), set()
+
+        chosen.add(box)
+
+        if before:
+            left = code
+        else:
+            right = code
+
+    if not _field_words(words, left, right):
+        return set(), set()
+
+    return chosen, {c.id for c in words}
+
+
 def _stacked_boxes(
     box: Box, cells: tuple[Box | None, ...], outer: tuple[Box, ...],
     frames: dict[Box, tuple[Edge, ...]], edges: tuple[Edge, ...], chars: tuple[Char, ...],
 ) -> bool:
-    """한 상위 칸의 서로 다른 줄에 찍힌 코드 배경이 별도 표의 칸으로 잡혔는지 대조한다."""
+    """한 상위 칸의 코드 배경과 연결어가 별도 표의 칸으로 잡혔는지 대조한다."""
     x, y, z, w = box
 
     if (len(cells) < 2 or None in cells or len(set(cells)) != len(cells)
@@ -7512,6 +7608,8 @@ def _stacked_boxes(
 
     left, top, right, bottom = owners[0]
     matched = set()
+    linked = set()
+    words = set()
 
     for cell in cells:
         a, b, c, d = cell
@@ -7523,15 +7621,34 @@ def _stacked_boxes(
         found = [f for f in frames if all(abs(a - b) <= 3 + 1e-9 for a, b in zip(cell, f))
                  and left < f[0] < f[2] < right and top < f[1] < f[3] < bottom]
 
+        if not found:
+            fields, ids = _field_links(cell, owners[0], frames, chars)
+
+            if not fields or not ids or not words.isdisjoint(ids):
+                return False
+
+            linked.update(fields)
+            words.update(ids)
+            continue
+
         if len(found) != 1 or found[0] in matched:
             return False
 
         matched.add(found[0])
 
-    if max(f[1] for f in matched) < min(f[3] for f in matched):
+    if not matched or any(f[2] > x + 1 or f[0] >= x for f in linked - matched):
         return False
 
-    allowed = {e for frame in matched for e in frames[frame]}
+    if not words and max(f[1] for f in matched) < min(f[3] for f in matched):
+        fields, ids = _field_links(box, owners[0], frames, chars)
+
+        if (len(matched) != 2 or fields != matched or len(ids) != 1
+                or not any(c.id in ids and c.text == "." for c in chars)):
+            return False
+
+        words.update(ids)
+
+    allowed = {e for frame in matched | linked for e in frames[frame]}
 
     # 하위 칸 밖에서 같은 상위 칸의 다른 필드가 외접 영역에 걸치는 경우다.
     for frame, parts in frames.items():
@@ -7559,7 +7676,8 @@ def _stacked_boxes(
         a, b, c, d = char.bbox
         i, j = (a + c) / 2, (b + d) / 2
 
-        if (char.text.strip() not in ("", ",", ".") and any(u < i < r and v < j < s for u, v, r, s in cells)
+        if (char.id not in words and char.text.strip() not in ("", ",", ".")
+                and any(u < i < r and v < j < s for u, v, r, s in cells)
                 and not any(u < i < r and v < j < s for u, v, r, s in matched)):
             return False
 
@@ -8412,6 +8530,76 @@ def _authentication_tail(
                 "seetheRequestorderingandmessagetranscriptcomputationrulesforM1/M2table.For")
             and end.content.text == "Requester authentication in the mutual authentication scenario, see the "
             "Mutual authentication message transcript clause.")
+
+
+def _transfer_cells(table: TableContent, request: bool) -> bool:
+    """분할 수신을 위한 두 메시지의 필드 배치와 코드 설명이 표제와 일치하는지 확인한다."""
+
+    if (table.columns != 4 or table.rows != (6 if request else 10) or table.header_rows != (0,)
+            or len(table.cells) != table.rows * 4):
+        return False
+
+    cells = sorted(table.cells, key=lambda c: (c.row, c.column))
+
+    if any((c.row, c.column) != divmod(i, 4) or c.rowspan != 1 or c.colspan != 1 or c.nested_table_ids
+           or c.value_state == "unread" or not (c.text or "").strip()
+           or not any(f.char_ids for f in c.fragments) or any(f.rotation != 0 for f in c.fragments if f.char_ids)
+           for i, c in enumerate(cells)):
+        return False
+
+    rows = [tuple(" ".join(c.text.split()) for c in cells[i:i + 4]) for i in range(0, len(cells), 4)]
+
+    if (rows[0] != ("Byte offset", "Field", "Size (bytes)", "Description")
+            or [r[:3] for r in rows[1:6]] != [
+                ("0", "SPDMVersion", "1"), ("1", "RequestResponseCode", "1"), ("2", "Param1", "1"),
+                ("3", "Param2", "1"), ("4", "ChunkSeqNo", "2")]):
+        return False
+
+    if request:
+        return rows[2][3].startswith("0x86 = CHUNK_GET request.") and "chunk sequence number" in rows[5][3]
+
+    return (rows[2][3].startswith("0x06 = CHUNK_RESPONSE response.") and [r[:3] for r in rows[6:]] == [
+        ("6", "Reserved", "2"), ("8", "ChunkSize", "4"), ("12", "LargeMessageSize", "L0 = 0 or 4"),
+        ("12 + L0", "SPDMchunk", "Variable")])
+
+
+def _transfer_table(
+    intro: Element, label: Element, target: Element, line: Line, first: LayoutPage, last: LayoutPage,
+) -> bool:
+    """분할 수신 표의 번호와 설명을 대조하고 표제와 떨어진 실제 요청·응답의 순서를 확인한다."""
+
+    if (first.failed or last.failed or first.width != last.width or first.height != last.height
+            or target.kind != "table" or intro.kind != "paragraph" or label.kind != "paragraph"
+            or not intro.section_id or label.related_ids or target.related_ids or target.merge is not None
+            or any(e.section_id != intro.section_id or e.ownership != "section" or e.uncertain or e.caption is not None
+                   for e in (intro, label, target))
+            or line.fragment.page != first.number or intro.fragments[-1].page != first.number
+            or target.fragments[0].page != last.number or line.rotation or not line.bold or not line.caption
+            or len(label.fragments) != 1 or label.fragments[0].char_ids != line.fragment.char_ids
+            or label.content.text != line.text or line.fragment.raw_text != line.text or not _source_sequence(line.chars)
+            or tuple(c.id for c in line.chars) != line.fragment.char_ids or "".join(c.text for c in line.chars) != line.text):
+        return False
+
+    title = re.fullmatch(r"Table [1-9][0-9]* — (CHUNK_GET request|CHUNK_RESPONSE response) format", line.text)
+
+    if not title or intro.content.text != line.text + " describes the format for the " + title[1].split()[-1] + ".":
+        return False
+
+    x, y, z, w = target.fragments[0].bbox
+    a, b, c, d = line.bbox
+    eps = 1e-9
+    marks = [f for f in first.margin_numbers if f.bbox[2] < a and abs(f.bbox[1] - b) <= .15 * line.size + eps]
+
+    if (len(marks) != 1 or not re.fullmatch(r"[1-9][0-9]*", marks[0].raw_text)
+            or abs(x - a) > 1 + eps or c >= z or z - x < .7 * last.width or intro.fragments[-1].bbox[3] >= b):
+        return False
+
+    if first.number == last.number:
+        adjacent = 1.5 * line.size < y - d <= 1.65 * line.size + eps
+    else:
+        adjacent = first.number + 1 == last.number and d >= .8 * first.height and y <= .15 * last.height
+
+    return adjacent and _transfer_cells(target.content, title[1] == "CHUNK_GET request")
 
 
 def compose_document(
@@ -10802,10 +10990,22 @@ def compose_document(
         if unbound_without_region and page.width > 0 and page.height > 0:
             figures = [row for row in unbound_without_region if not re.fullmatch(r"Table [1-9][0-9]* — .+", row.text)]
 
+            wanted = []
+
             if len(figures) == 1 and re.fullmatch(
                 r"Figure [1-9][0-9]* — Large (?:SET_CERTIFICATE|MEASUREMENT) example", figures[0].text
             ):
-                transfer_titles[page.number] = (figures[0], tuple(unbound_without_region))
+                wanted.append(figures[0])
+
+            messages = [row for row in unbound_without_region if re.fullmatch(
+                r"Table [1-9][0-9]* — (?:CHUNK_GET request|CHUNK_RESPONSE response) format", row.text
+            )]
+
+            if len(messages) == 1:
+                wanted.append(messages[0])
+
+            if wanted:
+                transfer_titles[page.number] = (tuple(wanted), tuple(unbound_without_region))
 
             box = (0, 0, page.width, page.height)
             regions.append({"bbox": box, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
@@ -11984,8 +12184,11 @@ def compose_document(
 
         elements.extend(page_elements)
 
-    # 미연결 그림 표제가 하나이고 실제 본문에서 도해와 이어질 때만 결합한다.
-    for number, (line, unbound) in transfer_titles.items():
+    # 그림과 바이트 표가 같은 쪽에 있어도 실제로 대응한 한 줄씩만 참조용 근거에서 걷어낸다.
+    pending_titles = {number: rows for number, (_, rows) in transfer_titles.items()}
+
+    for number, line in ((n, row) for n, (titles, _) in transfer_titles.items() for row in titles):
+        unbound = pending_titles[number]
         group = [e for e in elements if e.fragments[0].page in (number, number + 1)]
         copies = [e for e in group if e.fragments[0].page == number and element_geometry[e.id].get("reference")]
         ordered = [e for e in group if not element_geometry[e.id].get("reference")
@@ -11997,23 +12200,29 @@ def compose_document(
             continue
 
         reference = copies[0]
-        intro, label, drawing = ordered[indices[0] - 1:indices[0] + 2]
-        geometry = element_geometry[drawing.id]
+        intro, label, target = ordered[indices[0] - 1:indices[0] + 2]
+        geometry = element_geometry[target.id]
         topic = geometry.get("transfer")
-        end = drawing.fragments[0].page
+        end = target.fragments[0].page
 
-        if (not topic or number in table_failures or end in table_failures or reference.related_ids
-                or any(label.id in e.related_ids or reference.id in e.related_ids for e in elements)
-                or not _transfer_caption(intro, label, drawing, line, pages_by_number[number], pages_by_number[end], topic)):
+        if (number in table_failures or end in table_failures or reference.related_ids
+                or any(label.id in e.related_ids or reference.id in e.related_ids for e in elements)):
+            continue
+
+        if topic:
+            if not _transfer_caption(intro, label, target, line, pages_by_number[number], pages_by_number[end], topic):
+                continue
+        elif not _transfer_table(intro, label, target, line, pages_by_number[number], pages_by_number[end]):
             continue
 
         run = join_lines((line,), "caption", "caption.text")
-        maps = tuple(replace(m, fragment=None if m.inserted else m.fragment + len(drawing.fragments)) for m in run.maps)
-        paired = replace(drawing, caption=TextContent(run.text, None), maps=drawing.maps + maps,
-                         fragments=drawing.fragments + run.fragments)
+        maps = tuple(replace(m, fragment=None if m.inserted else m.fragment + len(target.fragments)) for m in run.maps)
+        paired = replace(target, caption=TextContent(run.text, None), maps=target.maps + maps,
+                         fragments=target.fragments + run.fragments)
         remaining = tuple(row for row in unbound if row is not line)
+        pending_titles[number] = remaining
         consumed = {label.id} if remaining else {label.id, reference.id}
-        elements = [paired if e.id == drawing.id else e for e in elements if e.id not in consumed]
+        elements = [paired if e.id == target.id else e for e in elements if e.id not in consumed]
         geometry["numbered"] = True
 
         # 같은 원문을 지목한 이 연결의 지적만 회수하고 도해 종류의 불확실성은 보존한다.
@@ -12021,7 +12230,7 @@ def compose_document(
         draft_issues = [item for item in draft_issues if not (
             item[0] == "CAPTION_UNBOUND" and item[1] == (line.fragment,)
             or item[0] == "FIGURE_REGION" and item[1] == combined
-            or item[0] == "CAPTION_MISSING" and item[1] == drawing.fragments
+            or topic and item[0] == "CAPTION_MISSING" and item[1] == target.fragments
             or not remaining and item[0] == "SECTION_OWNERSHIP" and item[1] == reference.fragments
         )]
 
