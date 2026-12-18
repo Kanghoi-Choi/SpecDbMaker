@@ -24,6 +24,7 @@
 - [06-parsers/design.md](06-parsers/design.md): 공통 텍스트 또는 규격별 파서 연결.
 - [07-grid/design.md](07-grid/design.md)의 원문 테두리 판정을 배치와 문서 구성이 공유한다.
 - [08-headings/design.md](08-headings/design.md)는 북마크의 절 번호가 들어갈 자리에 놓인 이미지의 위치를 판독한다.
+- [09-bus/design.md](09-bus/design.md)는 버스 전송 그림 안의 신호와 명칭·획을 대조한다.
 
 ## 사용 조건과 보장
 
@@ -43,7 +44,8 @@ structure/
 ├─ text.py
 ├─ parsers.py
 ├─ grid.py
-└─ headings.py
+├─ headings.py
+└─ bus.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -72,6 +74,7 @@ structure/
 | 06 `spec_parser.structure.parsers` | 소스 파일 | 규격·버전에 대응하는 파서 선택과 불변 판독 설정 | [06-parsers/design.md](06-parsers/design.md) | [../../../../../src/spec_parser/structure/parsers.py](../../../../../src/spec_parser/structure/parsers.py) |
 | 07 `spec_parser.structure.grid` | 소스 파일 | 원문 표의 독립된 칸 테두리 확인 | [07-grid/design.md](07-grid/design.md) | [../../../../../src/spec_parser/structure/grid.py](../../../../../src/spec_parser/structure/grid.py) |
 | 08 `spec_parser.structure.headings` | 소스 파일 | 제목의 번호 자리와 이미지 위치 대조 | [08-headings/design.md](08-headings/design.md) | [../../../../../src/spec_parser/structure/headings.py](../../../../../src/spec_parser/structure/headings.py) |
+| 09 `spec_parser.structure.bus` | 소스 파일 | 버스 전송 그림의 신호와 범위 확인 | [09-bus/design.md](09-bus/design.md) | [../../../../../src/spec_parser/structure/bus.py](../../../../../src/spec_parser/structure/bus.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -88,6 +91,7 @@ structure/
 | [06-parsers/design.md](06-parsers/design.md) | 공통 텍스트 또는 규격별 파서 연결 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [07-grid/design.md](07-grid/design.md) | 공통 테두리 판정 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [08-headings/design.md](08-headings/design.md) | 절 번호 자리 이미지 후보 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [09-bus/design.md](09-bus/design.md) | 전송 그림의 신호와 외곽 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 검증
 

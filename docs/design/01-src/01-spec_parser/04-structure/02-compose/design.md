@@ -24,6 +24,7 @@
 - [../../01-types/56-parsingrules/design.md](../../01-types/56-parsingrules/design.md): 판독 설정.
 
 - [../05-text/design.md](../05-text/design.md): 방향별 공통 텍스트 처리.
+- [../09-bus/design.md](../09-bus/design.md)의 전송 그림 범위 판정을 사용한다.
 - [../07-grid/design.md](../07-grid/design.md)의 독립된 원문 테두리 판정을 사용한다.
 - [../08-headings/design.md](../08-headings/design.md)의 이미지 형태인 절 번호 위치 판정을 사용한다.
 
@@ -58,6 +59,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | --- | --- | --- | --- |
 | ParsingRules | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 규격별 설정 입력 |
 | build_lines, has_wide_space, inline_neighbors, join_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 공통 문자·매핑 처리와 식별자 위치 검사 |
+| example_region, mux_region | [../09-bus/design.md](../09-bus/design.md) | 항상·실행용 | `from spec_parser.structure.bus import example_region, mux_region`으로 전송 예제 및 다중화기의 쓰기와 읽기 그림을 확인한다. |
 | cell_frame | [../07-grid/design.md](../07-grid/design.md) | 항상·실행용 | `from spec_parser.structure.grid import cell_frame`으로 격자 칸에 대응하는 원문 선을 확인한다. |
 | number_image | [../08-headings/design.md](../08-headings/design.md) | 항상·실행용 | `from spec_parser.structure.headings import number_image`로 제목 바로 앞의 이미지 위치를 대조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
@@ -313,6 +315,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | --- | --- | --- | --- |
 | [../../01-types/56-parsingrules/design.md](../../01-types/56-parsingrules/design.md) | 판독 설정 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../05-text/design.md](../05-text/design.md) | 방향별 공통 텍스트 처리 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../09-bus/design.md](../09-bus/design.md) | 버스 전송의 실제 그림 범위 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../07-grid/design.md](../07-grid/design.md) | 표 칸의 원문 테두리 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../08-headings/design.md](../08-headings/design.md) | 절 번호와 이미지 위치 | 계약 확정·선언 준비 | 구현 착수 전 |
 

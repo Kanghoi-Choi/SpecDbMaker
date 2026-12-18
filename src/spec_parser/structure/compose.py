@@ -14,6 +14,7 @@ from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
+from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
@@ -9391,6 +9392,104 @@ def compose_document(
                             "parent": None, "samples": boxes, "diagram_caption": title.id,
                             "candidates": [q for member in members for q in member["candidates"]]})
 
+        # 각 명칭이 왼쪽에 따로 놓인 쓰기와 읽기 전송을 하나의 그림으로 연결한다.
+        for caption in tuple(captions):
+            if (table_failed or not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                    or "Mux Read and Write Command Format" not in caption["run"].text):
+                continue
+
+            title = caption["lines"][0]
+            members = sorted((r for r in regions if r["kind"] == "figure"
+                              and 0 < r["bbox"][1] - title.bbox[3] <= 1.5 * title.size),
+                             key=lambda r: r["bbox"][0])
+
+            if len(members) != 2 or any(
+                len(r["candidates"]) != 1 or not r["candidates"][0].get("edges")
+                or not r["candidates"][0].get("image_ids") for r in members
+            ):
+                continue
+
+            area = mux_region(page, title, tuple(r["bbox"] for r in members))
+            obstacles = tuple(q["bbox"] for q in regions if q not in members)
+            obstacles += tuple(q["bbox"] for q in captions if q is not caption)
+            obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+            if area is None or not _drawing_space(area, caption["bbox"], page, tuple(page_chars.values()), obstacles):
+                continue
+
+            regions = [r for r in regions if r not in members]
+            regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
+                            "parent": None, "diagram_caption": title.id,
+                            "candidates": [q for member in members for q in member["candidates"]]})
+
+        # 번호만 굵게 쓰인 전송 예제는 신호·바이트 수·테두리가 일치해야 캡션으로 올린다.
+        for title in original_lines:
+            if (table_failed or not rules.allow_unnumbered_caption or not title.text.startswith("Example ")
+                    or not excluded_ids.isdisjoint(title.fragment.char_ids) or title.caption):
+                continue
+
+            members = []
+
+            for region in sorted(regions, key=lambda r: r["bbox"][1]):
+                if region["bbox"][1] <= title.bbox[3]:
+                    continue
+
+                if region["kind"] != "figure":
+                    if (not title.text.startswith("Example 1: ") or region["kind"] != "table"
+                            or not region["unknown"] or not region["uncertain"] or region["cells"]
+                            or region["parent"] is not None or len(region["candidates"]) != 2):
+                        continue
+
+                    grid, fill = region["candidates"]
+
+                    if (len(grid.get("cells", ())) != 38 or len(fill.get("image_ids", ())) != 25 or fill.get("edges")
+                            or not any(t.cells == grid["cells"] and t.bbox == grid["bbox"] for t in page.table_candidates)):
+                        continue
+
+                if members:
+                    previous = members[-1]["bbox"]
+
+                    if region["bbox"][1] - previous[3] > .35 * (previous[3] - previous[1]):
+                        break
+                elif region["bbox"][1] - title.bbox[3] > 3 * title.size:
+                    break
+
+                members.append(region)
+
+            if not members or any(
+                r["kind"] == "figure" and (len(r["candidates"]) != 1 or not r["candidates"][0].get("edges"))
+                for r in members
+            ):
+                continue
+
+            boxes = tuple(r["bbox"] for r in members)
+            area = example_region(page, title, boxes)
+
+            if area is None:
+                continue
+
+            # 예제 안의 굵은 송신 주소나 명령이 따로 캡션 후보가 된 경우도 확인한다.
+            labels = [q for q in captions if not q["key"] and all(
+                line.bold and line.rotation == 0 and re.fullmatch(r"[0-9A-F]{2}h", line.text)
+                and any(x <= a < c <= z and y <= b < d <= w for x, y, z, w in boxes)
+                for line in q["lines"] for a, b, c, d in (line.bbox,)
+            )]
+            obstacles = tuple(q["bbox"] for q in regions if q not in members)
+            obstacles += tuple(q["bbox"] for q in captions if q not in labels)
+            obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+            if not _drawing_space(area, title.bbox, page, tuple(page_chars.values()), obstacles):
+                continue
+
+            run = join_lines((title,), "caption", "caption.text")
+            captions = [q for q in captions if q not in labels]
+            captions.append({"lines": [title], "run": run, "bbox": title.bbox, "key": None, "eligible": [], "bound": None})
+            caption_blocks = [q["lines"] for q in captions]
+            regions = [r for r in regions if r not in members]
+            regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
+                            "parent": None, "diagram_caption": title.id, "bus_example": True,
+                            "candidates": [q for member in members for q in member["candidates"]]})
+
         # 원래 표와 다른 영역의 충돌을 먼저 처리한 뒤 한 후보 안에서만 중첩 표를 나눈다.
         for region in tuple(regions):
             if (table_failed or region["kind"] != "table" or region["unknown"] or region["uncertain"]
@@ -9689,6 +9788,7 @@ def compose_document(
 
                 gap_top, gap_bottom = (a[3], b[1]) if a[3] <= b[1] else (b[3], a[1])
                 blocked = any(other.id not in caption_ids
+                              and (not region.get("bus_example") or other.text.strip())
                               and max(other.bbox[0], a[0], b[0]) < min(other.bbox[2], a[2], b[2])
                               and max(other.bbox[1], gap_top) < min(other.bbox[3], gap_bottom)
                               for other in original_lines)
