@@ -7150,15 +7150,67 @@ def _code_role(
 
     elif len(names) == 1 and re.fullmatch(
         f"Transcript for {key} " + r"(?:HMAC|signature)(?:, (?:mutual|Responder-only) authentication)?", row.text
-    ) and any(other.text == "1. VCA" and row.bbox[3] < other.bbox[1] < row.bbox[3] + 2 * size
-              and _source_sequence((row.chars[-1], *other.chars)) for other in lines):
-        return "label"
+    ) and len(lines) == 1 and lines[0].text == "1. VCA":
+        item = lines[0]
+
+        if item.fragment.page == row.fragment.page and _source_sequence((row.chars[-1], *item.chars)):
+            return "label"
+
+        if (item.fragment.page == row.fragment.page + 1 and _source_sequence(item.chars)
+                and item.chars[0].id == f"p{item.fragment.page}:c0"):
+            return "label"
 
     return None
 
 
+def _transcript_items(
+    row: Line, page: LayoutPage, following: LayoutPage | None, excluded: set[str],
+) -> tuple[Line, ...]:
+    """서명 목록의 도입구 다음에 올 수 있는 첫 항목만 같은 쪽 또는 바로 뒤쪽에서 찾는다."""
+
+    if page.failed or row.fragment.page != page.number or not row.text.startswith("Transcript for "):
+        return ()
+
+    size = row.size
+    bottom = row.bbox[3]
+    areas = (*page.table_candidates, *page.image_boxes)
+    hidden = {k for part in page.excluded for k in part.fragment.char_ids}
+    hidden.update(k for part in page.margin_numbers for k in part.char_ids)
+    hidden.update(row.fragment.char_ids)
+    current = [line for line in page.lines if line.bbox[3] > row.bbox[1] and line.text.strip()
+               and not hidden.issuperset(line.fragment.char_ids)]
+    blocked = excluded
+
+    if current:
+        limit = row.bbox[1]
+        candidates = [line for line in current if bottom + size + 1e-9 < line.bbox[1] < bottom + 2 * size - 1e-9]
+    else:
+        if (not following or following.failed or following.number != page.number + 1
+                or following.width != page.width or following.height != page.height or bottom <= .8 * page.height
+                or any(item.bbox[3] > row.bbox[1] for item in areas)):
+            return ()
+
+        areas = (*following.table_candidates, *following.image_boxes)
+        limit = 0
+        hidden = {k for part in following.excluded for k in part.fragment.char_ids}
+        hidden.update(k for part in following.margin_numbers for k in part.char_ids)
+        blocked = excluded | hidden
+        current = [line for line in following.lines if line.text.strip() and not hidden.issuperset(line.fragment.char_ids)]
+        candidates = [line for line in current if line.bbox[1] < .2 * following.height and line.chars
+                      and line.chars[0].id == f"p{following.number}:c0"]
+
+    return tuple(line for line in candidates if line.text == "1. VCA" and not line.bold and not line.caption
+                 and line.rotation == 0 and line.fragment.raw_text == "1.VCA" and blocked.isdisjoint(line.fragment.char_ids)
+                 and "".join(c.text for c in line.chars) == "1.VCA" and all(c.rotation == 0 for c in line.chars)
+                 and tuple(c.id for c in line.chars) == line.fragment.char_ids
+                 and row.bbox[0] + 2.5 * size + 1e-9 < line.bbox[0] < row.bbox[0] + 5 * size - 1e-9
+                 and not any(other is not line and other.bbox[1] < line.bbox[3] for other in current)
+                 and not any(item.bbox[1] < line.bbox[3] and limit < item.bbox[3] for item in areas))
+
+
 def _code_row(
     seed: Line, page: LayoutPage, lines: tuple[Line, ...], excluded: set[str],
+    following: LayoutPage | None = None,
 ) -> tuple[Line, dict[Box, tuple[Edge, ...]]] | None:
     """같은 여백 번호의 한 행에서 표제와 코드 이름의 배치를 원문 순서로 복원한다."""
     x, y, _, w = seed.bbox
@@ -7196,7 +7248,8 @@ def _code_row(
             return None
 
     frames = _code_boxes((a, b - size, c, d + size), page.edges, row.chars)
-    role = _code_role(row, tuple(frames), lines)
+    items = _transcript_items(row, page, following, excluded)
+    role = _code_role(row, tuple(frames), items)
     strokes = {e for group in frames.values() for e in group}
 
     if not role or any(i < c and a < u and b < v and j < d and edge not in strokes
@@ -7744,13 +7797,19 @@ def compose_document(
                 if not seed.caption or not used.isdisjoint(seed.fragment.char_ids):
                     continue
 
-                result = _code_row(seed, page, page_rows, excluded_ids)
+                following = None if page.number + 1 in table_failures else pages_by_number.get(page.number + 1)
+                result = _code_row(seed, page, page_rows, excluded_ids, following)
 
                 if result is None or not used.isdisjoint(result[0].fragment.char_ids):
                     continue
 
                 row, frames = result
                 notices.append(row)
+
+                if row.bold and not row.caption and row.text.startswith("Transcript for "):
+                    background_starts.add(row.chars[0].id)
+                    background_ends.add(row.chars[-1].id)
+
                 used.update(row.fragment.char_ids)
 
                 for area, parts in frames.items():
