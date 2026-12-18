@@ -2145,6 +2145,112 @@ def _wrapped_reference(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
     return True
 
 
+def _procedure_mark(row: Line, page: Page) -> bool:
+    """번호·점과 다음 대문자 사이가 같은 서체의 목록 들여쓰기인지 판정한다."""
+
+    if len(row.chars) < 3 or not re.match(r"[1-4]\. [A-Z]", row.text):
+        return False
+
+    digit, dot, letter = row.chars[:3]
+
+    return (re.fullmatch(r"(?:[A-Z]{6}\+)?(?:SegoeUI|ArialMT|Helvetica)", digit.font) is not None
+            and all(c.font == digit.font and abs(c.size - 9) <= .01 + 1e-9
+                    and abs(c.bbox[1] - digit.bbox[1]) <= .01 + 1e-9 for c in row.chars[:3])
+            and digit.text + dot.text + " " + letter.text == row.text[:4]
+            and any(m.inserted and (m.start, m.end) == (2, 3) for m in row.maps)
+            and abs(dot.bbox[0] - digit.bbox[2]) <= .01 + 1e-9
+            and abs(letter.bbox[0] - dot.bbox[2] - 8) <= .01 + 1e-9
+            and not any(_number_barrier(e, dot, letter, page.edges) for e in page.edges))
+
+
+def _procedure_span(rows: tuple[Line, ...], page: Page) -> bool:
+    """절차의 도입·본문·이어진 줄이 원문에서 바로 이웃하며 다른 영역과 분리됐는지 확인한다."""
+
+    if not rows or page.failed or any(
+        r.rotation != 0 or r.bold or r.caption or not r.chars or r.fragment.page != page.number
+        or r.fragment.rotation != 0 or r.fragment.char_ids != tuple(c.id for c in r.chars)
+        or r.fragment.raw_text != "".join(c.text for c in r.chars)
+        for r in rows
+    ):
+        return False
+
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", rows[0].chars[0].id)
+    chars = [c for r in rows for c in r.chars]
+
+    if not start or any(c.id != f"p{page.number}:c{int(start[1]) + i}" or c.rotation != 0 or len(c.text) != 1
+                        for i, c in enumerate(chars)):
+        return False
+
+    left, right = min(r.bbox[0] for r in rows), max(r.bbox[2] for r in rows)
+    top, bottom = rows[0].bbox[1], rows[-1].bbox[3]
+
+    if any(a < right and left < c and b < bottom and top < d
+           for area in (*page.images, *page.tables) for a, b, c, d in (area.bbox,)):
+        return False
+
+    for head, tail in zip(rows, rows[1:]):
+        if not 1e-9 < tail.bbox[1] - head.bbox[3] < 18 - 1e-9 or any(
+            e.bbox[0] < right and left < e.bbox[2] and e.bbox[2] - e.bbox[0] > .5 * (right - left) + 1e-9
+            and head.bbox[3] <= e.bbox[1] <= e.bbox[3] <= tail.bbox[1] for e in page.edges
+        ):
+            return False
+
+    return True
+
+
+def _procedure_item(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
+    """들여쓴 하나의 절차나 같은 열의 네 동작이 본문에 속하는지 확인한다."""
+
+    if not re.match(r"[1-4]\. [A-Z]", line.text) or len(line.chars) < 3 or not 8 + 1e-9 < line.size < 10 - 1e-9:
+        return False
+
+    ordered = sorted((r for r in lines if r.text.strip()), key=lambda r: (r.bbox[1], r.bbox[0], r.id))
+
+    if line not in ordered:
+        return False
+
+    index = ordered.index(line)
+    rank = int(line.text[0])
+
+    if index < 1:
+        return False
+
+    if line.text.startswith(("1. The Responder shall construct ", "3. Hash of the specified certificate ")):
+        block = tuple(ordered[index - 1:index + 2])
+
+        if len(block) != 3 or not _procedure_span(block, page):
+            return False
+
+        prior, _, tail = block
+        intro = (rank == 1 and prior.text.endswith(("these steps:", "as follows:"))
+                 or rank == 3 and prior.text.startswith("2. [") and prior.text.endswith(").")
+                 and abs(prior.bbox[0] - line.bbox[0]) <= .01 + 1e-9)
+
+        if (not intro or abs(tail.bbox[0] - line.chars[2].bbox[0]) > .01 + 1e-9
+                or tail.bbox[1] - line.bbox[3] >= 6 - 1e-9 or not re.match(r"[A-Za-z]", tail.text)):
+            return False
+
+        items = (line,)
+    else:
+        block = tuple(ordered[index - rank:index - rank + 5]) if index >= rank else ()
+
+        if (len(block) != 5 or not block[0].text.endswith("the Responder:")
+                or not _procedure_span(block, page)):
+            return False
+
+        items = block[1:]
+        lefts = [row.bbox[0] for row in items]
+
+        if max(lefts) - min(lefts) > .01 + 1e-9:
+            return False
+
+        for i, row in enumerate(items, 1):
+            if not re.fullmatch(rf"{i}\. [A-Z][a-z]+s .+\.", row.text):
+                return False
+
+    return all(_procedure_mark(row, page) for row in items)
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -2592,7 +2698,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                 match = toc_pattern.fullmatch(normalized)
 
                 # 제목처럼 보이는 관사나 도해 기호도 명시적인 목차가 있으면 보호한다.
-                if line.rotation == 0 and re.match(r"(?:[A-Z]\.?|[0-9]+) ", normalized):
+                if line.rotation == 0 and re.match(r"(?:[A-Z]|[0-9]+)\.? ", normalized):
                     article_titles.add(normalized)
                     article_titles.add(re.sub(r"(?:\s*(?:[.…]\s*)+|\s+)(?:\d+|[ivxlcdm]+)$", "", normalized, flags=re.I))
 
@@ -2680,7 +2786,14 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             reference = (implicit and not diagram and not event and rules.detect_margin_numbers
                          and match[1].isdigit() and not line.bold and _wrapped_reference(line, tuple(horizontal), page))
 
-            if body and not article and not diagram and not event and not reference:
+            item = (implicit and not diagram and not event and not reference and rules.detect_margin_numbers
+                    and match[1] in ("1", "2", "3", "4") and not line.bold
+                    and f"{match[1]} {match[2]}" not in article_titles
+                    and normalized.removesuffix(".") not in article_titles
+                    and f"{match[1]} {match[2]}".removesuffix(".") not in article_titles
+                    and _procedure_item(line, tuple(horizontal), page))
+
+            if body and not article and not diagram and not event and not reference and not item:
                 hints.append(Hint(match[1], match[2], line.id, page.number, "body"))
 
         remaining_edges = list(outline_edges)

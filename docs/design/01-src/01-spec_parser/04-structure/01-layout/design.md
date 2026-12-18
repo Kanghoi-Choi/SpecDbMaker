@@ -115,6 +115,9 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 50 `spec_parser.structure.layout._caption_sentence` | 함수 | 거듭 인용한 번호 제목과 설명 동사가 한 문장을 이룰 때 본문을 구분한다. | [50-_caption_sentence/design.md](50-_caption_sentence/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 51 `spec_parser.structure.layout._event_list` | 함수 | 동일 들여쓰기의 사건 목록에서 긴 C 항목을 부록 제목과 구별한다. | [51-_event_list/design.md](51-_event_list/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 52 `spec_parser.structure.layout._wrapped_reference` | 함수 | 윗줄에서 시작한 표·그림 참조를 독립된 번호 제목과 구분한다. | [52-_wrapped_reference/design.md](52-_wrapped_reference/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 53 `spec_parser.structure.layout._procedure_mark` | 함수 | 번호와 점 뒤에서 첫 단어가 시작하는 목록 들여쓰기를 대조한다. | [53-_procedure_mark/design.md](53-_procedure_mark/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 54 `spec_parser.structure.layout._procedure_span` | 함수 | 절차 설명과 항목이 원문에서 연속하고 다른 영역과 분리되는지 확인한다. | [54-_procedure_span/design.md](54-_procedure_span/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 55 `spec_parser.structure.layout._procedure_item` | 함수 | 번호를 붙인 절차와 서명 목록의 항목을 절 제목과 구별한다. | [55-_procedure_item/design.md](55-_procedure_item/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

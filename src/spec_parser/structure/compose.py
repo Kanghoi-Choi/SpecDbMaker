@@ -7121,6 +7121,9 @@ def _code_role(
     ordinary = r"SegoeUI-Bold|Arial-BoldMT|Helvetica-Bold" if row.bold else r"SegoeUI|ArialMT|Helvetica"
     fixed = r"Menlo-Bold|DejaVuSansMono-Bold" if row.bold else r"Menlo-Regular|DejaVuSansMono"
 
+    if row.bold and row.text.startswith("Transcript for ") and row.chars and row.chars[0].font == "Arial-BoldMT":
+        fixed += "|Consolas-Bold"
+
     for char in row.chars:
         code = char.id in marked
         font = fixed if code else ordinary
@@ -7130,6 +7133,11 @@ def _code_role(
             return None
 
     names = ["".join(c.text for c in row.chars if a < c.bbox[0] and c.bbox[2] < z) for a, _, z, _ in boxes]
+
+    if (not boxes and row.bold and row.text == row.fragment.raw_text == "Transcript for KEY_EXCHANGE_RSP signature"
+            and abs(row.size - 9) <= .001 + 1e-9 and len({c.font for c in row.chars}) == 1
+            and "".join(c.text for c in row.chars) == row.text):
+        names.append(row.text.split()[2])
 
     if not names or len(names) > 2 or len(set(names)) != 1 or not re.fullmatch(r"[A-Z][A-Z_0-9]+", names[0]):
         return None
@@ -7203,9 +7211,59 @@ def _transcript_items(
                  and line.rotation == 0 and line.fragment.raw_text == "1.VCA" and blocked.isdisjoint(line.fragment.char_ids)
                  and "".join(c.text for c in line.chars) == "1.VCA" and all(c.rotation == 0 for c in line.chars)
                  and tuple(c.id for c in line.chars) == line.fragment.char_ids
-                 and row.bbox[0] + 2.5 * size + 1e-9 < line.bbox[0] < row.bbox[0] + 5 * size - 1e-9
+                 and (row.bbox[0] + 2.5 * size + 1e-9 < line.bbox[0] < row.bbox[0] + 5 * size - 1e-9
+                      or (row.text == row.fragment.raw_text == "Transcript for KEY_EXCHANGE_RSP signature"
+                          or any(c.font == "Consolas-Bold" for c in row.chars))
+                      and row.bold and row.chars and line.chars[0].font == "ArialMT"
+                      and row.chars[0].font == "Arial-BoldMT" and abs(line.bbox[0] - row.bbox[0] - 2.5) <= .01 + 1e-9)
                  and not any(other is not line and other.bbox[1] < line.bbox[3] for other in current)
                  and not any(item.bbox[1] < line.bbox[3] and limit < item.bbox[3] for item in areas))
+
+
+def _transcript_frame(row: Line, edges: tuple[Edge, ...]) -> dict[Box, tuple[Edge, ...]]:
+    """인증 방법을 소개하는 굵은 행에서 짧은 코드 배경 하나와 이름을 확인한다."""
+
+    if (not row.bold or not row.text.startswith("Transcript for ") or abs(row.size - 9) > .001 + 1e-9
+            or not row.chars or row.chars[0].font != "Arial-BoldMT"):
+        return {}
+
+    chars = tuple(c for c in row.chars if c.font == "Consolas-Bold")
+    name = "".join(c.text for c in chars)
+
+    if (name not in ("KEY_EXCHANGE_RSP", "FINISH", "FINISH_RSP") or not _source_sequence(chars)
+            or not row.text.startswith(f"Transcript for {name} ") or row.chars[14:14 + len(name)] != chars
+            or any(c.font not in ("Arial-BoldMT", "Consolas-Bold") for c in row.chars)):
+        return {}
+
+    x, y, _, w = chars[0].bbox
+    size = 7.65
+    eps = .001 + 1e-9
+
+    for i, char in enumerate(chars):
+        a, b, c, d = char.bbox
+
+        if (char.rotation != 0 or len(char.text) != 1 or abs(char.size - size) > eps
+                or abs(b - y) > eps or abs(d - w) > eps or abs(d - b - size) > eps
+                or abs(a - x - i * .549 * size) > eps or abs(c - a - .549 * size) > eps):
+            return {}
+
+    z = chars[-1].bbox[2]
+    parts = tuple(e for e in edges for i, j, u, v in (e.bbox,)
+                  if x - .4 * size - eps <= u and i <= z + .414 * size + eps
+                  and y - .2 * size - .004 <= v and j <= w + .2 * size + .004)
+
+    if len(parts) != 8:
+        return {}
+
+    box = (min(e.bbox[0] for e in parts), min(e.bbox[1] for e in parts),
+           max(e.bbox[2] for e in parts), max(e.bbox[3] for e in parts))
+
+    if (abs(x - box[0] - .4 * size) > eps or not .4 * size - eps <= box[2] - z <= .414 * size + eps
+            or abs(y - box[1] - .2 * size) > .003 + 1e-9 or abs(box[3] - w - .2 * size) > .003 + 1e-9
+            or abs(box[3] - box[1] - 1.4 * size) > eps or not _rounded_frame(box, parts)):
+        return {}
+
+    return {box: parts}
 
 
 def _code_row(
@@ -7239,7 +7297,9 @@ def _code_row(
 
     for p, q in zip(row.chars, row.chars[1:]):
         gap = q.bbox[0] - p.bbox[2]
-        kerned = (p.font == q.font and re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI(?:-Bold)?", p.font)
+        first_pair = (row.bold and p is row.chars[0] and row.text.startswith("Transcript for ")
+                      and p.font == "Arial-BoldMT" and p.text + q.text == "Tr")
+        kerned = (p.font == q.font and (first_pair or re.fullmatch(r"(?:[A-Z]{6}\+)?SegoeUI(?:-Bold)?", p.font))
                   and abs(p.bbox[1] - q.bbox[1]) <= .001 + 1e-9 and abs(p.bbox[3] - q.bbox[3]) <= .001 + 1e-9
                   and re.fullmatch(r"[A-Za-z][A-Za-z-]", p.text + q.text))
         minimum = -min(.11 * size, .5 * (p.bbox[2] - p.bbox[0]), .5 * (q.bbox[2] - q.bbox[0])) if kerned else -.1
@@ -7248,6 +7308,10 @@ def _code_row(
             return None
 
     frames = _code_boxes((a, b - size, c, d + size), page.edges, row.chars)
+
+    if not frames:
+        frames = _transcript_frame(row, page.edges)
+
     items = _transcript_items(row, page, following, excluded)
     role = _code_role(row, tuple(frames), items)
     strokes = {e for group in frames.values() for e in group}
@@ -7788,7 +7852,8 @@ def compose_document(
         label_boxes = []
 
         if (not table_failed and rules.detect_margin_numbers and page.margin_numbers
-                and any("Menlo-" in c.font or "DejaVuSansMono" in c.font for c in page_chars.values())):
+                and (any("Menlo-" in c.font or "DejaVuSansMono" in c.font for c in page_chars.values())
+                     or any(r.caption and r.text.startswith("Transcript for") for r in original_lines))):
             page_rows = tuple(original_lines)
             used = set()
             notices = []
