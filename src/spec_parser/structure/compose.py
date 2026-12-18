@@ -614,6 +614,61 @@ def _hex_spacing(chars: tuple[Char, ...]) -> tuple[bool, set[str]]:
     return tab, spaces
 
 
+def _inline_literal(chars: tuple[Char, ...], text: str, start: int, stop: int) -> bool:
+    """기호가 바로 붙거나 구두점까지 고정폭인 본문 값을 구분한다."""
+
+    if not 0 < start < stop < len(chars) or len(text) != len(chars) or text[start - 1] != " ":
+        return False
+
+    ordinary = "".join(" " if re.search(r"courier|mono|consolas", c.font, re.I) else c.text for c in chars)
+    before, after = ordinary[:start], ordinary[stop:]
+    word = text[start:stop]
+
+    if len(re.findall(r"\b[A-Za-z]{2,}\b", before)) < 3:
+        return False
+
+    if re.fullmatch(r"0[xX][0-9a-fA-F]{8}_[0-9a-fA-F]{8}", word):
+        return (re.search(r"\b[a-z]+ $", before) is not None and after == text[stop:]
+                and re.match(r"\.(?: +[A-Z][a-z]+\b| *$)", after) is not None)
+
+    if len(re.findall(r"\b[A-Za-z]{2,}\b", after)) < 2:
+        return False
+
+    if re.fullmatch(r"[A-Z][A-Z0-9_]+[,.]", word):
+        if not re.search(r"\b[a-z]+ $", before) and chars[start - 1].id not in _enum_spaces(chars):
+            return False
+
+        return (re.match(r" [A-Za-z]{2,}\b", text[stop:]) is not None
+                and (word.endswith(",") or text[stop + 1].isupper()))
+
+    return (re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]+", word) is not None
+            and re.search(r"\b[A-Za-z]+ $", before) is not None
+            and re.match(r"(?:=(?:True|False)|\+[0-9]{1,4}) [a-z]{2,}\b", after) is not None)
+
+
+def _enum_spaces(chars: tuple[Char, ...]) -> set[str]:
+    """같은 고정폭 글꼴의 열거값과 접속사 양옆에 인쇄된 공백을 찾는다."""
+
+    if not any(c.text == "," and re.search(r"courier|mono|consolas", c.font, re.I) for c in chars):
+        return set()
+
+    raw = "".join(c.text for c in chars)
+    value = r"[A-Z][A-Z0-9_]+"
+    allowed = set()
+
+    for match in re.finditer(rf"(?<= )(?:{value}, )+{value} (?:and|or) {value}\. (?=[A-Z][a-z])", raw):
+        group = chars[match.start():match.end()]
+        font = group[0].font
+
+        if (not re.search(r"courier|mono|consolas", font, re.I) or any(c.font != font for c in group)
+                or re.search(r"courier|mono|consolas", chars[match.end()].font, re.I)):
+            continue
+
+        allowed.update(c.id for c in group if c.text == " ")
+
+    return allowed
+
+
 def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
     """문자 번호와 실제 공백·구두점이 고정폭 단어의 가로 순서를 뒷받침하는지 확인한다."""
 
@@ -660,7 +715,7 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
             start = index
 
         if start is not None and (index == len(chars) - 1 or not fixed[index + 1]):
-            if not _fixed_token(text, start, index + 1):
+            if not _fixed_token(text, start, index + 1) and not _inline_literal(chars, text, start, index + 1):
                 return False
 
             start = None
@@ -693,6 +748,9 @@ def _identifier_spacing(chars: tuple[Char, ...]) -> bool:
         font = a.font
 
         if re.search(r"courier|mono|consolas", font, re.IGNORECASE):
+            if a.id not in spaces:
+                spaces.update(_enum_spaces(chars))
+
             if a.id not in spaces or gap > .5 * min(a.size, b.size) + eps:
                 return False
 

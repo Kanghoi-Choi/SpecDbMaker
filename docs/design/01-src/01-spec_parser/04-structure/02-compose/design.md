@@ -231,6 +231,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 167 `spec_parser.structure.compose._reclaim_grid` | 함수 | 그룹 이름과 생략 위치를 기준으로 단위 열을 구분한다. | [167-_reclaim_grid/design.md](167-_reclaim_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 168 `spec_parser.structure.compose._reclaim_links` | 함수 | 세 핸들에서 네 그룹으로 향하는 열두 연결선과 화살촉을 확인한다. | [168-_reclaim_links/design.md](168-_reclaim_links/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 169 `spec_parser.structure.compose._placement_diagram` | 함수 | 단위 위치와 핸들의 연결선을 대조해 데이터 배치도 전체 범위를 정한다. | [169-_placement_diagram/design.md](169-_placement_diagram/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 170 `spec_parser.structure.compose._inline_literal` | 함수 | 본문 중간의 고정폭 이름에 바로 붙은 기호와 구두점이 포함된 열거값, 두 묶음의 16진수를 구분한다. | [170-_inline_literal/design.md](170-_inline_literal/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 171 `spec_parser.structure.compose._enum_spaces` | 함수 | 고정폭 열거값과 접속사, 문장 끝에 붙은 실제 구분 공백의 ID를 모은다. | [171-_enum_spaces/design.md](171-_enum_spaces/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
