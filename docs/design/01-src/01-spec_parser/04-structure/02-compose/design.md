@@ -204,6 +204,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 140 `spec_parser.structure.compose._component_edges` | 함수 | 구성도에 분포하는 모서리 획과 세로 연결선을 확인한다. | [140-_component_edges/design.md](140-_component_edges/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 141 `spec_parser.structure.compose._device_labels` | 함수 | NVMe 관리 장치 그림의 캡션과 계층·장치·슬롯·서비스 관계를 대조한다. | [141-_device_labels/design.md](141-_device_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 142 `spec_parser.structure.compose._device_diagram` | 함수 | 계층도와 장치 구성도에서 전체 원문 글자와 외곽선을 포함한 그림 좌표를 구한다. | [142-_device_diagram/design.md](142-_device_diagram/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 143 `spec_parser.structure.compose._port_heads` | 함수 | 포트 이름의 가로 위치와 바로 아래 위쪽 화살촉의 대응을 확인한다. | [143-_port_heads/design.md](143-_port_heads/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 144 `spec_parser.structure.compose._port_labels` | 함수 | 포트 구성도의 캡션, 컨트롤러 수와 네임스페이스 식별 정보를 대조한다. | [144-_port_labels/design.md](144-_port_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 145 `spec_parser.structure.compose._port_diagram` | 함수 | 포트 구성도에서 위쪽 이름과 도메인의 통신 경계 범례까지 포함한 영역을 구한다. | [145-_port_diagram/design.md](145-_port_diagram/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 146 `spec_parser.structure.compose._drawing_label` | 함수 | 확인된 구성도 안에서 굵은 장치명과 기능 이름을 별도 표제와 구별한다. | [146-_drawing_label/design.md](146-_drawing_label/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

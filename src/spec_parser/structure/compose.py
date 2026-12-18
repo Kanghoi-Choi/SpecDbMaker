@@ -3462,6 +3462,136 @@ def _device_diagram(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[
     return _drawing_extent(box, group, chars, edges, 1.5)
 
 
+def _port_heads(box: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> tuple[str, ...]:
+    """바깥쪽 포트 이름과 바로 아래의 위쪽 화살촉을 일대일로 맞춘다."""
+
+    x, y, z, _ = box
+    top = tuple(c for c in chars if (c.bbox[1] + c.bbox[3]) / 2 < y)
+
+    if not top or any(len(c.text) != 1 for c in top):
+        return ()
+
+    text = "".join(c.text for c in top)
+    names = list(re.finditer(r"(?:PCIe )?Port(?: [a-z])?", text))
+
+    if not names or re.sub(r"(?:PCIe )?Port(?: [a-z])?", "", text) not in ("", "NVM "):
+        return ()
+
+    slants = [e.bbox for e in edges if e.orientation == "other" for a, b, c, d in (e.bbox,)
+              if x <= a < c <= z and y <= b <= y + 3 and 3 < d - b <= 10 and .4 <= (c - a) / (d - b) <= .6]
+    points = sorted({c for a, b, c, d in slants
+                     if any(abs(c - p) < .1 and abs(b - q) < .1 and abs(d - s) < .1 and abs(c - a - r + p) < .1
+                            for p, q, r, s in slants)})
+
+    if len(names) != len(points):
+        return ()
+
+    labels = sorted((top[m.start()].bbox[0], top[m.end() - 1].bbox[2], m[0]) for m in names)
+
+    if any(not a < middle < b for (a, b, _), middle in zip(labels, points)):
+        return ()
+
+    return tuple(label for _, _, label in labels)
+
+
+def _port_labels(title: str, ports: tuple[str, ...], chars: tuple[Char, ...]) -> bool:
+    """포트와 컨트롤러, 네임스페이스의 식별 정보가 구성도 유형에 맞는지 확인한다."""
+
+    caption = re.fullmatch(r"Figure [0-9]+: (.+)", " ".join(title.split()))
+    text = "".join(c.text for c in chars)
+    ids = re.findall(r"NSID ([1-9][0-9]*)", text)
+    controllers = len(re.findall(r"(?:NVMe|NVM Express) Controller", text))
+
+    if not caption or not ports or controllers < 1 or not {"1", "2"} <= set(ids) or "NSANSB" not in text:
+        return False
+
+    name = caption[1]
+
+    if name == "NVM Express Controller with Two Namespaces":
+        return controllers == 1 and ids == ["1", "2"] and ports == ("PCIe Port",) and "PCI Function" in text
+
+    if name in ("NVM Subsystem with Two Controllers and One Port", "NVM Subsystem with Two Controllers and Two Ports"):
+        expected = ("PCIe Port",) if name.endswith("One Port") else ("PCIe Port x", "PCIe Port y")
+
+        return (ports == expected and controllers == 2 and text.count("PCI Function") == 2
+                and len(ids) == 4 and len(set(ids)) == 3 and "NSC" in text)
+
+    if name == "PCI Express Device Supporting Single Root I/O Virtualization (SR-IOV)":
+        return (ports == ("PCIe Port",) and controllers > 1 and text.count("Physical Function") == 1
+                and text.count("Virtual Function") == controllers - 1 and len(ids) >= controllers)
+
+    labels = "".join(text.split())
+
+    if re.fullmatch(r"Example [1-9][0-9]* Domain Structure", name):
+        return (len(ports) == controllers >= 2 and all(re.fullmatch(r"Port [a-z]", p) for p in ports)
+                and len(set(ports)) == controllers and labels.count("Communicationboundary") >= 2
+                and len(set(re.findall(r"Domain([1-9][0-9]*)", labels))) >= 2)
+
+    return (name == "Multiple Namespace groups" and "NVMSubsystem" in labels
+            and "MediaAccessBoundary" in labels and labels.count("ANAGroup") == controllers
+            and len(ports) == len(set(ports)) == controllers >= 2)
+
+
+def _port_diagram(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> Box | None:
+    """위쪽 포트와 컨트롤러, 네임스페이스 및 선택적 통신 경계 범례를 모은다."""
+
+    x, y, z, w = box
+    domain = " ".join(title.split()).endswith("Domain Structure")
+    body = []
+    legend = []
+
+    for char in sorted(chars, key=lambda c: (len(c.id), c.id)):
+        a, b = (char.bbox[0] + char.bbox[2]) / 2, (char.bbox[1] + char.bbox[3]) / 2
+
+        if x <= a <= z and y - 14 <= b <= w:
+            body.append(char)
+        elif domain and x - 4 <= a <= z + 4 and y <= b <= w and char.text.strip():
+            body.append(char)
+        elif domain and x <= a <= z and w < b <= w + 22:
+            legend.append(char)
+
+    label = "".join(c.text for c in legend)
+
+    if domain and ("Fabric" in "".join(c.text for c in body) or "Dashed Line" in label or label.startswith("Key:")):
+        if not re.fullmatch(r"Key: (?:- ){2,}\(Dashed Line\) [–-] Communication Boundary", label):
+            return None
+
+        body.extend(legend)
+
+    group = tuple(body)
+
+    if (not _source_sequence(group) or any(c.rotation != 0 for c in group)
+            or not _port_labels(title, _port_heads(box, group, edges), group)
+            or not _component_edges(box, edges)):
+        return None
+
+    return _drawing_extent(box, group, chars, edges, 4 if domain else 1.5)
+
+
+def _drawing_label(title: str, lines: tuple[Line, ...]) -> bool:
+    """다른 표제와 연결되지 않은 내부 장치명 또는 기능 이름을 구별한다."""
+
+    title = " ".join(title.split())
+    label = " ".join(word for line in lines for word in line.text.split())
+
+    if not label:
+        return False
+
+    if "Expansion Connectors" in title:
+        return all(word in ("Carrier", "M.2", "NVMe", "Storage", "Device") for word in label.split())
+
+    if "Single Root I/O Virtualization (SR-IOV)" in title:
+        pattern = r"Physical Function [0-9]+|Virtual Function \([0-9]+,[0-9]+\)"
+    elif "Domain Structure" in title:
+        pattern = r"PCI Function [0-9]+|Fabric"
+    elif "NVM Express Controller" in title or "NVM Subsystem with Two Controllers" in title:
+        pattern = r"PCI Function [0-9]+"
+    else:
+        return False
+
+    return re.fullmatch(rf"(?:{pattern})(?: (?:{pattern}))*", label) is not None
+
+
 def _scale_frame(box: Box, edges: tuple[Edge, ...]) -> Box:
     """두 줄 눈금 그림에서 격자 경계 밖에 있는 오른쪽 테두리의 바깥 변을 복원한다."""
 
@@ -6800,18 +6930,17 @@ def compose_document(
                     area = _device_diagram(region["bbox"], title, native, page.edges)
 
                 if area is None:
+                    area = _port_diagram(region["bbox"], title, native, page.edges)
+
+                if area is None:
                     continue
 
-                # 확장 장치 안에 있는 굵은 장치명을 별도 캡션과 구별한다.
-                labels = set()
-
-                if "Expansion Connectors" in title:
-                    labels = {i for i, other in enumerate(captions) if other["key"] is None and not other["eligible"]
-                              and x <= other["bbox"][0] and other["bbox"][2] <= z
-                              and y <= other["bbox"][1] and other["bbox"][3] <= w
-                              and all(word in ("Carrier", "M.2", "NVMe", "Storage", "Device")
-                                      for line in other["lines"] for word in line.text.split())
-                              and all(ch.id in page_chars for line in other["lines"] for ch in line.chars)}
+                # 도해의 기능 이름은 다른 캡션으로 소비하지 않는다.
+                labels = {i for i, other in enumerate(captions) if other["key"] is None and not other["eligible"]
+                          and x <= other["bbox"][0] and other["bbox"][2] <= z
+                          and y <= other["bbox"][1] and other["bbox"][3] <= w
+                          and all(ch.id in page_chars for line in other["lines"] for ch in line.chars)
+                          and _drawing_label(title, tuple(other["lines"]))}
 
                 obstacles = tuple(other["bbox"] for other in regions if other is not region)
                 obstacles += tuple(other["bbox"] for i, other in enumerate(captions) if other is not caption and i not in labels)
