@@ -106,6 +106,97 @@ def _prose_row(
     return chars if _prose_gaps(chars) else ()
 
 
+def _title_wrap(
+    upper: tuple[Char, ...], lower: tuple[Char, ...], page: Page,
+) -> bool:
+    """줄 끝과 다음 줄 첫 글자가 같은 본문의 연속 구간인지 확인한다."""
+
+    if not upper or not lower or upper[-1].text != " " or lower[0].text.isspace():
+        return False
+
+    match = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", upper[-1].id)
+
+    if not match or lower[0].id != f"p{page.number}:c{int(match[1]) + 1}":
+        return False
+
+    x, z = upper[0].bbox[0], upper[-1].bbox[2]
+    a, c = lower[0].bbox[0], lower[-1].bbox[2]
+    above = min(g.bbox[1] for g in upper)
+    below = min(g.bbox[1] for g in lower)
+    scale = median(g.size for g in upper + lower)
+
+    if (abs(a - x) > .5 or z - x < .6 * page.width or z < .8 * page.width or c - a < .1 * page.width
+            or not scale <= below - above <= 1.45 * scale
+            or abs(upper[0].matrix[5] - lower[0].matrix[5] - (below - above)) > .5):
+        return False
+
+    if any(e.orientation == "h" and e.bbox[0] < max(z, c) and min(x, a) < e.bbox[2]
+           and above < e.bbox[1] < below for e in page.edges):
+        return False
+
+    bottom = max(g.bbox[3] for g in upper)
+
+    if any(b < below and bottom < d and a < max(z, c) and min(x, a) < r
+           for obj in (*page.images, *page.tables) for a, b, r, d in (obj.bbox,)):
+        return False
+
+    ordinary = [g for g in upper + lower if g.text.isalpha() and not re.search(r"courier|mono|consolas", g.font, re.I)]
+
+    return bool(ordinary) and all(g.font == ordinary[0].font and abs(g.size - ordinary[0].size) <= .5 for g in ordinary)
+
+
+def _wrapped_title(
+    line: Line, row: tuple[Char, ...], page: Page, lines: tuple[Line, ...], protected_ids: set[str],
+) -> bool:
+    """양쪽 행에 걸친 문장에서 고정폭 이름의 앞뒤 말을 확인한다."""
+
+    if not line.chars or not row:
+        return False
+
+    length = len(line.chars)
+    leading = row[:length] == line.chars
+
+    if leading:
+        if len(row) <= length or row[length].text != " ":
+            return False
+
+        edge = row[0]
+    else:
+        if (len(row) <= length + 1 or row[-length - 1:-1] != line.chars or row[-1].text != " "
+                or row[-length - 2].text != " "):
+            return False
+
+        edge = row[-1]
+
+    match = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", edge.id)
+
+    if not match:
+        return False
+
+    target = int(match[1]) + (-1 if leading else 1)
+    key = f"p{page.number}:c{target}"
+    adjacent = [part for part in lines if any(c.id == key for c in part.chars)]
+
+    if len(adjacent) != 1 or adjacent[0].id in protected_ids:
+        return False
+
+    other = _prose_row(adjacent[0], page, lines, protected_ids)
+    upper, lower = (other, row) if leading else (row, other)
+
+    if not _title_wrap(upper, lower, page):
+        return False
+
+    before = upper if leading else upper[:-length - 1]
+    after = lower[length + 1:] if leading else lower
+    prefix = "".join(" " if re.search(r"courier|mono|consolas", c.font, re.I) else c.text for c in before)
+    suffix = "".join(" " if re.search(r"courier|mono|consolas", c.font, re.I) else c.text for c in after)
+
+    return (len(re.findall(r"[A-Za-z]{2,}", prefix)) >= 3 and len(re.findall(r"[A-Za-z]{2,}", suffix)) >= 2
+            and re.search(r"\b[A-Za-z]+(?:['’]s)? $", prefix) is not None
+            and re.match(r"[a-z]{2,}\b", suffix) is not None
+            and before[-1].font == after[0].font != line.chars[0].font)
+
+
 def _prose_title(
     line: Line, page: Page, lines: tuple[Line, ...], protected_ids: set[str],
 ) -> bool:
@@ -127,8 +218,8 @@ def _prose_title(
     if chars[start:end] != line.chars or text[start:end] != line.text:
         return False
 
-    if start == 0 or end == len(chars):
-        return False
+    if start == 0 or not text[end:].strip():
+        return _wrapped_title(line, chars, page, lines, protected_ids)
 
     fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.I)) for c in chars]
     prose = "".join(" " if mono else c.text for c, mono in zip(chars, fixed))

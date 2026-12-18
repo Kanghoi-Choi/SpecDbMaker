@@ -76,6 +76,8 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 15 `spec_parser.structure.layout._prose_gaps` | 함수 | 본문 한 행에서 문자 간격과 양쪽 맞춤 공백을 확인한다. | [15-_prose_gaps/design.md](15-_prose_gaps/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 16 `spec_parser.structure.layout._prose_row` | 함수 | 인쇄 기준선과 연속한 원문 번호로 본문 한 행의 문자를 구한다. | [16-_prose_row/design.md](16-_prose_row/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 17 `spec_parser.structure.layout._prose_title` | 함수 | 식별자가 여럿이거나 양쪽 맞춤인 본문 중간에서 제목과 같은 이름을 구별한다. | [17-_prose_title/design.md](17-_prose_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 18 `spec_parser.structure.layout._title_wrap` | 함수 | 앞 행이 오른쪽 여백까지 차고 다음 행이 같은 왼쪽 여백에서 이어지는지 확인한다. | [18-_title_wrap/design.md](18-_title_wrap/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 19 `spec_parser.structure.layout._wrapped_title` | 함수 | 행 끝과 다음 행 처음에 걸친 본문에서 제목과 같은 식별자를 구분한다. | [19-_wrapped_title/design.md](19-_wrapped_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
