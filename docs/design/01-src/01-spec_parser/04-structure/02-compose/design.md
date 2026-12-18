@@ -192,6 +192,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 128 `spec_parser.structure.compose._inset_rows` | 함수 | 각 칸이 이중선으로 닫힌 3행 또는 4행의 안쪽 윤곽을 찾는다. | [128-_inset_rows/design.md](128-_inset_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 129 `spec_parser.structure.compose._atom_fields` | 함수 | Short Atom과 Medium Atom의 필드별 폭과 원문 기호를 확인한다. | [129-_atom_fields/design.md](129-_atom_fields/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 130 `spec_parser.structure.compose._atom_grid` | 함수 | 비트 행의 열과 각 필드의 병합 범위를 대조해 Atom 표의 칸 경계를 복원한다. | [130-_atom_grid/design.md](130-_atom_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 131 `spec_parser.structure.compose._framed_end` | 함수 | 지정한 범위에서 모든 행을 잇는 이중 세로선과 가로선의 접점을 확인한다. | [131-_framed_end/design.md](131-_framed_end/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 132 `spec_parser.structure.compose._field_parts` | 함수 | 상위 바이트 범위·설명 도입부와 내부 표, 끝 공백의 원문 순서를 확인한다. | [132-_field_parts/design.md](132-_field_parts/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 133 `spec_parser.structure.compose._range_labels` | 함수 | 바이트 범위와 안쪽 표의 모든 비트 번호 및 설명을 대조한다. | [133-_range_labels/design.md](133-_range_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 134 `spec_parser.structure.compose._bit_column` | 함수 | 별도 후보에 비트 번호만 남은 중첩 표에서 오른쪽 설명 열을 복원한다. | [134-_bit_column/design.md](134-_bit_column/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -20,7 +20,7 @@
 - [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md)의 쪽에서의 좌표와 영역 크기 계약을 따른다.
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 문자의 번호·영역·방향·크기와 글꼴 계약을 따른다.
 - [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md)의 선의 방향과 범위 계약을 따른다.
-- [../14-_source_sequence/design.md](../14-_source_sequence/design.md)의 같은 쪽 연속 문자 번호 확인 계약을 따른다.
+- [../132-_field_parts/design.md](../132-_field_parts/design.md)의 상위 행과 내부 표의 문자 분리 계약을 따른다.
 - [../89-_byte_cells/design.md](../89-_byte_cells/design.md)의 값 표의 머리행·경계·본문·문자 순서 확인 계약을 따른다.
 
 ## 사용 조건과 보장
@@ -75,14 +75,14 @@ def _word_labels(
 | [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md) | 쪽에서의 좌표와 영역 크기 | 계약·선언 | 구현 착수 전 |
 | [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md) | 문자의 번호·영역·방향·크기와 글꼴 | 계약·선언 | 구현 착수 전 |
 | [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md) | 선의 방향과 범위 | 계약·선언 | 구현 착수 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 같은 쪽 연속 문자 번호 확인 | 계약·선언 | 구현 착수 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
+| [../132-_field_parts/design.md](../132-_field_parts/design.md) | 상위 행과 내부 표의 문자 분리 | 계약·선언 | 구현 착수 전 |
+| [../132-_field_parts/design.md](../132-_field_parts/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 | [../89-_byte_cells/design.md](../89-_byte_cells/design.md) | 값 표의 머리행·경계·본문·문자 순서 확인 | 계약·선언 | 구현 착수 전 |
 | [../89-_byte_cells/design.md](../89-_byte_cells/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
-1. 외부 행은 두 칸, 안쪽 표는 5행 2열이어야 한다. 문자 중심으로 첫 열의 범위, 설명 위의 필드 이름, 안쪽 표와 끝 공백을 구분한다. 안쪽 표 왼쪽 아래 모서리에서 왼쪽과 위로 각각 0.5포인트 이내에 중심이 있는 크기 1포인트 이하 수평 공백 하나를 허용한다. 공백은 상위 칸에 둔다.
+1. [../132-_field_parts/design.md](../132-_field_parts/design.md)로 상위 행의 바이트 범위, 도입부, 내부 표 문자를 구한다. 순서가 맞지 않거나 안쪽 표가 5행 2열이 아니면 보류한다. 작은 끝 공백은 상위 칸에 둔다.
 2. 첫 열은 앞쪽이 하나 큰 두 바이트의 역순 범위다. 각각 앞 0이 없는 1~5자리의 십진수로 작은 쪽은 0을 허용한다. 설명 이름은 Nominal Rotational Speed (NRS)와 쌍점이다. 둘 다 수평이며 공백과 안쪽 표까지 읽은 원문 번호가 연속이어야 한다.
 3. Value와 Description 아래에 0000h, 0001h, FFFFh, All other values의 네 행이 이 순서대로 있고 각각에 설명이 있어야 한다. 행별 모양·네 변과 실제 글자도 대조한다.
 

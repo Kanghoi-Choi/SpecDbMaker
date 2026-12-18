@@ -4373,15 +4373,16 @@ def _byte_offset(cell: Box, cells: tuple[Box, ...], chars: tuple[Char, ...]) -> 
             and _source_sequence(group))
 
 
-def _right_frame(rows: tuple[tuple[Box, ...], ...], edges: tuple[Edge, ...], inner: bool) -> float | None:
-    """오른쪽 끝에서 모든 행을 따라 같은 위치에 이어지는 두 줄 테두리의 중심을 찾는다."""
+def _framed_end(
+    rows: tuple[tuple[Box, ...], ...], edges: tuple[Edge, ...], low: float, high: float,
+) -> float | None:
+    """지정한 구간 안에서 모든 행의 위아래 획을 잇는 오른쪽 겹선의 중심을 구한다."""
 
     if len(rows) < 3 or any(len(row) != 2 for row in rows):
         return None
 
     eps = 1e-9
     target = rows[0][-1][2]
-    low, high = (target - 2.5, target - 1) if inner else (target + 3, target + 5)
     sides = []
 
     for _, (x, y, z, w) in rows:
@@ -4414,13 +4415,25 @@ def _right_frame(rows: tuple[tuple[Box, ...], ...], edges: tuple[Edge, ...], inn
     return (a + b) / 2
 
 
-def _word_labels(
-    pair: tuple[Box, ...], rows: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
-) -> bool:
-    """두 바이트 필드에서 예외 값 셋과 나머지 값 전체를 설명하는 내부 표를 확인한다."""
+def _right_frame(rows: tuple[tuple[Box, ...], ...], edges: tuple[Edge, ...], inner: bool) -> float | None:
+    """오른쪽 끝에서 모든 행을 따라 같은 위치에 이어지는 두 줄 테두리의 중심을 찾는다."""
 
-    if len(pair) != 2 or len(rows) != 5 or any(len(row) != 2 for row in rows):
-        return False
+    if len(rows) < 3 or any(len(row) != 2 for row in rows):
+        return None
+
+    target = rows[0][-1][2]
+    low, high = (target - 2.5, target - 1) if inner else (target + 3, target + 5)
+
+    return _framed_end(rows, edges, low, high)
+
+
+def _field_parts(
+    pair: tuple[Box, ...], rows: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...],
+) -> tuple[str, str, tuple[Char, ...]] | None:
+    """바이트 범위, 설명의 도입부와 내부 표 문자를 분리하고 끝 공백까지 소속을 확인한다."""
+
+    if len(pair) != 2 or not rows or any(len(row) != 2 for row in rows):
+        return None
 
     left, outer = pair
     first, last = rows[0][0], rows[-1][-1]
@@ -4446,17 +4459,33 @@ def _word_labels(
               and 0 < x - a <= .5 and 0 < w - b <= .5):
             trailing.append(c)
         else:
-            return False
+            return None
 
-    span = re.fullmatch(r"([1-9][0-9]{0,4}):(0|[1-9][0-9]{0,4})", "".join(c.text for c in offset).strip())
+    ordered = offset + field + sorted(values, key=lambda c: (len(c.id), c.id)) + trailing
 
-    if (not span or int(span[1]) != int(span[2]) + 1
-            or any(c.rotation != 0 for c in offset + field)
-            or "".join(c.text for c in field).strip() != "Nominal Rotational Speed (NRS):"
-            or not _source_sequence(tuple(offset + field + sorted(values, key=lambda c: (len(c.id), c.id)) + trailing))):
+    if any(c.rotation != 0 for c in offset + field) or not _source_sequence(tuple(ordered)):
+        return None
+
+    return "".join(c.text for c in offset).strip(), "".join(c.text for c in field).strip(), tuple(values)
+
+
+def _word_labels(
+    pair: tuple[Box, ...], rows: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """두 바이트 필드에서 예외 값 셋과 나머지 값 전체를 설명하는 내부 표를 확인한다."""
+
+    parts = _field_parts(pair, rows, chars)
+
+    if len(rows) != 5 or not parts:
         return False
 
-    labels = _byte_cells(rows, tuple(values), edges)
+    offset, field, values = parts
+    span = re.fullmatch(r"([1-9][0-9]{0,4}):(0|[1-9][0-9]{0,4})", offset)
+
+    if not span or int(span[1]) != int(span[2]) + 1 or field != "Nominal Rotational Speed (NRS):":
+        return False
+
+    labels = _byte_cells(rows, values, edges)
 
     return (bool(labels) and labels[0] == ("Value", "Description")
             and tuple(t[0] for t in labels[1:]) == ("0000h", "0001h", "FFFFh", "All other values"))
@@ -4493,6 +4522,95 @@ def _word_margins(
             return False
 
     return True
+
+
+def _range_labels(
+    pair: tuple[Box, ...], rows: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """여러 바이트의 설명 표가 높은 비트부터 0까지 한 번씩 다루는지 확인한다."""
+
+    parts = _field_parts(pair, rows, chars)
+
+    if not parts:
+        return False
+
+    offset, field, values = parts
+    span = re.fullmatch(r"([0-9]{1,5}):([0-9]{1,5})", offset)
+
+    if not span or not re.fullmatch(r"[^:]+:\s*\S.*", field):
+        return False
+
+    count = int(span[1]) - int(span[2]) + 1
+
+    if not 2 <= count <= 8 or not 3 <= len(rows) <= count * 8 + 1:
+        return False
+
+    labels = _byte_cells(rows, values, edges)
+
+    if not labels or labels[0] != ("Bits", "Description"):
+        return False
+
+    expected = count * 8 - 1
+
+    for label, _ in labels[1:]:
+        bits = re.fullmatch(r"([0-9]{1,2})(?::([0-9]{1,2}))?", label)
+
+        if not bits or int(bits[1]) != expected or bits[2] and int(bits[2]) >= expected:
+            return False
+
+        expected = int(bits[2] or bits[1]) - 1
+
+    return expected == -1
+
+
+def _bit_column(
+    box: Box, cells: tuple[Box | None, ...], child: Box, parts: tuple[Box | None, ...],
+    chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> tuple[Box, ...]:
+    """여러 바이트를 설명하는 별도 비트 표에 빠진 오른쪽 열을 원문 선에서 복원한다."""
+
+    if None in cells or None in parts or not 3 <= len(parts) <= 65:
+        return ()
+
+    x, y, z, w = child
+    column = sorted((c for c in parts if c is not None), key=lambda c: c[1])
+
+    if (column[0][1] != y or column[-1][3] != w or any(c[0] != x or c[2] != z or c[3] - c[1] <= 3 for c in column)
+            or any(a[3] != b[1] for a, b in zip(column, column[1:]))):
+        return ()
+
+    outer = tuple(c for c in cells if c is not None)
+    header = tuple(sorted(c for c in outer if c[1] == box[1]))
+    pair = tuple(sorted(c for c in outer if c[3] == w))
+
+    if (len(header) != 2 or len(pair) != 2 or header[0][0] != box[0] or header[1][2] != box[2]
+            or header[0][2] != header[1][0] or header[0][3] != header[1][3] or header[0][3] > pair[0][1]
+            or pair[0][1] != pair[1][1] or [c[::2] for c in pair] != [c[::2] for c in header]
+            or not 4 < x - pair[1][0] < 7 or y - pair[1][1] <= 3 or z - x <= 3 or z >= box[2] - 10):
+        return ()
+
+    # 비트 열의 각 높이에 대응하는 오른쪽 이중선을 원문에서 찾는다.
+    template = tuple((c, (z, c[1], box[2], c[3])) for c in column)
+    end = _framed_end(template, edges, box[2] - 7, box[2] - 3)
+
+    if end is None:
+        return ()
+
+    rows = tuple((c, (z, c[1], end, c[3])) for c in column)
+    area = (x, y, end, w)
+
+    # 머리 칸의 전체 높이를 잇는 배경선은 이어지는 셀 검사에서 확인한다.
+    shading = {line for cell in rows[0] for line in _cell_dividers(cell, edges)}
+
+    if any(a + 1 < edge.bbox[2] and edge.bbox[0] < c - 1 and b + 1 < edge.bbox[3] and edge.bbox[1] < d - 1
+           and edge.bbox not in shading for row in rows for a, b, c, d in row for edge in edges):
+        return ()
+
+    if (not _word_margins(box, header, pair[1], area, chars, edges)
+            or not _range_labels(pair, rows, chars, edges)):
+        return ()
+
+    return tuple(c for row in rows for c in row)
 
 
 def _word_tables(
@@ -5461,6 +5579,40 @@ def compose_document(
             region["cells"] = parts[box]
             regions.append({"bbox": child, "cells": parts[child], "kind": "table", "parent": None,
                             "unknown": False, "uncertain": False, "candidates": region["candidates"]})
+
+        # 바깥 표와 따로 추출된 한 열짜리 표에서 설명 열만 빠진 경우를 대조한다.
+        for nested in regions:
+            if (table_failed or nested["kind"] != "table" or nested["unknown"] or nested["uncertain"]
+                    or not 3 <= len(nested["cells"]) <= 65
+                    or any(c is None or c[::2] != nested["bbox"][::2] for c in nested["cells"])):
+                continue
+
+            x, y, z, w = nested["bbox"]
+            owners = [item for item in regions if item is not nested for a, b, c, d in (item["bbox"],)
+                      if a < x and b < y and z < c and w <= d]
+
+            if len(owners) != 1:
+                continue
+
+            owner = owners[0]
+            box = owner["bbox"]
+
+            if (owner["kind"] != "table" or owner["unknown"] or owner["uncertain"]
+                    or any(len(r["candidates"]) != 1 or r["candidates"][0].get("cells") != r["cells"]
+                           or r["candidates"][0].get("bbox") != r["bbox"] for r in (owner, nested))
+                    or any(max(box[0], a[0]) <= min(box[2], a[2]) and max(box[1], a[1]) <= min(box[3], a[3])
+                           for a in [other["bbox"] for other in regions if other is not owner and other is not nested]
+                           + [image.bbox for image in page.image_boxes] + [caption["bbox"] for caption in captions]
+                           + [s.anchor.bbox for s in section_records if s.anchor.page == page.number]
+                           + [e.bbox for e in page.edges if e.orientation == "other"])):
+                continue
+
+            expanded = _bit_column(box, owner["cells"], nested["bbox"], nested["cells"],
+                                   tuple(page_chars.values()), page.edges)
+
+            if expanded:
+                nested["bbox"] = (x, y, expanded[-1][2], w)
+                nested["cells"] = expanded
 
         # 두 줄 테두리 전체가 있는 격자에서만 내부 열 경계를 대조한다. 후보 원문은 바꾸지 않는다.
         if not table_failed and any(edge.orientation == "other" and .5 <= edge.bbox[2] - edge.bbox[0] <= 1
