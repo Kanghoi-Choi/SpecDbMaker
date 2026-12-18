@@ -5096,17 +5096,29 @@ def _ruled_columns(
     centers = {x: (a + b) / 2 for x, a, b in zip(xs, vertical[::2], vertical[1::2])
                if .5 <= b - a <= 1 and abs(x - (a + b) / 2) <= 5}
 
-    if (len(centers) != len(xs) or not any(abs(centers[x] - x) > 3 for x in xs[1:-1])
+    if (len(centers) != len(xs)
             or any(abs(centers[x] - x) > 3 for x in (xs[0], xs[-1]))
             or not _paired_borders(tuple(centers.values()), tuple(ys), tuple(vertical), edges)):
         return cells
 
+    drift = any(abs(centers[x] - x) > 3 for x in xs[1:-1])
+
     for char in chars:
         a, b, c, d = char.bbox
 
-        if (char.text.strip() and box[1] < (b + d) / 2 < box[3]
-                and any(a <= centers[x] <= c for x in xs[1:-1])):
+        if not char.text.strip() or not box[1] < (b + d) / 2 < box[3]:
+            continue
+
+        if any(a <= centers[x] <= c for x in xs[1:-1]):
             return cells
+
+        if not drift and char.rotation == 0 and char.text.isalpha():
+            mid = (a + c) / 2
+            drift = any(a + 1e-9 < x < c - 1e-9 and not mid - 1e-9 <= x <= mid + 1e-9
+                        and (x - mid) * (centers[x] - mid) < 0 for x in xs[1:-1])
+
+    if not drift:
+        return cells
 
     centers[xs[0]], centers[xs[-1]] = xs[0], xs[-1]
 
