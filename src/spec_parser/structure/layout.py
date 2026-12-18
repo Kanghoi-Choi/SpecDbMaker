@@ -1012,6 +1012,149 @@ def _article_clause(line: Line, page_size: float) -> bool:
                     and "bold" not in c.font.casefold() for c in chars))
 
 
+def _plain_number_line(
+    item: HeadingHint, lines: tuple[Line, ...], page: Page,
+) -> Line | None:
+    """번호 뒤 여백과 별도의 본문 행이 확인되는 보통체 제목 한 줄을 찾는다."""
+    title = " ".join(unicodedata.normalize("NFC", item.title).split())
+    text = f"{item.number} {title}"
+    matches = [line for line in lines if line.text.rstrip(" ") == text]
+
+    if len(matches) != 1 or not item.number or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]+", title):
+        return None
+
+    line = matches[0]
+    chars = line.chars
+    eps = 1e-9
+
+    if (line.bold or line.caption or line.rotation != 0 or "".join(c.text for c in chars) not in (text, text + " ")
+            or len(chars) < len(text) or any(len(c.text) != 1 or c.rotation != 0 or c.font != chars[0].font
+            or abs(c.size - chars[0].size) > .1 + eps or abs(c.matrix[5] - chars[0].matrix[5]) > .1 + eps for c in chars)):
+        return None
+
+    first = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", chars[0].id)
+    gap = chars[len(item.number) + 1].bbox[0] - chars[len(item.number)].bbox[2]
+
+    if (not first or not .4 * line.size - eps <= gap <= .9 * line.size + eps
+            or re.search(r"courier|mono|consolas", chars[0].font, re.I)
+            or any(c.id != f"p{page.number}:c{int(first[1]) + i}" or i and chars[i - 1].bbox[0] >= c.bbox[0]
+                   for i, c in enumerate(chars))):
+        return None
+
+    next_id = f"p{page.number}:c{int(first[1]) + len(chars)}"
+    body = [p for p in lines if p.chars and p.chars[0].id == next_id]
+
+    if len(body) != 1 or body[0].rotation != 0 or body[0].bold or body[0].caption:
+        return None
+
+    lead = re.match(r"[A-Z][a-z]+ [A-Za-z]+ ", body[0].text)
+    initial = body[0].chars[:lead.end()] if lead else ()
+
+    if (not lead or "".join(c.text for c in initial) != lead[0] or abs(body[0].bbox[0] - line.bbox[0]) > .5 + eps
+            or not 1.3 * line.size - eps <= chars[0].matrix[5] - initial[0].matrix[5] <= 1.7 * line.size + eps
+            or any(c.id != f"p{page.number}:c{int(first[1]) + len(chars) + i}" or c.font != chars[0].font
+                   or len(c.text) != 1 or c.rotation != 0 or abs(c.size - chars[0].size) > .1 + eps
+                   or abs(c.matrix[5] - initial[0].matrix[5]) > .1 + eps or i and initial[i - 1].bbox[0] >= c.bbox[0]
+                   for i, c in enumerate(initial))):
+        return None
+
+    if (any(i < c and a < k and j < d and b < m for obj in (*page.tables, *page.images)
+            for a, b, c, d in (obj.bbox,) for i, j, k, m in (line.bbox, body[0].bbox))
+            or any(p is not line and line.bbox[1] < p.bbox[3] and p.bbox[1] < line.bbox[3] and p.text.strip() for p in lines)):
+        return None
+
+    return line
+
+
+def _plain_title_family(
+    item: HeadingHint, source: SourceDocument, page: Page, lines: tuple[Line, ...], hints: list[Hint],
+) -> Line | None:
+    """상위 번호와 같은 단계의 반복 서식이 있는 보통체 번호 제목을 확인한다."""
+
+    if not item.number or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2,}", item.number):
+        return None
+
+    eps = 1e-9
+    number = item.number
+    parent = number.rpartition(".")[0]
+    prefix = parent.rpartition(".")[0] + "."
+    parents = [hint for hint in hints if hint.source == "body" and hint.number == parent]
+    anchor = _plain_number_line(item, lines, page)
+
+    if not anchor or len(parents) != 1:
+        return None
+
+    prior = [p for p in lines if p.id == parents[0].line_id]
+    headings = [o for o in source.outline if o.number == parent]
+
+    if (len(prior) != 1 or not prior[0].bold or prior[0].bbox[3] >= anchor.bbox[1]
+            or abs(prior[0].bbox[0] - anchor.bbox[0]) > .5 + eps or not any(
+                h.line_id == prior[0].id and h.number == parent and h.source == "outline" for h in hints)
+            or len(headings) != 1 or headings[0].page != page.number or headings[0].order >= item.order
+            or " ".join(unicodedata.normalize("NFC", headings[0].title).split()) != parents[0].title):
+        return None
+
+    peers = []
+
+    for candidate in source.outline:
+        if (candidate.page != page.number or not candidate.number or not candidate.number.startswith(prefix)
+                or not re.fullmatch(r"[0-9]+\.[0-9]+", candidate.number[len(prefix):])
+                or sum(o.number == candidate.number for o in source.outline) != 1):
+            continue
+
+        line = _plain_number_line(candidate, lines, page)
+
+        if (line and line.chars[0].font == anchor.chars[0].font and abs(line.size - anchor.size) <= .1 + eps
+                and abs(line.bbox[0] - anchor.bbox[0]) <= .5 + eps and abs(line.chars[len(candidate.number) + 1].bbox[0]
+                - anchor.chars[len(number) + 1].bbox[0]) <= .5 + eps):
+            peers.append((candidate.order, line.bbox[1]))
+
+    ordered = sorted(peers)
+
+    if len(ordered) < 3 or any(a >= c or b >= d for (a, b), (c, d) in zip(ordered, ordered[1:])):
+        return None
+
+    return anchor
+
+
+def _plain_table_title(
+    component: list[tuple[int, str, Hint]], source: SourceDocument, hints: list[Hint],
+    page: Page, lines: tuple[Line, ...],
+) -> set[str]:
+    """단일 북마크의 표 내용과 반복 서식의 보통체 번호 제목을 구별한다."""
+    indices = {i for i, _, _ in component}
+    ids = {key for _, key, _ in component}
+
+    if len(indices) != 1 or len(component) != len(ids) or len(ids) < 2:
+        return set()
+
+    item = source.outline[indices.pop()]
+
+    if (item.page != page.number or sum(o.number == item.number for o in source.outline) != 1
+            or any(hint.source == "body" and hint.number == item.number for hint in hints)):
+        return set()
+
+    anchor = _plain_title_family(item, source, page, lines, hints)
+
+    if not anchor or anchor.id not in ids:
+        return set()
+
+    repeated = [p for p in lines if p.id in ids and p is not anchor]
+
+    if len(repeated) != len(ids) - 1:
+        return set()
+
+    for other in repeated:
+        if other.text.strip() != item.title.strip() or other.bbox[3] >= anchor.bbox[1]:
+            return set()
+
+        if not any(a <= other.bbox[0] and other.bbox[2] <= c and b <= other.bbox[1] and other.bbox[3] <= d
+                   for table in page.tables for a, b, c, d in (table.bbox,)):
+            return set()
+
+    return {anchor.id}
+
+
 def _numbered_titles(
     component: list[tuple[int, str, Hint]], source: SourceDocument, hints: list[Hint], page: Page,
     lines: tuple[Line, ...], heading_pattern: re.Pattern[str], caption_pattern: re.Pattern[str],
@@ -1586,6 +1729,10 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             # 함께 연결된 모든 번호 제목을 확인한 다음 공유되는 셀·본문 단서만 제외한다.
             if len(line_ids) > len(outline_ids):
                 anchors = _numbered_titles(component, source, hints, page, tuple(horizontal), heading_pattern, caption_pattern)
+
+                if not anchors:
+                    anchors = _plain_table_title(component, source, hints, page, tuple(horizontal))
+
                 others = [line for line in horizontal if line.id in line_ids and line.id not in anchors]
 
                 if anchors and all(_embedded_title(other, page, tuple(lines), protected) for other in others):

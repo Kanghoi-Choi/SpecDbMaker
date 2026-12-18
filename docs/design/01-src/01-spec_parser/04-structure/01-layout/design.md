@@ -90,6 +90,9 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 27 `spec_parser.structure.layout._prose_list` | 함수 | 연속한 두 행의 괄호 목록에서 첫 이름과 마지막 이름을 구분한다. | [27-_prose_list/design.md](27-_prose_list/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 28 `spec_parser.structure.layout._name_slot` | 함수 | 문자 중심 위치에서 이웃 행·열로 검증할 수 있는 누락 칸의 격자 좌표를 찾는다. | [28-_name_slot/design.md](28-_name_slot/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 29 `spec_parser.structure.layout._framed_cell_name` | 함수 | 후보 셀이 빠진 표에서 이름 또는 바로 옆의 공백을 네 변과 원문으로 확인한다. | [29-_framed_cell_name/design.md](29-_framed_cell_name/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 30 `spec_parser.structure.layout._plain_number_line` | 함수 | 번호 뒤에 여백이 있고 같은 글꼴의 문장이 아래에서 시작하는 보통체 제목을 찾는다. | [30-_plain_number_line/design.md](30-_plain_number_line/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 31 `spec_parser.structure.layout._plain_title_family` | 함수 | 상위 제목과 같은 깊이의 정렬된 번호 제목 셋 이상을 대조한다. | [31-_plain_title_family/design.md](31-_plain_title_family/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 32 `spec_parser.structure.layout._plain_table_title` | 함수 | 반복된 보통체 번호 제목과 그 위의 표에만 놓인 이름을 구별한다. | [32-_plain_table_title/design.md](32-_plain_table_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
