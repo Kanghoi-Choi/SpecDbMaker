@@ -233,6 +233,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 169 `spec_parser.structure.compose._placement_diagram` | 함수 | 단위 위치와 핸들의 연결선을 대조해 데이터 배치도 전체 범위를 정한다. | [169-_placement_diagram/design.md](169-_placement_diagram/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 170 `spec_parser.structure.compose._inline_literal` | 함수 | 본문 중간의 고정폭 이름에 바로 붙은 기호와 구두점이 포함된 열거값, 두 묶음의 16진수를 구분한다. | [170-_inline_literal/design.md](170-_inline_literal/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 171 `spec_parser.structure.compose._enum_spaces` | 함수 | 고정폭 열거값과 접속사, 문장 끝에 붙은 실제 구분 공백의 ID를 모은다. | [171-_enum_spaces/design.md](171-_enum_spaces/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 172 `spec_parser.structure.compose._fixed_notation` | 함수 | 본문 안의 별표로 끝나는 명칭, 논릿값 지정 및 별도 고정폭 마침표를 구분한다. | [172-_fixed_notation/design.md](172-_fixed_notation/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 173 `spec_parser.structure.compose._isolated_space_row` | 함수 | 고정폭 공백만 다른 줄로 판독된 일반 본문 행을 확인한다. | [173-_isolated_space_row/design.md](173-_isolated_space_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

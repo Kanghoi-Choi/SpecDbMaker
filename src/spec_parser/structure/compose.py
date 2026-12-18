@@ -669,6 +669,44 @@ def _enum_spaces(chars: tuple[Char, ...]) -> set[str]:
     return allowed
 
 
+def _fixed_notation(chars: tuple[Char, ...], text: str, start: int, stop: int) -> bool:
+    """본문 속 고정폭 패턴·논릿값 지정과 별도 글꼴의 끝 마침표를 구분한다."""
+
+    if len(text) != len(chars) or not 0 <= start < stop <= len(chars):
+        return False
+
+    word = text[start:stop]
+    wildcard = re.fullmatch(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+_\*", word)
+    assignment = re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]+=(?:true|false|True|False)", word)
+
+    if not wildcard and not assignment and word != ".":
+        return False
+
+    fixed = [bool(re.search(r"courier|mono|consolas", c.font, re.I)) for c in chars]
+    prose = "".join(" " if mono else c.text for c, mono in zip(chars, fixed))
+
+    if len(re.findall(r"\b[A-Za-z]{2,}\b", prose)) < 5:
+        return False
+
+    if word == ".":
+        previous = re.search(r" ([A-Za-z_][A-Za-z0-9_]+) ([a-z]{2,})$", text[:start])
+
+        return (previous is not None and not text[stop:].strip() and all(fixed[slice(*previous.span(1))])
+                and not any(fixed[slice(*previous.span(2))]))
+
+    before = start == 0 or text[start - 1] == " " and re.search(r"\b[A-Za-z]+ $", prose[:start]) is not None
+    after = not text[stop:].strip() or text[stop] == " " and re.match(r" [a-z]{2,}\b", prose[stop:]) is not None
+
+    if not before or not after:
+        return False
+
+    if assignment:
+        return (start > 0 and len(re.findall(r"\b[A-Za-z]{2,}\b", prose[:start])) >= 3
+                and re.match(r" (?:and|or|if|when|in|for|to|is|are) [A-Za-z]", prose[stop:]) is not None)
+
+    return True
+
+
 def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
     """문자 번호와 실제 공백·구두점이 고정폭 단어의 가로 순서를 뒷받침하는지 확인한다."""
 
@@ -715,7 +753,8 @@ def _identifier_sequence(chars: tuple[Char, ...]) -> bool:
             start = index
 
         if start is not None and (index == len(chars) - 1 or not fixed[index + 1]):
-            if not _fixed_token(text, start, index + 1) and not _inline_literal(chars, text, start, index + 1):
+            if (not _fixed_token(text, start, index + 1) and not _inline_literal(chars, text, start, index + 1)
+                    and not _fixed_notation(chars, text, start, index + 1)):
                 return False
 
             start = None
@@ -779,10 +818,42 @@ def _identifier_spacing(chars: tuple[Char, ...]) -> bool:
     return True
 
 
+def _isolated_space_row(space: Line, row: tuple[Line, ...], chars: tuple[Char, ...]) -> bool:
+    """고정폭 공백만 다른 줄로 읽힌 일반 본문 행의 원문 배치를 확인한다."""
+    main = [p for p in row if p.text.strip()]
+
+    if len(main) != 1 or not any(p is space for p in row) or any(p.bold for p in row):
+        return False
+
+    body = main[0]
+    base = body.chars[0]
+
+    if (re.search(r"courier|mono|consolas", base.font, re.I) or any(c.font != base.font for c in body.chars)
+            or len(re.findall(r"\b[A-Za-z]{2,}\b", body.text)) < 5):
+        return False
+
+    if any(p is not body and (p.text != " " or len(p.chars) != 1 or p.chars[0].text != " "
+                              or not re.search(r"courier|mono|consolas", p.chars[0].font, re.I)) for p in row):
+        return False
+
+    if (not _source_sequence(chars) or not _identifier_spacing(chars)
+            or any(c.rotation != 0 or len(c.text) != 1 or abs(c.matrix[5] - base.matrix[5]) > .25
+                   or c.text.isspace() and (c.text != " " or c.bbox[2] - c.bbox[0] > .8 * c.size) for c in chars)):
+        return False
+
+    for left, right in zip(chars, chars[1:]):
+        limit = (.8 if left.text == " " else .25) * min(left.size, right.size)
+
+        if not left.bbox[0] < right.bbox[0] or not -.5 <= right.bbox[0] - left.bbox[2] <= limit:
+            return False
+
+    return True
+
+
 def _identifier_row(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
     """원래 문자 번호가 좌표와 일치하는 완전한 한 행만 선택한다."""
 
-    if not token.text.strip() or not all(char.text.isspace() or re.search(
+    if not token.chars or not all(char.text.isspace() or re.search(
         r"courier|mono|consolas", char.font, re.IGNORECASE) for char in token.chars
     ):
         return ()
@@ -807,6 +878,9 @@ def _identifier_row(token: Line, lines: tuple[Line, ...]) -> tuple[Line, ...]:
 
     chars = tuple(sorted((char for line in group for char in line.chars),
                          key=lambda c: (c.bbox[0], c.bbox[1], c.id)))
+
+    if not token.text.strip():
+        return group if _isolated_space_row(token, group, chars) else ()
 
     # 같은 들여쓰기의 대입 행이 반복되면 값 앞의 독립 공백은 제자리에 두고 본문 열만 읽는다.
     if (len(group) >= 3 and chars[0].text == " " and any(line.chars == chars[:1] for line in group)
@@ -8649,8 +8723,11 @@ def compose_document(
         obstacles.extend(section.anchor.bbox for section in section_records if section.anchor.page == page.number)
         obstacles.extend(edge.bbox for edge in page.edges if edge.orientation == "v")
         examined = set()
+        spaces = [p for p in source_lines if p.id in original_ids and not p.caption and p.rotation == 0
+                  and p.text == " " and len(p.chars) == 1 and re.search(r"courier|mono|consolas", p.chars[0].font, re.I)
+                  and ownership[p.bbox][1] == "section" and ownership[p.bbox][2] is not None]
 
-        for token in prose:
+        for token in (*prose, *spaces):
             if table_failed or token.id in examined or ownership[token.bbox][3]:
                 continue
 
