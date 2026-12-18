@@ -101,6 +101,9 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 36 `spec_parser.structure.layout._chapter_boundary` | 함수 | 한 쪽의 동명 하위 절 사이에 놓인 다음 상위 제목을 북마크 순서와 대조한다. | [36-_chapter_boundary/design.md](36-_chapter_boundary/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 37 `spec_parser.structure.layout._twin_titles` | 함수 | 직속 상위 제목을 사이에 둔 같은 이름의 두 하위 절과 각 북마크를 일대일로 대응시킨다. | [37-_twin_titles/design.md](37-_twin_titles/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 38 `spec_parser.structure.layout._image_table_title` | 함수 | 이미지 형태의 절 번호 옆 제목과 표의 첫 행에 반복된 같은 문구를 구분한다. | [38-_image_table_title/design.md](38-_image_table_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 39 `spec_parser.structure.layout._contents_rows` | 함수 | 갈라진 목차 줄의 가로 위치를 원문 문자 순서와 대조해 실제 행을 모은다. | [39-_contents_rows/design.md](39-_contents_rows/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 40 `spec_parser.structure.layout._contents_match` | 함수 | 목차 한 행의 문구와 문자 또는 이미지 번호 근거를 대상 쪽의 북마크와 대조한다. | [40-_contents_match/design.md](40-_contents_match/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 41 `spec_parser.structure.layout._mixed_contents` | 함수 | 직전 절 목차 뒤에서 여러 줄과 번호 이미지가 섞인 쪽 전체를 확인한다. | [41-_mixed_contents/design.md](41-_mixed_contents/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

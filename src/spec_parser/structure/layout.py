@@ -1488,6 +1488,147 @@ def _image_table_title(
     return {first.id}
 
 
+def _contents_rows(page: Page, lines: tuple[Line, ...]) -> tuple[tuple[Char, ...], ...]:
+    """작은 대문자와 들여쓴 번호가 갈라진 쪽에서 실제 가로 행과 원문 문자 순서를 맞춘다."""
+
+    if (page.failed or page.tables or len(page.images) < 2 or not lines
+            or any(line.rotation != 0 or not line.chars or line.bbox[3] <= line.bbox[1] for line in lines)):
+        return ()
+
+    groups: list[list[Char]] = []
+    ordered = sorted(lines, key=lambda line: (line.bbox[1] + line.bbox[3], line.bbox[0], line.id))
+    top = bottom = 0.0
+
+    for line in ordered:
+        y0, y1 = line.bbox[1], line.bbox[3]
+        overlap = min(y1, bottom) - max(y0, top)
+
+        if not groups or overlap < .55 * min(bottom - top, y1 - y0) - 1e-9:
+            groups.append([])
+            top, bottom = y0, y1
+
+        groups[-1].extend(line.chars)
+
+    rows = []
+
+    for group in groups:
+        row = tuple(sorted(group, key=lambda c: (c.bbox[0], c.bbox[1], c.id)))
+
+        if all(c.text.isspace() for c in row):
+            continue
+
+        first = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", row[0].id)
+
+        if not first:
+            return ()
+
+        start = int(first[1])
+
+        if any(c.id != f"p{page.number}:c{start + i}" or c.rotation != 0 or len(c.text) != 1
+               for i, c in enumerate(row)):
+            return ()
+
+        if rows and (abs(row[-1].bbox[2] - rows[0][-1].bbox[2]) > .5 + 1e-9
+                     or row[-1].bbox[1] <= rows[-1][-1].bbox[1]):
+            return ()
+
+        rows.append(row)
+
+    if len(rows) < 3 or any(e.bbox[1] < rows[-1][-1].bbox[3] and e.bbox[3] > rows[0][-1].bbox[1] for e in page.edges):
+        return ()
+
+    return tuple(rows)
+
+
+def _contents_match(
+    row: tuple[Char, ...], images: tuple[ImageBox, ...], targets: tuple[HeadingHint, ...],
+) -> tuple[HeadingHint, ImageBox | None] | None:
+    """점선과 쪽 번호를 뺀 한 행을 대상 쪽의 북마크 하나에 대응시킨다."""
+    raw = "".join(c.text for c in row)
+    match = re.fullmatch(r"(.+?)[ ]*\.{3,} +[1-9][0-9]* *", raw)
+
+    if not match:
+        return None
+
+    name = " ".join(unicodedata.normalize("NFC", match[1]).split()).casefold()
+    label = re.fullmatch(r"([0-9]+(?:\.[0-9]+)*|appendix [a-z]) (.+)", name)
+    image = None
+
+    if label:
+        number = label[1].split()[-1].upper()
+        name = label[2]
+    else:
+        char = next((c for c in row if not c.text.isspace()), None)
+
+        if not char or char.size <= 0 or not raw.startswith(" "):
+            return None
+
+        hits = [img for img in images for a, b, x, y in (img.bbox,)
+                if 0 < char.bbox[0] - x <= char.size + 1e-9
+                and abs(b + y - char.bbox[1] - char.bbox[3]) <= .45 * char.size + 1e-9
+                and .65 * char.size - 1e-9 <= y - b <= char.size + 1e-9
+                and char.size - 1e-9 <= x - a <= 2.25 * char.size + 1e-9]
+
+        if len(hits) != 1:
+            return None
+
+        image = hits[0]
+        number = None
+
+    matches = [h for h in targets if h.number and name
+               and (h.number == number if number else re.fullmatch(r"[1-9][0-9]*\.[1-9][0-9]*", h.number))
+               and " ".join(unicodedata.normalize("NFC", h.title).split()).casefold() == name]
+
+    if len(matches) != 1:
+        return None
+
+    return matches[0], image
+
+
+def _mixed_contents(
+    page: Page, lines: tuple[Line, ...], outline: tuple[HeadingHint, ...], labels: dict[str, list[int]],
+) -> bool:
+    """직전 목차에 이어지는 모든 행이 인쇄 쪽·북마크 순서와 맞는 경우만 받는다."""
+    rows = _contents_rows(page, lines)
+
+    if not rows:
+        return False
+
+    matched = []
+    used = set()
+
+    for row in rows:
+        printed = re.search(r" ([1-9][0-9]*) *$", "".join(c.text for c in row))
+        pages = labels.get(printed[1], []) if printed else []
+
+        if len(pages) != 1 or pages[0] <= page.number:
+            return False
+
+        result = _contents_match(row, page.images, tuple(h for h in outline if h.page == pages[0]))
+
+        if result is None:
+            return False
+
+        item, image = result
+
+        if (sum(h.number == item.number for h in outline) != 1
+                or matched and (item.order <= matched[-1].order or item.page < matched[-1].page)):
+            return False
+
+        matched.append(item)
+
+        if image:
+            if image.id in used:
+                return False
+
+            used.add(image.id)
+
+    starts = [i.bbox[0] for i in page.images]
+
+    return (len(used) == len(page.images) < len(matched)
+            and max(starts) - min(starts) <= 1 + 1e-9)
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -1869,6 +2010,12 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             if unresolved:
                 drafts.append(("MARGIN_NUMBER_AMBIGUOUS", unresolved, ()))
 
+    printed_pages: dict[str, list[int]] = {}
+
+    for record in stages:
+        if record["printed_label"] is not None:
+            printed_pages.setdefault(record["printed_label"], []).append(record["page"].number)
+
     previous_toc = None
     diagram_failures = {t["page"] for issue in source.issues if issue.code == "TABLE_CANDIDATE_FAILED"
                         for t in issue.targets if "page" in t}
@@ -1913,6 +2060,9 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             if sum(bool(pattern.fullmatch(" ".join(unicodedata.normalize("NFC", line.text).split())))
                    for line in lines if line.rotation == 0) >= 3:
                 category = previous_toc
+            elif (previous_toc == "sections" and page.number not in diagram_failures
+                  and _mixed_contents(page, tuple(lines), source.outline, printed_pages)):
+                category = "sections"
 
         stage["toc"] = category
         previous_toc = category
