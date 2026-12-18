@@ -2093,6 +2093,58 @@ def _event_list(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
     return all(1e-9 < b.bbox[1] - a.bbox[3] < .25 * size - 1e-9 for a, b in zip(block, block[1:]))
 
 
+def _wrapped_reference(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
+    """앞줄 끝에서 시작한 표·그림 참조의 나머지가 독립 절 번호인지 대조한다."""
+    title = re.match(r"([1-9][0-9]{0,3} — .+?) (shows|illustrates|describes|defines)(?:,? |$)", line.text)
+
+    if not title or not title[1][-1].isalnum() or page.failed or not 8 + 1e-9 < line.size < 10 - 1e-9:
+        return False
+
+    x, y, z, w = line.bbox
+    above = [q for q in lines if q.text.strip() and q.bbox[0] < z and x < q.bbox[2]
+             and 1e-9 < y - q.bbox[3] < .6 * line.size - 1e-9]
+
+    if len(above) != 1:
+        return False
+
+    head = above[0]
+    tag = re.search(r"\S (Table|Figure)$", head.text)
+    left, right = min(x, head.bbox[0]), max(z, head.bbox[2])
+
+    if (not tag or abs(x - head.bbox[0]) > .5 + 1e-9 or head.bbox[2] <= z + 1e-9
+            or any(x < c and a < z and head.bbox[3] <= d and b <= y
+                   for e in page.edges for a, b, c, d in (e.bbox,))
+            or any(other != head and other != line and other.text.strip() and other.bbox[0] < z
+                   and x < other.bbox[2] and other.bbox[1] < y and head.bbox[3] < other.bbox[3] for other in lines)
+            or any(a < right and left < c and b < w and head.bbox[1] < d
+                   for area in (*page.images, *page.tables) for a, b, c, d in (area.bbox,))):
+        return False
+
+    first = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", head.chars[0].id) if head.chars else None
+
+    if not first or any(c.id != f"p{page.number}:c{int(first[1]) + i}" or c.rotation != 0
+                        or len(c.text) != 1 or abs(c.size - line.size) > .01 + 1e-9
+                        or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:SegoeUI|ArialMT|Helvetica)", c.font)
+                        for i, c in enumerate(head.chars + line.chars)):
+        return False
+
+    for row, cut in ((head, tag.start(1) - 1), (line, len(title[1]))):
+        if (row.bold or row.caption or row.rotation != 0 or row.fragment.page != page.number
+                or row.fragment.rotation != 0 or abs(row.size - line.size) > .01 + 1e-9
+                or row.fragment.char_ids != tuple(c.id for c in row.chars)
+                or row.fragment.raw_text != "".join(c.text for c in row.chars)
+                or row.fragment.raw_text != row.text[:cut] + row.text[cut + 1:]
+                or [(m.field, m.start, m.end) for m in row.maps if m.inserted] != [("text", cut, cut + 1)]):
+            return False
+
+        gap = row.chars[cut].bbox[0] - row.chars[cut - 1].bbox[2]
+
+        if not .25 * line.size + 1e-9 < gap < .31 * line.size - 1e-9:
+            return False
+
+    return True
+
+
 def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRules) -> Layout:
     """방향별 줄을 보존하면서 본문 바깥 근거와 제목 단서를 판독한다."""
 
@@ -2625,7 +2677,10 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             if event:
                 event_ids.add(line.id)
 
-            if body and not article and not diagram and not event:
+            reference = (implicit and not diagram and not event and rules.detect_margin_numbers
+                         and match[1].isdigit() and not line.bold and _wrapped_reference(line, tuple(horizontal), page))
+
+            if body and not article and not diagram and not event and not reference:
                 hints.append(Hint(match[1], match[2], line.id, page.number, "body"))
 
         remaining_edges = list(outline_edges)
