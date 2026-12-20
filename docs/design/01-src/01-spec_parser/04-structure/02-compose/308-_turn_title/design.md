@@ -47,7 +47,7 @@ def _turn_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
 - `rows`
   - 타입: `tuple[tuple[str, ...], ...]`
   - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.
-  - 의미·제약: 검증된 첫 두 행 또는 세 행
+  - 의미·제약: 검증된 첫 두 행 또는 세 행, 자료형 표는 네 행 전체
 
 ## 반환값
 
@@ -73,10 +73,11 @@ def _turn_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
 1. 메시지 형식 표는 버전과 요청 응답 코드 등을 확인한다. END_SESSION request message format은 Offset, Value, Field, Description의 인쇄 머리를 유지하고 첫 값의 V1.1 및 다음 값의 0xEC = END_SESSION과 위치·필드·크기까지 대조한다.
 2. AEAD 및 ReqBaseAsymAlg 구조는 인쇄 머리와 AlgType의 대응을 사용한다. CHALLENGE_AUTH 속성은 BitOffset, Field Name, Description과 [3:0], SlotID 및 해당 슬롯 문구가 있어야 한다. KEY_UPDATE 작업은 Value, Operation, Description과 0, Reserved, Reserved다.
 3. 나머지는 Offset, Field, Size (bytes), Value 네 칸이다. Response AlgStructure 필드는 0, AlgType, 1과 DHE·AEAD를 설명한 종류 문구다. DMTF 측정 필드는 0, DMTFSpecMeasurementValueType, 1과 비트 7 설명을 대조한다.
+4. SPDM data types의 경우 두 열 머리인 Data type·Interpretation과 ver8·bitfield8·bitfield16의 순서, 각 칸의 버전 번호와 비트 필드 해설 전체를 인쇄 문자열로 대조한다.
 
 ## 검증
 
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
-| _turn_title-01 정상 | 앞쪽에 남은 세 종류의 제목 | 근거가 맞는 경우만 참이다. | 메시지·구조·속성의 실제 첫 2~3행을 확인한다. |
+| _turn_title-01 정상 | 앞쪽에 남은 제목 | 근거가 맞는 경우만 참이다. | 자료형의 네 행과 메시지·구조·속성의 실제 첫 2~3행을 확인한다. |
 | _turn_title-02 보류 | 유사 표와 바꾼 이름·열 순서·방향·필드 | 거짓이다. | 코드와 머리 문구 및 속성 순서를 바꾼다. |

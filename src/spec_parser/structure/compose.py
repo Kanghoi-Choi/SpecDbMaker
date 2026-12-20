@@ -8089,7 +8089,10 @@ def _dated_heading(
 def _turn_fields(table: TableContent, page: LayoutPage, count: int) -> tuple[tuple[str, ...], ...]:
     """쪽 맨 위 표의 인쇄 글자와 셀의 원문 조각을 첫 문자부터 같은 순서로 대조한다."""
 
-    if table.columns not in (3, 4) or count not in (2, 3) or table.rows < count or table.header_rows != (0,):
+    full = table.columns == 2 and table.rows == count == 4
+
+    if (table.header_rows != (0,) or table.rows < count
+            or not full and (table.columns not in (3, 4) or count not in (2, 3))):
         return ()
 
     ink = {c.id: c for r in page.lines for c in r.chars}
@@ -8133,6 +8136,13 @@ def _turn_fields(table: TableContent, page: LayoutPage, count: int) -> tuple[tup
 
 def _turn_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
     """앞쪽 끝의 표제가 다음 쪽 첫 표에 인쇄된 메시지 코드 또는 구조·속성과 일치하는지 본다."""
+
+    if title == "SPDM data types":
+        return rows == (("Data type", "Interpretation"),
+                        ("ver8", "Eight-bit encoding of the SPDM version number."
+                                 "Version encodingdefines the encoding of the version number."),
+                        ("bitfield8", "Byte with eight bit fields. Each bit field can be separately defined."),
+                        ("bitfield16", "Two-byte word with 16-bit fields. Each bit field can be separately defined."))
 
     if title.endswith(" message format"):
         if title == "END_SESSION request message format":
@@ -8183,18 +8193,19 @@ def _turn_position(line: Line, first: LayoutPage, last: LayoutPage, box: Box) ->
             or sum(t.bbox == box for t in last.table_candidates) != 1):
         return False
 
+    digits = 2 if line.text == "SPDM data types" else 3
     marks = [m for m in first.margin_numbers if m.bbox[3] >= b]
     start = re.fullmatch(rf"p{first.number}:c([0-9]{{1,19}})", line.chars[0].id)
 
-    if len(marks) != 1 or not start or int(start[1]) < 3:
+    if len(marks) != 1 or not start or int(start[1]) < digits:
         return False
 
     mark = marks[0]
 
     if (mark.page != first.number or mark.rotation != 0 or mark.role != "content"
             or abs(mark.bbox[0] - 35.25) > .01 + eps or mark.bbox[2] >= a or abs(mark.bbox[1] - b) > .3 + eps
-            or not re.fullmatch(r"[1-9][0-9]{2}", mark.raw_text)
-            or mark.char_ids != tuple(f"p{first.number}:c{int(start[1]) - i}" for i in (3, 2, 1))):
+            or len(mark.raw_text) != digits or not re.fullmatch(r"[1-9][0-9]+", mark.raw_text)
+            or mark.char_ids != tuple(f"p{first.number}:c{int(start[1]) - i}" for i in range(digits, 0, -1))):
         return False
 
     if (any(r.id != line.id and r.text.strip() and r.bbox[3] >= b for r in first.lines)
@@ -8224,7 +8235,7 @@ def _turn_pair(label: Element, table: Element, line: Line, first: LayoutPage, la
             or sum(r.text == line.text and r.caption and r.bold for r in first.lines) != 1):
         return None
 
-    count = 3 if line.text.endswith(" message format") else 2
+    count = 4 if line.text == "SPDM data types" else 3 if line.text.endswith(" message format") else 2
 
     if not _turn_title(line.text, _turn_fields(table.content, last, count)):
         return None

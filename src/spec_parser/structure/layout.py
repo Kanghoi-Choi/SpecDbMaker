@@ -2925,6 +2925,94 @@ def _operation_steps(
     return {r.id for r in steps}
 
 
+def _type_cells(page: Page, lines: tuple[Line, ...]) -> bool:
+    """SPDM 자료형 설명 표의 격자와 각 항목을 다음 쪽 첫 글자부터 대조한다."""
+
+    tol = .01 + 1e-9
+    first = [t for t in page.tables if abs(t.bbox[1] - 91.125) <= tol]
+
+    if page.failed or (page.width, page.height) != (612, 792) or len(first) != 1:
+        return False
+
+    table = first[0]
+    x, y, z, w = table.bbox
+
+    if (not 72 < x < 75 or not 538 < z < 540 or abs(w - y - 84) > tol
+            or len(table.cells) != 8 or None in table.cells
+            or any(r.text.strip() and r.bbox[1] < y for r in lines)
+            or any(o.bbox[1] < w and o.bbox[3] > 70 and o is not table for o in (*page.images, *page.tables))
+            or any(e.bbox[1] < y - .5 and e.bbox[3] > 70 for e in page.edges)):
+        return False
+
+    cells = sorted(table.cells, key=lambda c: (c[1], c[0]))
+    split = cells[0][2]
+    values = ("Data type", "Interpretation", "ver8", "Eight-bit encoding of the SPDM version number.",
+              "bitfield8", "Byte with eight bit fields.", "bitfield16", "Two-byte word with 16-bit fields.")
+    ink = [c for c in page.chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z and y < (c.bbox[1] + c.bbox[3]) / 2 < w]
+    offset = 0
+
+    for i, (a, b, c, d) in enumerate(cells):
+        chars = [q for q in ink if a < (q.bbox[0] + q.bbox[2]) / 2 < c and b < (q.bbox[1] + q.bbox[3]) / 2 < d]
+        word = "".join(q.text for q in chars)
+        font, size = (("Helvetica-Bold", 7.5) if i < 2 else ("Helvetica", 7.5) if i % 2 else ("Menlo-Regular", 6.375))
+
+        if (not 123 < split < 128 or (a, c) != ((split, z) if i % 2 else (x, split))
+                or abs(b - y - i // 2 * 21) > tol or abs(d - b - 21) > tol
+                or (not word.startswith(values[i]) if i > 2 and i % 2 else word != values[i])
+                or any(q.rotation != 0 or q.font != font or abs(q.size - size) > tol
+                       or q.id != f"p{page.number}:c{offset + j}" for j, q in enumerate(chars))):
+            return False
+
+        offset += len(chars)
+
+    return offset == len(ink)
+
+
+def _type_label(
+    anchor: Line, label: Line, page: Page, lines: tuple[Line, ...], marks: tuple[Fragment, ...],
+) -> bool:
+    """두 줄의 표 인용과 연속된 여백 번호가 있는 SPDM 자료형 절 및 쪽 끝 표제를 구분한다."""
+
+    if (page.failed or (page.width, page.height) != (612, 792)
+            or not re.fullmatch(r"[1-9][0-9]*\.[0-9]+\.[0-9]+ SPDM data types", anchor.text)
+            or label.text != "SPDM data types" or label.text != label.fragment.raw_text
+            or not anchor.bold or not label.bold or anchor.bbox[3] >= label.bbox[1]
+            or label.bbox[1] < .8 * page.height or label.bbox[3] > 715
+            or any(o.bbox[3] >= anchor.bbox[1] and o.bbox[1] < 715 for o in (*page.edges, *page.images, *page.tables))):
+        return False
+
+    rows = [r for r in lines if r.bbox[3] >= anchor.bbox[1] and r.text.strip()]
+    nums = [m for m in marks if m.bbox[3] >= anchor.bbox[1]]
+    tol = .01 + 1e-9
+
+    if (len(rows) != 4 or rows[0] != anchor or rows[-1] != label or len(nums) != 3
+            or not re.fullmatch(r"[1-9][0-9]", nums[0].raw_text) or not re.fullmatch(r"[1-9][0-9]", nums[-1].raw_text)
+            or rows[1].bold or rows[2].bold or not rows[1].text.startswith("The SPDM data types table lists ")
+            or not rows[2].text.endswith("These definitions follow DSP0240.")
+            or any(a.bbox[3] >= b.bbox[1] for a, b in zip(rows, rows[1:]))):
+        return False
+
+    for r, size in zip(rows, (11.25, 9, 9, 9)):
+        if (r.rotation != 0 or r.fragment.page != page.number or not r.chars or abs(r.bbox[0] - 72.75) > tol
+                or r.fragment.raw_text != "".join(c.text for c in r.chars) or abs(r.size - size) > tol
+                or r.fragment.role != "content" or r.fragment.rotation != 0 or r.fragment.bbox != r.bbox
+                or r.fragment.char_ids != tuple(c.id for c in r.chars)
+                or any(c.rotation != 0 or c.font != ("Helvetica-Bold" if r.bold else "Helvetica")
+                       or abs(c.size - size) > tol for c in r.chars)):
+            return False
+
+    for i, (m, r) in enumerate(zip(nums, (anchor, rows[1], label))):
+        if (m.rotation != 0 or m.page != page.number or m.role != "content" or m.raw_text != str(int(nums[0].raw_text) + i)
+                or abs(m.bbox[0] - 35.25) > tol or abs(m.bbox[1] - r.bbox[1]) > 1.2 + 1e-9 or len(m.char_ids) != 2):
+            return False
+
+    ids = tuple(k for f in (nums[0], anchor.fragment, nums[1], rows[1].fragment, rows[2].fragment,
+                            nums[2], label.fragment) for k in f.char_ids)
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", ids[0])
+
+    return bool(start) and all(k == f"p{page.number}:c{int(start[1]) + i}" for i, k in enumerate(ids))
+
+
 def _wrapped_reference(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
     """앞줄 끝에서 시작한 표·그림 참조의 나머지가 독립 절 번호인지 대조한다."""
     title = re.match(r"([1-9][0-9]{0,3} — .+?) (shows|illustrates|describes|defines)(?:,? |$)", line.text)
@@ -3874,6 +3962,15 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                                         anchor, label, page, tuple(lines), spec.kind == "spdm")
                                     or _packet_title(anchor, label, page, tuple(lines))
                                     or rules.allow_unnumbered_caption and _phase_label(anchor, label, page, tuple(lines)))
+
+                        if (not embedded and spec.kind == "spdm" and rules.allow_unnumbered_caption
+                                and rules.detect_margin_numbers and stage["printed_label"] == str(page.number)
+                                and page.number < len(stages) and page.number + 1 not in diagram_failures
+                                and _type_label(anchor, label, page, tuple(lines), stage["margin_numbers"])):
+                            after = stages[page.number]
+                            embedded = (after["toc"] is None and after["printed_label"] == str(page.number + 1)
+                                        and after["page"].number == page.number + 1
+                                        and _type_cells(after["page"], tuple(after["lines"])))
 
                 if embedded:
                     for _, line_id, hint in component:
