@@ -7,7 +7,7 @@
 - 종류: 함수
 - 이름: `spec_parser.structure.compose._siis_stamp`
 - 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
-- 동작: SIIS의 원문 머리말과 꼬리말에서 판본·발행일·쪽 번호와 저작권을 대조한다.
+- 동작: SIIS와 Opal의 원문 머리말과 꼬리말에서 판본·발행일·쪽 번호와 저작권을 대조한다.
 - 호출 형태: 일반 함수
 - 실행 형태: 동기 호출. 제너레이터가 아니다.
 
@@ -20,6 +20,7 @@
 - [../../../01-types/30-layoutpage/design.md](../../../01-types/30-layoutpage/design.md)의 `LayoutPage` 한 페이지의 배치 분석 결과
 - [../../../01-types/17-excluded/design.md](../../../01-types/17-excluded/design.md)의 `Excluded` 본문 제외의 원문 근거
 - [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md)의 `Fragment` 출력과 연결하는 원문 조각
+- [../295-_band_edition/design.md](../295-_band_edition/design.md)의 문서명·판본·개정과 발행일 항목
 
 ## 사용 조건과 보장
 
@@ -31,11 +32,11 @@
 ## 호출 정의
 
 ```python
-def _siis_stamp(page: LayoutPage, version: str) -> str | None:
+def _siis_stamp(page: LayoutPage, version: str, opal: bool = False) -> str | None:
     ...
 ```
 
-암묵적인 수신 객체와 기본값·가변 인자가 없다. 모든 인자는 위치 또는 이름으로 제공한다.
+암묵적인 수신 객체와 가변 인자가 없다. 모든 인자는 위치 또는 이름으로 제공한다.
 
 ## 매개변수
 
@@ -49,6 +50,13 @@ def _siis_stamp(page: LayoutPage, version: str) -> str | None:
   - 타입: `str`
   - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.
   - 의미·제약: 문서 판본. 개정판은 -r 뒤에 개정 번호가 있다.
+
+### 선택 매개변수
+
+- `opal`
+  - 타입: `bool`
+  - 전달 방식: 위치 또는 이름. 기본값은 False다.
+  - 의미·제약: 참이면 Opal, 거짓이면 SIIS다.
 
 ## 반환값
 
@@ -67,14 +75,16 @@ def _siis_stamp(page: LayoutPage, version: str) -> str | None:
 | [../../../01-types/30-layoutpage/design.md](../../../01-types/30-layoutpage/design.md) | `LayoutPage` 한 페이지의 배치 분석 결과 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/17-excluded/design.md](../../../01-types/17-excluded/design.md) | `Excluded` 본문 제외의 원문 근거 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md) | `Fragment` 출력과 연결하는 원문 조각 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../295-_band_edition/design.md](../295-_band_edition/design.md) | SIIS와 Opal의 꼬리말에서 규격과 판본·개정 표기가 맞는 제목과 발행일 항목을 구한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../295-_band_edition/design.md](../295-_band_edition/design.md) | 규격별 표기와 개정에 따른 공식 제목 및 날짜 위치 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
-1. 612×792pt의 정상 쪽이며 첫 쪽을 제외하고 인쇄 번호가 물리 번호보다 하나 작아야 한다. 판과 선택적인 -r 뒤의 개정 번호는 각각 1~9, 점, 숫자 두 자리다.
-2. header 원문은 TCG Storage Interface Interactions Specification (SIIS) 뒤에 한 칸을 붙인 줄과 공백 하나의 줄이다. 공백만 있는 footer를 빼고 나머지 두세 조각을 왼쪽부터 읽는다. 머리말과 이들 꼬리말의 조각은 모두 현재 쪽의 회전 0인 content로 각 글자 ID가 c0부터 끊김 없이 순서대로 있다.
+1. 612×792pt의 정상 쪽이며 첫 쪽을 제외하고 인쇄 번호가 물리 번호보다 하나 작아야 한다. Opal에 개정 번호가 있으면 인쇄 번호와 물리 번호가 같은 서식도 허용하며, 호출 측에서 두 서식의 반복 횟수를 따로 센다. 판과 선택적인 -r 뒤의 개정 번호는 각각 1~9, 점, 숫자 두 자리다.
+2. header 원문은 꼬리말에서 확인한 문서명 뒤에 한 칸을 붙인 줄과 공백 하나의 줄이다. 공백만 있는 footer를 빼고 나머지 두세 조각을 왼쪽부터 읽는다. 머리말과 이들 꼬리말의 조각은 모두 현재 쪽의 회전 0인 content로 각 글자 ID가 c0부터 끊김 없이 순서대로 있다.
 3. 머리말 두 줄은 x=36pt에서 시작하고 세로로 떨어져 있다. 꼬리말은 x=13.4~13.6pt에서 시작해 563~565pt에서 끝난다. 인접한 조각은 top이 같고 가로로 떨어져야 한다. 위치 동일성의 허용차는 0.01pt다.
-4. 꼬리말 조각은 공백 하나로 이어 연속 공백을 한 칸으로 줄인다. 마지막 Page 뒤에 인쇄 번호와 © TCG 및 저작권 연도가 각각 한 칸씩 떨어져 나온다. Page 앞은 세로줄로 나눈 다섯 항목이고 각 항목 양끝의 공백을 제거한다.
-5. 문서명, Version과 판 번호, Revision과 개정 번호, 월/일/연도, PUBLISHED 순이다. 개정이 없으면 셋째 항목은 빈칸이고 Published로 끝난다. 개정이 있으면 Version·Revision을 각각 공백 없는 V·R로 쓰고 마지막이 <PUBLISHED >인 묶음도 허용한다. 발행일은 월·일 각 한두 자리와 20으로 시작하는 네 자리 연도로 된 실제 달력 날짜이며 저작권 연도와 맞아야 한다.
+4. 꼬리말 조각은 공백 하나로 이어 연속 공백을 한 칸으로 줄인다. 마지막 Page 뒤에 인쇄 번호와 © TCG 및 저작권 연도가 각각 한 칸씩 떨어져 나온다. Page 앞의 고지와 판본 및 opal을 [../295-_band_edition/design.md](../295-_band_edition/design.md)에 넘겨 문서명과 발행일 항목을 받는다. 판본과 양식이 일치하지 않으면 보류한다.
+5. 반환된 문서명과 머리말이 일치해야 한다. 발행일은 월·일 각 한두 자리와 20으로 시작하는 네 자리 연도로 된 실제 달력 날짜이며 저작권 연도와 맞아야 한다.
 
 ## 검증
 
@@ -82,3 +92,4 @@ def _siis_stamp(page: LayoutPage, version: str) -> str | None:
 | --- | --- | --- | --- |
 | _siis_stamp-01 인쇄 대조 | 개정판의 두 형식과 개정 없는 형식, 한 줄 Page 및 저작권 | 공통 표기 문자열이 남는다. | SIIS 네 판본의 실제 발행일과 인쇄 번호를 비교한다. |
 | _siis_stamp-02 보류 | 다른 연도·끊긴 원문 ID·다른 글자·미판독·없는 날짜 | None이다. | 판 번호와 개정 번호, 월말, 조각 배치와 번호를 바꾼다. |
+| _siis_stamp-03 Opal | 개정 번호가 있는 Opal과 SSC를 적은 Opal 표기 | 머리말과 꼬리말 및 판본이 일치하는 경우만 반환한다. | SIIS와 두 Opal 양식을 교차하고 발행일과 원문 번호를 바꾼다. |

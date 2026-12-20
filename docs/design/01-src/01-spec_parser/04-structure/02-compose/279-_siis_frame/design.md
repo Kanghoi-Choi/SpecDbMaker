@@ -7,7 +7,7 @@
 - 종류: 함수
 - 이름: `spec_parser.structure.compose._siis_frame`
 - 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
-- 동작: SIIS의 여백 글자만 둘러싼 직사각형의 원문 외곽과 획 수를 확인한다.
+- 동작: SIIS와 Opal의 여백 글자만 둘러싼 직사각형의 원문 외곽과 획 수를 확인한다.
 - 호출 형태: 일반 함수
 - 실행 형태: 동기 호출. 제너레이터가 아니다.
 

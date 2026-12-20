@@ -7835,21 +7835,61 @@ def _heading_rules(
     return candidates if len({n for n, _ in candidates}) >= 3 else set()
 
 
-def _siis_stamp(page: LayoutPage, version: str) -> str | None:
-    """SIIS의 머리말과 꼬리말에서 판본·발행일·인쇄 번호와 저작권을 함께 확인한다."""
+def _band_edition(prefix: str, version: str, opal: bool) -> tuple[str, str] | None:
+    """TCG 여백에서 문서 종류와 개정 표기에 맞는 공식 이름 및 발행일 부분을 찾는다."""
 
-    if (page.failed or page.number <= 1 or page.printed_label != str(page.number - 1)
-            or (page.width, page.height) != (612, 792) or not re.fullmatch(r"[1-9]\.[0-9]{2}(?:-r[1-9]\.[0-9]{2})?", version)):
+    if not re.fullmatch(r"[1-9]\.[0-9]{2}(?:-r[1-9]\.[0-9]{2})?", version):
         return None
 
-    title = "TCG Storage Interface Interactions Specification (SIIS)"
+    fields = tuple(field.strip() for field in prefix.split("|"))
+    number, _, revision = version.partition("-r")
+
+    if opal:
+        title = "TCG Storage Security Subsystem Class"
+
+        if revision:
+            title += ": Opal"
+
+            if (len(fields) != 5 or not revision.endswith("0")
+                    or fields[:3] != (title, "Version " + number, "Revision " + revision[:-1])
+                    or fields[-1] != "Published"):
+                return None
+        else:
+            title += " (SSC): Opal"
+
+            if len(fields) != 4 or fields[:2] != (title, "Version " + number) or fields[-1] != "PUBLISHED":
+                return None
+    else:
+        title = "TCG Storage Interface Interactions Specification (SIIS)"
+        regular = ("Version " + number, "Revision " + revision if revision else "", "PUBLISHED" if revision else "Published")
+        short = ("V" + number, "R" + revision, "<PUBLISHED >")
+
+        if (len(fields) != 5 or fields[0] != title
+                or (fields[1], fields[2], fields[4]) not in ((regular, short) if revision else (regular,))):
+            return None
+
+    return title, fields[-2]
+
+
+def _siis_stamp(page: LayoutPage, version: str, opal: bool = False) -> str | None:
+    """SIIS와 Opal의 머리말과 꼬리말에서 판본·발행일·인쇄 번호와 저작권을 함께 확인한다."""
+
+    labels = {str(page.number - 1)}
+
+    if opal and "-r" in version:
+        labels.add(str(page.number))
+
+    if (page.failed or page.number <= 1 or page.printed_label not in labels
+            or (page.width, page.height) != (612, 792)):
+        return None
+
     head = tuple(e.fragment for e in page.excluded if e.reason == "header")
     foot = sorted((e.fragment for e in page.excluded if e.reason == "footer" and e.fragment.raw_text.strip()),
                   key=lambda f: f.bbox[0])
     parts = (*head, *foot)
     ids = tuple(k for f in parts for k in f.char_ids)
 
-    if (tuple(f.raw_text for f in head) != (title + " ", " ") or len(foot) not in (2, 3)
+    if (len(head) != 2 or len(foot) not in (2, 3)
             or any(f.page != page.number or f.rotation != 0 or f.role != "content"
                    or len(f.char_ids) != len(f.raw_text) for f in parts)
             or ids != tuple(f"p{page.number}:c{i}" for i in range(len(ids)))
@@ -7860,16 +7900,12 @@ def _siis_stamp(page: LayoutPage, version: str) -> str | None:
 
     text = " ".join(" ".join(f.raw_text for f in foot).split())
     prefix, _, notice = text.rpartition(" Page ")
-    fields = tuple(field.strip() for field in prefix.split("|"))
-    number, _, revision = version.partition("-r")
-    regular = ("Version " + number, "Revision " + revision if revision else "", "PUBLISHED" if revision else "Published")
-    short = ("V" + number, "R" + revision, "<PUBLISHED >")
+    edition = _band_edition(prefix, version, opal)
 
-    if (len(fields) != 5 or fields[0] != title
-            or (fields[1], fields[2], fields[4]) not in ((regular, short) if revision else (regular,))):
+    if edition is None or tuple(f.raw_text for f in head) != (edition[0] + " ", " "):
         return None
 
-    issued = re.fullmatch(r"([0-9]{1,2})/([0-9]{1,2})/(20[0-9]{2})", fields[3])
+    issued = re.fullmatch(r"([0-9]{1,2})/([0-9]{1,2})/(20[0-9]{2})", edition[1])
 
     if not issued or notice != f"{page.printed_label} © TCG {issued[3]}":
         return None
@@ -7883,7 +7919,7 @@ def _siis_stamp(page: LayoutPage, version: str) -> str | None:
 
 
 def _siis_frame(page: LayoutPage, lower: bool) -> tuple[Box, int] | None:
-    """SIIS의 여백 글자만 감싼 독립된 직사각형의 원문 위치와 획 수를 찾는다."""
+    """SIIS와 Opal의 여백 글자만 감싼 독립된 직사각형의 원문 위치와 획 수를 찾는다."""
 
     reason = "footer" if lower else "header"
     end = page.width if lower else 378
@@ -7923,8 +7959,9 @@ def _siis_frame(page: LayoutPage, lower: bool) -> tuple[Box, int] | None:
 
 def _siis_bands(
     pages: tuple[LayoutPage, ...], version: str, threshold: int, failures: set[int],
+    opal: bool = False,
 ) -> dict[tuple[int, Box, int], str]:
-    """같은 판본 표기와 배치가 함께 반복된 SIIS의 머리말·꼬리말 띠를 짝으로 찾는다."""
+    """같은 판본 표기와 배치가 함께 반복된 SIIS와 Opal의 머리말·꼬리말 띠를 짝으로 찾는다."""
 
     repeated = {}
 
@@ -7932,7 +7969,7 @@ def _siis_bands(
         if page.number in failures:
             continue
 
-        stamp = _siis_stamp(page, version)
+        stamp = _siis_stamp(page, version, opal)
 
         if stamp is None:
             continue
@@ -7941,11 +7978,12 @@ def _siis_bands(
         foot = _siis_frame(page, True)
 
         if head is not None and foot is not None:
-            repeated.setdefault((stamp, head, foot), set()).add(page.number)
+            offset = page.printed_label == str(page.number)
+            repeated.setdefault((stamp, offset, head, foot), set()).add(page.number)
 
     result = {}
 
-    for (_, head, foot), numbers in repeated.items():
+    for (_, _, head, foot), numbers in repeated.items():
         if len(numbers) >= max(5, threshold):
             for n in sorted(numbers):
                 result[n, *head] = "header"
@@ -11578,7 +11616,8 @@ def compose_document(
     recovered_bands = {}
     footer_rules = _footer_rules(layout.pages, repeat_threshold, table_failures,
                                  {number: data[0] for number, data in band_pairs.items() if data[2]})
-    siis_bands = _siis_bands(layout.pages, spec.version, repeat_threshold, table_failures) if spec.kind == "tcg_siis" else {}
+    tcg_bands = (_siis_bands(layout.pages, spec.version, repeat_threshold, table_failures, spec.kind == "tcg_opal")
+                 if spec.kind in ("tcg_siis", "tcg_opal") else {})
     heading_rules = (_heading_rules(layout.pages, sections, table_failures)
                      if spec.kind == "spdm" and rules.detect_margin_numbers else set())
 
@@ -12554,7 +12593,7 @@ def compose_document(
                 continue
 
             # 반복된 두 띠의 글자는 여백에 남기고 독립된 배경 획의 영역만 근거로 더한다.
-            band_reason = siis_bands.get((page.number, box, len(strokes)))
+            band_reason = tcg_bands.get((page.number, box, len(strokes)))
 
             if band_reason and can_recover and not near_caption:
                 decoration_blocks.append(box)
