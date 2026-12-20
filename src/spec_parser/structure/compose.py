@@ -7496,7 +7496,10 @@ def _footer_box(page: LayoutPage, band: Box | None = None) -> Box | None:
     touching = [edge for edge in page.edges if max(x, edge.bbox[0]) <= min(z, edge.bbox[2])
                 and max(y, edge.bbox[1]) <= min(w, edge.bbox[3])]
 
-    if len(touching) != 4 or {e.bbox for e in touching if e.orientation == "v"} != {(x, y, x, w), (z, y, z, w)}:
+    vertical = {e.bbox for e in touching if e.orientation == "v"}
+
+    if len(touching) != 4 or not any(vertical == {(x, a, x, b), (z, a, z, b)}
+                                     for a in (y, top[3]) for b in (bottom[1], w)):
         return None
 
     return x, y, z, w
