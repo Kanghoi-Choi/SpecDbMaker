@@ -6660,6 +6660,133 @@ def _bit_column(
     return tuple(c for row in rows for c in row)
 
 
+def _uid_strokes(
+    cells: tuple[Box, ...], sides: tuple[Box, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """UID부터 Description까지 열마다 위·가운데·아래의 이중선과 머리행 경계를 확인한다."""
+    x, top, _, mid = cells[0]
+    _, _, z, bottom = cells[-1]
+    eps = .001 + 1e-9
+    levels = (top, top + .48, mid - .24, mid + .24, bottom - .48, bottom)
+    xs = (x, *(c[2] for c in cells[:5]))
+    local = [e for e in edges for a, b, c, d in (e.bbox,)
+             if x - eps <= c and a <= z + eps and top - eps <= d and b <= bottom + eps]
+
+    for edge in local:
+        a, b, c, d = edge.bbox
+
+        if a < x - eps or z + eps < c or b < top - eps or bottom + eps < d:
+            return False
+
+        if edge.orientation == "h":
+            if (min(abs(b - v) for v in levels) > 1 or abs(b - d) > eps
+                    or c - a > 3 and not any(l - eps <= a < c <= r + eps for l, r in zip(xs, xs[1:]))):
+                return False
+        elif (edge.orientation != "v" or min(abs(a - v) for v in xs) > 1.5 or abs(a - c) > eps
+              or b < mid - 1 and mid + 1 < d):
+            return False
+
+    for start, end in zip(sides[1::2], sides[2::2]):
+        for h in levels:
+            if not any(e.orientation == "h" and abs(e.bbox[0] - start[0]) <= eps and abs(e.bbox[2] - end[0]) <= eps
+                       and abs(e.bbox[1] - h) <= eps for e in local):
+                return False
+
+    for side in sides:
+        if not any(e.orientation == "v" and abs(e.bbox[0] - side[0]) <= eps
+                   and abs(e.bbox[1] - top - 1.26) <= eps and abs(e.bbox[3] - mid + .24) <= eps for e in local):
+            return False
+
+    return True
+
+
+def _uid_text(page: int, cells: tuple[Box, ...], chars: tuple[Char, ...]) -> bool:
+    """원래 방향과 문자 순서로 열 이름 다섯 개와 열거형의 한 행을 대조한다."""
+    words = []
+    sequence = []
+
+    for i, (x, y, z, w) in enumerate(cells):
+        group = sorted((c for c in chars for a, b, r, d in (c.bbox,)
+                        if x < (a + r) / 2 < z and y < (b + d) / 2 < w), key=lambda c: (len(c.id), c.id))
+        font = "Arial-BoldMT" if i < 5 else "ArialMT"
+
+        if any(c.rotation != 0 or len(c.text) != 1 or not re.fullmatch(rf"(?:[A-Z]{{6}}\+)?{font}", c.font)
+               or abs(c.size - 10.5) > .001 + 1e-9 for c in group):
+            return False
+
+        if group and (not group[0].id.startswith(f"p{page}:c") or not _source_sequence(tuple(group))):
+            return False
+
+        lines = build_lines(page, tuple(group))
+        word = "".join(c.text for c in group).strip()
+
+        if ([c for line in lines for c in line.chars] != group
+                or any(line.text != "".join(c.text for c in line.chars) for line in lines)
+                or i < 5 and (len(lines) != 1 or lines[0].text.strip() != word)
+                or any(a.bbox[0] >= b.bbox[0] for line in lines for a, b in zip(line.chars, line.chars[1:]))):
+            return False
+
+        words.append(word)
+        sequence.extend(group)
+
+    if (words[:5] != ["UID", "Name", "Format", "Size", "Description"] or not _source_sequence(tuple(sequence))
+            or len(sequence) != len(chars)):
+        return False
+
+    uid, name, form, size, description = words[5:]
+
+    return bool(re.fullmatch(r"[0-9A-F]{2}(?: [0-9A-F]{2}){7}", uid)
+                and re.fullmatch(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+", name)
+                and re.fullmatch(r"Enumeration_Type, 0, [1-9][0-9]*", form) and not size
+                and re.search(r"\b0 = [a-z-]+, 1 = [a-z-]+,", description))
+
+
+def _uid_grid(
+    page: int, box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> tuple[Box, ...]:
+    """표의 가운데 세 열만 검출됐을 때 한 행의 UID와 설명 열을 원래 이중선까지 복원한다."""
+
+    if len(cells) != 6 or None in cells:
+        return ()
+
+    rows = _plain_rows(box, cells)
+
+    if len(rows) != 2:
+        return ()
+
+    mid = rows[0][0][3]
+    eps = .001 + 1e-9
+    sides = tuple(sorted(e.bbox for e in edges if e.orientation == "v"
+                         and abs(e.bbox[1] - mid - .54) <= eps and abs(e.bbox[3] - box[3] + .24) <= eps))
+
+    if (len(sides) != 12 or any(abs(b[0] - a[0] - .48) > eps for a, b in zip(sides[::2], sides[1::2]))):
+        return ()
+
+    xs = (sides[0][0], *(c[0] for c in rows[0]), box[2], sides[-1][0])
+
+    if (any(b - a <= 3 for a, b in zip(xs, xs[1:]))
+            or any(abs((a[0] + b[0]) / 2 - x) > eps for a, b, x in zip(sides[2:-2:2], sides[3:-2:2], xs[1:-1]))):
+        return ()
+
+    ends = [e.bbox[1] for e in edges if e.orientation == "h" and abs(e.bbox[0] - sides[1][0]) <= eps
+            and abs(e.bbox[2] - sides[2][0]) <= eps and box[1] - 1 <= e.bbox[1] <= box[3] + 1]
+
+    if not ends or not box[1] - 1 <= min(ends) <= box[1] or abs(max(ends) - box[3] - .24) > eps:
+        return ()
+
+    top, bottom = min(ends), max(ends)
+    area = (xs[0], top, xs[-1], bottom)
+    grid = tuple((x, y, z, w) for y, w in ((top, mid), (mid, bottom)) for x, z in zip(xs, xs[1:]))
+
+    if not _uid_strokes(grid, sides, edges) or not _monospace_cells(area, grid, chars):
+        return ()
+
+    native = tuple(c for c in chars for a, b, r, d in (c.bbox,)
+                   if area[0] <= (a + r) / 2 <= area[2] and top <= (b + d) / 2 <= bottom)
+
+    return grid if _uid_text(page, grid, native) else ()
+
+
 def _word_tables(
     box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
 ) -> dict[Box, tuple[Box, ...]]:
@@ -8895,10 +9022,10 @@ def _transfer_cells(table: TableContent, request: bool) -> bool:
         ("12 + L0", "SPDMchunk", "Variable")])
 
 
-def _transfer_table(
+def _table_context(
     intro: Element, label: Element, target: Element, line: Line, first: LayoutPage, last: LayoutPage,
 ) -> bool:
-    """분할 수신 표의 번호와 설명을 대조하고 표제와 떨어진 실제 요청·응답의 순서를 확인한다."""
+    """미연결 번호 표제와 앞의 설명, 다음 표에 공통인 소속과 원문 조건을 확인한다."""
 
     if (first.failed or last.failed or first.width != last.width or first.height != last.height
             or target.kind != "table" or intro.kind != "paragraph" or label.kind != "paragraph"
@@ -8906,10 +9033,50 @@ def _transfer_table(
             or any(e.section_id != intro.section_id or e.ownership != "section" or e.uncertain or e.caption is not None
                    for e in (intro, label, target))
             or line.fragment.page != first.number or intro.fragments[-1].page != first.number
-            or target.fragments[0].page != last.number or line.rotation or not line.bold or not line.caption
+            or target.fragments[0].page != last.number or line.rotation != 0 or not line.bold or not line.caption
             or len(label.fragments) != 1 or label.fragments[0].char_ids != line.fragment.char_ids
             or label.content.text != line.text or line.fragment.raw_text != line.text or not _source_sequence(line.chars)
             or tuple(c.id for c in line.chars) != line.fragment.char_ids or "".join(c.text for c in line.chars) != line.text):
+        return False
+
+    return True
+
+
+def _uid_caption(
+    intro: Element, label: Element, target: Element, line: Line, first: LayoutPage, last: LayoutPage,
+) -> bool:
+    """앞쪽의 열거형 변경 표제와 다음 쪽 첫 표의 이름·소속을 확인한다."""
+
+    if first.number + 1 != last.number or not _table_context(intro, label, target, line, first, last):
+        return False
+
+    title = re.fullmatch(r"Table ([1-9][0-9]*) LifeCycle Type Table Modification *", line.text)
+    x, y, z, _ = target.fragments[0].bbox
+    a, b, c, d = line.bbox
+
+    if (not title or not re.search(r"\blife_cycle_state type\b.+\bTable " + title[1] + r": *$", intro.content.text)
+            or not x < a < c < z or abs(a + c - x - z) > line.size
+            or intro.fragments[-1].bbox[3] >= b or d < .85 * first.height or y > .15 * last.height):
+        return False
+
+    table = target.content
+    cells = sorted(table.cells, key=lambda cell: (cell.row, cell.column))
+
+    if (table.rows != 2 or table.columns != 5 or table.header_rows != (0,) or len(cells) != 10
+            or any((cell.row, cell.column) != divmod(i, 5) or cell.rowspan != 1 or cell.colspan != 1
+                   or cell.nested_table_ids or cell.value_state == "unread" for i, cell in enumerate(cells))):
+        return False
+
+    return ((cells[6].text or "").strip() == "life_cycle_state"
+            and (cells[7].text or "").strip().startswith("Enumeration_Type,"))
+
+
+def _transfer_table(
+    intro: Element, label: Element, target: Element, line: Line, first: LayoutPage, last: LayoutPage,
+) -> bool:
+    """분할 수신 표의 번호와 설명을 대조하고 표제와 떨어진 실제 요청·응답의 순서를 확인한다."""
+
+    if not _table_context(intro, label, target, line, first, last):
         return False
 
     title = re.fullmatch(r"Table [1-9][0-9]* — (CHUNK_GET request|CHUNK_RESPONSE response) format", line.text)
@@ -9595,6 +9762,42 @@ def compose_document(
 
                 if changed:
                     break
+
+        # 한 행의 열거형 표는 UID와 설명의 바깥선이 본체와 따로 검출되기도 한다.
+        for region in regions:
+            if (table_failed or region["kind"] != "table" or region["unknown"] or region["uncertain"]
+                    or len(region["cells"]) != 6 or len(region["candidates"]) != 1 or "samples" in region
+                    or region["candidates"][0].get("bbox") != region["bbox"]
+                    or region["candidates"][0].get("cells") != region["cells"]):
+                continue
+
+            grid = _uid_grid(page.number, region["bbox"], region["cells"], page.edges, tuple(page_chars.values()))
+
+            if not grid:
+                continue
+
+            box = (*grid[0][:2], *grid[-1][2:])
+
+            header_ids = {c.id for c in page_chars.values() for a, b, z, w in (c.bbox,)
+                          if box[0] < (a + z) / 2 < box[2] and box[1] < (b + w) / 2 < grid[0][3]}
+            headings = [cap for cap in captions if cap["key"] is None and len(cap["lines"]) == 1
+                        for row in cap["lines"] if row.bold and row.fragment.char_ids
+                        and header_ids.issuperset(row.fragment.char_ids)
+                        and box[0] <= row.bbox[0] < row.bbox[2] <= box[2]
+                        and box[1] <= row.bbox[1] < row.bbox[3] <= grid[0][3]]
+
+            if (box[0] < 0 or box[1] < 0 or box[2] > page.width or box[3] > page.height
+                    or any(max(box[0], a[0]) <= min(box[2], a[2]) and max(box[1], a[1]) <= min(box[3], a[3])
+                           for a in [other["bbox"] for other in regions if other is not region]
+                           + [image.bbox for image in page.image_boxes] + [caption["bbox"] for caption in captions if caption not in headings]
+                           + [s.anchor.bbox for s in section_records if s.anchor.page == page.number])):
+                continue
+
+            captions = [cap for cap in captions if cap not in headings]
+            region["samples"] = (region["bbox"],)
+            region["bbox"] = box
+            region["cells"] = grid
+            region["uid_grid"] = True
 
         # 중첩된 값 표와 바깥 표의 오른쪽 경계가 하나로 잡힌 경우 실제 선을 먼저 대조한다.
         for region in tuple(regions):
@@ -11379,6 +11582,11 @@ def compose_document(
             if len(messages) == 1:
                 wanted.append(messages[0])
 
+            if len(unbound_without_region) == 1 and re.fullmatch(
+                r"Table [1-9][0-9]* LifeCycle Type Table Modification *", unbound_without_region[0].text
+            ):
+                wanted.append(unbound_without_region[0])
+
             if wanted:
                 transfer_titles[page.number] = (tuple(wanted), tuple(unbound_without_region))
 
@@ -11743,6 +11951,7 @@ def compose_document(
                                              "numbered": bool(caption and caption["key"]),
                                              "message_flow": region.get("message_flow", False),
                                              "transfer": region.get("transfer"),
+                                             "uid_grid": region.get("uid_grid", False),
                                              "reference": region.get("reference", False),
                                              "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
             snapshot = asdict(element)
@@ -12591,6 +12800,9 @@ def compose_document(
         if topic:
             if not _transfer_caption(intro, label, target, line, pages_by_number[number], pages_by_number[end], topic):
                 continue
+        elif geometry.get("uid_grid"):
+            if not _uid_caption(intro, label, target, line, pages_by_number[number], pages_by_number[end]):
+                continue
         elif not _transfer_table(intro, label, target, line, pages_by_number[number], pages_by_number[end]):
             continue
 
@@ -12603,6 +12815,16 @@ def compose_document(
         consumed = {label.id} if remaining else {label.id, reference.id}
         elements = [paired if e.id == target.id else e for e in elements if e.id not in consumed]
         geometry["numbered"] = True
+
+        # UID 열 복원과 함께 확정한 표제가 있으면 머리행 검토에도 같은 표제와 위치를 남긴다.
+        if geometry.get("uid_grid"):
+            for i, (code, _, candidates, extra) in enumerate(draft_issues):
+                if (code == "TABLE_HEADER_CONFIRM" and len(candidates) == 1
+                        and candidates[0].get("id") == paired.id):
+                    current = asdict(paired)
+                    updated = {key: current[key] for key in candidates[0]}
+                    evidence = paired.fragments + tuple(f for cell in paired.content.cells for f in cell.fragments)
+                    draft_issues[i] = (code, evidence, (updated,), extra)
 
         # 같은 원문을 지목한 이 연결의 지적만 회수하고 도해 종류의 불확실성은 보존한다.
         combined = tuple(row.fragment for row in unbound)

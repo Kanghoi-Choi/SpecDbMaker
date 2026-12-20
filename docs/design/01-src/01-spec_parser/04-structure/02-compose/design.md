@@ -301,6 +301,11 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 231 `spec_parser.structure.compose._wrapped_series` | 함수 | 셀에서 인덱스 또는 대입식으로 이어지는 두세 줄의 인쇄 문구를 확인한다. | [231-_wrapped_series/design.md](231-_wrapped_series/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 232 `spec_parser.structure.compose._assignment_lines` | 함수 | 대입 표기가 쉼표 뒤에서 두 줄로 나뉜 경우 필드명과 괄호를 확인한다. | [232-_assignment_lines/design.md](232-_assignment_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 233 `spec_parser.structure.compose._offset_pair` | 함수 | 왼쪽이 같은 두 하위 칸 가운데 한쪽에서만 첫 글자에 걸친 배경을 찾는다. | [233-_offset_pair/design.md](233-_offset_pair/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 234 `spec_parser.structure.compose._uid_strokes` | 함수 | 열거형 정의의 다섯 열에서 가로·세로 이중선과 다른 선의 충돌을 확인한다. | [234-_uid_strokes/design.md](234-_uid_strokes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 235 `spec_parser.structure.compose._uid_text` | 함수 | UID·이름·형식·크기·설명 머리글과 열거형 본문 한 행의 원문 순서를 대조한다. | [235-_uid_text/design.md](235-_uid_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 236 `spec_parser.structure.compose._uid_grid` | 함수 | 가운데 세 열만 검출한 열거형 표에서 양끝 열과 실제 바깥선을 복원한다. | [236-_uid_grid/design.md](236-_uid_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 237 `spec_parser.structure.compose._table_context` | 함수 | 번호 표제와 설명·표가 같은 절에 있으며 원문 한 줄과 일치하는지 대조한다. | [237-_table_context/design.md](237-_table_context/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 238 `spec_parser.structure.compose._uid_caption` | 함수 | 쪽 끝의 LifeCycle 변경 표제가 다음 쪽에서 복원한 UID 표에 해당하는지 확인한다. | [238-_uid_caption/design.md](238-_uid_caption/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
