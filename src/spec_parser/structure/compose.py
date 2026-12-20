@@ -10347,7 +10347,7 @@ def _numbered_error_fields(
 
 
 def _registry_marks(label: Fragment, intro: Fragment, page: LayoutPage) -> bool:
-    """가운데 놓인 표제와 그 다음 안내문의 왼쪽 여백에 있는 연속 번호를 확인한다."""
+    """등록 기관 표제·안내문 옆에 별도로 찍힌 두 번호의 위치와 원문 순서를 확인한다."""
 
     tol = .01 + 1e-9
 
@@ -10378,7 +10378,7 @@ def _registry_marks(label: Fragment, intro: Fragment, page: LayoutPage) -> bool:
             and intro.char_ids[0] == f"p{page.number}:c{int(start[1]) + len(label.char_ids)}")
 
 
-def _registry_note(note: Element, label: Fragment, page: LayoutPage, centered: bool) -> bool:
+def _registry_note(note: Element, label: Fragment, page: LayoutPage, centered: bool, early: bool = False) -> bool:
     """미연결 등록 기관 표제 뒤 안내문의 실제 두 줄과 쪽 전환·여백 번호를 확인한다."""
 
     head = "For algorithm encoding in extended algorithm fields, "
@@ -10402,7 +10402,10 @@ def _registry_note(note: Element, label: Fragment, page: LayoutPage, centered: b
                 or part.raw_text != "".join(c.text for c in lines[0].chars)):
             return False
 
-    expected = label.bbox[3] + (9 if centered else 16.5)
+    if early and (centered or label.raw_text != "Registry or standards body ID" or label.page != page.number):
+        return False
+
+    expected = label.bbox[3] + (10.5 if early else 9 if centered else 16.5)
 
     if label.page != page.number:
         if centered or page.number != label.page + 1 or label.bbox[3] < .8 * page.height - tol:
@@ -10413,7 +10416,7 @@ def _registry_note(note: Element, label: Fragment, page: LayoutPage, centered: b
     if abs(first.bbox[1] - expected) > tol or abs(last.bbox[1] - first.bbox[3] - 4.5) > tol:
         return False
 
-    if centered:
+    if centered or early:
         return _registry_marks(label, first, page)
 
     return _error_margin(first, page)
@@ -10526,6 +10529,192 @@ def _numbered_error_table(
 
     return (_numbered_error_position(source, label, note, target, first, last, centered, number, name)
             and _numbered_error_fields(number, name, source.content, target.content))
+
+
+def _early_error_rows(tables: tuple[tuple[tuple[str, ...], ...], ...]) -> tuple[str, ...]:
+    """SPDM 초기 오류 응답의 다섯 표에서 실제 필드와 서로를 가리키는 원문을 대조한다."""
+
+    if len(tables) != 5:
+        return ()
+
+    response, codes, ready, registry, vendor = tables
+    names = ("ERROR response message format", "Error code and error data", "ResponseNotReady extended error data",
+             "Registry or standards body ID", "ExtendedErrorData format for vendor or other standards-defined ERROR response message")
+    fields = ("Offset", "Field", "Size (bytes)", "Value")
+    see = f". See {names[1]}."
+    expected = (fields, ("0", "SPDMVersion", "1", "V1.1 = 0x11"), ("1", "RequestResponseCode", "1", "0x7F=ERROR"),
+                ("2", "Param1", "1", "Error Code" + see), ("3", "Param2", "1", "Error Data" + see),
+                ("4", "ExtendedErrorData", "0-32", "Optional extended data" + see))
+
+    if (response != expected or len(codes) != 18 or not _error_fields(names[1], codes)
+            or codes[14] != ("ResponseNotReady", "0x42", "See the RESPOND_IF_READY request message format.",
+                             "0x00", f"See the {names[2]} table.")
+            or codes[17] != ("Vendor/Other Standards Defined", "0xFF", "Vendor or Other Standards defined",
+                             "Shall indicate the registry or standard body using one of the values in the ID column in "
+                             f"the {names[3]} table.", f"See the {names[4]} table for format definition.")):
+        return ()
+
+    if (len(ready) != 5 or ready[0] != fields or not _error_fields(names[2], ready)
+            or len(registry) not in (10, 11) or not _registry_sequence(registry)
+            or len(vendor) != 4 or vendor[0] != ("Byte offset", "Length", "Field name", "Description")
+            or not _error_fields(names[4], vendor) or vendor[-1][-1] != "Defined by the vendor or other standards."):
+        return ()
+
+    return names
+
+
+def _early_error_titles(tables: tuple[Element, ...]) -> dict[str, str]:
+    """한 절의 모든 오류 표 조각에서 머리와 실제 행을 읽고 표의 시작마다 기대 표제를 정한다."""
+
+    groups = []
+    starts = []
+    previous = None
+
+    for table in tables:
+        if (table.kind != "table" or not table.section_id or table.section_id != tables[0].section_id
+                or table.ownership != "section" or table.role != "target" or table.uncertain or table.related_ids
+                or table.merge or not table.fragments or table.fragments[0].role != "evidence"):
+            return {}
+
+        rows = _error_rows(table.content)
+        page = table.fragments[0].page
+
+        if (not rows or any(not any(f.char_ids for f in cell.fragments)
+                            or any(f.page != page or f.rotation != 0 for f in cell.fragments if f.char_ids)
+                            for cell in table.content.cells)):
+            return {}
+
+        if groups and groups[-1][0] == rows[0]:
+            if table.caption or page != previous + 1 or starts[-1].fragments[0].page != previous:
+                return {}
+
+            groups[-1] += rows[1:]
+        else:
+            groups.append(rows)
+            starts.append(table)
+
+        previous = page
+
+    names = _early_error_rows(tuple(groups))
+
+    if not names or any(t.caption and (t.caption.marker or t.caption.text != name
+                                      or [f.raw_text for f in t.fragments if f.role == "caption"] != [name])
+                        for t, name in zip(starts, names)):
+        return {}
+
+    return {t.id: name for t, name in zip(starts, names) if not t.caption and not t.maps}
+
+
+def _early_error_position(label: Element, note: Element | None, line: Line, page: LayoutPage, target: Element) -> bool:
+    """초기 오류 표제와 여백에 나란히 찍힌 번호, 안내문과 표 사이 간격을 확인한다."""
+
+    if (not _printed_table_label(label, line, page) or page.failed or page.width != 612 or page.height != 792
+            or (line.text == "Registry or standards body ID") != (note is not None)):
+        return False
+
+    part = label.fragments[0]
+    tol = .01 + 1e-9
+    x, y, z, _ = target.fragments[0].bbox
+    font = line.chars[0].font
+    arial = font == "Arial-BoldMT"
+
+    if (not 73 - tol <= x <= 74.5 + tol or abs(z - 538.875) > tol
+            or abs(part.bbox[0] - 72.75) > tol or part.bbox[2] >= z):
+        return False
+
+    if arial and note is None:
+        if len(page.margin_numbers) != 1:
+            return False
+
+        mark = page.margin_numbers[0]
+        start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", part.char_ids[-1])
+
+        if (not start or mark.rotation != 0 or mark.page != page.number or abs(mark.bbox[0] - 34.875) > tol
+                or abs(mark.bbox[2] - 51.138) > tol or abs(part.bbox[1] - mark.bbox[1] - .257) > tol
+                or not re.fullmatch(r"[1-9][0-9]{2}", mark.raw_text)
+                or mark.char_ids != tuple(f"p{page.number}:c{int(start[1]) + i}" for i in (1, 2, 3))):
+            return False
+    elif not arial and (font not in ("Helvetica-Bold", "SegoeUI-Bold") or not _error_margin(part, page)):
+        return False
+
+    if note is not None and not _registry_note(note, part, page, False, early=arial):
+        return False
+
+    if target.fragments[0].page != page.number:
+        return (note is None and target.fragments[0].page == page.number + 1
+                and part.bbox[3] >= .55 * page.height - tol and abs(y - 91.125) <= tol)
+
+    gap = {"Arial-BoldMT": 8.106, "SegoeUI-Bold": 13.148, "Helvetica-Bold": 14.634}
+
+    return abs(y - (note or label).fragments[-1].bbox[3] - gap[font]) <= tol
+
+
+def _early_registry_parts(
+    item: Element, lines: tuple[Line, ...], doc_id: str, forms: set[str],
+) -> tuple[Element, Element] | None:
+    """한 문단인 등록 기관 표제와 안내문을 각자의 첫 원문에 맞춘 두 후보로 나눈다."""
+
+    if (item.kind != "paragraph" or item.content.marker or item.caption or len(lines) != 3
+            or len(item.fragments) != 3 or lines[0].text != "Registry or standards body ID"
+            or any(line.rotation != 0 or line.fragment != part or not line.chars
+                   for line, part in zip(lines, item.fragments))
+            or lines[0].chars[0].font != "Arial-BoldMT" or any(line.bold or line.caption for line in lines[1:])):
+        return None
+
+    full = _join_content(lines, forms)
+    head = _join_content(lines[:1], forms)
+    tail = _join_content(lines[1:], forms)
+
+    if ((item.content.text, item.fragments, item.maps) != (full.text, full.fragments, full.maps)
+            or full.text != head.text + " " + tail.text or full.fragments != head.fragments + tail.fragments):
+        return None
+
+    first = lines[1]
+    identifier = "element:" + hashlib.sha256(json.dumps(
+        {"doc_id": doc_id, "kind": item.kind, "first_page": first.fragment.page,
+         "first_bbox": first.bbox, "first_char_ids": first.fragment.char_ids}, ensure_ascii=False,
+        sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+
+    return (replace(item, content=TextContent(head.text, None), fragments=head.fragments, maps=head.maps),
+            replace(item, id=identifier, content=TextContent(tail.text, None), fragments=tail.fragments, maps=tail.maps))
+
+
+def _early_error_pair(
+    group: tuple[Element, ...], lines: tuple[Line, ...], name: str, first: LayoutPage, last: LayoutPage,
+    doc_id: str, forms: set[str],
+) -> tuple[Element, Element | None] | None:
+    """앞의 미연결 문단을 확인된 초기 오류 표의 표제로 옮기고 안내문을 따로 보존한다."""
+
+    if len(group) not in (2, 3) or not lines or lines[0].text != name:
+        return None
+
+    label, target = group[0], group[-1]
+    note = group[1] if len(group) == 3 else None
+
+    if (label.kind != "paragraph" or not label.section_id or target.kind != "table" or target.caption or target.maps
+            or last.failed or last.width != first.width or last.height != first.height
+            or any(e.ownership != "section" or e.role != "target" or e.section_id != label.section_id
+                   or e.uncertain or e.merge or e.related_ids or not e.fragments for e in group)
+            or any(f.page != last.number or f.role != "evidence" for f in target.fragments)
+            or sum(row.text == name and row.caption and row.bold for row in first.lines) != 1):
+        return None
+
+    if len(lines) != 1:
+        parts = _early_registry_parts(label, lines, doc_id, forms)
+
+        if note is not None or parts is None:
+            return None
+
+        label, note = parts
+
+    if not _early_error_position(label, note, lines[0], first, target):
+        return None
+
+    run = join_lines(lines[:1], "caption", "caption.text")
+    maps = tuple(replace(m, fragment=len(target.fragments)) for m in run.maps)
+    paired = replace(target, caption=TextContent(run.text, None), fragments=target.fragments + run.fragments, maps=maps)
+
+    return paired, note
 
 
 def _error_pair(
@@ -14491,6 +14680,57 @@ def compose_document(
             before["numbered"], after["numbered"] = False, before["numbered"]
             changed_headers[source.id], changed_headers[target.id] = elements[i], elements[j]
 
+    early_bound = set()
+
+    # 다섯 표의 필드와 인용을 한 절에서 모두 대조한 뒤, 바로 앞에 남은 무번호 표제만 연결한다.
+    if spec.kind == "spdm" and rules.detect_margin_numbers and rules.allow_unnumbered_caption:
+        error_sections = {s.id for s in section_records if not s.uncertain and s.title == "ERROR response message"}
+        error_targets = [e for e in elements if e.kind == "table" and e.section_id in error_sections]
+
+        if len(error_sections) == 1 and error_targets and not any(
+            t.id in referenced or t.fragments[0].page in table_failures or element_geometry[t.id].get("unknown")
+            or element_geometry[t.id].get("caption_ambiguous") for t in error_targets
+        ):
+            early_names = _early_error_titles(tuple(error_targets))
+            positions = [i for i, e in enumerate(elements) if e.id in early_names]
+
+            for j in reversed(positions):
+                table = elements[j]
+                name = early_names[table.id]
+                i = j - 1
+
+                if i >= 0 and name == "Registry or standards body ID" and len(element_lines.get(elements[i].id, ())) == 2:
+                    i -= 1
+
+                if i < 0 or any(e.id in referenced for e in elements[i:j]):
+                    continue
+
+                rows = tuple(element_lines.get(elements[i].id, ()))
+                start, end = elements[i].fragments[0].page, table.fragments[0].page
+
+                if (start in table_failures or any(row.id in column_line_ids or row.id in list_blocked_lines
+                                                   for e in elements[i:j] for row in element_lines.get(e.id, ()))):
+                    continue
+
+                result = _early_error_pair(tuple(elements[i:j + 1]), rows, name, pages_by_number[start],
+                                           pages_by_number[end], layout.doc_id, forms)
+
+                if result is None:
+                    continue
+
+                paired, note = result
+
+                if note is not None and j == i + 1:
+                    if note.id in element_geometry:
+                        continue
+
+                    element_lines[note.id] = rows[1:]
+                    element_geometry[note.id] = {"page": start, "bbox": note.fragments[0].bbox}
+
+                changed_headers[paired.id] = paired
+                early_bound.add(paired.id)
+                elements[i:j + 1] = [note, paired] if note is not None else [paired]
+
     # 연달아 바뀐 표도 마지막 표제를 기준으로 머리행 검토의 원문과 후보를 맞춘다.
     if changed_headers:
         for i, (code, _, candidates, extra) in enumerate(draft_issues):
@@ -14797,7 +15037,7 @@ def compose_document(
                     and page_number not in table_failures and page_number + 1 not in table_failures
                     and left_page.width == right_page.width and left_page.height == right_page.height
                     and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
-                    and _distinct_errors(left, right, page_number)):
+                    and (left.id in early_bound and right.id in early_bound or _distinct_errors(left, right, page_number))):
                 continue
 
             if left.caption is not None and right.caption is not None:

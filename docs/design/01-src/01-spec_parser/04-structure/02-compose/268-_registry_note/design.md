@@ -25,7 +25,7 @@
 - [../../../01-types/19-textcontent/design.md](../../../01-types/19-textcontent/design.md)의 `TextContent` 출력 텍스트
 - [../14-_source_sequence/design.md](../14-_source_sequence/design.md)의 한 페이지 안에서 실제 원문 문자 번호의 연속성을 검사한다.
 - [../254-_error_margin/design.md](../254-_error_margin/design.md)의 오류 응답 표제와 세 자리 여백 번호의 위치 및 원문 문자 순서를 확인한다.
-- [../267-_registry_marks/design.md](../267-_registry_marks/design.md)의 가운데 정렬된 등록 기관 표제와 바로 아래 안내문의 두 여백 번호를 대조한다.
+- [../267-_registry_marks/design.md](../267-_registry_marks/design.md)의 등록 기관 표제·안내문과 따로 인쇄한 연속 여백 번호 두 개를 대조한다.
 
 ## 사용 조건과 보장
 
@@ -37,11 +37,11 @@
 ## 호출 정의
 
 ```python
-def _registry_note(note: Element, label: Fragment, page: LayoutPage, centered: bool) -> bool:
+def _registry_note(note: Element, label: Fragment, page: LayoutPage, centered: bool, early: bool = False) -> bool:
     ...
 ```
 
-암묵적인 수신 객체와 기본값·가변 인자가 없다. 모든 인자는 위치 또는 이름으로 제공한다.
+암묵적인 수신 객체와 가변 인자가 없다. 모든 인자는 위치 또는 이름으로 제공한다. 마지막 인자는 생략할 수 있다.
 
 ## 매개변수
 
@@ -63,6 +63,13 @@ def _registry_note(note: Element, label: Fragment, page: LayoutPage, centered: b
   - 타입: `bool`
   - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.
   - 의미·제약: 앞 표제가 가운데 정렬됐는지 여부
+
+### 선택 매개변수
+
+- `early`
+  - 타입: `bool`
+  - 전달 방식: 위치 또는 이름. 기본값은 `False`다.
+  - 의미·제약: 여백 번호를 따로 찍은 초기 무번호 왼쪽 표제인지 여부
 
 ## 반환값
 
@@ -88,15 +95,15 @@ def _registry_note(note: Element, label: Fragment, page: LayoutPage, centered: b
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../254-_error_margin/design.md](../254-_error_margin/design.md) | 오류 응답 표제와 세 자리 여백 번호의 위치 및 원문 문자 순서를 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../254-_error_margin/design.md](../254-_error_margin/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
-| [../267-_registry_marks/design.md](../267-_registry_marks/design.md) | 가운데 정렬된 등록 기관 표제와 바로 아래 안내문의 두 여백 번호를 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../267-_registry_marks/design.md](../267-_registry_marks/design.md) | 등록 기관 표제·안내문과 따로 인쇄한 연속 여백 번호 두 개를 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../267-_registry_marks/design.md](../267-_registry_marks/design.md) | 같은 쪽 마지막 두 번호와 제목·안내문의 대응 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
 1. 표제와 표 사이에 표식·표제가 없는 한 문단만 둔다. For algorithm encoding in extended algorithm fields, 로 시작하며 unless otherwise specified가 consult the respective registry or standards body 앞에서 쉼표로 분리되거나 그 뒤에 붙는다. 마침표로 끝난다.
 2. 같은 쪽의 수평 원문 두 줄이 공백을 사이에 두고 안내문과 같아야 한다. 각 줄의 원문 순번·글자·영역과 하나의 실제 줄을 대조한다. 왼끝 72.75pt, 높이 9pt, 줄 사이 빈 공간 4.5pt다. 허용차는 0.01pt에 1e-9pt를 더한 값이다.
-3. 두 줄의 시작 위치는 표제 아래 가운데 정렬일 때 9pt, 왼쪽 정렬일 때 16.5pt다. 왼쪽 정렬 표제의 아래가 쪽 높이의 80% 이상일 때만 다음 쪽 위 좌표 92.991pt에서도 시작할 수 있다.
-4. 가운데 표제는 안내문과 함께 배치한 두 여백 번호를, 왼쪽 표제는 안내문의 첫 글자 바로 앞 번호를 대조한다.
+3. 두 줄의 시작 위치는 표제 아래 가운데 정렬일 때 9pt, 왼쪽 정렬일 때 16.5pt다. 단, early가 참이면 가운데 정렬이 아니고 문구가 Registry or standards body ID인 같은 쪽만 허용하며 10.5pt를 적용한다. 일반 왼쪽 정렬 표제의 아래가 쪽 높이의 80% 이상일 때만 다음 쪽 위 좌표 92.991pt에서도 시작할 수 있다.
+4. 가운데 표제와 early 표제는 안내문과 함께 배치한 두 여백 번호를, 일반 왼쪽 표제는 안내문의 첫 글자 바로 앞 번호를 대조한다.
 
 ## 검증
 
@@ -104,3 +111,4 @@ def _registry_note(note: Element, label: Fragment, page: LayoutPage, centered: b
 | --- | --- | --- | --- |
 | _registry_note-01 안내문의 위치 | 같은 쪽 중앙·왼쪽 표제와 다음 쪽으로 넘어간 왼쪽 표제의 안내문 | 두 문구와 원문 번호·위치가 맞으면 참이다. | 1.2.0·1.2.1·1.2.4 및 1.3.3의 안내문을 대조한다. |
 | _registry_note-02 간섭 | 가운데 제목과 다른 쪽 문단, 글자 변형·순서 오류 | 거짓이다. | 한 줄 또는 좌표만 바꿔 본다. |
+| _registry_note-03 초기 표제 | 여백 번호 둘과 10.5pt 간격의 무번호 등록 기관 표제 | early만 참일 때 확인한다. | 보통 형식·중앙 형식과 9·10.5·16.5pt 간격을 구분한다. |

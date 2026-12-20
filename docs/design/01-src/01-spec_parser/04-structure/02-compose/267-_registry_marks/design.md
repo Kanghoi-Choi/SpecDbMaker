@@ -7,7 +7,7 @@
 - 종류: 함수
 - 이름: `spec_parser.structure.compose._registry_marks`
 - 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
-- 동작: 가운데 정렬된 등록 기관 표제와 바로 아래 안내문의 두 여백 번호를 대조한다.
+- 동작: 등록 기관 표제·안내문과 따로 인쇄한 연속 여백 번호 두 개를 대조한다.
 - 호출 형태: 일반 함수
 - 실행 형태: 동기 호출. 제너레이터가 아니다.
 
