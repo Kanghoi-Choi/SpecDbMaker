@@ -9510,6 +9510,206 @@ def _table_context(
     return True
 
 
+def _error_rows(table: TableContent) -> tuple[tuple[str, ...], ...]:
+    """오류 응답 관련 표의 단일 머리행과 모든 일반 칸을 실제 열 순서로 읽는다."""
+
+    if (table.rows < 2 or table.columns not in (4, 5) or table.header_rows != (0,)
+            or len(table.cells) != table.rows * table.columns):
+        return ()
+
+    cells = sorted(table.cells, key=lambda cell: (cell.row, cell.column))
+
+    if any((cell.row, cell.column) != divmod(i, table.columns) or cell.rowspan != 1 or cell.colspan != 1
+           or cell.nested_table_ids or cell.value_state != "present" or not cell.text or not cell.text.strip()
+           for i, cell in enumerate(cells)):
+        return ()
+
+    return tuple(tuple(c.text.strip() for c in cells[i:i + table.columns]) for i in range(0, len(cells), table.columns))
+
+
+def _error_tables(title: str, previous: TableContent, following: TableContent) -> bool:
+    """제목이 앞 표의 마지막 항목에 이어지는 다음 표의 고유 필드와 일치하는지 확인한다."""
+
+    left, right = _error_rows(previous), _error_rows(following)
+
+    if not left or not right:
+        return False
+
+    data = ("Byte offset", "Field", "Size (bytes)", "Description")
+    response = (("Offset", "Field", "Size (bytes)", "Value"), data)
+    fields = (("0", "RDTExponent", "1"), ("1", "RequestCode", "1"), ("2", "Token", "1"), ("3", "RDTM", "1"))
+    registry = ("ID", "Vendor ID length (bytes)", "Registry or standards body name", "Description")
+
+    if title == "ResponseNotReady extended error data":
+        return (left[0][0] in ("Error code", "ErrorCode") and left[0][1:] == (
+                    "Value", "Description", "Error data", "ExtendedErrorData")
+                and sum(row[:2] == ("ResponseNotReady", "0x42") for row in left[1:]) == 1
+                and left[-1][1] == "0xFF" and left[-1][0] in (
+                    "Vendor/Other Standards Defined", "Vendor or Standard Defined", "Vendor or Standards-Defined")
+                and right[0] in response and tuple(row[:3] for row in right[1:]) in (fields[:3], fields))
+
+    if title == "Registry or standards body ID":
+        return (left[0] in response and tuple(row[:3] for row in left[1:]) in (fields, fields[-1:])
+                and right[0] == registry and right[1][:3] == ("0x0", "0", "DMTF")
+                and all(row[0] == f"0x{i:X}" for i, row in enumerate(right[1:])))
+
+    if (title != "ExtendedErrorData format for vendor or other standards-defined ERROR response message"
+            or left[0] != registry or left[-1][:3] != ("0x9", "0", "VESA")
+            or not 2 <= len(left) <= 10 or any(
+                row[0] != f"0x{9 - i:X}" for i, row in enumerate(reversed(left[1:])))):
+        return False
+
+    body = tuple(row[:3] for row in right[1:])
+
+    if right[0] == ("Byte offset", "Length", "Field name", "Description"):
+        return body == (("0", "1", "Len"), ("1", "Len", "VendorID"), ("1 + Len", "Variable", "OpaqueErrorData"))
+
+    return right[0] == data and body == (
+        ("0", "Len", "1"), ("1", "Vendor ID", "Len"), ("1 + Len", "OpaqueErrorData", "Variable"))
+
+
+def _error_margin(label: Fragment, page: LayoutPage) -> bool:
+    """표제 앞의 번호를 확인하고 번호만 따로 그린 경우에는 안내문 번호까지 대조한다."""
+
+    a, b = label.bbox[:2]
+    eps = 1e-9
+    marks = [f for f in page.margin_numbers if f.bbox[2] < a and abs(f.bbox[1] - b) <= 1.5 + eps]
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", label.char_ids[0])
+
+    if len(marks) != 1 or not start:
+        return False
+
+    mark = marks[0]
+
+    if (mark.rotation != 0 or mark.page != page.number or re.fullmatch(r"[1-9][0-9]{2}", mark.raw_text) is None
+            or not 20 - eps <= a - mark.bbox[2] <= 22 + eps):
+        return False
+
+    if mark.char_ids == tuple(f"p{page.number}:c{int(start[1]) + i}" for i in (-3, -2, -1)):
+        return True
+
+    if (not label.raw_text.endswith(" — Registry or standards body ID") or len(page.margin_numbers) != 2
+            or not mark.char_ids):
+        return False
+
+    other = page.margin_numbers[int(page.margin_numbers[0] is mark)]
+    offset = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", mark.char_ids[0])
+    intro = [line for line in page.lines if abs(line.bbox[1] - other.bbox[1]) <= 1.5 + eps
+             and abs(line.bbox[0] - a) <= .01 + eps]
+
+    if (not offset or len(intro) != 1 or other.page != page.number or other.rotation != 0
+            or other.raw_text != str(int(mark.raw_text) + 1) or len(other.raw_text) != 3
+            or abs(mark.bbox[0] - other.bbox[0]) > .01 + eps or abs(mark.bbox[2] - other.bbox[2]) > .01 + eps
+            or abs(other.bbox[1] - mark.bbox[1] - 19.5) > .01 + eps or not intro[0].text.startswith("For algorithm encoding")):
+        return False
+
+    ids = {ch.id for line in page.lines for ch in line.chars}
+
+    return (int(offset[1]) > int(start[1]) + len(label.char_ids) and f"p{page.number}:c{int(offset[1]) - 1}" in ids
+            and mark.char_ids + other.char_ids == tuple(f"p{page.number}:c{int(offset[1]) + i}" for i in range(6))
+            and len(mark.char_ids) == 3 and not ids.intersection(mark.char_ids + other.char_ids))
+
+
+def _error_label(table: Element, page: LayoutPage) -> bool:
+    """앞 표의 밑에 붙은 표제 한 줄과 여백 번호 및 문자별 대응을 확인한다."""
+
+    if (not table.caption or table.caption.marker or len(table.fragments) < 2
+            or any(part.role != "evidence" or part.page != page.number for part in table.fragments[:-1])):
+        return False
+
+    label = table.fragments[-1]
+    x, _, z, bottom = table.fragments[0].bbox
+    a, b, c, _ = label.bbox
+    eps = 1e-9
+
+    if (label.page != page.number or label.role != "caption" or label.rotation != 0 or not label.char_ids
+            or label.raw_text != table.caption.text or not 8.5 - eps <= b - bottom <= 11 + eps
+            or abs(a - x) > 2 + eps or c > z + eps or len(label.char_ids) != len(label.raw_text)
+            or table.maps != tuple(TextMap("caption.text", i, i + 1, len(table.fragments) - 1, i, i + 1, False)
+                                   for i in range(len(label.raw_text)))):
+        return False
+
+    lines = [line for line in page.lines if line.fragment.char_ids == label.char_ids]
+
+    if len(lines) != 1:
+        return False
+
+    line = lines[0]
+
+    if (line.bbox != label.bbox or line.rotation != 0 or not line.bold or not line.caption
+            or line.text != label.raw_text or line.fragment.raw_text != label.raw_text
+            or tuple(ch.id for ch in line.chars) != label.char_ids or not _source_sequence(line.chars)
+            or "".join(ch.text for ch in line.chars) != label.raw_text or any(
+                ch.rotation != 0 or ch.font not in ("Arial-BoldMT", "SegoeUI-Bold")
+                or ch.font != line.chars[0].font and (ch.text != "—" or ch.font != "Arial-BoldMT")
+                or abs(ch.size - 9) > .01 + eps for ch in line.chars)):
+        return False
+
+    return _error_margin(label, page)
+
+
+def _registry_intro(parts: tuple[Element, ...], label: Fragment) -> bool:
+    """등록 기관 표제와 표 사이의 안내문은 두 가지 원문을 그대로 대조한다."""
+
+    if len(parts) not in (1, 2) or any(e.kind != "paragraph" or e.caption for e in parts):
+        return False
+
+    text = " ".join(e.content.text for e in parts)
+    head = "For algorithm encoding in extended algorithm fields, "
+    action = "consult the respective registry or standards body"
+
+    if text not in (head + "unless otherwise specified, " + action + ".", head + action + " unless otherwise specified."):
+        return False
+
+    lines = tuple(fragment for part in parts for fragment in part.fragments)
+    bottom = label.bbox[3]
+
+    for line in lines:
+        if (line.page != label.page or line.rotation != 0 or line.role != "content" or not line.char_ids
+                or abs(line.bbox[0] - label.bbox[0]) > .01 + 1e-9 or not bottom < line.bbox[1] <= bottom + 12 + 1e-9):
+            return False
+
+        bottom = line.bbox[3]
+
+    return len(lines) == 2 and " ".join(line.raw_text for line in lines) == text
+
+
+def _error_pair(
+    source: Element, target: Element, between: tuple[Element, ...], first: LayoutPage, last: LayoutPage,
+) -> bool:
+    """오류 응답 표제가 놓인 실제 행과 다음 표의 위치·행 구성·소속을 확인한다."""
+
+    if (first.failed or last.failed or first.width != last.width or first.height != last.height
+            or last.number not in (first.number, first.number + 1) or not source.section_id
+            or not source.caption or source.role != "target" or source.kind != "table" or target.kind != "table" or target.caption or target.maps
+            or any(e.ownership != "section" or e.section_id != source.section_id or e.role != source.role
+                   or e.uncertain or e.merge or e.related_ids or not e.fragments for e in (source, *between, target))
+            or any(f.role != "evidence" or f.page != last.number for f in target.fragments)
+            or not _error_label(source, first)):
+        return False
+
+    label = source.fragments[-1]
+    title = re.sub(r"^Table [1-9][0-9]{0,3} — ", "", label.raw_text)
+    registry = title == "Registry or standards body ID"
+
+    if registry:
+        if not _registry_intro(between, label):
+            return False
+    elif between or first.number == last.number:
+        return False
+
+    x, y, z, _ = target.fragments[0].bbox
+    bottom = between[-1].fragments[-1].bbox[3] if registry else label.bbox[3]
+    eps = 1e-9
+
+    if (abs(x - label.bbox[0]) > 2 + eps or abs(z - source.fragments[0].bbox[2]) > 2 + eps
+            or (first.number == last.number and not 6 - eps <= y - bottom <= 10 + eps)
+            or (first.number != last.number and (bottom < .5 * first.height - eps or y > .15 * last.height + eps))):
+        return False
+
+    return _error_tables(title, source.content, target.content)
+
+
 def _uid_caption(
     intro: Element, label: Element, target: Element, line: Line, first: LayoutPage, last: LayoutPage,
 ) -> bool:
@@ -13275,6 +13475,7 @@ def compose_document(
 
     # 그림과 바이트 표가 같은 쪽에 있어도 실제로 대응한 한 줄씩만 참조용 근거에서 걷어낸다.
     pending_titles = {number: rows for number, (_, rows) in transfer_titles.items()}
+    changed_headers = {}
 
     for number, line in ((n, row) for n, (titles, _) in transfer_titles.items() for row in titles):
         unbound = pending_titles[number]
@@ -13317,15 +13518,8 @@ def compose_document(
         elements = [paired if e.id == target.id else e for e in elements if e.id not in consumed]
         geometry["numbered"] = True
 
-        # UID 열 복원과 함께 확정한 표제가 있으면 머리행 검토에도 같은 표제와 위치를 남긴다.
         if geometry.get("uid_grid"):
-            for i, (code, _, candidates, extra) in enumerate(draft_issues):
-                if (code == "TABLE_HEADER_CONFIRM" and len(candidates) == 1
-                        and candidates[0].get("id") == paired.id):
-                    current = asdict(paired)
-                    updated = {key: current[key] for key in candidates[0]}
-                    evidence = paired.fragments + tuple(f for cell in paired.content.cells for f in cell.fragments)
-                    draft_issues[i] = (code, evidence, (updated,), extra)
+            changed_headers[paired.id] = paired
 
         # 같은 원문을 지목한 이 연결의 지적만 회수하고 도해 종류의 불확실성은 보존한다.
         combined = tuple(row.fragment for row in unbound)
@@ -13339,6 +13533,45 @@ def compose_document(
         if remaining:
             draft_issues.append(("FIGURE_REGION", tuple(row.fragment for row in remaining),
                                  tuple(asdict(row) for row in remaining), ()))
+
+    # 뒤쪽의 표제를 먼저 연결하면 그 앞의 표제가 붙을 자리도 다시 드러난다.
+    if rules.detect_margin_numbers:
+        indices = [i for i, element in enumerate(elements) if element.kind == "table"]
+        referenced = {key for element in elements for key in element.related_ids}
+
+        for i, j in reversed(list(zip(indices, indices[1:]))):
+            source, target = elements[i], elements[j]
+
+            if j - i > 3 or not source.caption or target.caption or any(e.id in referenced for e in elements[i:j + 1]):
+                continue
+
+            before, after = element_geometry[source.id], element_geometry[target.id]
+            first, last = before["page"], after["page"]
+
+            if (first in table_failures or last in table_failures
+                    or any(g.get("unknown") or g.get("caption_ambiguous") for g in (before, after))
+                    or not _error_pair(source, target, tuple(elements[i + 1:j]), pages_by_number[first], pages_by_number[last])):
+                continue
+
+            maps = tuple(replace(m, fragment=len(target.fragments)) for m in source.maps)
+            elements[i] = replace(source, caption=None, fragments=source.fragments[:-1], maps=())
+            elements[j] = replace(target, caption=source.caption, fragments=target.fragments + source.fragments[-1:], maps=maps)
+            before["numbered"], after["numbered"] = False, before["numbered"]
+            changed_headers[source.id], changed_headers[target.id] = elements[i], elements[j]
+
+    # 연달아 바뀐 표도 마지막 표제를 기준으로 머리행 검토의 원문과 후보를 맞춘다.
+    if changed_headers:
+        for i, (code, _, candidates, extra) in enumerate(draft_issues):
+            if code != "TABLE_HEADER_CONFIRM" or len(candidates) != 1:
+                continue
+
+            paired = changed_headers.get(candidates[0].get("id"))
+
+            if paired is not None:
+                current = asdict(paired)
+                updated = {key: current[key] for key in candidates[0]}
+                evidence = paired.fragments + tuple(f for cell in paired.content.cells for f in cell.fragments)
+                draft_issues[i] = (code, evidence, (updated,), extra)
 
     # 도입, 독립 식, 변수 설명이 바로 이웃할 때만 페이지 밖의 번호 항목까지 확인한다.
     formula_pairs = set()
