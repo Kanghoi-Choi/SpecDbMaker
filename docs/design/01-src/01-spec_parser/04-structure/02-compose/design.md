@@ -405,6 +405,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 335 `spec_parser.structure.compose._heading_backgrounds` | 함수 | 첫 행의 고정폭 식별자와 둥근 배경을 대조하고 다른 도형의 간섭을 확인한다. | [335-_heading_backgrounds/design.md](335-_heading_backgrounds/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 336 `spec_parser.structure.compose._heading_parts` | 함수 | 코드가 들어간 SPDM 소제목의 각 조각을 대조해 제목의 실제 글자만 묶는다. | [336-_heading_parts/design.md](336-_heading_parts/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 337 `spec_parser.structure.compose._code_headings` | 함수 | 두 형식의 SPDM 소제목을 원문과 책갈피, 목차, 둥근 코드 배경으로 확인한다. | [337-_code_headings/design.md](337-_code_headings/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 338 `spec_parser.structure.compose._tcg_rectangles` | 함수 | 대상 도형의 모든 획과 실제 인쇄 순서의 직사각형을 대조한다. | [338-_tcg_rectangles/design.md](338-_tcg_rectangles/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 339 `spec_parser.structure.compose._method_bands` | 함수 | TCG Core 호출 예시 상자의 네 모서리와 분할된 양옆 테두리에서 물리 행을 찾는다. | [339-_method_bands/design.md](339-_method_bands/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 340 `spec_parser.structure.compose._method_row` | 함수 | TCG Core 호출 상자의 인쇄 행에서 별도 공백을 실제 글자와 함께 원문 순서로 읽는다. | [340-_method_row/design.md](340-_method_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 341 `spec_parser.structure.compose._method_lines` | 함수 | TCG Core의 한 호출과 응답이 들어 있는 표제 없는 도형에서 실제 근거 행을 확인한다. | [341-_method_lines/design.md](341-_method_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

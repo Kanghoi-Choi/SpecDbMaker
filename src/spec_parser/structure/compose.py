@@ -2182,6 +2182,177 @@ def _plain_frame(box: Box, edges: tuple[Edge, ...]) -> bool:
     return sides == {"top", "bottom", "left", "right"}
 
 
+def _tcg_rectangles(box: Box, edges: tuple[Edge, ...], strokes: tuple[Edge, ...]) -> tuple[Box, ...]:
+    """TCG의 도형 군을 원본 네 획씩 대조하고 닿는 획을 빠짐없이 포함한 직사각형들만 돌려준다."""
+
+    x, y, z, w = box
+
+    if not strokes or len(strokes) % 4 or x >= z or y >= w:
+        return ()
+
+    touching = [e for e in edges if e.bbox[0] <= z and x <= e.bbox[2] and e.bbox[1] <= w and y <= e.bbox[3]]
+
+    if (len(touching) != len(strokes) or sorted((s.orientation, s.bbox) for s in strokes)
+            != sorted((e.orientation, e.bbox) for e in touching)):
+        return ()
+
+    boxes = []
+
+    for i in range(0, len(touching), 4):
+        top, bottom, left, right = touching[i:i + 4]
+        a, b, c, _ = top.bbox
+        d = bottom.bbox[3]
+        expected = ((a, b, c, b), (a, d, c, d), (a, b, a, d), (c, b, c, d))
+
+        if (not x <= a < c <= z or not y <= b < d <= w
+                or (top.orientation, bottom.orientation, left.orientation, right.orientation) != ("h", "h", "v", "v")
+                or any(abs(v - q) > 1e-9 for e, want in zip((top, bottom, left, right), expected)
+                       for v, q in zip(e.bbox, want))):
+            return ()
+
+        boxes.append((a, b, c, d))
+
+    if box != (min(r[0] for r in boxes), min(r[1] for r in boxes),
+               max(r[2] for r in boxes), max(r[3] for r in boxes)):
+        return ()
+
+    return tuple(boxes)
+
+
+def _method_bands(box: Box, parts: tuple[Box, ...]) -> tuple[Box, ...]:
+    """Core 호출 상자의 이중 모서리와 좌우 같은 높이의 세로 조각을 원문 행 구간으로 읽는다."""
+
+    x, y, z, w = box
+    eps = 1e-9
+
+    if abs(x - 84.12) > eps or abs(z - 554.88) > eps or len(parts) < 16:
+        return ()
+
+    short = sorted(b for b in parts if b[3] - b[1] <= 1)
+    high = sorted(b for b in parts if b[3] - b[1] > 1)
+
+    if len(short) != 10 or len(high) % 2 or high[0][0] != x:
+        return ()
+
+    # 0.48pt 외곽은 좌우 모서리를 각각 두 번 그리고 가운데를 한 번 채운다.
+    ends = []
+    upper = min(p[3] for p in short)
+    lower = max(p[1] for p in short)
+
+    for top, bottom in ((y, upper), (lower, w)):
+        if not .48 - eps <= bottom - top <= .481 + eps:
+            return ()
+
+        ends.extend([(x, top, x + .48, bottom)] * 2)
+        ends.append((x + .48, top, z - .48, bottom))
+        ends.extend([(z - .48, top, z, bottom)] * 2)
+
+    if any(abs(i - j) > eps for a, b in zip(short, sorted(ends)) for i, j in zip(a, b)):
+        return ()
+
+    left, right = high[:len(high) // 2], high[len(high) // 2:]
+    last = upper
+
+    for a, b in zip(left, right):
+        if (abs(a[0] - x) > eps or abs(a[2] - x - .48) > eps or abs(b[0] - z + .48) > eps or abs(b[2] - z) > eps
+                or a[1::2] != b[1::2] or not -eps <= last - a[1] <= .001 + eps):
+            return ()
+
+        last = a[3]
+
+    return tuple(left) if -eps <= last - lower <= .001 + eps else ()
+
+
+def _method_row(rows: tuple[Line, ...], band: Box, first: bool, last: bool) -> Line | None:
+    """Core 한 행의 보통 글자와 혼자 떨어진 공백을 활자 폭과 인쇄 위치로 대조한다."""
+
+    if len(rows) not in (1, 2) or any(not r.chars or r.rotation != 0 or r.bold or r.caption for r in rows):
+        return None
+
+    height = band[3] - band[1]
+    sizes = (11.16, 11.28, 17.16) if first else (11.16, 11.28) if last else (10.08, 10.2, 16.2)
+    top = band[1] + (5.76 if first else 4.8 if last else 4.68)
+    tol = .001 + 1e-9
+    pieces = [r for r in rows if len(r.chars) == 1 and r.chars[0].text == " "]
+
+    if (min(abs(height - v) for v in sizes) > tol or len(rows) == 2 and len(pieces) != 1
+            or any(r.fragment.char_ids != tuple(c.id for c in r.chars)
+                   or r.fragment.raw_text != "".join(c.text for c in r.chars) for r in rows)):
+        return None
+
+    line = _restore_row(rows) if len(rows) == 2 else rows[0]
+    chars = line.chars
+
+    if chars[0].bbox[0] not in (90, 126) or chars[-1].bbox[2] >= 554.4:
+        return None
+
+    for i, c in enumerate(chars):
+        x, y, z, w = c.bbox
+        raised = c.font == "CourierNewPS-ItalicMT" and len(rows) == 2 and c.text == " " and 0 < i < len(chars) - 1
+
+        if (c.rotation != 0 or len(c.text) != 1 or abs(c.size - 9) > 1e-9 or abs(z - x - 5.4) > 1e-9
+                or abs(w - y - 9) > 1e-9 or c.font != "CourierNewPSMT" and not raised
+                or abs(y - top + (3.654 if raised else 0)) > tol):
+            return None
+
+        if i and abs(x - chars[i - 1].bbox[2]) > 1e-9:
+            if not (len(rows) == 2 and (i == 1 and chars[0].text == " " and x == 126
+                                       or i == len(chars) - 1 and c.text == " " and x == 270
+                                       and abs(x - chars[i - 1].bbox[2] - 28.8) <= 1e-9)):
+                return None
+
+    return line
+
+
+def _method_lines(
+    page: LayoutPage, box: Box, lines: tuple[Line, ...], strokes: tuple[Edge, ...],
+) -> tuple[Line, ...]:
+    """Core 메서드의 호출과 응답을 한 상자 안에서 대조해 근거 줄의 원문 순서를 복원한다."""
+
+    if (page.failed or (page.width, page.height) != (612, 792) or len(lines) < 4
+            or any(r.fragment.page != page.number or r.fragment.role != "content" or r.fragment.rotation != 0
+                   or r.bbox != r.fragment.bbox for r in lines)
+            or not any(r.fragment.raw_text == " " for r in lines)):
+        return lines
+
+    x, y, z, w = box
+    protected = [o.bbox for o in (*page.table_candidates, *page.image_boxes, *page.margin_numbers)]
+    protected.extend(e.fragment.bbox for e in page.excluded)
+
+    if any(a <= z and x <= c and b <= w and y <= d for a, b, c, d in protected):
+        return lines
+
+    bands = _method_bands(box, _tcg_rectangles(box, page.edges, strokes))
+
+    if not 3 <= len(bands) < len(lines):
+        return lines
+
+    ready = []
+    original = []
+
+    for i, band in enumerate(bands):
+        group = tuple(line for line in lines if band[1] <= line.bbox[1] <= band[3])
+        combined = _method_row(group, band, i == 0, i == len(bands) - 1)
+
+        if combined is None:
+            return lines
+
+        original.extend(group)
+        ready.append(combined)
+
+    chars = tuple(c for r in ready for c in r.chars)
+    text = " ".join(r.fragment.raw_text.strip() for r in ready).strip()
+    call = r"(?:[A-Za-z][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9_]*|<InvokingID>\.<MethodName>)"
+
+    if (tuple(original) != lines or not chars or not chars[0].id.startswith(f"p{page.number}:c")
+            or not _source_sequence(chars) or text.count("=>") != 1
+            or sum(r.fragment.raw_text.strip() == "=>" for r in ready) != 1
+            or not re.fullmatch(call + r" *\[.*? +=> +(?:" + call + r" *)?\[.*\]", text)):
+        return lines
+
+    return tuple(ready)
+
+
 def _frame_identifier_lines(lines: tuple[Line, ...], box: Box, edges: tuple[Edge, ...]) -> tuple[Line, ...]:
     """테두리 안에서 같은 식별자가 반복되는 문장의 원문 순서를 복원한다."""
 
@@ -15865,6 +16036,14 @@ def compose_document(
                                 and not any(child["parent"] == region_index for child in regions)
                                 and not any(c.get("cells") or c.get("image_ids") for c in region["candidates"])):
                             evidence_lines = _frame_identifier_lines(evidence_lines, box, page.edges)
+                        elif (spec.kind == "tcg_core" and not table_failed and caption is None
+                              and region["parent"] is None and len(region["candidates"]) == 1
+                              and "legend_start" not in region and region["candidates"][0].get("bbox") == box
+                              and not any(child["parent"] == region_index for child in regions)
+                              and not region["candidates"][0].get("cells") and not region["candidates"][0].get("image_ids")):
+                            strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"])
+                                            for e in region["candidates"][0].get("edges", ()))
+                            evidence_lines = _method_lines(page, box, evidence_lines, strokes)
 
                         fragments.extend(replace(line.fragment, role="evidence") for line in evidence_lines)
                     else:
