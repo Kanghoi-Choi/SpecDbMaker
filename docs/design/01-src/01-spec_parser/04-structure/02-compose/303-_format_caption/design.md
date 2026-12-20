@@ -24,7 +24,7 @@
 - [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md)의 `TableCandidate` 해석 전의 표·셀 후보
 - [../../../01-types/07-imagebox/design.md](../../../01-types/07-imagebox/design.md)의 `ImageBox` 픽셀을 담지 않는 이미지 위치
 - [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md)의 `Edge` 선·도형의 선 조각
-- [../300-_spdm_label/design.md](../300-_spdm_label/design.md)의 SPDM 무번호 표제와 직전 여백 번호의 서체·인쇄 간격·문자 순번을 대조한다.
+- [../305-_wide_table/design.md](../305-_wide_table/design.md)의 공통 제목 간격과 머리 높이 판정
 - [../301-_spdm_columns/design.md](../301-_spdm_columns/design.md)의 SPDM 표제 직후의 원문을 인쇄된 열 순서로 대조하여 연속된 첫 행들을 반환한다.
 - [../302-_format_title/design.md](../302-_format_title/design.md)의 SPDM 형식 표의 필드와 숫자 코드에서 표제의 이름과 요청·응답 방향을 확인한다.
 
@@ -86,8 +86,8 @@ def _format_caption(page: LayoutPage, label: Line, box: Box, cells: tuple[Box, .
 | [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md) | `TableCandidate` 해석 전의 표·셀 후보 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/07-imagebox/design.md](../../../01-types/07-imagebox/design.md) | `ImageBox` 픽셀을 담지 않는 이미지 위치 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md) | `Edge` 선·도형의 선 조각 | 계약 확정·선언 준비 | 구현 착수 전 |
-| [../300-_spdm_label/design.md](../300-_spdm_label/design.md) | SPDM 무번호 표제와 직전 여백 번호의 서체·인쇄 간격·문자 순번을 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
-| [../300-_spdm_label/design.md](../300-_spdm_label/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../305-_wide_table/design.md](../305-_wide_table/design.md) | SPDM 무번호 제목과 표 사이의 간격·간섭 및 첫 행의 실제 높이를 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../305-_wide_table/design.md](../305-_wide_table/design.md) | 제목의 인쇄 순서와 간격, 첫 행 높이의 공통 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../301-_spdm_columns/design.md](../301-_spdm_columns/design.md) | SPDM 표제 직후의 원문을 인쇄된 열 순서로 대조하여 연속된 첫 행들을 반환한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../301-_spdm_columns/design.md](../301-_spdm_columns/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../302-_format_title/design.md](../302-_format_title/design.md) | SPDM 형식 표의 필드와 숫자 코드에서 표제의 이름과 요청·응답 방향을 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
@@ -95,7 +95,7 @@ def _format_caption(page: LayoutPage, label: Line, box: Box, cells: tuple[Box, .
 
 ## 상세 동작
 
-1. 공백과 message format으로 끝난 표제에 무번호 제목 서식과 앞 번호 대조를 적용한다. 인쇄 쪽 번호는 물리 번호와 같고 612×792pt이며 실제 간격은 14.634pt다. 길이 허용차는 0.01pt에 반올림 오차 1e-9pt를 더한다.
+1. 공백과 message format으로 끝난 표제에 [../305-_wide_table/design.md](../305-_wide_table/design.md)의 무번호 제목 서식과 앞 번호 대조를 적용한다. 인쇄 쪽 번호는 물리 번호와 같고 612×792pt이며 실제 간격은 14.634pt다. 길이 허용차는 0.01pt에 반올림 오차 1e-9pt를 더한다.
 2. 같은 외곽 후보가 하나다. 표제 왼쪽부터 표 오른쪽까지 표제 윗변에서 표 위 0.5pt 앞까지 표·이미지·선이 닿으면 보류한다.
 3. 같은 높이의 네 열 머리가 첫 줄이며 21, 32.25, 43.5pt 중 하나다. 표제에 연속된 첫 세 행과 이름·방향·버전·코드 근거를 대조한다. 어느 열의 인쇄 내용도 바꾸지 않는다.
 

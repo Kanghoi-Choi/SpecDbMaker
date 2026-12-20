@@ -371,6 +371,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 301 `spec_parser.structure.compose._spdm_columns` | 함수 | SPDM 표제 직후의 원문을 인쇄된 열 순서로 대조하여 연속된 첫 행들을 반환한다. | [301-_spdm_columns/design.md](301-_spdm_columns/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 302 `spec_parser.structure.compose._format_title` | 함수 | SPDM 형식 표의 필드와 숫자 코드에서 표제의 이름과 요청·응답 방향을 확인한다. | [302-_format_title/design.md](302-_format_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 303 `spec_parser.structure.compose._format_caption` | 함수 | SPDM의 넓은 간격으로 놓인 메시지 형식 표제와 첫 세 행의 동일성을 확인한다. | [303-_format_caption/design.md](303-_format_caption/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 304 `spec_parser.structure.compose._attribute_title` | 함수 | SPDM 구조·속성 표의 실제 머리와 첫 데이터로 인쇄된 표제의 대응을 확인한다. | [304-_attribute_title/design.md](304-_attribute_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 305 `spec_parser.structure.compose._wide_table` | 함수 | SPDM 무번호 제목과 표 사이의 간격·간섭 및 첫 행의 실제 높이를 확인한다. | [305-_wide_table/design.md](305-_wide_table/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 306 `spec_parser.structure.compose._field_letters` | 함수 | SPDM 표의 실제 인쇄 문자가 줄과 같은 원문 근거를 갖는지 확인한다. | [306-_field_letters/design.md](306-_field_letters/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

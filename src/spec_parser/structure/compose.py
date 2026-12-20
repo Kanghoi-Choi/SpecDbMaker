@@ -8117,6 +8117,103 @@ def _spdm_label(page: LayoutPage, label: Line, box: Box) -> bool:
             and mark.char_ids == tuple(f"p{page.number}:c{int(start[1]) - i}" for i in range(length, 0, -1)))
 
 
+def _attribute_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
+    """SPDM 구조·속성 표의 인쇄된 열 이름과 첫 필드가 표제와 일치하는지 확인한다."""
+
+    if len(rows) != 2 or len(rows[0]) != len(rows[1]) or not 2 <= len(rows[0]) <= 5:
+        return False
+
+    header, values = rows
+
+    if header == ("Offset", "Field", "Size (bytes)", "Value"):
+        if title == "Measurement block format":
+            return values[:3] == ("0", "Index", "1") and values[3].startswith("Index. Shall represent the index ")
+
+        if values[:3] != ("0", "AlgType", "1"):
+            return False
+
+        if title == "Algorithm request structure":
+            return values[3].startswith("Type of algorithm.") and "DHE" in values[3] and "AEAD" in values[3]
+
+        keys = {"DHE": "2", "AEAD": "3", "ReqBaseAsymAlg": "4", "KeySchedule": "5"}
+        key = title.removesuffix(" structure")
+
+        return title == key + " structure" and key in keys and values[3] == f"0x{keys[key]}={key}"
+
+    if header == ("Offset", "Field", "Size", "Description"):
+        return (title == "Certificate chain format" and values[:3] == ("0", "Length", "2")
+                and values[3].startswith("Total length of the certificate chain, in bytes"))
+
+    if header == ("Bits", "Value", "Description"):
+        return (title == "GET_MEASUREMENTS request attributes" and values[:2] == ("0", "1")
+                and values[2].startswith("If the Responder can generate a signature "))
+
+    if header == ("Offset", "Value", "Field", "Description"):
+        return (title == "End session request attributes"
+                and values[:3] == ("0", "0", "Negotiated StatePreservation Indicator"))
+
+    expected = {
+        "SPDM request and response messages validity":
+            (("Request", "Response", "Session", "Outside of a session", "Session phases"), "GET_MEASUREMENT"),
+        "Timing specification for SPDM messages":
+            (("Timingparameter", "Ownership", "Value", "Units", "Description"), "RTT"),
+        "VersionNumberEntry definition": (("Bit", "Field", "Value"), "[15:12]"),
+        "Required fields": (("Field", "Description"), "Version"),
+        "Basic mutual authentication message transcript": (("Flow ID", "M1/M2"), "BMAF0"),
+        "BinConcat details": (("Order", "Data", "Form", "Endianness", "Size"), "1"),
+        "Version details": (("SPDM version", "Version text"), "SPDM 1.1"),
+        "Key schedule": (("Variable", "Definition"), "Salt_0"),
+    }
+
+    return expected.get(title) == (header, values[0])
+
+
+def _wide_table(page: LayoutPage, label: Line, box: Box, cells: tuple[Box, ...]) -> bool:
+    """통상 간격보다 멀리 떨어진 무번호 SPDM 표제에서 표까지의 간격과 첫 행을 확인한다."""
+
+    x, y, z, _ = box
+    eps = 1e-9
+
+    if (not _spdm_label(page, label, box)
+            or (page.width, page.height) != (612, 792) or page.printed_label != str(page.number)
+            or abs(y - label.bbox[3] - 14.634) > .01 + eps
+            or sum(t.bbox == box for t in page.table_candidates) != 1
+            or any(a <= z and label.bbox[0] <= c and b < y - .5 and d >= label.bbox[1]
+                   for obj in (*page.edges, *page.image_boxes, *page.table_candidates) for a, b, c, d in (obj.bbox,))):
+        return False
+
+    heads = [c for c in cells if c[1] == y]
+
+    return (2 <= len(heads) <= 5 and len({c[3] for c in heads}) == 1
+            and any(abs(heads[0][3] - y - h) <= .01 + eps for h in (21, 32.25, 43.5)))
+
+
+def _field_letters(page: LayoutPage, band: Box) -> tuple[Char, ...]:
+    """SPDM 표의 한 행에서 실제 문자를 내는 줄과 원문 조각의 서식·순번 일치를 확인한다."""
+
+    x, top, z, bottom = band
+    chars = []
+
+    for row in page.lines:
+        found = [c for c in row.chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z
+                 and top < (c.bbox[1] + c.bbox[3]) / 2 < bottom]
+
+        if not found:
+            continue
+
+        part = row.fragment
+
+        if (row.rotation != 0 or part.rotation != 0 or part.role != "content" or part.page != page.number
+                or part.bbox != row.bbox or part.char_ids != tuple(c.id for c in row.chars)
+                or part.raw_text != "".join(c.text for c in row.chars)
+                or any(c.rotation != 0 or not c.text for c in row.chars)):
+            return ()
+
+        chars.extend(found)
+
+    return tuple(chars)
+
+
 def _spdm_columns(
     page: LayoutPage, label: Line, box: Box, cells: tuple[Box, ...], count: int,
 ) -> tuple[tuple[str, ...], ...]:
@@ -8142,13 +8239,11 @@ def _spdm_columns(
 
         bounds = current
         bottom = row[0][3]
-        chars = [c for r in page.lines for c in r.chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z
-                 and top < (c.bbox[1] + c.bbox[3]) / 2 < bottom]
+        chars = _field_letters(page, (x, top, z, bottom))
         groups = [tuple(sorted((c for c in chars if a < (c.bbox[0] + c.bbox[2]) / 2 < b),
                                key=lambda c: (len(c.id), c.id))) for a, b in bounds]
 
         if (not all(groups) or sum(map(len, groups)) != len(chars)
-                or any(c.rotation != 0 or not c.text for c in chars)
                 or i == 0 and any(c.font != "Helvetica-Bold" or abs(c.size - 7.5) > .01 + 1e-9 for c in chars)):
             return ()
 
@@ -8192,23 +8287,8 @@ def _format_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
 def _format_caption(page: LayoutPage, label: Line, box: Box, cells: tuple[Box, ...]) -> bool:
     """무번호 SPDM 메시지 표제와 해당 표의 첫 세 행이 같은 메시지를 가리키는지 확인한다."""
 
-    x, y, z, _ = box
-    eps = 1e-9
-
-    if (not label.text.endswith(" message format") or not _spdm_label(page, label, box)
-            or (page.width, page.height) != (612, 792) or page.printed_label != str(page.number)
-            or abs(y - label.bbox[3] - 14.634) > .01 + eps
-            or sum(t.bbox == box for t in page.table_candidates) != 1
-            or any(a <= z and label.bbox[0] <= c and b < y - .5 and d >= label.bbox[1]
-                   for obj in (*page.edges, *page.image_boxes, *page.table_candidates) for a, b, c, d in (obj.bbox,))):
-        return False
-
-    heads = [c for c in cells if c[1] == y]
-
-    if len(heads) != 4 or not any(abs(heads[0][3] - y - h) <= .01 + eps for h in (21, 32.25, 43.5)):
-        return False
-
-    return _format_title(label.text, _spdm_columns(page, label, box, cells, 3))
+    return (label.text.endswith(" message format") and _wide_table(page, label, box, cells)
+            and _format_title(label.text, _spdm_columns(page, label, box, cells, 3)))
 
 
 def _code_label(page: LayoutPage, label: Line, box: Box) -> bool:
@@ -13653,7 +13733,7 @@ def compose_document(
                 if (spec.kind == "spdm" and rules.allow_unnumbered_caption and rules.detect_margin_numbers
                         and not table_failed and caption["key"] is None and len(caption["lines"]) == 1
                         and region["kind"] == "table" and not region["unknown"] and not region["uncertain"]
-                        and b == region["bbox"] and region["columns"] == 4
+                        and b == region["bbox"] and 2 <= region["columns"] <= 5
                         and 1.5 * caption["lines"][0].size < gap <= 1.65 * caption["lines"][0].size + 1e-9
                         and not any(s.id not in kept_ids and s.anchor.page == page.number and s.anchor.bbox[1] < a[1]
                                     for s in section_records)):
@@ -13665,9 +13745,12 @@ def compose_document(
                         prior = pages_by_number.get(page.number - 1)
 
                     label = caption["lines"][0]
+                    cells = tuple(c["bbox"] for c in region["grid"])
 
-                    if (_code_caption(page, sections, label, b, prior)
-                            or _format_caption(page, label, b, tuple(c["bbox"] for c in region["grid"]))):
+                    if (region["columns"] == 4 and (_code_caption(page, sections, label, b, prior)
+                                                    or _format_caption(page, label, b, cells))
+                            or _wide_table(page, label, b, cells)
+                            and _attribute_title(label.text, _spdm_columns(page, label, b, cells, 2))):
                         distance_limit = 1.65
 
                 allowed_gap = distance_limit * max(line.size for line in caption["lines"])

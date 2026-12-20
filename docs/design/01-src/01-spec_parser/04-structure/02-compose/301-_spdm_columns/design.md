@@ -23,6 +23,7 @@
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 `Char` PDF에서 직접 추출한 문자
 - [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md)의 `Box` 가시 페이지 위치의 네 좌표
 - [../14-_source_sequence/design.md](../14-_source_sequence/design.md)의 한 페이지 안에서 실제 원문 문자 번호의 연속성을 검사한다.
+- [../306-_field_letters/design.md](../306-_field_letters/design.md)의 전체 줄과 원문 대조
 
 ## 사용 조건과 보장
 
@@ -88,11 +89,13 @@ def _spdm_columns(
 | [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md) | `Box` 가시 페이지 위치의 네 좌표 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 한 페이지 안에서 실제 원문 문자 번호의 연속성을 검사한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../306-_field_letters/design.md](../306-_field_letters/design.md) | SPDM 표의 실제 인쇄 문자가 줄과 같은 원문 근거를 갖는지 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../306-_field_letters/design.md](../306-_field_letters/design.md) | 행 안쪽 모든 줄의 실제 원문 조각 일치와 문자 보존 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
 1. 비어 있지 않은 칸과 표제 문자, 1~3의 행 수를 요구한다. 위쪽에서 각 행을 찾고 2~5개 칸이 왼쪽부터 오른쪽 끝까지 공백 없이 붙고 같은 높이로 끝나는지 확인한다. 폭과 높이가 양수이고 다른 칸이 행 사이를 가로지르지 않아야 한다.
-2. 행마다 양쪽 경계가 이전 행의 같은 열과 일치한다. 가로·세로 중심이 해당 행의 외곽 안쪽인 모든 문자에서 가로 중심이 각 칸 안쪽인 문자를 모은다. 칸이 비거나 양쪽 경계에 걸려 빠진 글자가 있으면 보류한다.
+2. 행마다 양쪽 경계가 이전 행의 같은 열과 일치한다. [../306-_field_letters/design.md](../306-_field_letters/design.md)에 쪽과 행 외곽을 넘겨 원문과 근거가 일치하고 가로·세로 중심이 해당 행의 외곽 안쪽인 모든 문자에서 가로 중심이 각 칸 안쪽인 문자를 모은다. 칸이 비거나 양쪽 경계에 걸려 빠진 글자가 있으면 보류한다.
 3. 모든 글자가 수평이고 빈 문자열이 아니다. 머리는 Helvetica-Bold 7.5pt이며 크기 오차 0.01pt와 반올림 1e-9pt까지 허용한다. 칸 안에서는 실제 ID의 길이와 문자열 순으로 정렬하고 표제부터 마지막 칸까지 순번이 연속이어야 한다.
 
 ## 검증
