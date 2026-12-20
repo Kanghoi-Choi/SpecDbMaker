@@ -675,6 +675,38 @@ def _margin_font(chars: tuple[Char, ...]) -> bool:
     )
 
 
+def _outer_number(line: Line) -> bool:
+    """왼쪽 여백의 세네 자리 숫자를 실제 글자 폭과 연속한 두 1의 자간까지 대조한다."""
+
+    if (line.rotation != 0 or line.text != line.fragment.raw_text or not re.fullmatch(r"[1-9][0-9]{2,3}", line.text)
+            or len(line.chars) != len(line.text) or line.fragment.char_ids != tuple(c.id for c in line.chars)):
+        return False
+
+    first = line.chars[0]
+    start = re.fullmatch(rf"p{line.fragment.page}:c([0-9]{{1,19}})", first.id)
+    eps = .01 + 1e-9
+
+    if (not start or first.font not in ("ArialMT", "Arial-BoldMT") or abs(line.size - 9.75) > eps
+            or abs(line.bbox[0] - first.bbox[0]) > eps or abs(line.bbox[2] - line.chars[-1].bbox[2]) > eps):
+        return False
+
+    for i, char in enumerate(line.chars):
+        if (char.id != f"p{line.fragment.page}:c{int(start[1]) + i}" or char.text != line.text[i]
+                or char.rotation != 0 or char.font != first.font or abs(char.size - 9.75) > eps
+                or abs(char.bbox[1] - first.bbox[1]) > eps or abs(char.bbox[2] - char.bbox[0] - .556 * char.size) > eps):
+            return False
+
+        if i:
+            previous = line.chars[i - 1]
+            gap = char.bbox[0] - previous.bbox[2]
+            kern = .535 if first.font == "Arial-BoldMT" else .721
+
+            if abs(gap) > eps and (char.text != "1" or previous.text != "1" or abs(gap + kern) > eps):
+                return False
+
+    return True
+
+
 def _margin_chain(lines: tuple[Line, ...], confirmed: set[str], failures: set[int]) -> set[str]:
     """서로 다른 쪽의 확정 번호 사이를 채우는 동일한 왼쪽 여백 번호만 찾는다."""
 
@@ -688,8 +720,7 @@ def _margin_chain(lines: tuple[Line, ...], confirmed: set[str], failures: set[in
         a, b = lines[left], lines[right]
         block = lines[left - 2:right + 3]
 
-        if (a.fragment.page >= b.fragment.page or b.fragment.page - a.fragment.page > 6
-                or any(page in failures for page in range(a.fragment.page, b.fragment.page + 1))
+        if (a.fragment.page >= b.fragment.page or any(a.fragment.page <= n <= b.fragment.page for n in failures)
                 or any(line.id not in confirmed for line in block[:3] + block[-3:])
                 or any(line.fragment.page != a.fragment.page for line in block[:3])
                 or any(line.fragment.page != b.fragment.page for line in block[-3:])):
@@ -707,6 +738,15 @@ def _margin_chain(lines: tuple[Line, ...], confirmed: set[str], failures: set[in
                        for line in block)
                 or not _margin_font(tuple(c for line in block for c in line.chars))):
             continue
+
+        # 표가 여러 쪽에 걸쳐 있을 때에도 같은 열에서 끊김 없이 인쇄된 번호만 잇는다.
+        if b.fragment.page - a.fragment.page > 6:
+            pages = [line.fragment.page for line in block]
+
+            if (len(anchors) < 100 or len(set(pages)) < 4 or any(not 0 <= y - x <= 6 for x, y in zip(pages, pages[1:]))
+                    or max(line.bbox[0] for line in block) - min(line.bbox[0] for line in block) > .01 + 1e-9
+                    or not all(_outer_number(line) for line in block)):
+                continue
 
         result.update(line.id for line in lines[left + 1:right])
 
