@@ -7,7 +7,7 @@
 - 종류: 함수
 - 이름: `spec_parser.structure.compose._spdm_label`
 - 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
-- 동작: SPDM 무번호 표제와 직전 여백 번호의 서체·인쇄 간격·문자 순번을 대조한다.
+- 동작: SPDM 표제와 직전 여백 번호의 서체·인쇄 간격·문자 순번을 대조한다.
 - 호출 형태: 일반 함수
 - 실행 형태: 동기 호출. 제너레이터가 아니다.
 
@@ -51,7 +51,7 @@ def _spdm_label(page: LayoutPage, label: Line, box: Box) -> bool:
 - `label`
   - 타입: `Line`
   - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.
-  - 의미·제약: 무번호 캡션 후보
+  - 의미·제약: 한 줄 표제 후보
 - `box`
   - 타입: `Box`
   - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.

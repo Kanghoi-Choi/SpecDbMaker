@@ -7,7 +7,7 @@
 - 종류: 함수
 - 이름: `spec_parser.structure.compose._wide_table`
 - 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
-- 동작: SPDM 무번호 제목과 표 사이의 간격·간섭 및 첫 행의 실제 높이를 확인한다.
+- 동작: SPDM 제목과 표 사이의 간격·간섭 및 첫 행의 실제 높이를 확인한다.
 - 호출 형태: 일반 함수
 - 실행 형태: 동기 호출. 제너레이터가 아니다.
 
@@ -24,7 +24,7 @@
 - [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md)의 `TableCandidate` 해석 전의 표·셀 후보
 - [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md)의 `Edge` 선·도형의 선 조각
 - [../../../01-types/07-imagebox/design.md](../../../01-types/07-imagebox/design.md)의 `ImageBox` 픽셀을 담지 않는 이미지 위치
-- [../300-_spdm_label/design.md](../300-_spdm_label/design.md)의 SPDM 무번호 표제와 직전 여백 번호의 서체·인쇄 간격·문자 순번을 대조한다.
+- [../300-_spdm_label/design.md](../300-_spdm_label/design.md)의 SPDM 표제와 직전 여백 번호의 서체·인쇄 간격·문자 순번을 대조한다.
 
 ## 사용 조건과 보장
 
@@ -53,7 +53,7 @@ def _wide_table(page: LayoutPage, label: Line, box: Box, cells: tuple[Box, ...])
 - `label`
   - 타입: `Line`
   - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.
-  - 의미·제약: 무번호 캡션 후보
+  - 의미·제약: 한 줄 표제 후보
 - `box`
   - 타입: `Box`
   - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.
@@ -84,12 +84,12 @@ def _wide_table(page: LayoutPage, label: Line, box: Box, cells: tuple[Box, ...])
 | [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md) | `TableCandidate` 해석 전의 표·셀 후보 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md) | `Edge` 선·도형의 선 조각 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/07-imagebox/design.md](../../../01-types/07-imagebox/design.md) | `ImageBox` 픽셀을 담지 않는 이미지 위치 | 계약 확정·선언 준비 | 구현 착수 전 |
-| [../300-_spdm_label/design.md](../300-_spdm_label/design.md) | SPDM 무번호 표제와 직전 여백 번호의 서체·인쇄 간격·문자 순번을 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../300-_spdm_label/design.md](../300-_spdm_label/design.md) | SPDM 표제와 직전 여백 번호의 서체·인쇄 간격·문자 순번을 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../300-_spdm_label/design.md](../300-_spdm_label/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
-1. 표제에 무번호 제목 서식과 앞 번호 대조를 적용한다. 인쇄 쪽 번호는 물리 번호와 같고 612×792pt이며 실제 간격은 14.634pt다. 길이 허용차는 0.01pt에 반올림 오차 1e-9pt를 더한다.
+1. 표제에 SPDM 제목 서식과 앞 번호 대조를 적용한다. 인쇄 쪽 번호는 물리 번호와 같고 612×792pt이며 실제 간격은 14.634pt다. 길이 허용차는 0.01pt에 반올림 오차 1e-9pt를 더한다.
 2. 같은 외곽 후보가 하나다. 표제 왼쪽부터 표 오른쪽까지 표제 윗변에서 표 위 0.5pt 앞까지 표·이미지·선이 닿으면 보류한다.
 3. 첫 행은 두 열부터 다섯 열이며 머리 높이는 모두 같은 21pt, 32.25pt 또는 43.5pt다.
 

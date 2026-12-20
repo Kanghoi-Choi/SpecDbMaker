@@ -21,7 +21,7 @@
 - [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md)의 `Line` 배치 분석의 줄
 - [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md)의 `Box` 가시 페이지 위치의 네 좌표
 - [../301-_spdm_columns/design.md](../301-_spdm_columns/design.md)의 SPDM 표제 직후 또는 쪽 첫 글자부터 인쇄된 열 순서로 대조하여 연속된 첫 행들을 반환한다.
-- [../305-_wide_table/design.md](../305-_wide_table/design.md)의 SPDM 무번호 제목과 표 사이의 간격·간섭 및 첫 행의 실제 높이를 확인한다.
+- [../305-_wide_table/design.md](../305-_wide_table/design.md)의 SPDM 제목과 표 사이의 간격·간섭 및 첫 행의 실제 높이를 확인한다.
 - [../311-_capability_break/design.md](../311-_capability_break/design.md)의 두 줄만 나온 기능 응답 표의 다음 쪽 반복 머리와 코드 행을 원문에서 확인한다.
 
 ## 사용 조건과 보장
@@ -86,7 +86,7 @@ def _capability_caption(
 | [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md) | `Box` 가시 페이지 위치의 네 좌표 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../301-_spdm_columns/design.md](../301-_spdm_columns/design.md) | SPDM 표제 직후 또는 쪽 첫 글자부터 인쇄된 열 순서로 대조하여 연속된 첫 행들을 반환한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../301-_spdm_columns/design.md](../301-_spdm_columns/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
-| [../305-_wide_table/design.md](../305-_wide_table/design.md) | SPDM 무번호 제목과 표 사이의 간격·간섭 및 첫 행의 실제 높이를 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../305-_wide_table/design.md](../305-_wide_table/design.md) | SPDM 제목과 표 사이의 간격·간섭 및 첫 행의 실제 높이를 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../305-_wide_table/design.md](../305-_wide_table/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../311-_capability_break/design.md](../311-_capability_break/design.md) | 두 줄만 나온 기능 응답 표의 다음 쪽 반복 머리와 코드 행을 원문에서 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../311-_capability_break/design.md](../311-_capability_break/design.md) | 두 쪽의 반복 머리와 코드 원문 독립 판정 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |

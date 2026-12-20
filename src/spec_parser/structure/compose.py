@@ -8728,7 +8728,7 @@ def _attribute_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
 
 
 def _wide_table(page: LayoutPage, label: Line, box: Box, cells: tuple[Box, ...]) -> bool:
-    """통상 간격보다 멀리 떨어진 무번호 SPDM 표제에서 표까지의 간격과 첫 행을 확인한다."""
+    """통상 간격보다 멀리 떨어진 SPDM 표제에서 표까지의 간격과 첫 행을 확인한다."""
 
     x, y, z, _ = box
     eps = 1e-9
@@ -14353,35 +14353,44 @@ def compose_document(
 
                 distance_limit = 3 if region.get("diagram_caption") in caption_ids else 1.5
 
-                if (spec.kind == "spdm" and rules.allow_unnumbered_caption and rules.detect_margin_numbers
-                        and not table_failed and caption["key"] is None and len(caption["lines"]) == 1
+                if (spec.kind == "spdm" and rules.detect_margin_numbers and not table_failed
+                        and len(caption["lines"]) == 1
                         and region["kind"] == "table" and not region["unknown"] and not region["uncertain"]
                         and b == region["bbox"] and 2 <= region["columns"] <= 5
                         and 1.5 * caption["lines"][0].size < gap <= 1.65 * caption["lines"][0].size + 1e-9
                         and not any(s.id not in kept_ids and s.anchor.page == page.number and s.anchor.bbox[1] < a[1]
                                     for s in section_records)):
-                    prior = None
-
-                    if page.number - 1 not in table_failures and not any(
-                        s.id not in kept_ids and s.anchor.page == page.number - 1 for s in section_records
-                    ):
-                        prior = pages_by_number.get(page.number - 1)
-
                     label = caption["lines"][0]
                     cells = tuple(c["bbox"] for c in region["grid"])
-                    following = None
 
-                    if (len(cells) == 8 and label.text == "Successful CAPABILITIES response message format"
-                            and page.number + 1 not in table_failures
-                            and not any(s.id not in kept_ids and s.anchor.page == page.number + 1 for s in section_records)):
-                        following = pages_by_number.get(page.number + 1)
+                    if caption["key"] is not None:
+                        number = re.fullmatch(r"Table ([1-9][0-9]{0,3}) — \S.*", label.text)
 
-                    if (region["columns"] == 4 and (_code_caption(page, sections, label, b, prior)
-                                                    or _format_caption(page, label, b, cells)
-                                                    or _capability_caption(page, label, b, cells, following))
-                            or _wide_table(page, label, b, cells)
-                            and _attribute_title(label.text, _spdm_columns(page, label, b, cells, 2))):
-                        distance_limit = 1.65
+                        if (number and caption["key"] == ("table", number[1])
+                                and sum(item["key"] == caption["key"] for item in captions) == 1
+                                and _wide_table(page, label, b, cells) and _spdm_columns(page, label, b, cells, 1)):
+                            distance_limit = 1.65
+                    elif rules.allow_unnumbered_caption:
+                        prior = None
+
+                        if page.number - 1 not in table_failures and not any(
+                            s.id not in kept_ids and s.anchor.page == page.number - 1 for s in section_records
+                        ):
+                            prior = pages_by_number.get(page.number - 1)
+
+                        following = None
+
+                        if (len(cells) == 8 and label.text == "Successful CAPABILITIES response message format"
+                                and page.number + 1 not in table_failures
+                                and not any(s.id not in kept_ids and s.anchor.page == page.number + 1 for s in section_records)):
+                            following = pages_by_number.get(page.number + 1)
+
+                        if (region["columns"] == 4 and (_code_caption(page, sections, label, b, prior)
+                                                        or _format_caption(page, label, b, cells)
+                                                        or _capability_caption(page, label, b, cells, following))
+                                or _wide_table(page, label, b, cells)
+                                and _attribute_title(label.text, _spdm_columns(page, label, b, cells, 2))):
+                            distance_limit = 1.65
 
                 allowed_gap = distance_limit * max(line.size for line in caption["lines"])
 
