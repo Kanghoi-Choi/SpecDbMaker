@@ -7695,6 +7695,61 @@ def _field_links(
     return chosen, {c.id for c in words}
 
 
+def _offset_pair(
+    cells: tuple[Box, ...], frames: dict[Box, tuple[Edge, ...]], chars: tuple[Char, ...],
+) -> dict[Box, Box]:
+    """두 줄의 코드 배경이 왼쪽을 공유하는 두 칸으로 잡혀 첫 글자만 걸쳤는지 확인한다."""
+
+    if len(cells) != 2:
+        return {}
+
+    first, second = sorted(cells, key=lambda cell: cell[1])
+
+    if first[0] != second[0] or first[3] != second[1]:
+        return {}
+
+    shifted = {}
+    marked = []
+
+    for cell in (first, second):
+        x, y, z, w = cell
+        near = [f for f in frames if abs(y - f[1]) <= 1 and abs(w - f[3]) <= 1
+                and abs(z - f[2]) <= 1 and -1 <= x - f[0] <= 4 and len(frames[f]) == 8]
+
+        if len(near) != 1:
+            return {}
+
+        box = near[0]
+        group = tuple(c for c in chars for a, b, r, d in (c.bbox,)
+                      if box[0] <= (a + r) / 2 <= box[2] and box[1] <= (b + d) / 2 <= box[3])
+
+        if not _monospace_frame(box, frames[box], group):
+            return {}
+
+        glyph = min(group, key=lambda c: c.bbox[0])
+        marked.append((box, glyph))
+
+        if x - box[0] > 3 + 1e-9:
+            a, _, r, _ = glyph.bbox
+
+            if (not a < x < (a + r) / 2 or not glyph.text.isalpha()
+                    or abs(z - box[2]) > .001 + 1e-9):
+                return {}
+
+            shifted[cell] = box
+        elif abs(x - box[0]) > 1:
+            return {}
+
+    (upper, start), (lower, end) = marked
+    gap = lower[1] - upper[3]
+
+    if (len(shifted) != 1 or start.font != end.font or abs(start.size - end.size) > .001 + 1e-9
+            or not .15 * start.size + 1e-9 < gap < .25 * start.size - 1e-9):
+        return {}
+
+    return shifted
+
+
 def _stacked_boxes(
     box: Box, cells: tuple[Box | None, ...], outer: tuple[Box, ...],
     frames: dict[Box, tuple[Edge, ...]], edges: tuple[Edge, ...], chars: tuple[Char, ...],
@@ -7716,6 +7771,7 @@ def _stacked_boxes(
     matched = set()
     linked = set()
     words = set()
+    offsets = _offset_pair(cells, frames, chars)
 
     for cell in cells:
         a, b, c, d = cell
@@ -7724,7 +7780,8 @@ def _stacked_boxes(
                                                   for u, v, r, s in cells if (u, v, r, s) != cell):
             return False
 
-        found = [f for f in frames if all(abs(a - b) <= 3 + 1e-9 for a, b in zip(cell, f))
+        found = [f for f in frames
+                 if (offsets.get(cell) == f or all(abs(a - b) <= 3 + 1e-9 for a, b in zip(cell, f)))
                  and left < f[0] < f[2] < right and top < f[1] < f[3] < bottom]
 
         if not found:

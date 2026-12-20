@@ -300,6 +300,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 230 `spec_parser.structure.compose._middle_text` | 함수 | 첫 줄과 끝 줄 사이에 남은 사각 배경 한 줄과 글자를 확인한다. | [230-_middle_text/design.md](230-_middle_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 231 `spec_parser.structure.compose._wrapped_series` | 함수 | 셀에서 인덱스 또는 대입식으로 이어지는 두세 줄의 인쇄 문구를 확인한다. | [231-_wrapped_series/design.md](231-_wrapped_series/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 232 `spec_parser.structure.compose._assignment_lines` | 함수 | 대입 표기가 쉼표 뒤에서 두 줄로 나뉜 경우 필드명과 괄호를 확인한다. | [232-_assignment_lines/design.md](232-_assignment_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 233 `spec_parser.structure.compose._offset_pair` | 함수 | 왼쪽이 같은 두 하위 칸 가운데 한쪽에서만 첫 글자에 걸친 배경을 찾는다. | [233-_offset_pair/design.md](233-_offset_pair/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
