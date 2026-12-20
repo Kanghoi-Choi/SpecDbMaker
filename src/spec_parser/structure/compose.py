@@ -490,6 +490,194 @@ def _revision_frame(edges: tuple[Edge, ...]) -> Box | None:
     return x, y, z, w
 
 
+def _reference_bands(chars: tuple[Char, ...]) -> tuple[tuple[Char, ...], ...]:
+    """같은 그림 참조 두 개의 글자를 실제 줄바꿈과 두 표기 경계에서 나눈다."""
+
+    if (not _source_sequence(chars) or any(len(c.text) != 1 for c in chars)
+            or not re.fullmatch(r"(Figure [1-9][0-9]{0,4})\1", "".join(c.text for c in chars))):
+        return ()
+
+    size = chars[0].size
+    middle = len(chars) // 2
+    tol = .001 + 1e-9
+
+    if (min(abs(size - 9), abs(size - 9.96)) > tol or any(
+        c.rotation != 0 or c.font != "ArialMT" or abs(c.size - size) > tol
+        or not c.bbox[0] < c.bbox[2] or abs(c.bbox[3] - c.bbox[1] - size) > tol for c in chars
+    )):
+        return ()
+
+    cuts = [0]
+    wrapped = False
+
+    for i, (a, b) in enumerate(zip(chars, chars[1:]), 1):
+        rise = b.bbox[1] - a.bbox[1]
+        gap = b.bbox[0] - a.bbox[2]
+
+        if abs(rise) > tol:
+            if (wrapped or a.text != " " or not 1.12 * size - tol <= rise <= 1.18 * size + tol
+                    or b.bbox[0] >= chars[cuts[-1]].bbox[0]):
+                return ()
+
+            cuts.append(i)
+            wrapped = True
+        elif a.text == " ":
+            if not -.08 * size - tol <= gap <= .42 * size + tol:
+                return ()
+        elif abs(gap) > .25 + 1e-9:
+            return ()
+
+        if i == middle:
+            cuts.append(i)
+
+    return tuple(chars[a:b] for a, b in zip(cuts, cuts[1:] + [len(chars)]))
+
+
+def _change_trace(chars: tuple[Char, ...], added: bool, edges: tuple[Edge, ...]) -> Box | None:
+    """한 줄에 인쇄된 참조 조각의 글자 아래에 있는 밑줄이나 가운데 취소선의 원래 네 획을 찾는다."""
+
+    if not chars or not chars[0].text.strip():
+        return None
+
+    x, y, _, w = chars[0].bbox
+    small = abs(chars[0].size - 9) <= .001 + 1e-9
+    tol = .001 + 1e-9
+    visible = chars[:-1] if chars[-1].text == " " else chars
+    z = visible[-1].bbox[2]
+    depth = (.32 if small else .28) if added else (3.7 if small else 4.145)
+    height = (.6 if small else .72) if added else .48
+
+    if (any(abs(c.bbox[1] - y) > tol or abs(c.bbox[3] - w) > tol for c in chars)
+            or not small and abs(chars[0].size - 9.96) > tol):
+        return None
+
+    heights = (height, height + .024) if added or not small else (height,)
+    found = [i for i, e in enumerate(edges) if e.orientation == "h" and abs(e.bbox[0] - x) <= tol
+             and abs(e.bbox[2] - z) <= .26 + 1e-9 and abs(e.bbox[1] + height + depth - w) <= .03 + 1e-9]
+
+    if len(found) != 1:
+        return None
+
+    sides = edges[found[0]:found[0] + 4]
+    bounds = {s.bbox for s in sides}
+    box = _revision_frame(sides)
+
+    if (not box or tuple(e.orientation for e in sides) != ("h", "h", "v", "v")
+            or sides[0].bbox[1] != box[1] or sides[2].bbox[0] != box[0]
+            or min(abs(box[3] - box[1] - h) for h in heights) > tol or abs(w - box[3] - depth) > .03 + 1e-9
+            or sum(e.bbox in bounds for e in edges) != 4
+            or chars[-1].text == " " and abs(chars[-1].bbox[0] - box[2]) > .06 + 1e-9):
+        return None
+
+    return box
+
+
+def _reference_marks(
+    chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> tuple[tuple[Box, set[str]], ...]:
+    """연속 두 참조에서 원문상 나뉜 모든 밑줄과 취소선이 대응해야만 표시별 ID를 돌려준다."""
+
+    parts = _reference_bands(chars)
+    offset = 0
+    marks = []
+
+    for part in parts:
+        added = offset < len(chars) // 2
+        box = _change_trace(part, added, edges)
+
+        if box is None:
+            return ()
+
+        if marks and part[0].text == "F" and abs(marks[-1][0][2] - box[0]) > .01 + 1e-9:
+            return ()
+
+        marks.append((box, {c.id for c in part}))
+        offset += len(part)
+
+    return tuple(marks)
+
+
+def _broken_reference(
+    first: Line, last: Line, width: float, excluded: set[str],
+) -> tuple[Char, ...]:
+    """줄 끝에서 둘로 나뉘어 다음 줄의 번호로 끝나는 중복 그림 참조의 실제 글자를 찾는다."""
+
+    if (width != 612 or not first.text.endswith("Figure ") or first.fragment.page != last.fragment.page
+            or not first.chars or not last.chars or any(
+                line.bold or line.caption or line.rotation != 0 or line.fragment.rotation != 0
+                or line.fragment.role != "content" or line.bbox != line.fragment.bbox
+                or abs(line.size - 9.96) > .001 + 1e-9 or line.text != line.fragment.raw_text
+                or line.text != "".join(c.text for c in line.chars) or any(len(c.text) != 1 for c in line.chars)
+                or line.fragment.char_ids != tuple(c.id for c in line.chars)
+                or not excluded.isdisjoint(line.fragment.char_ids) for line in (first, last))):
+        return ()
+
+    a, _, c, d = first.bbox
+    x, y, _, _ = last.bbox
+    eps = 1e-9
+
+    if (not 72 <= a <= 163 or not 542.7 <= c <= 543 or not 1.35 - eps <= y - d <= 1.65 + eps
+            or min(abs(x - a), abs(x - a - 18)) > .01 + eps):
+        return ()
+
+    left = re.search(r" (Figure (?:[1-9][0-9]{0,4}Figure )?)\Z", first.text)
+    right = re.match(r"[1-9][0-9]{0,4}(?:Figure [1-9][0-9]{0,4})?(?=[ ).,;:])", last.text)
+
+    if not left or not right:
+        return ()
+
+    head = first.chars[left.start(1):]
+    tail = last.chars[:right.end()]
+
+    if (not head[0].id.startswith(f"p{first.fragment.page}:c") or abs(tail[0].bbox[0] - x) > .001 + eps
+            or abs(head[-1].bbox[2] - c) > .001 + eps):
+        return ()
+
+    return head + tail
+
+
+def _change_blocks(
+    marks: tuple[tuple[Box, set[str]], ...], candidates: dict[Box, tuple[Edge, ...]],
+) -> tuple[Box, ...]:
+    """표시의 모든 획만 포함하고 후보의 전체 외곽까지 일치하는 도형 묶음을 확인한다."""
+
+    targets = {area for area, _ in marks}
+
+    if not targets or len(targets) != len(marks):
+        return ()
+
+    result = []
+    seen = set()
+
+    for box, strokes in candidates.items():
+        x, y, z, w = box
+        parts = {b for b in targets if x <= b[0] and b[2] <= z and y <= b[1] and b[3] <= w}
+
+        if not parts:
+            continue
+
+        if (not seen.isdisjoint(parts) or len(strokes) != 4 * len(parts)
+                or box != (min(a[0] for a in parts), min(a[1] for a in parts),
+                           max(a[2] for a in parts), max(a[3] for a in parts))):
+            return ()
+
+        used = set()
+
+        for area in parts:
+            indexes = {i for i, e in enumerate(strokes)
+                       if area[0] <= e.bbox[0] and e.bbox[2] <= area[2] and area[1] <= e.bbox[1] and e.bbox[3] <= area[3]}
+
+            if not used.isdisjoint(indexes) or _revision_frame(tuple(strokes[i] for i in indexes)) != area:
+                return ()
+
+            used.update(indexes)
+
+        seen.update(parts)
+        result.append(box)
+
+    return tuple(result) if seen == targets else ()
+
+
 def _revision_text(chars: tuple[Char, ...], added: Box, removed: Box) -> bool:
     """두 참조의 실제 글자와 서체·간격을 각각 밑줄·취소선과 대조한다."""
 
@@ -13274,6 +13462,9 @@ def compose_document(
 
         text_decorations = []
         revision_positions = []
+        wrapped_candidates = {}
+        wrapped_tails = {}
+        crossing_marks = {}
         revision_ids = set()
         bar_candidates = []
         revision_bars = []
@@ -13294,10 +13485,12 @@ def compose_document(
             can_recover = isolated and not any(
                 edge.bbox[0] < box[2] and box[0] < edge.bbox[2] and edge.bbox[1] < box[3] and box[1] < edge.bbox[3]
                 for edge in detached_strokes)
-            near_caption = can_recover and any(
+            nearby_captions = [
+                caption for caption in captions for a in (caption["bbox"],) if
                 min(a[2], box[2]) - max(a[0], box[0]) >= .5 * min(a[2] - a[0], box[2] - box[0])
                 and -3 <= max(a[1], box[1]) - min(a[3], box[3]) <= 1.5 * max(line.size for line in caption["lines"])
-                for caption in captions for a in (caption["bbox"],))
+            ] if can_recover else []
+            near_caption = bool(nearby_captions)
 
             # 한 칸으로 끝나는 표의 아래 획에 맞닿은 넓은 가로선을 별도 그림으로 만들지 않는다.
             if not table_failed and not figure["image_ids"] and len(strokes) == 4 and box[3] - box[1] <= 1 + 1e-9:
@@ -13526,8 +13719,55 @@ def compose_document(
             regions.append({"bbox": figure["bbox"], "cells": (), "kind": "figure", "unknown": unknown,
                             "uncertain": unknown, "parent": None, "candidates": [candidate]})
 
+            if (can_recover and len(strokes) in (4, 8)
+                    and spec.kind == "nvme_base" and scope.target_prefixes is None):
+                if not near_caption:
+                    wrapped_candidates[box] = tuple(strokes)
+                elif (len(nearby_captions) == 1 and nearby_captions[0]["key"]
+                      and len(nearby_captions[0]["lines"]) == 1):
+                    tail = nearby_captions[0]["lines"][0]
+                    index = original_lines.index(tail)
+
+                    if (index and re.fullmatch(r"Figure [1-9][0-9]{0,4}\)\. *", tail.text)
+                            and _inline_reference(original_lines[index - 1], tail, page.width)):
+                        wrapped_candidates[box] = tuple(strokes)
+                        wrapped_tails[box] = original_lines[index - 1].id
+
             if can_recover and not near_caption and len(strokes) == 4 and box[2] - box[0] < 1:
                 bar_candidates.append((regions[-1], tuple(strokes)))
+
+        # 줄 끝 공백은 남기고 두 줄의 세 구간이 모두 맞을 때만 두 도형을 본문 근거로 돌린다.
+        if wrapped_candidates:
+            taken = set()
+
+            for first, last in zip(original_lines, original_lines[1:]):
+                chars = _broken_reference(first, last, page.width, excluded_ids)
+
+                if not chars or any(c.id in revision_ids for c in chars):
+                    continue
+
+                marks = _reference_marks(chars, page.edges)
+
+                if len(marks) != 3:
+                    continue
+
+                covered = _change_blocks(marks, wrapped_candidates)
+
+                if (len(covered) != 2 or not taken.isdisjoint(covered)
+                        or any(wrapped_tails.get(box, last.id) != last.id for box in covered)
+                        or any(a <= (c.bbox[0] + c.bbox[2]) / 2 <= z and b <= (c.bbox[1] + c.bbox[3]) / 2 <= w
+                               for region in regions if region["bbox"] not in covered
+                               for a, b, z, w in (region["bbox"],) for c in chars)):
+                    continue
+
+                taken.update(covered)
+                text_decorations.extend(marks)
+                revision_ids.update(c.id for c in chars)
+                revision_positions.extend((box[1], box[0]) for box in covered)
+                crossing_marks[last.id] = {e for box in covered for e in wrapped_candidates[box]}
+
+            if taken:
+                regions = [r for r in regions if r["bbox"] not in taken]
 
         # 막대를 먼저 읽었어도 모든 본문 변경 표기를 확인한 뒤 같은 기준으로 판단한다.
         if revision_ids and bar_candidates:
@@ -14212,7 +14452,8 @@ def compose_document(
                 if any(edge.orientation == "v" and left < edge.bbox[0] < right
                        and max(prior.bbox[1], edge.bbox[1]) < min(line.bbox[3], edge.bbox[3])
                        or edge.orientation == "h" and prior.bbox[3] <= edge.bbox[1] <= line.bbox[1]
-                       and max(left, edge.bbox[0]) < min(right, edge.bbox[2]) for edge in page.edges):
+                       and max(left, edge.bbox[0]) < min(right, edge.bbox[2]) for edge in page.edges
+                       if edge not in crossing_marks.get(prior.id, ())):
                     continue
 
                 if any(other.id not in (prior.id, line.id) and other.text.strip()
