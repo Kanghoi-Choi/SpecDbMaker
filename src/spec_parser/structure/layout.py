@@ -8,6 +8,7 @@ import math
 import re
 import unicodedata
 from dataclasses import asdict, replace
+from datetime import date
 from statistics import median
 
 from spec_parser.structure.grid import cell_frame
@@ -634,6 +635,52 @@ def _folio_border(page: Page, line: Line) -> Box | None:
         return None
 
     return x, y, z, w
+
+
+def _copyright_folio(
+    line: Line, page: Page, footer: tuple[Fragment, ...], previous: tuple[tuple[Fragment, ...], ...],
+) -> str | None:
+    """인쇄 쪽 번호와 저작권 표시가 한 줄에 있으면 두 쪽의 이전 꼬리말과 대조한다."""
+
+    mark = re.fullmatch(r"Page ([1-9][0-9]{2})  © TCG (20[0-9]{2}) ", line.text)
+    tol = .01 + 1e-9
+
+    if (not mark or int(mark[1]) != page.number - 1 or len(footer) != 1 or len(previous) != 2
+            or page.failed or line.bold or line.rotation != 0 or line.fragment.page != page.number
+            or abs(page.width - 612) > tol or abs(page.height - 792) > tol
+            or any(abs(a - b) > tol for a, b in zip(line.bbox, (450.07, 768.97, 564.15, 777.01)))):
+        return None
+
+    base = footer[0]
+    prefix = " ".join(base.raw_text.split())
+
+    issued = re.fullmatch(r"TCG Storage Interface Interactions Specification \(SIIS\) \| Version [1-9]\.[0-9]{2} "
+                          rf"\| \| ([0-9]{{1,2}})/([0-9]{{1,2}})/{mark[2]} \| Published", prefix)
+
+    if (not issued or not base.char_ids or base.rotation != 0 or base.page != page.number
+            or abs(base.bbox[1] - line.bbox[1]) > tol or abs(base.bbox[0] - 13.44) > tol or base.bbox[2] >= line.bbox[0]):
+        return None
+
+    try:
+        date(int(mark[2]), int(issued[1]), int(issued[2]))
+    except ValueError:
+        return None
+
+    end = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", base.char_ids[-1])
+
+    if (not end or line.fragment.raw_text != line.text or len(line.text) != len(line.chars)
+            or line.fragment.char_ids != tuple(c.id for c in line.chars) or "".join(c.text for c in line.chars) != line.text
+            or any(c.id != f"p{page.number}:c{int(end[1]) + i}" or c.rotation != 0 or abs(c.size - 8.04) > tol
+                   or abs(c.bbox[1] - line.bbox[1]) > tol or not re.fullmatch(r"(?:[A-Z]{6}\+)?Open Sans", c.font)
+                   for i, c in enumerate(line.chars, 1))):
+        return None
+
+    for n, rows in enumerate(previous, page.number - 2):
+        if (any(f.page != n or f.rotation != 0 or not f.char_ids for f in rows)
+                or " ".join(" ".join(f.raw_text for f in rows).split()) != f"{prefix} Page {n - 1} © TCG {mark[2]}"):
+            return None
+
+    return mark[1]
 
 
 def _raised_folios(
@@ -2971,6 +3018,18 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             if label is None and line.bbox[3] >= .93 * page.height:
                 page_match = re.fullmatch(r"Page\s+(\d+|[ivxlcdmIVXLCDM]+)", normalized, re.IGNORECASE)
                 label = None if page_match is None else page_match[1]
+
+            if (label is None and spec.kind == "tcg_siis" and normalized.startswith("Page ") and "© TCG" in normalized
+                    and len(stages) >= 2 and page.number not in diagram_failures
+                    and all(not s["page"].failed and s["page"].number not in diagram_failures
+                            and s["printed_label"] == str(s["page"].number - 1) for s in stages[-2:])
+                    and not any(a <= line.bbox[2] and x >= line.bbox[0] and b <= line.bbox[3] and y >= line.bbox[1]
+                                for obj in (*page.tables, *page.images, *page.edges) for a, b, x, y in (obj.bbox,))):
+                footer = tuple(f.fragment for f in excluded.values() if f.reason == "footer" and f.fragment.raw_text.strip())
+                previous = tuple(tuple(sorted((f.fragment for f in s["excluded"].values()
+                                               if f.reason == "footer" and f.fragment.raw_text.strip()),
+                                              key=lambda f: f.bbox[0])) for s in stages[-2:])
+                label = _copyright_folio(line, page, footer, previous)
 
             if label is not None and not any(
                 area[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= area[2]

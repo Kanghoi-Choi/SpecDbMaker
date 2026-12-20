@@ -47,6 +47,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | re; math; statistics; unicodedata | Python 표준 라이브러리 | 항상·실행용 | 문자·좌표·정규화 계산 |
+| datetime.date | Python 표준 라이브러리 | 항상·실행용 | SIIS 꼬리말의 실제 발행일 확인 |
 | json; hashlib; dataclasses.asdict, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
 | Box, Char, DocumentSpec, Edge, Excluded, Fragment, HeadingHint, Hint, ImageBox, Issue, Layout, LayoutPage, Line, Page, ParsingRules, SourceDocument, StructureError, TableCandidate | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
@@ -131,6 +132,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 66 `spec_parser.structure.layout._table_margin` | 함수 | 한 줄 표제에 정렬된 여백 숫자와 그 바로 아래의 표 외곽을 대조한다. | [66-_table_margin/design.md](66-_table_margin/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 67 `spec_parser.structure.layout._sparse_numbers` | 함수 | 긴 표 구간에서 한 쪽에만 있는 표제 옆의 번호를 양쪽 세 번호와 대조한다. | [67-_sparse_numbers/design.md](67-_sparse_numbers/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 68 `spec_parser.structure.layout._table_top` | 함수 | 표제와 표 사이의 간섭을 제외하고 표 윗변의 두 획과 첫 행의 칸을 대조한다. | [68-_table_top/design.md](68-_table_top/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 69 `spec_parser.structure.layout._copyright_folio` | 함수 | 쪽 번호와 저작권이 한 줄로 합쳐진 SIIS 꼬리말을 이전 두 쪽 원문과 대조한다. | [69-_copyright_folio/design.md](69-_copyright_folio/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
