@@ -606,6 +606,78 @@ def _embedded_title(
     )
 
 
+def _folio_border(page: Page, line: Line) -> Box | None:
+    """본문과 중앙 쪽 번호 사이에 독립된 얇은 사각형 구분선이 있는지 확인한다."""
+
+    eps = 1e-9
+    rules = [edge.bbox for edge in page.edges if edge.orientation == "h"
+             and .88 * page.height - eps <= edge.bbox[1] <= .9 * page.height + eps
+             and .75 * page.width - eps <= edge.bbox[2] - edge.bbox[0] <= .8 * page.width + eps
+             and abs(edge.bbox[0] + edge.bbox[2] - page.width) <= 1 + eps]
+
+    if len(rules) != 2:
+        return None
+
+    top, bottom = sorted(rules, key=lambda b: b[1])
+    x, y, z, w = top[0], top[1], top[2], bottom[3]
+
+    if (abs(top[3] - y) > eps or abs(bottom[1] - w) > eps or top[::2] != bottom[::2]
+            or not .5 - eps <= w - y <= 1.5 + eps or not 18 - eps <= line.bbox[1] - w <= 22 + eps
+            or any(area.bbox[3] >= y for area in (*page.images, *page.tables))):
+        return None
+
+    edges = [edge for edge in page.edges if edge.bbox[3] >= y]
+    sides = {edge.bbox for edge in edges if edge.orientation == "v"}
+
+    if len(edges) != 4 or not any(sides == {(x, a, x, b), (z, a, z, b)}
+                                  for a in (y, top[3]) for b in (bottom[1], w)):
+        return None
+
+    return x, y, z, w
+
+
+def _raised_folios(
+    pages: tuple[Page, ...], lines: dict[int, tuple[Line, ...]], threshold: int, failures: set[int],
+) -> set[str]:
+    """별도 구분선 아래에서 실제 쪽 순서와 일치하며 반복되는 중앙 인쇄 번호를 찾는다."""
+
+    repeated = {}
+    eps = 1e-9
+
+    for page in pages:
+        if page.failed or page.number in failures:
+            continue
+
+        bottom = [row for row in lines[page.number] if row.text.strip() and row.bbox[3] >= .92 * page.height - eps]
+
+        if len(bottom) != 1:
+            continue
+
+        line = bottom[0]
+        label = str(page.number)
+        text = line.fragment.raw_text
+
+        if (line.rotation != 0 or line.fragment.rotation != 0 or line.fragment.page != page.number
+                or line.bold or line.caption or line.bbox[3] >= .93 * page.height
+                or abs(line.bbox[0] + line.bbox[2] - page.width) > 4 + eps
+                or text not in (label, label + " ") or line.text.strip() != label
+                or not line.chars or tuple(c.id for c in line.chars) != line.fragment.char_ids
+                or "".join(c.text for c in line.chars) != text or any(
+                    c.rotation != 0 or c.font != line.chars[0].font or abs(c.size - 9.96) > .01 + eps for c in line.chars)
+                or not re.fullmatch(r"(?:[A-Z]{6}\+)?ArialMT", line.chars[0].font)):
+            continue
+
+        box = _folio_border(page, line)
+
+        if box is None or any(row is not line and row.text.strip() and row.bbox[3] >= box[1] for row in lines[page.number]):
+            continue
+
+        key = tuple(round(v, 3) for v in (page.width, page.height, *box, line.bbox[1], line.bbox[3]))
+        repeated.setdefault(key, set()).add(line.id)
+
+    return {item for group in repeated.values() if len(group) >= max(10, threshold) for item in group}
+
+
 def _shifted_margins(pages: tuple[Page, ...], lines: dict[int, tuple[Line, ...]], threshold: int) -> set[str]:
     """앞부분의 머리말과 꼬리말이 같은 거리만큼 옆으로 옮겨졌는지 확인한다."""
 
@@ -2599,6 +2671,9 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
     threshold = max(3, math.ceil(.6 * len(source.pages)))
     shifted = _shifted_margins(source.pages, page_lines, threshold)
+    diagram_failures = {t["page"] for issue in source.issues if issue.code == "TABLE_CANDIDATE_FAILED"
+                        for t in issue.targets if "page" in t}
+    raised_folios = _raised_folios(source.pages, page_lines, threshold, diagram_failures)
     parity_thresholds = {parity: max(3, math.ceil(.6 * sum(page.number % 2 == parity for page in source.pages)))
                          for parity in (0, 1)}
     stages = []
@@ -2626,6 +2701,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             ):
                 reason = "header" if line.bbox[1] <= .07 * page.height else "footer"
                 excluded[line.id] = Excluded(reason, line.fragment)
+            elif line.id in raised_folios:
+                excluded[line.id] = Excluded("footer", line.fragment)
 
         labels = []
         label_values = {}
@@ -2799,9 +2876,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
     # 한 쪽에 단독 번호가 한두 개뿐이어도 양쪽의 연속 구간과 연결될 수 있다.
     if margin_pool or pending_numbers:
-        failures = {p.number for p in source.pages if p.failed}
-        failures.update(t["page"] for issue in source.issues if issue.code == "TABLE_CANDIDATE_FAILED"
-                        for t in issue.targets if "page" in t)
+        failures = {p.number for p in source.pages if p.failed} | diagram_failures
         recovered = _margin_chain(tuple(margin_pool), confirmed_numbers, failures)
 
         # 여러 쪽에 걸친 연속성이 확인되기 전에는 목록 줄에서 숫자를 떼지 않는다.
@@ -2853,8 +2928,6 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             printed_pages.setdefault(record["printed_label"], []).append(record["page"].number)
 
     previous_toc = None
-    diagram_failures = {t["page"] for issue in source.issues if issue.code == "TABLE_CANDIDATE_FAILED"
-                        for t in issue.targets if "page" in t}
     toc_entries = []
     article_titles = set()
     toc_pattern = re.compile(r"^(\d+(?:\.\d+)*)\s+(.+?)\s*(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$", re.I)

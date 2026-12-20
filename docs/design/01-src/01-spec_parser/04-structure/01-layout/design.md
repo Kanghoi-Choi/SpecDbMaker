@@ -123,6 +123,8 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 58 `spec_parser.structure.layout._offset_frame` | 함수 | 목록의 숫자 뒤에 있는 높은 코드 배경과 별도 구분선을 구별한다. | [58-_offset_frame/design.md](58-_offset_frame/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 59 `spec_parser.structure.layout._contents_image` | 함수 | 절 목차 첫 공백과 제목·작은 이미지의 크기 및 간격으로 번호 이미지 하나와 번호 표기 길이를 확인한다. | [59-_contents_image/design.md](59-_contents_image/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 60 `spec_parser.structure.layout._outer_number` | 함수 | 여백 숫자의 원문 순서·글자 폭과 나란히 인쇄된 두 1의 자간을 확인한다. | [60-_outer_number/design.md](60-_outer_number/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 61 `spec_parser.structure.layout._folio_border` | 함수 | 인쇄 번호보다 위에 놓인 독립 구분선의 네 변과 아래쪽 간격을 대조한다. | [61-_folio_border/design.md](61-_folio_border/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 62 `spec_parser.structure.layout._raised_folios` | 함수 | 일반 꼬리말보다 조금 높은 중앙에서 구분선과 함께 반복되는 인쇄 쪽 번호를 확인한다. | [62-_raised_folios/design.md](62-_raised_folios/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
