@@ -128,6 +128,9 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 63 `spec_parser.structure.layout._closing_line` | 함수 | 개정 판본 제목 또는 참고문헌 첫 두 줄과 같은 높이의 여백 번호를 대조한다. | [63-_closing_line/design.md](63-_closing_line/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 64 `spec_parser.structure.layout._closing_numbers` | 함수 | 개정 이력의 세 확정 번호에서 마지막 참고문헌에 이르는 줄 번호의 연속성을 확인한다. | [64-_closing_numbers/design.md](64-_closing_numbers/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 65 `spec_parser.structure.layout._appendix_contents` | 함수 | 앞쪽 목차 맨 끝 두 부록에서 다음 쪽의 독립된 부록 제목 전체가 이어지는지 대조한다. | [65-_appendix_contents/design.md](65-_appendix_contents/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 66 `spec_parser.structure.layout._table_margin` | 함수 | 한 줄 표제에 정렬된 여백 숫자와 그 바로 아래의 표 외곽을 대조한다. | [66-_table_margin/design.md](66-_table_margin/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 67 `spec_parser.structure.layout._sparse_numbers` | 함수 | 긴 표 구간에서 한 쪽에만 있는 표제 옆의 번호를 양쪽 세 번호와 대조한다. | [67-_sparse_numbers/design.md](67-_sparse_numbers/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 68 `spec_parser.structure.layout._table_top` | 함수 | 표제와 표 사이의 간섭을 제외하고 표 윗변의 두 획과 첫 행의 칸을 대조한다. | [68-_table_top/design.md](68-_table_top/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -824,6 +824,120 @@ def _closing_line(number: Line, page: Page, lines: tuple[Line, ...]) -> str:
     return ""
 
 
+def _table_top(number: Line, title: Line, page: Page, lines: tuple[Line, ...]) -> bool:
+    """표제와 표 사이에 다른 요소가 없고 실제 표의 윗변 두 획과 첫 행이 맞는지 확인한다."""
+
+    eps = 1e-9
+    tol = .01 + eps
+    tables = [t for t in page.tables if abs(t.bbox[0] - 73.125) <= tol and abs(t.bbox[2] - 538.875) <= tol
+              and abs(t.bbox[1] - title.bbox[3] - 6.606) <= tol]
+
+    if len(tables) != 1:
+        return False
+
+    table = tables[0]
+    x, y, z, w = table.bbox
+    cells = [c for c in table.cells if c is not None]
+    xs = sorted({t[i] for t in cells for i in (0, 2)})
+    ys = sorted({t[i] for t in cells for i in (1, 3)})
+
+    if (min(len(xs), len(ys)) < 3 or len(cells) != len(table.cells) or len(cells) != (len(xs) - 1) * (len(ys) - 1)
+            or (xs[0], ys[0], xs[-1], ys[-1]) != (x, y, z, w)
+            or any(b - a < 9 - tol for axis in (xs, ys) for a, b in zip(axis, axis[1:]))
+            or set(cells) != {(a, b, c, d) for a, c in zip(xs, xs[1:]) for b, d in zip(ys, ys[1:])}):
+        return False
+
+    for delta in (-.375, .375):
+        border = (x + delta, y + delta, z - delta, y + delta)
+
+        if sum(e.orientation == "h" and all(abs(a - b) <= tol for a, b in zip(e.bbox, border)) for e in page.edges) != 1:
+            return False
+
+    start, stop = number.bbox[1], y - .375
+
+    if any(line.id not in (number.id, title.id) and line.text.strip()
+           and line.bbox[3] >= start - eps and line.bbox[1] <= stop + eps for line in lines):
+        return False
+
+    return not any(a <= z + eps and c >= number.bbox[0] - eps and b < stop - tol and d >= start - eps
+                   for obj in (*page.tables, *page.images, *page.edges) for a, b, c, d in (obj.bbox,))
+
+
+def _table_margin(number: Line, page: Page, lines: tuple[Line, ...]) -> int | None:
+    """번호와 같은 높이의 가운데 표제 한 줄 및 바로 아래의 표 외곽을 확인한다."""
+
+    left, top, _, bottom = number.bbox
+    eps = 1e-9
+    tol = .01 + eps
+    rows = [line for line in lines if line.id != number.id and line.text.strip()
+            and line.bbox[3] > top and line.bbox[1] < bottom]
+
+    if (len(rows) != 1 or page.failed or number.fragment.page != page.number or not _outer_number(number)
+            or number.bold or number.fragment.rotation != 0 or number.chars[0].font != "ArialMT"
+            or abs(left - 34.875) > tol or abs(page.width - 612) > tol or abs(page.height - 792) > tol):
+        return None
+
+    row = rows[0]
+    a, b, c, d = row.bbox
+    title = re.fullmatch(r"Table ([1-9][0-9]{0,3}) — [A-Z][A-Za-z0-9_ -]*[A-Za-z0-9]", row.text)
+
+    if (not title or not row.bold or row.rotation != 0 or row.fragment.rotation != 0 or row.fragment.page != page.number
+            or abs((a + c - page.width) / 2) > .1 + eps or abs(b - top - .257) > tol or abs(d - b - 9) > tol
+            or row.fragment.raw_text != row.text or "".join(ch.text for ch in row.chars) != row.text
+            or row.fragment.char_ids != tuple(ch.id for ch in row.chars) or len(row.chars) != len(row.text)
+            or any(ch.font != "Arial-BoldMT" or ch.rotation != 0 or abs(ch.size - 9) > tol for ch in row.chars)):
+        return None
+
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", row.chars[0].id)
+
+    if (not start or any(ch.id != f"p{page.number}:c{int(start[1]) + i}" for i, ch in enumerate(row.chars))
+            or not _table_top(number, row, page, lines)):
+        return None
+
+    return int(title[1])
+
+
+def _sparse_numbers(
+    pool: tuple[Line, ...], confirmed: set[str], pages: tuple[Page, ...],
+    lines: dict[int, tuple[Line, ...]], failures: set[int],
+) -> set[str]:
+    """긴 표 구간에서 번호가 한 쪽의 표제에만 있을 때 양옆 세 번호와 대조한다."""
+
+    result = set()
+    anchors = [i for i, line in enumerate(pool) if line.id in confirmed]
+
+    if len(anchors) < 100:
+        return result
+
+    for i, j in zip(anchors, anchors[1:]):
+        if i < 2 or j + 2 >= len(pool) or j - i not in (2, 3):
+            continue
+
+        block = pool[i - 2:j + 3]
+        middle = block[3:-3]
+        a, b, c = (line.fragment.page for line in (pool[i], middle[0], pool[j]))
+
+        if (not a < b < c or c - a not in (7, 8) or any(a <= n <= c for n in failures)
+                or any(line.id not in confirmed or line.fragment.page != a for line in block[:3])
+                or any(line.id not in confirmed or line.fragment.page != c for line in block[-3:])
+                or any(line.fragment.page != b for line in middle)
+                or any(not _outer_number(line) or len(line.text) != 3 or abs(line.bbox[0] - 34.875) > .01 + 1e-9
+                       or line.text != str(int(block[0].text) + k) for k, line in enumerate(block))
+                or any(x.fragment.page == y.fragment.page and x.bbox[3] > y.bbox[1] for x, y in zip(block, block[1:]))):
+            continue
+
+        page = pages[b - 1]
+        titles = [_table_margin(line, page, lines[b]) for line in middle]
+
+        if (not all(titles) or len(page.tables) != len(titles) or any(t != titles[0] + k for k, t in enumerate(titles))
+                or len(middle) == 2 and middle[1].chars[0].id != f"p{b}:c{int(middle[0].chars[-1].id.split(':c')[1]) + 1}"):
+            continue
+
+        result.update(line.id for line in middle)
+
+    return result
+
+
 def _closing_numbers(
     pool: tuple[Line, ...], confirmed: set[str], pages: tuple[Page, ...],
     lines: dict[int, tuple[Line, ...]], failures: set[int],
@@ -3016,6 +3130,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
         failures = {p.number for p in source.pages if p.failed} | diagram_failures
         recovered = _margin_chain(tuple(margin_pool), confirmed_numbers, failures)
         closing_lines = {s["page"].number: tuple(s["lines"]) for s in stages}
+        recovered.update(_sparse_numbers(tuple(margin_pool), confirmed_numbers | recovered, source.pages,
+                                         closing_lines, failures))
         recovered.update(_closing_numbers(tuple(margin_pool), confirmed_numbers | recovered, source.pages,
                                          closing_lines, failures))
 
