@@ -401,6 +401,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 331 `spec_parser.structure.compose._linked_changes` | 함수 | 쉼표로 이은 연속 번호의 본문 참조 두세 쌍을 한꺼번에 대조한다. | [331-_linked_changes/design.md](331-_linked_changes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 332 `spec_parser.structure.compose._series_title` | 함수 | 번호 표제와 가까운 공유 도형에서 마지막 인용의 두 표시만으로도 표제 직전의 본문인지 확인한다. | [332-_series_title/design.md](332-_series_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 333 `spec_parser.structure.compose._byte_heading` | 함수 | 바이트 표의 네 열 이름과 쪽 첫 39자의 서체 구성이 일치하는지 확인한다. | [333-_byte_heading/design.md](333-_byte_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 334 `spec_parser.structure.compose._code_contents` | 함수 | SPDM 소제목의 한두 줄 목차에서 코드와 일반 문구의 인쇄 순서 및 쪽을 확인한다. | [334-_code_contents/design.md](334-_code_contents/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 335 `spec_parser.structure.compose._heading_backgrounds` | 함수 | 첫 행의 고정폭 식별자와 둥근 배경을 대조하고 다른 도형의 간섭을 확인한다. | [335-_heading_backgrounds/design.md](335-_heading_backgrounds/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 336 `spec_parser.structure.compose._heading_parts` | 함수 | 코드가 들어간 SPDM 소제목의 각 조각을 대조해 제목의 실제 글자만 묶는다. | [336-_heading_parts/design.md](336-_heading_parts/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 337 `spec_parser.structure.compose._code_headings` | 함수 | 두 형식의 SPDM 소제목을 원문과 책갈피, 목차, 둥근 코드 배경으로 확인한다. | [337-_code_headings/design.md](337-_code_headings/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -435,6 +435,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../292-_message_heading/design.md](../292-_message_heading/design.md) | 두 줄 원문과 전체 제목 및 절 구분선 근거 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../294-_dated_heading/design.md](../294-_dated_heading/design.md) | 표지의 판본과 날짜가 확인하는 SPDM 변경 이력 제목의 원문과 아래 선을 찾는다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../294-_dated_heading/design.md](../294-_dated_heading/design.md) | 표지와 본문의 실제 판본·날짜 일치 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../337-_code_headings/design.md](../337-_code_headings/design.md) | 두 형식의 SPDM 소제목을 원문과 책갈피, 목차, 둥근 코드 배경으로 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../337-_code_headings/design.md](../337-_code_headings/design.md) | 전체 목차·책갈피·원문과 코드 배경의 동시 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../296-_code_caption/design.md](../296-_code_caption/design.md) | 절 아래의 무번호 SPDM 코드 표에서 설명·행 번호·표 머리 근거로 넓은 표제 간격을 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../296-_code_caption/design.md](../296-_code_caption/design.md) | 원본 코드 표와 떨어진 제목의 추가 적격 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../303-_format_caption/design.md](../303-_format_caption/design.md) | SPDM의 넓은 간격으로 놓인 메시지 형식 표제와 첫 세 행의 동일성을 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
@@ -460,6 +462,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - 충돌과 다중 대응이 없고 제목 줄이 Appendix와 공백으로 시작하면 [../207-_appendix_title/design.md](../207-_appendix_title/design.md)에 전체 배치·해당 쪽·줄·번호와 첫 줄 제목을 전달한다. 두 줄이 인쇄된 부록이면 반환된 근거를 위의 anchor 대신 사용하고, 원래 첫 줄 제목 뒤에 새 근거에서 첫 줄을 뺀 나머지 문자를 붙인다. 반환된 북마크 단서를 support에 추가한다. 제목의 끝 공백과 쪽 원문을 그대로 보존한다.
    - SPDM에서 여백 번호를 검사하고 같은 번호의 확정 단서가 body 하나이며 첫 문구가 request and 또는 response로 끝나면 [../292-_message_heading/design.md](../292-_message_heading/design.md)에 전체 배치, 해당 쪽, 실제 첫 줄, 번호와 첫 줄의 제목을 넘긴다. 확인된 두 줄의 원문과 전체 표시 제목을 사용해 새 ID와 경로 및 제외 근거를 만든다. 첫 줄 ID·번호와 쪽은 그대로 두고 전체 제목의 outline·toc 단서를 이 순서대로 support에 남긴다. 그 아래 구분선과 물리 쪽 번호도 해당 절 ID별로 기록한다. 두 번째 줄의 글자는 캡션 후보나 그림 내부 문자로 다시 소비하지 않는다.
    - 같은 SPDM·여백 번호·확정 본문 단서 조건에서 Version과 공백으로 시작하고 날짜의 일자가 빈 제목이면 [../294-_dated_heading/design.md](../294-_dated_heading/design.md)에 배치와 해당 쪽·줄·절 번호·기존 제목을 전달한다. 확인한 제목과 원문으로 절을 구성하고 바로 아래 선을 두 줄 제목과 같은 방법으로 다룬다. 목차와 책갈피의 날짜는 그대로 두며 본문 제목의 보조 단서를 새로 만들지 않는다.
+   - SPDM에서 여백 번호를 검사할 때 [../337-_code_headings/design.md](../337-_code_headings/design.md)에 전체 배치와 각 쪽을 준다. 확인된 첫 줄은 같은 번호의 기존 단서를 전체 제목의 outline·toc 단서로 바꾸거나 새로 넣는다. 같은 쪽의 다른 단서는 유지한다. 절 원문은 반환한 합친 조각을 쓰고 첫 줄 ID로 소속 검사 근거를 찾는다.
+   - 합친 소제목의 배경마다 section_heading으로 글자 없는 evidence 조각 하나를 남긴다. 확인한 획만 해당 쪽의 지역 사본에서 빼고 그 밖의 표·도형·여백은 종전 경로로 처리한다. 원래 배치와 본문에 속한 코드 배경은 그대로 둔다.
    - 위 두 방식으로 복원한 제목마다 새 절 ID와 복원 전 body 단서의 첫 줄 ID를 연결해 둔다. 그림 등 요소와 제목이 겹칠 때 소속 판정에는 완성된 절을 사용하되 소속 지적의 원문 단서는 이 첫 줄과 대조한다.
 4. 번호에서 마지막 점 뒤를 제거한 번호가 부모 후보다. 부모가 정확히 하나이고 앞에 있으면 parent_id를 연결한다. 루트 번호는 parent_id=null. 부모 누락·중복·역순은 parent_id=null,uncertain=true와 SECTION_PARENT 지적이다. path는 실제로 연결된 부모부터 자신까지다. 없는 섹션 번호·제목을 만들지 않는다.
    - 범위 선택 전에 배치, 부모 경로를 마친 절 전체, 원래 줄 ID별 줄을 [../186-_heading_images/design.md](../186-_heading_images/design.md)에 전달한다. 반환된 절별 원문 이미지를 절 순서대로 확인해 (원문 쪽, 이미지 ID)를 모은다. 해당 절의 기존 support 맨 뒤에 source가 number_image인 단서 한 개를 [../../../01-types/24-section/design.md](../../../01-types/24-section/design.md)의 형식으로 붙인다. 나머지 필드와 문자열·원문 좌표·절 ID는 바꾸지 않는다.
@@ -904,6 +908,7 @@ ParsingRules의 타입·정규식 그룹 수·bool 필드를 첫 입력 검사�
 | compose-heading-rule | 세 출처에서 확인한 SPDM 한 줄 제목의 가로선과 제목이 붙은 그림 | 전자는 외곽만 절 제목의 보조 근거로 남기고 후자는 보류한다. | 16판의 가로선 위치, 각 절의 제목·원문 및 다른 그림·배치·지적을 전후 대조한다. 선 누락·간섭·두 줄 제목·인접 캡션·범위·규격·여백 번호 설정을 바꾼다. |
 | compose-message-heading | 요청과 응답 제목의 마지막 단어 또는 응답명부터 둘째 줄에 인쇄한 SPDM 절 | 전체 제목을 원문으로 묶고 외곽 근거를 보존한다. | 16판에서 책갈피·목차의 한두 줄과 다른 표기, 절·하위 경로·범위·본문·매핑·도형·후속 지적을 대조한다. `24` 등 메시지 문구가 아닌 별도 조각은 보류한다. |
 | compose-dated-heading | 변경 이력에서 별도 공백과 두 숫자로 분리된 판본 제목 | 표지·날짜·서체·위치와 원문이 확인되면 합치며 다른 날짜를 지지 근거로 삼지 않는다. | 전체 제목·구분선·목차·책갈피·본문 글자와 소속을 대조하고, 여백 번호·규격·표지·인접 도형을 바꾼다. |
+| compose-code-heading | 소제목이 두 조각 또는 여섯 조각으로 나뉘고 코드 뒤에 둥근 도형이 있음 | 책갈피와 목차 원문이 일치할 때만 합쳐 절과 소속을 복구한다. | SPDM 1.1.4와 1.1.5의 10.15.1 및 10.22.3에서 첫 행·문자 ID·배경·실제 본문·표제·범위 및 나머지 판본을 대조한다. |
 | compose-restored-ownership | SPDM 복원 제목과 앞뒤 절에 걸친 도형 | SECTION_OWNERSHIP에 종전 첫 줄의 body 단서가 정확히 한 번 포함된다. | 1.3.0의 72·140·210쪽과 나머지 판본에서 요소와 절 ID 차이를 구분하고 미확정 상태, 후보, 지지 근거 순서와 원문을 비교한다. |
 | compose-code-caption | 넓게 떨어진 SPDM 무번호 코드 표제 | 해당 지지 근거가 모두 확인될 때에만 표와 연결한다. | 1.1.2 24~26쪽과 나머지 판본의 연결·반복 머리·소속·원문을 비교하고 반례에서 거절하는지 확인한다. |
 | compose-message-caption | 여백 번호와 같은 이름의 코드가 있는 넓은 간격의 메시지 표 | 인쇄 그대로 제목을 연결한다. | 1.1.2의 머리 줄 수·응답 방향·다른 열 순서, 다른 규격과 쪽에 미친 영향 및 문자 순번을 대조한다. |

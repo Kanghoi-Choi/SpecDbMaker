@@ -8298,6 +8298,9 @@ def _heading_mark(page: LayoutPage, line: Line) -> bool:
     length = len(mark.raw_text)
     expected = (12.66, 17.72) if line.chars[0].font == "Helvetica-Bold" else (14.89, 20.69)
 
+    if line.chars[0].font == "SegoeUI-Bold" and abs(line.size - 11.25) <= tol:
+        expected = (11.99, 20.69)
+
     if (not re.fullmatch(r"[1-9][0-9]{0,3}", mark.raw_text) or mark.page != page.number or mark.rotation != 0
             or mark.role != "content" or len(mark.char_ids) != length or abs(mark.bbox[3] - mark.bbox[1] - 9.75) > tol
             or not 5 - tol <= (mark.bbox[2] - mark.bbox[0]) / length <= 5.43 + tol
@@ -10885,6 +10888,172 @@ def _appendix_lines(page: LayoutPage, first: Line, tail: Line, body: Line) -> Fr
     return Fragment(page.number, (x, y, z, d), tuple(ch.id for ch in chars), first.text + tail.text, "content", 0)
 
 
+def _code_contents(layout: Layout, page: LayoutPage, number: str, anchor: Fragment, wrap: str) -> bool:
+    """SPDM 코드 포함 절의 목차 원문을 실제 제목의 줄바꿈과 인쇄 쪽까지 대조한다."""
+
+    if (not page.printed_label or page.printed_label != str(page.number)
+            or sum(p.printed_label == page.printed_label for p in layout.pages) != 1):
+        return False
+
+    matches = []
+    prefix = re.compile(re.escape(number) + r"(?![.0-9])")
+
+    for p in layout.pages:
+        entries = sorted((e.fragment for e in p.excluded if e.reason == "toc"), key=lambda f: (f.bbox[1], f.bbox[0]))
+
+        for i, entry in enumerate(entries):
+            if prefix.match(entry.raw_text):
+                matches.append((p, entries[i:i + (2 if wrap else 1)]))
+
+    if len(matches) != 1:
+        return False
+
+    toc, parts = matches[0]
+    first = parts[0]
+    tol = .01 + 1e-9
+    text = "".join(f.raw_text for f in parts)
+    printed = re.escape(anchor.raw_text) + r"(?:\. ){2,}" + re.escape(page.printed_label)
+
+    if (toc.failed or toc.number >= page.number or abs(first.bbox[0] - 92) > tol
+            or abs(parts[-1].bbox[2] - 540) > tol or not re.fullmatch(printed, text)):
+        return False
+
+    if wrap and (len(parts) != 2 or anchor.raw_text != first.raw_text + wrap or abs(parts[1].bbox[0] - 102) > tol
+                 or sum(e.reason == "toc" and e.fragment.raw_text == parts[1].raw_text for e in toc.excluded) != 1
+                 or abs(parts[1].bbox[1] - first.bbox[1] - (14.0049 if first.bbox[3] - first.bbox[1] < 10.5
+                                                          else 14.8057)) > tol):
+        return False
+
+    ids = tuple(k for part in parts for k in part.char_ids)
+    start = re.fullmatch(rf"p{toc.number}:c([0-9]{{1,19}})", ids[0]) if ids else None
+
+    return (start is not None and ids == tuple(f"p{toc.number}:c{int(start[1]) + i}" for i in range(len(ids)))
+            and all(f.page == toc.number and f.rotation == 0 and f.role == "content"
+                    and len(f.raw_text) == len(f.char_ids) for f in parts))
+
+
+def _heading_backgrounds(page: LayoutPage, codes: tuple[Line, ...], end: float) -> dict[Box, tuple[Edge, ...]]:
+    """절 제목에 끼어 있는 코드의 둥근 배경과 행 사이 다른 도형의 간섭을 검사한다."""
+
+    boxes = {}
+    strokes = [e for e in page.edges if e.bbox[1] <= end + 3 and e.bbox[3] >= 108]
+    obstacles = [r.bbox for r in (*page.table_candidates, *page.image_boxes)]
+    obstacles.extend(e.fragment.bbox for e in page.excluded)
+    obstacles.extend(m.bbox for m in page.margin_numbers if m.bbox[2] >= 72.75)
+
+    if (len(strokes) != len(codes) * 8 or not 1 <= len(codes) <= 2
+            or any(b <= end + 3 and d >= 108 for a, b, c, d in obstacles)):
+        return {}
+
+    for row in codes:
+        x, y, z, w = row.bbox
+        parts = tuple(e for e in strokes if x - 5 <= e.bbox[0] and e.bbox[2] <= z + 5)
+
+        if len(parts) != 8:
+            return {}
+
+        box = (min(e.bbox[0] for e in parts), min(e.bbox[1] for e in parts),
+               max(e.bbox[2] for e in parts), max(e.bbox[3] for e in parts))
+        a, b, c, d = box
+
+        if (not _rounded_frame(box, parts) or abs(x - a - 3.825) > .01 + 1e-9 or not 3.9 - 1e-9 <= c - z <= 4.1 + 1e-9
+                or abs(y - b - 1.9095) > .01 + 1e-9 or abs(d - w - 1.9155) > .01 + 1e-9):
+            return {}
+
+        boxes[box] = parts
+
+        for e in parts:
+            strokes.remove(e)
+
+    return boxes if not strokes else {}
+
+
+def _heading_parts(page: LayoutPage, rows: tuple[Line, ...], number: str) -> Fragment | None:
+    """여러 조각으로 나뉜 SPDM 소제목의 인쇄 글자와 배치를 확인해 원문 순서대로 묶는다."""
+
+    tol = .01 + 1e-9
+
+    if (len(rows) not in (2, 6) or not _heading_mark(page, rows[0])
+            or rows[0].text != (number if len(rows) == 6 else number + " Triggering")):
+        return None
+
+    chars = tuple(c for row in rows for c in row.chars)
+    text = "".join(row.fragment.raw_text for row in rows)
+    x, y = rows[0].bbox[:2]
+
+    if (not _source_sequence(chars) or not chars[0].id.startswith(f"p{page.number}:c") or abs(x - 72.75) > tol
+            or abs(y - 112.002) > tol or not text.startswith(number)
+            or any(not 6.9 - 1e-9 <= b.bbox[0] - a.bbox[2] <= 7.2 + 1e-9 for a, b in zip(rows[:4], rows[1:5]))):
+        return None
+
+    for i, row in enumerate(rows):
+        code = i in (1, 3)
+        font, height = ("Consolas-Bold", 9.5625) if code else ("SegoeUI-Bold", 11.25)
+        top = y + (1.33256 if code else 15.3454 if i == 5 else 0)
+        a, b, z, d = row.bbox
+        f = row.fragment
+        expected = row.text if i or len(rows) == 6 else number + "Triggering"
+
+        if (not row.chars or not row.bold or row.rotation != 0 or row.caption != (i > 0 or len(rows) == 6)
+                or f.rotation != 0 or f.page != page.number or f.role != "content" or f.bbox != row.bbox
+                or f.raw_text != expected or f.raw_text != "".join(c.text for c in row.chars)
+                or f.char_ids != tuple(c.id for c in row.chars) or abs(row.size - height) > tol
+                or abs(b - top) > tol or abs(d - b - height) > tol or z >= 539.25 or i == 5 and abs(a - x) > tol
+                or row.chars[0].bbox[0] != a or row.chars[-1].bbox[2] != z
+                or any(c.font != font or abs(c.size - height) > tol or len(c.text) != 1 or c.rotation != 0
+                       or c.bbox[1::2] != (b, d) for c in row.chars)
+                or any(l.bbox[0] >= r.bbox[0] for l, r in zip(row.chars, row.chars[1:]))):
+            return None
+
+    box = (x, y, max(r.bbox[2] for r in rows), max(r.bbox[3] for r in rows))
+
+    return Fragment(page.number, box, tuple(c.id for c in chars), text, "content", 0)
+
+
+def _code_headings(
+    layout: Layout, page: LayoutPage,
+) -> tuple[Hint, Fragment, dict[Box, tuple[Edge, ...]]] | None:
+    """목차·책갈피·제목·코드 배경이 일치하는 SPDM 소제목의 근거를 찾는다."""
+
+    if (page.failed or (page.width, page.height) != (612, 792) or not page.lines or not page.margin_numbers
+            or not re.fullmatch(r"[1-9][0-9]?\.[1-9][0-9]?\.[1-9][0-9]?(?: Triggering)?", page.lines[0].text)):
+        return None
+
+    first = page.lines[0]
+    number = first.text.split()[0]
+    long = first.text == number
+    limit = 141.6 if long else 127.82
+    top = tuple(r for r in page.lines if r.bbox[1] < 125)
+    rows = tuple(sorted(top, key=lambda r: r.bbox[0])) + tuple(r for r in page.lines if 125 <= r.bbox[1] <= limit)
+    ids = {r.id for r in rows}
+    marks = [h for h in layout.outline if h.number == number]
+    hints = [h for p in layout.pages for h in p.heading_hints if h.number == number or h.line_id in ids]
+    expected = [] if long else [Hint(number, "Triggering", first.id, page.number, "body")]
+
+    if (len(top) != (5 if long else 2) or len(rows) != (6 if long else 2) or rows[0] is not first
+            or long and (rows[2].text, rows[4].text, rows[5].text) != ("and", "defined by DMTF", "specifications")
+            or len(marks) != 1 or marks[0].page != page.number or hints != expected
+            or any(issue.code == "TABLE_CANDIDATE_FAILED" and any(t.get("page") == page.number for t in issue.targets)
+                   for issue in layout.issues)):
+        return None
+
+    title = " ".join(row.text for row in rows)[len(number) + 1:]
+    pattern = (r"([A-Za-z]+)ReqPayload and \1RespPayload defined by DMTF specifications" if long
+               else r"Triggering [A-Z][A-Z0-9_]+")
+    anchor = _heading_parts(page, rows, number)
+
+    if (not anchor or not re.fullmatch(pattern, title) or title != marks[0].title
+            or not _code_contents(layout, page, number, anchor, rows[-1].text if long else "")):
+        return None
+
+    frames = _heading_backgrounds(page, rows[1:4:2], anchor.bbox[3])
+
+    if not frames:
+        return None
+
+    return Hint(number, title, first.id, page.number, "outline"), anchor, frames
+
+
 def _message_contents(layout: Layout, number: str, title: str, page: LayoutPage) -> bool:
     """SPDM 목차의 실제 한두 줄이 응답 메시지 절의 전체 문구와 인쇄 쪽을 함께 가리키는지 확인한다."""
 
@@ -12656,6 +12825,8 @@ def compose_document(
 
     # 제목 단서를 원문 앵커별로 묶고 존재하는 섹션만 만든다.
     heading_groups = {}
+    code_anchors = {}
+    code_edges = {}
 
     for page in layout.pages:
         for hint in page.heading_hints:
@@ -12677,6 +12848,22 @@ def compose_document(
 
             key = (hint.number, hint.page, hint.line_id)
             heading_groups.setdefault(key, []).append(hint)
+
+        if spec.kind == "spdm" and rules.detect_margin_numbers:
+            coded = _code_headings(layout, page)
+
+            if coded is None:
+                continue
+
+            start, origin, frames = coded
+            key = (start.number, page.number, start.line_id)
+            heading_groups[key] = [start, replace(start, source="toc")]
+            code_anchors[key] = origin
+            code_edges[page.number] = {e for parts in frames.values() for e in parts}
+
+            for area in frames:
+                evidence = Fragment(page.number, area, (), "", "evidence", None)
+                excluded_by_page[page.number].append(Excluded("section_heading", evidence))
 
     number_anchors = {}
 
@@ -12700,6 +12887,11 @@ def compose_document(
         match = heading_pattern.fullmatch(line.text)
         title = match.group(2) if match else line.text
         anchor = line.fragment if uncertain else _numbered_anchor(line, number, pages_by_number[page_number], layout)
+
+        if key in code_anchors:
+            anchor = code_anchors[key]
+            title = hints[0].title
+
         appendix = None
 
         if not uncertain and line.text.startswith("Appendix "):
@@ -12741,7 +12933,7 @@ def compose_document(
         elif dated is not None:
             restored_rules[identifier] = (page_number, dated[2])
 
-        if identifier in restored_rules:
+        if identifier in restored_rules or key in code_anchors:
             restored_starts[identifier] = line.id
 
         section = Section(identifier, number, title, None, (identifier,), anchor, support, "ancestor", uncertain)
@@ -12921,6 +13113,9 @@ def compose_document(
             edge_pages.setdefault(key, set()).add(page.number)
 
     for page in layout.pages:
+        if page.number in code_edges:
+            page = replace(page, edges=tuple(e for e in page.edges if e not in code_edges[page.number]))
+
         original_lines = sorted(page.lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))
         excluded_ids = {char_id for excluded in page.excluded for char_id in excluded.fragment.char_ids}
         excluded_ids.update(char_id for fragment in page.margin_numbers for char_id in fragment.char_ids)
