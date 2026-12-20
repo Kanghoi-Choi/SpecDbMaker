@@ -9895,11 +9895,83 @@ def _error_fields(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
             and body[0] == ("0", "Len", "1") and body[2] == ("1 + Len", "OpaqueErrorData", "Variable"))
 
 
+def _error_citations(
+    number: int, codes: tuple[tuple[str, ...], ...], ready: tuple[tuple[str, ...], ...],
+) -> bool:
+    """완전한 오류 코드 표에서 응답 지연·기관·공급자 인용과 다음 표의 필드를 대조한다."""
+
+    title = "ResponseNotReady extended error data"
+
+    if (not 0 < number <= 9996 or not _error_fields("Error code and error data", codes)
+            or len(ready) not in (4, 5) or any(len(row) != 4 for row in ready)
+            or ready[0] != ("Byte offset", "Field", "Size (bytes)", "Description")):
+        return False
+
+    fields = (("0", "RDTExponent", "1"), ("1", "RequestCode", "1"), ("2", "Token", "1"), ("3", "RDTM", "1"))
+    descriptions = ("Shall be the exponent expressed in logarithmic (base-2 scale)",
+                    "Shall be the request code that triggered this response.",
+                    "Shall be the opaque handle that the Requester shall pass in",
+                    "Shall be the multiplier used to compute WTMax in µs")
+
+    if any(row[:3] != field or not row[3].startswith(text)
+           for row, field, text in zip(ready[1:], fields, descriptions)):
+        return False
+
+    registry = "Registry or standards body ID"
+    vendor = "ExtendedErrorData format for vendor or other standards-defined ERROR response message"
+
+    return (any(row[:2] == ("ResponseNotReady", "0x42") and row[3:] == ("0x00", f"See Table {number + 1} — {title}.")
+                for row in codes[1:])
+            and codes[-1][1] == "0xFF"
+            and codes[-1][3].endswith(f" ID column of Table {number + 2} — {registry}.")
+            and codes[-1][4] == f"See Table {number + 3} — {vendor} for format definition.")
+
+
+def _cited_error_end(left: Element, right: Element, neighbor: Element, page: int) -> bool:
+    """긴 오류 표의 마지막 조각인지 앞뒤 한 표의 원문과 연속한 표 번호까지 대조한다."""
+
+    if (not left.section_id or right.merge or right.caption or not left.caption or not neighbor.caption
+            or any(e.kind != "table" or e.section_id != left.section_id or e.ownership != "section" or e.role != "target"
+                   or e.uncertain or e.related_ids or not e.fragments for e in (left, right, neighbor))):
+        return False
+
+    tail = left.content.columns == 5
+    code, delay = (left, neighbor) if tail else (neighbor, left)
+
+    if (not code.merge or len(code.merge.source_ids) < 2 or delay.merge or code.caption.marker or delay.caption.marker
+            or delay.fragments[0].page not in ((page + 1, page + 2) if tail else (page,))):
+        return False
+
+    title = re.fullmatch(r"Table ([1-9][0-9]{0,3}) — Error code and error data", code.caption.text)
+
+    if not title or delay.caption.text != f"Table {int(title[1]) + 1} — ResponseNotReady extended error data":
+        return False
+
+    for element in (code, delay):
+        labels = [f for f in element.fragments if f.role == "caption"]
+
+        if (len(labels) != 1 or labels[0].rotation != 0 or labels[0].raw_text != element.caption.text
+                or len(labels[0].char_ids) != len(labels[0].raw_text) or labels[0].page != element.fragments[0].page):
+            return False
+
+    a, b, c = (_error_rows(e.content) for e in (left, right, neighbor))
+
+    if (not a or not b or not c or a[0] != b[0] or not 2 <= len(b) <= 8
+            or any(not any(f.char_ids for f in cell.fragments) or any(f.rotation != 0 for f in cell.fragments if f.char_ids)
+                   for cell in neighbor.content.cells)):
+        return False
+
+    if tail:
+        return b[1][1] in ("0x43", "0x45") and _error_citations(int(title[1]), a + b[1:], c)
+
+    return len(a) == 4 and len(b) == 2 and _error_citations(int(title[1]), c, a + b[1:])
+
+
 def _error_continues(
     left: TableContent, right: TableContent, title: str, end: float, width: float, height: float,
-    axes: tuple[list[float], list[float]], ys: list[float],
+    axes: tuple[list[float], list[float]], ys: list[float], cited: bool = False,
 ) -> bool:
-    """반복 머리글 아래의 큰 첫 행이 앞쪽에 들어가지 않는 오류 응답 표만 확인한다."""
+    """인용 확인 여부에 따라 첫 행에 필요한 공간과 실제 오류 표의 필드를 대조한다."""
 
     eps = 1e-9
     name = re.sub(r"^Table [1-9][0-9]{0,3} — ", "", title)
@@ -9908,8 +9980,13 @@ def _error_continues(
     if (left.columns != right.columns or len(a) != len(b) or len(a) != left.columns + 1
             or len(ys) != right.rows + 1 or len(ys) < 3 or not .55 * height - eps <= end <= .9 * height + eps
             or not .1 * height - eps <= ys[0] <= .15 * height + eps or not 18 - eps <= ys[1] - ys[0] <= 24 + eps
-            or end + ys[2] - ys[1] <= height - ys[0] + eps
+            or end + ys[2] - ys[0] <= height - ys[0] + eps
             or any(x >= y for seq in (a, b, ys) for x, y in zip(seq, seq[1:]))):
+        return False
+
+    if end + ys[2] - ys[1] <= height - ys[0] + eps and (
+        cited is not True or name == title or name not in ("Error code and error data", "ResponseNotReady extended error data")
+    ):
         return False
 
     for i, (x, y) in enumerate(zip(a, b)):
@@ -14638,8 +14715,26 @@ def compose_document(
                     and left_page.width == right_page.width and left_page.height == right_page.height
                     and any(f.role == "caption" and f.char_ids for f in left.fragments)
                     and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))):
+                neighbor = None
+
+                if left_table.columns == 4 and len(left_candidates) == 2 and not left.merge:
+                    neighbor = next(e for e in left_candidates if e.id != left.id)
+                elif left_table.columns == 5 and left.merge:
+                    if len(right_candidates) == 2:
+                        neighbor = next(e for e in right_candidates if e.id != right.id)
+                    elif len(right_candidates) == 1 and page_number + 2 not in table_failures:
+                        later = pages_by_number.get(page_number + 2)
+
+                        if later and not later.failed and later.width == right_page.width and later.height == right_page.height:
+                            later_items = (e for e in elements if e.id not in ignored_ids and e.fragments[0].page == later.number)
+                            neighbor = min(later_items, key=lambda e: e.fragments[0].bbox[1], default=None)
+
+                cited = (neighbor is not None and not any(element_geometry[neighbor.id].get(key)
+                                                          for key in ("unknown", "caption_ambiguous", "reference"))
+                         and not any(neighbor.id in e.related_ids for e in elements)
+                         and _cited_error_end(left, right, neighbor, page_number))
                 merge_allowed = _error_continues(left_table, right_table, left.caption.text, left_box[3], left_page.width,
-                                                 left_page.height, (left_xs, right_xs), right_geometry["ys"])
+                                                 left_page.height, (left_xs, right_xs), right_geometry["ys"], cited)
 
             # 개정 이력은 표제가 바로 위에 있고 두 쪽의 이력이 끊기지 않을 때만 예외로 연결한다.
             if (left.ownership == "frontmatter" and left.section_id is None and len(left_candidates) == 2
