@@ -11414,6 +11414,7 @@ def compose_document(
     section_records = []
     heading_char_ids = set()
     restored_rules = {}
+    restored_starts = {}
 
     for key, hints in sorted(heading_groups.items(), key=lambda item: line_positions[item[0][2]]):
         number, page_number, line_id = key
@@ -11467,6 +11468,9 @@ def compose_document(
             restored_rules[identifier] = (page_number, message[2])
         elif dated is not None:
             restored_rules[identifier] = (page_number, dated[2])
+
+        if identifier in restored_rules:
+            restored_starts[identifier] = line.id
 
         section = Section(identifier, number, title, None, (identifier,), anchor, support, "ancestor", uncertain)
         section_records.append(section)
@@ -13855,7 +13859,9 @@ def compose_document(
                 owner = (None, "unresolved", "target", True, tuple(uncertain_hints) + tuple(
                     asdict(hint) for section in crossing + ([current] if current is not None and current.uncertain else [])
                     for group in heading_groups.values() for hint in group
-                    if hint.line_id in lines_by_id and lines_by_id[hint.line_id].fragment == section.anchor))
+                    if hint.line_id in lines_by_id and (
+                        lines_by_id[hint.line_id].fragment == section.anchor
+                        or restored_starts.get(section.id) == hint.line_id)))
             elif current is not None:
                 owner = (current.id, "section", direct_scopes[current.id], False, ())
             else:
