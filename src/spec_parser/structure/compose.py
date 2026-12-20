@@ -7970,8 +7970,8 @@ def _folded_frame(cell: Box, edges: tuple[Edge, ...], opening: bool) -> tuple[Bo
     return (x, y, z, w), parts
 
 
-def _folded_text(box: Box, chars: tuple[Char, ...], opening: bool) -> tuple[Char, ...]:
-    """줄을 바꾼 코드의 첫 행은 왼쪽, 둘째 행은 오른쪽에만 패딩이 있는지 확인한다."""
+def _folded_text(box: Box, chars: tuple[Char, ...], opening: bool | None) -> tuple[Char, ...]:
+    """줄을 바꾼 코드의 첫 줄은 왼쪽, 끝 줄은 오른쪽, 가운데는 양끝 여백이 없는지 확인한다."""
     x, y, z, w = box
     group = tuple(sorted((c for c in chars for a, b, r, d in (c.bbox,)
                           if x <= (a + r) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda c: c.bbox[0]))
@@ -7983,7 +7983,7 @@ def _folded_text(box: Box, chars: tuple[Char, ...], opening: bool) -> tuple[Char
     size = first.size
     eps = .001 + 1e-9
     width = .602 * size
-    right = z - group[-1].bbox[2] - (0 if opening else .4 * size)
+    right = z - group[-1].bbox[2] - (.4 * size if opening is False else 0)
 
     if (not 5 <= size <= 8 or first.text.isspace() or group[-1].text.isspace()
             or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", first.font)
@@ -8028,10 +8028,73 @@ def _wrapped_label(first: Box, second: Box, chars: tuple[Char, ...]) -> bool:
     return bool(re.fullmatch(rf"{word}(?: {word})?(?:-| =)?", lead) and re.fullmatch(rf"{word}(?: {word})?", end))
 
 
+def _middle_text(
+    first: Box, last: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...], size: float,
+) -> tuple[Char, ...]:
+    """줄바꿈 세 줄 중 가운데 줄의 사각 배경과 양쪽 여백 없는 글자를 확인한다."""
+    x, y, z, w = first
+    eps = .001 + 1e-9
+    lines = [e.bbox for e in edges if e.orientation == "h" and abs(e.bbox[0] - x) <= eps
+             and w < e.bbox[1] < last[1] and x < e.bbox[2] < z]
+
+    if len(lines) != 2:
+        return ()
+
+    (_, top, right, _), (_, bottom, _, _) = sorted(lines, key=lambda b: b[1])
+
+    if (abs(bottom - top - (w - y)) > eps or abs(last[3] - last[1] - (w - y)) > eps
+            or any(not .15 * size + 1e-9 < gap < .25 * size - 1e-9 for gap in (top - w, last[1] - bottom))):
+        return ()
+
+    parts = [e for e in edges for a, b, c, d in (e.bbox,)
+             if a <= right + eps and x - eps <= c and b <= bottom + eps and top - eps <= d]
+    frame = [("h", (x, top, right, top)), ("h", (x, bottom, right, bottom)),
+             ("v", (x, top, x, bottom)), ("v", (right, top, right, bottom))]
+
+    if len(parts) != 4 or not all(any(e.orientation == kind and all(abs(i - j) <= eps for i, j in zip(e.bbox, box))
+                                      for e in parts) for kind, box in frame):
+        return ()
+
+    return _folded_text((x, top, right, bottom), chars, None)
+
+
+def _wrapped_series(first: Box, last: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> bool:
+    """두세 줄로 인쇄된 같은 이름의 첨자 열을 원문 순서와 양끝 배경으로 확인한다."""
+
+    if abs(first[0] - last[0]) > .001 + 1e-9 or first[3] >= last[1] or first[2] <= last[2]:
+        return False
+
+    head = _folded_text(first, chars, True)
+    tail = _folded_text(last, chars, False)
+
+    if not head or not tail or head[0].font != tail[0].font or abs(head[0].size - tail[0].size) > .001 + 1e-9:
+        return False
+
+    lead = "".join(c.text for c in head)
+    end = "".join(c.text for c in tail)
+    size = head[0].size
+    name = re.fullmatch(r"hash\(Concatenat(?:e|ion)\(([A-Z][A-Za-z0-9_]*)\[0\],", lead)
+
+    if not name:
+        return False
+
+    if .15 * size + 1e-9 < last[1] - first[3] < .25 * size - 1e-9:
+        return _source_sequence(head + tail) and end == name[1] + "[1], ...))"
+
+    if end != name[1] + "[n]))":
+        return False
+
+    middle = _middle_text(first, last, edges, chars, size)
+
+    return bool(middle and head[0].font == middle[0].font and abs(size - middle[0].size) <= .001 + 1e-9
+                and _source_sequence(head + middle + tail) and "".join(c.text for c in middle) == name[1] + "[1], ...,")
+
+
 def _label_backgrounds(
     cells: tuple[Box, ...], areas: tuple[Box, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+    obstacles: tuple[Box, ...],
 ) -> dict[Box, tuple[Edge, ...]]:
-    """하나의 본문 칸에서 앞뒤 짝이 유일하고 선이 완전한 필드 배경만 모은다."""
+    """하나의 본문 칸에서 앞뒤 짝이 유일하고 선이 완전한 양끝 배경만 모은다."""
     opening = {}
     closing = {}
     owners = {}
@@ -8053,7 +8116,10 @@ def _label_backgrounds(
                 group[box] = match[1]
 
     pairs = [(a, b) for a in opening for b in closing if a not in closing and b not in opening
-             and owners[a] == owners[b] and _wrapped_label(a, b, chars)]
+             and owners[a] == owners[b]
+             and (_wrapped_label(a, b, chars)
+                  or not any(a[0] < z and x < a[2] and a[1] < w and y < b[3] for x, y, z, w in obstacles)
+                  and _wrapped_series(a, b, edges, chars))]
     frames = {}
 
     for a, b in pairs:
@@ -8079,6 +8145,14 @@ def _folded_boxes(
 
     first = _folded_frame(head, edges, True)
     second = _folded_frame(tail, edges, False)
+    trimmed = first is not None and second is None
+
+    if trimmed:
+        x, y, z, w = tail
+        second = _folded_frame((x, y, z + 2.25, w), edges, False)
+
+        if not second or abs(second[0][2] - z - 2.25) > .25 + 1e-9:
+            return {}
 
     if not first or not second or abs(first[0][0] - second[0][0]) > .001 + 1e-9:
         return {}
@@ -8095,6 +8169,9 @@ def _folded_boxes(
 
     series = re.fullmatch(r"hash\(Concatenation\(([A-Z][A-Za-z0-9_]*)\[0\],", front)
     message = re.fullmatch(r"[A-Z][0-9]+=\(([A-Z][A-Z0-9_]*),", front)
+
+    if trimmed and (not series or right[-1].bbox[2] > tail[2]):
+        return {}
 
     if not (series and re.fullmatch(rf"{series[1]}\[1\], \.\.\.(?:, {series[1]}\[n\])?\)\)", back)
             or message and re.fullmatch(rf"{message[1]}_[A-Z]+\\[A-Z][A-Za-z]+\)", back)
@@ -9830,7 +9907,7 @@ def compose_document(
                     inline_backgrounds.append((area, ids))
                     inline_rows.append({c.id for c in chars})
 
-        # 줄 끝과 다음 줄 시작에 나뉜 이름은 서로 다른 배경과 한 셀의 원문을 함께 확인한다.
+        # 두세 줄에 나뉜 문구는 서로 다른 배경과 한 셀의 원문을 함께 확인한다.
         if len(split_areas) >= 2:
             source_chars = tuple(page_chars.values())
 
@@ -9847,7 +9924,7 @@ def compose_document(
                 if len(areas) < 2 or not _monospace_cells(region["bbox"], region["cells"], source_chars):
                     continue
 
-                matches = _label_backgrounds(region["cells"], areas, page.edges, source_chars)
+                matches = _label_backgrounds(region["cells"], areas, page.edges, source_chars, tuple(others))
 
                 for area, parts in matches.items():
                     corner_edges.update(edge.bbox for edge in parts if edge.orientation == "other")

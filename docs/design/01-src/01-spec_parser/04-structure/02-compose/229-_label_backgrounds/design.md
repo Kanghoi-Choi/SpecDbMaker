@@ -7,7 +7,7 @@
 - 종류: 함수
 - 이름: `spec_parser.structure.compose._label_backgrounds`
 - 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
-- 동작: 본문 셀에서 짝이 하나인 두 줄 필드의 실제 배경과 획을 모은다.
+- 동작: 본문 셀에서 짝이 하나인 두세 줄 문구의 첫 배경과 끝 배경을 모은다.
 - 호출 형태: 일반 함수
 - 실행 형태: 동기 호출. 제너레이터가 아니다.
 
@@ -22,6 +22,7 @@
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 `Char` PDF에서 직접 추출한 문자
 - [../198-_folded_frame/design.md](../198-_folded_frame/design.md)의 각 줄의 실제 여섯 획과 좌표 확인
 - [../228-_wrapped_label/design.md](../228-_wrapped_label/design.md)의 두 줄 원문·여백·필드 이름 확인
+- [../231-_wrapped_series/design.md](../231-_wrapped_series/design.md)의 셀에서 같은 이름과 인덱스로 이어지는 두세 줄의 인쇄 문구를 확인한다.
 
 ## 사용 조건과 보장
 
@@ -35,6 +36,7 @@
 ```python
 def _label_backgrounds(
     cells: tuple[Box, ...], areas: tuple[Box, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+    obstacles: tuple[Box, ...],
 ) -> dict[Box, tuple[Edge, ...]]:
     ...
 ```
@@ -61,6 +63,10 @@ def _label_backgrounds(
   - 타입: `tuple[Char, ...]`
   - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.
   - 의미·제약: 제외 문자를 뺀 같은 쪽의 글자들이다.
+- `obstacles`
+  - 타입: `tuple[Box, ...]`
+  - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.
+  - 의미·제약: 같은 쪽의 다른 표 후보와 이미지 영역 전체다. 비어 있어도 된다.
 
 ## 반환값
 
@@ -83,12 +89,14 @@ def _label_backgrounds(
 | [../198-_folded_frame/design.md](../198-_folded_frame/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../228-_wrapped_label/design.md](../228-_wrapped_label/design.md) | 두 줄 원문·여백·필드 이름 확인 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../228-_wrapped_label/design.md](../228-_wrapped_label/design.md) | 한 셀에서 줄바꿈된 이름의 연결과 거부 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../231-_wrapped_series/design.md](../231-_wrapped_series/design.md) | 셀에서 같은 이름과 인덱스로 이어지는 두세 줄의 인쇄 문구를 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../231-_wrapped_series/design.md](../231-_wrapped_series/design.md) | 두세 줄의 원문과 사각 배경 근거 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
 1. 셀 위쪽 좌표의 최솟값으로 첫 행을 판정한다. 각 배경이 들어가는 셀의 위쪽은 이 값보다 커야 한다. 네 변 모두 셀 경계에 닿지 않고 셀 안에 있어야 하며 조건을 만족하는 셀은 하나여야 한다.
 2. 각 배경에 _folded_frame을 배경·쪽 선·참, 같은 배경·쪽 선·거짓 순으로 적용한다. 첫 줄과 마지막 줄의 결과를 나누어 각 좌표가 원래 배경과 0.001포인트 이내에서 일치하는 경우만 그 선과 함께 기록한다. 허용차에는 10⁻⁹포인트 계산 오차를 더한다.
-3. 첫 줄과 마지막 줄 후보를 순서대로 조합한다. 두 종류로 동시에 잡힌 배경은 제외한다. 같은 셀에 속하고 _wrapped_label이 참인 짝만 남긴다.
+3. 첫 줄과 마지막 줄 후보를 순서대로 조합한다. 두 종류로 동시에 잡힌 배경은 제외한다. 같은 셀에 속하고 _wrapped_label이 참인 짝을 남긴다. 거짓이면 두 배경의 위아래 사이를 첫 줄 너비 전체로 확인해 다른 후보나 이미지와 양의 면적으로 겹치지 않는 경우에만 _wrapped_series를 첫 배경, 끝 배경, 전체 선과 문자로 호출한다. 참인 짝을 추가한다. 가운데 줄의 사각형에는 둥근 모서리가 없어 결과에 넣지 않는다.
 4. 첫 줄을 공유하거나 마지막 줄을 공유하는 짝이 자기 자신 하나인 경우에만 두 배경과 원래 선을 결과 사전에 넣고 끝까지 검사해 반환한다.
 
 ## 검증
@@ -98,3 +106,4 @@ def _label_backgrounds(
 | _label_backgrounds-01 1단계 위치 | 위아래 두 줄이 첫 행 또는 서로 다른 셀, 경계에 닿는 경우 | 빈 사전 | 동일한 여섯 획 쌍의 위치와 칸 경계만 변경 |
 | _label_backgrounds-02 2~3단계 배치 | 정상 조합, 선 하나 누락, 둘째 줄 방향 뒤바꿈 | 정상만 영역 두 곳과 선 12개 | 남긴 좌표 및 원문 선 객체 대조 |
 | _label_backgrounds-03 4단계 유일성 | 후보 중 하나의 짝이 둘 또는 양방향 중복 | 모호한 모든 짝 보류 | 후보 순서를 바꿔 동일한 공집합 확인 |
+| _label_backgrounds-04 3단계 가운데 | 같은 셀 안 세 줄과 가운데에만 겹치는 그림이나 표, 옆에만 있는 표 | 방해물이 없는 경우와 옆에만 있는 경우의 양끝만 채택 | 첫 배경 너비 안팎과 높이를 지나는 양의 면적을 바꾼다. |
