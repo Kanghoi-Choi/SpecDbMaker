@@ -374,6 +374,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 304 `spec_parser.structure.compose._attribute_title` | 함수 | SPDM 구조·속성 표의 실제 머리와 첫 데이터로 인쇄된 표제의 대응을 확인한다. | [304-_attribute_title/design.md](304-_attribute_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 305 `spec_parser.structure.compose._wide_table` | 함수 | SPDM 무번호 제목과 표 사이의 간격·간섭 및 첫 행의 실제 높이를 확인한다. | [305-_wide_table/design.md](305-_wide_table/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 306 `spec_parser.structure.compose._field_letters` | 함수 | SPDM 표의 실제 인쇄 문자가 줄과 같은 원문 근거를 갖는지 확인한다. | [306-_field_letters/design.md](306-_field_letters/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 307 `spec_parser.structure.compose._turn_fields` | 함수 | 다음 쪽 첫 글자부터 실제 행의 셀 내용과 원문 근거가 같은 순서로 이어지는지 확인한다. | [307-_turn_fields/design.md](307-_turn_fields/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 308 `spec_parser.structure.compose._turn_title` | 함수 | 쪽 경계를 사이에 둔 SPDM 무번호 표제와 첫 행의 명칭·형식·내용을 대조한다. | [308-_turn_title/design.md](308-_turn_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 309 `spec_parser.structure.compose._turn_position` | 함수 | 무번호 SPDM 표제 아래 남은 빈 본문과 다음 쪽 위에 이어진 표의 위치를 확인한다. | [309-_turn_position/design.md](309-_turn_position/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 310 `spec_parser.structure.compose._turn_pair` | 함수 | SPDM 문단의 표제를 다음 쪽에서 시작하는 같은 절의 표에 연결한 사본을 만든다. | [310-_turn_pair/design.md](310-_turn_pair/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

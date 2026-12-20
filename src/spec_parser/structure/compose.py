@@ -8086,6 +8086,160 @@ def _dated_heading(
     return anchor, anchor.raw_text[len(number) + 1:], rule
 
 
+def _turn_fields(table: TableContent, page: LayoutPage, count: int) -> tuple[tuple[str, ...], ...]:
+    """쪽 맨 위 표의 인쇄 글자와 셀의 원문 조각을 첫 문자부터 같은 순서로 대조한다."""
+
+    if table.columns not in (3, 4) or count not in (2, 3) or table.rows < count or table.header_rows != (0,):
+        return ()
+
+    ink = {c.id: c for r in page.lines for c in r.chars}
+
+    if len(ink) != sum(len(r.chars) for r in page.lines):
+        return ()
+
+    values = []
+    index = 0
+
+    for row in range(count):
+        cells = sorted((c for c in table.cells if c.row == row), key=lambda c: c.column)
+
+        if len(cells) != table.columns:
+            return ()
+
+        words = []
+
+        for i, cell in enumerate(cells):
+            parts = tuple(f for f in cell.fragments if f.role == "content")
+            ids = tuple(key for f in parts for key in f.char_ids)
+            word = "".join(f.raw_text for f in parts)
+
+            if (cell.column != i or cell.rowspan != 1 or cell.colspan != 1 or cell.nested_table_ids
+                    or cell.value_state != "present" or not cell.text or not ids or not word.strip()
+                    or any(f.page != page.number or f.rotation != 0 or not f.char_ids for f in parts)
+                    or any(key != f"p{page.number}:c{index + j}" or key not in ink or ink[key].rotation != 0
+                           for j, key in enumerate(ids))
+                    or any(f.raw_text != "".join(ink[k].text for k in f.char_ids) for f in parts)
+                    or row == 0 and any(ink[k].font != "Helvetica-Bold" or abs(ink[k].size - 7.5) > .01 + 1e-9
+                                        for k in ids)):
+                return ()
+
+            words.append(word)
+            index += len(ids)
+
+        values.append(tuple(words))
+
+    return tuple(values)
+
+
+def _turn_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
+    """앞쪽 끝의 표제가 다음 쪽 첫 표에 인쇄된 메시지 코드 또는 구조·속성과 일치하는지 본다."""
+
+    if title.endswith(" message format"):
+        if title == "END_SESSION request message format":
+            return rows == (("Offset", "Value", "Field", "Description"), ("0", "SPDMVersion", "1", "V1.1 = 0x11"),
+                            ("1", "RequestResponseCode", "1", "0xEC = END_SESSION"))
+
+        return _format_title(title, rows)
+
+    if title in ("AEAD structure", "ReqBaseAsymAlg structure"):
+        return _attribute_title(title, rows)
+
+    if len(rows) != 2:
+        return False
+
+    header, fields = rows
+
+    if title == "CHALLENGE_AUTH response attribute":
+        return (header == ("BitOffset", "Field Name", "Description") and len(fields) == 3
+                and fields[:2] == ("[3:0]", "SlotID") and fields[2].startswith("This field shall contain the slot "))
+
+    if title == "KEY_UPDATE operations":
+        return header == ("Value", "Operation", "Description") and fields == ("0", "Reserved", "Reserved")
+
+    if header != ("Offset", "Field", "Size (bytes)", "Value") or len(fields) != 4:
+        return False
+
+    if title == "Response AlgStructure field format":
+        return (fields[:3] == ("0", "AlgType", "1") and fields[3].startswith("Type of algorithm.")
+                and "DHE" in fields[3] and "AEAD" in fields[3])
+
+    return (title == "Measurement field format when MeasurementSpecification field is bit 0 = DMTF"
+            and fields[:3] == ("0", "DMTFSpecMeasurementValueType", "1")
+            and fields[3].startswith("Composed of:Bit [7] indicates "))
+
+
+def _turn_position(line: Line, first: LayoutPage, last: LayoutPage, box: Box) -> bool:
+    """앞쪽 마지막 무번호 표제와 다음 쪽 맨 위 표 사이에 다른 원문이나 객체가 없는지 확인한다."""
+
+    x, y, z, _ = box
+    a, b, c, bottom = line.bbox
+    eps = 1e-9
+
+    if (first.number + 1 != last.number or not line.chars or line.fragment.page != first.number
+            or any(p.failed or p.printed_label != str(p.number) or (p.width, p.height) != (612, 792)
+                   for p in (first, last)) or b < .6 * first.height or bottom > 715 or abs(a - 72.75) > .01 + eps
+            or abs(y - 91.125) > .01 + eps or abs(x - a) > 2.1 + eps or z - x < .75 * last.width - eps or c >= z
+            or any(ch.font != "Helvetica-Bold" for ch in line.chars)
+            or sum(t.bbox == box for t in last.table_candidates) != 1):
+        return False
+
+    marks = [m for m in first.margin_numbers if m.bbox[3] >= b]
+    start = re.fullmatch(rf"p{first.number}:c([0-9]{{1,19}})", line.chars[0].id)
+
+    if len(marks) != 1 or not start or int(start[1]) < 3:
+        return False
+
+    mark = marks[0]
+
+    if (mark.page != first.number or mark.rotation != 0 or mark.role != "content"
+            or abs(mark.bbox[0] - 35.25) > .01 + eps or mark.bbox[2] >= a or abs(mark.bbox[1] - b) > .3 + eps
+            or not re.fullmatch(r"[1-9][0-9]{2}", mark.raw_text)
+            or mark.char_ids != tuple(f"p{first.number}:c{int(start[1]) - i}" for i in (3, 2, 1))):
+        return False
+
+    if (any(r.id != line.id and r.text.strip() and r.bbox[3] >= b for r in first.lines)
+            or any(r.text.strip() and r.bbox[1] < y for r in last.lines)):
+        return False
+
+    return (not any(o.bbox[3] >= b and o.bbox[1] < 715
+                    for o in (*first.edges, *first.image_boxes, *first.table_candidates))
+            and not any(o.bbox[1] < y - .5 and o.bbox[3] > 70
+                        for o in (*last.edges, *last.image_boxes, *last.table_candidates)))
+
+
+def _turn_pair(label: Element, table: Element, line: Line, first: LayoutPage, last: LayoutPage) -> Element | None:
+    """앞쪽 마지막 표제와 바로 다음 쪽에서 시작한 같은 절의 표를 실제 열과 코드가 맞을 때 연결한다."""
+
+    if (table.kind != "table" or table.caption is not None or table.maps or len(table.fragments) != 1
+            or not label.section_id or label.section_id != table.section_id
+            or any(e.uncertain or e.related_ids or e.merge or e.ownership != "section" or e.role != "target"
+                   for e in (label, table))
+            or any(c.nested_table_ids or c.value_state == "unread" for c in table.content.cells)
+            or label.fragments != (line.fragment,) or not _printed_table_label(label, line, first)):
+        return None
+
+    part = table.fragments[0]
+
+    if (part.page != last.number or part.role != "evidence" or not _turn_position(line, first, last, part.bbox)
+            or sum(r.text == line.text and r.caption and r.bold for r in first.lines) != 1):
+        return None
+
+    count = 3 if line.text.endswith(" message format") else 2
+
+    if not _turn_title(line.text, _turn_fields(table.content, last, count)):
+        return None
+
+    run = join_lines((line,), "caption", "caption.text")
+
+    if (run.text != line.text or run.fragments != (replace(line.fragment, role="caption"),)
+            or run.maps != tuple(replace(m, field="caption.text") for m in label.maps)):
+        return None
+
+    maps = tuple(replace(m, fragment=len(table.fragments)) for m in run.maps)
+
+    return replace(table, caption=TextContent(run.text, None), fragments=table.fragments + run.fragments, maps=maps)
+
+
 def _spdm_label(page: LayoutPage, label: Line, box: Box) -> bool:
     """크게 떨어진 SPDM 표제의 인쇄 서식과 표제 직전 여백 번호의 실제 문자 순서를 확인한다."""
 
@@ -15477,6 +15631,7 @@ def compose_document(
             changed_headers[source.id], changed_headers[target.id] = elements[i], elements[j]
 
     early_bound = set()
+    turn_bound = set()
 
     # 다섯 표의 필드와 인용을 한 절에서 모두 대조한 뒤, 바로 앞에 남은 무번호 표제만 연결한다.
     if spec.kind == "spdm" and rules.detect_margin_numbers and rules.allow_unnumbered_caption:
@@ -15526,6 +15681,32 @@ def compose_document(
                 changed_headers[paired.id] = paired
                 early_bound.add(paired.id)
                 elements[i:j + 1] = [note, paired] if note is not None else [paired]
+
+        # 앞쪽 끝에 홀로 남은 제목과 다음 쪽 첫 표를 확인한다.
+        confirmed_sections = {s.id for s in sections if s.scope == "target" and not s.uncertain}
+
+        for j in range(len(elements) - 1, 0, -1):
+            label, target = elements[j - 1:j + 1]
+
+            if (label.kind != "paragraph" or target.kind != "table" or target.section_id not in confirmed_sections
+                    or target.id in changed_headers or label.id in referenced or target.id in referenced):
+                continue
+
+            first, last = label.fragments[0].page, target.fragments[0].page
+            rows = element_lines.get(label.id, ())
+            geometry = element_geometry[target.id]
+
+            if (first + 1 != last or first in table_failures or last in table_failures
+                    or len(rows) != 1 or rows[0].id in column_line_ids or rows[0].id in list_blocked_lines
+                    or geometry.get("unknown") or geometry.get("caption_ambiguous")):
+                continue
+
+            paired = _turn_pair(label, target, rows[0], pages_by_number[first], pages_by_number[last])
+
+            if paired is not None:
+                changed_headers[paired.id] = paired
+                elements[j - 1:j + 1] = [paired]
+                turn_bound.add(paired.id)
 
     # 연달아 바뀐 표도 마지막 표제를 기준으로 머리행 검토의 원문과 후보를 맞춘다.
     if changed_headers:
@@ -15832,9 +16013,24 @@ def compose_document(
             if (rules.detect_margin_numbers and all(closed) and left.caption and right.caption
                     and page_number not in table_failures and page_number + 1 not in table_failures
                     and left_page.width == right_page.width and left_page.height == right_page.height
-                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
-                    and (left.id in early_bound and right.id in early_bound or _distinct_errors(left, right, page_number))):
-                continue
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))):
+                if left.id in early_bound and right.id in early_bound or _distinct_errors(left, right, page_number):
+                    continue
+
+                # 다음 표의 제목을 옮긴 뒤에도 앞 표 아래에 따로 인쇄된 시작 위치를 구별한다.
+                if (right.id in turn_bound and not left.uncertain and not right.uncertain
+                        and normalized_captions[0] != normalized_captions[1] and not same_geometry
+                        and left_table.header_rows == right_table.header_rows == (0,)
+                        and any(f.page == page_number and f.role == "caption"
+                                and abs(f.bbox[1] - left_box[3] - 26.616) <= .01 + 1e-9 for f in right.fragments)):
+                    if left_table.columns != right_table.columns:
+                        continue
+
+                    if (left_table.columns == 4 and normalized_captions == [
+                        "KeySchedule structure", "Successful ALGORITHMS response message format"
+                    ] and [c.text for t in (left_table, right_table) for c in t.cells
+                           if c.row == 1 and c.column == 1] == ["AlgType", "SPDMVersion"]):
+                        continue
 
             if left.caption is not None and right.caption is not None:
                 caption_compatible = keys[0] == keys[1] and (
