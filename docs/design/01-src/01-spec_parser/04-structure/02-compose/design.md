@@ -353,6 +353,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 283 `spec_parser.structure.compose._early_error_position` | 함수 | 무번호 오류 표제와 여백 번호, 안내문 및 표 시작 위치가 함께 맞는지 대조한다. | [283-_early_error_position/design.md](283-_early_error_position/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 284 `spec_parser.structure.compose._early_registry_parts` | 함수 | 한 문단 안에 있는 무번호 등록 기관 표제와 두 줄 안내문을 원문에 맞는 두 요소 후보로 분리한다. | [284-_early_registry_parts/design.md](284-_early_registry_parts/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 285 `spec_parser.structure.compose._early_error_pair` | 함수 | 확인한 초기 오류 응답 표 앞의 무번호 표제 문단을 연결하고 해당 안내문을 별도로 남긴다. | [285-_early_error_pair/design.md](285-_early_error_pair/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 286 `spec_parser.structure.compose._heading_mark` | 함수 | 절 제목 왼쪽의 실제 행 번호 위치와 원문 순서를 대조한다. | [286-_heading_mark/design.md](286-_heading_mark/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 287 `spec_parser.structure.compose._ruled_heading` | 함수 | SPDM 절의 본문·책갈피·목차 단서와 실제 한 줄 제목·여백 번호가 일치하는지 확인한다. | [287-_ruled_heading/design.md](287-_ruled_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 288 `spec_parser.structure.compose._heading_rule` | 함수 | 절 제목 아래 SPDM 구분선의 네 변과 주변 간섭을 원문에서 확인한다. | [288-_heading_rule/design.md](288-_heading_rule/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 289 `spec_parser.structure.compose._heading_rules` | 함수 | 세 쪽 이상에서 반복된 SPDM 절 제목 아래의 가로선만 모은다. | [289-_heading_rules/design.md](289-_heading_rules/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

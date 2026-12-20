@@ -7695,6 +7695,146 @@ def _footer_box(page: LayoutPage, band: Box | None = None) -> Box | None:
     return x, y, z, w
 
 
+def _heading_mark(page: LayoutPage, line: Line) -> bool:
+    """절 제목 왼쪽의 인쇄 행 번호가 같은 줄에 있고 원문 글자와 분리돼 있는지 확인한다."""
+
+    tol = .01 + 1e-9
+    candidates = [m for m in page.margin_numbers if m.bbox[2] < line.bbox[0]
+                  and abs(m.bbox[1] - line.bbox[1]) <= 4 + tol]
+
+    if len(candidates) != 1 or not line.chars:
+        return False
+
+    mark = candidates[0]
+    height = line.bbox[3] - mark.bbox[1]
+    length = len(mark.raw_text)
+    expected = (12.66, 17.72) if line.chars[0].font == "Helvetica-Bold" else (14.89, 20.69)
+
+    if (not re.fullmatch(r"[1-9][0-9]{0,3}", mark.raw_text) or mark.page != page.number or mark.rotation != 0
+            or mark.role != "content" or len(mark.char_ids) != length or abs(mark.bbox[3] - mark.bbox[1] - 9.75) > tol
+            or not 5 - tol <= (mark.bbox[2] - mark.bbox[0]) / length <= 5.43 + tol
+            or abs(height - expected[int(line.size > 15)]) > tol):
+        return False
+
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", line.chars[0].id)
+    offset = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", mark.char_ids[0])
+
+    if not start or not offset or mark.char_ids != tuple(f"p{page.number}:c{int(offset[1]) + i}" for i in range(length)):
+        return False
+
+    if abs(mark.bbox[0] - 35.25) <= tol:
+        return int(offset[1]) + length == int(start[1])
+
+    return (abs(mark.bbox[0] - 34.875) <= tol and int(offset[1]) >= int(start[1]) + len(line.chars)
+            and not any(k in mark.char_ids for row in page.lines for k in row.fragment.char_ids))
+
+
+def _ruled_heading(page: LayoutPage, section: Section, line: Line) -> bool:
+    """본문·책갈피·목차가 함께 지목한 SPDM 절의 원문 한 줄과 그 옆 번호를 대조한다."""
+
+    anchor = section.anchor
+    hints = [h for h in page.heading_hints if h.line_id == line.id or h.number == section.number]
+
+    if (section.uncertain or section.scope != "target" or not section.title.strip() or anchor.page != page.number
+            or not re.fullmatch(r"[1-9][0-9]?(?:\.[1-9][0-9]?)?", section.number)
+            or len(hints) != 3 or {h.source for h in hints} != {"body", "outline", "toc"}
+            or any(h.page != page.number or h.line_id != line.id or h.number != section.number
+                   or h.title != section.title for h in hints)
+            or section.support != tuple(asdict(h) for h in hints if h.source != "body")):
+        return False
+
+    tol = .01 + 1e-9
+    size = 13.5 if "." in section.number else 18
+    fonts = {"SegoeUI-Bold", "TimesNewRomanPS-BoldMT", "Arial-BoldMT"}
+    text = f"{section.number} {section.title}"
+
+    if (line.fragment != anchor or anchor.role != "content" or line.bbox != anchor.bbox or not line.bold
+            or line.caption or line.rotation != 0 or anchor.rotation != 0 or abs(line.size - size) > tol
+            or line.text != text or anchor.raw_text not in (text, section.number + section.title)
+            or not _source_sequence(line.chars) or tuple(c.id for c in line.chars) != anchor.char_ids
+            or "".join(c.text for c in line.chars) != anchor.raw_text or len(anchor.raw_text) != len(line.chars)
+            or not 72.75 - tol <= anchor.bbox[0] <= 75.75 + tol or anchor.bbox[2] >= 539.25
+            or not size - tol <= anchor.bbox[3] - anchor.bbox[1] <= size + .65 + tol):
+        return False
+
+    if line.chars[0].font == "Helvetica-Bold":
+        fonts = {"Helvetica-Bold"}
+    elif line.chars[0].font != "SegoeUI-Bold":
+        return False
+
+    return (all(c.rotation == 0 and len(c.text) == 1 and abs(c.size - size) <= tol and c.font in fonts
+                for c in line.chars) and _heading_mark(page, line))
+
+
+def _heading_rule(page: LayoutPage, line: Line) -> Box | None:
+    """SPDM의 절 제목 아래에 다른 내용 없이 놓인 얇은 가로선의 네 변을 대조한다."""
+
+    if not line.chars or page.failed or (page.width, page.height) != (612, 792):
+        return None
+
+    eps = 1e-9
+    slim = line.chars[0].font == "Helvetica-Bold"
+    gaps = (5.75, 7.668) if slim else (3.523, 4.697)
+    top = line.bbox[3] + gaps[int(line.size > 15)]
+    left, right = 72.75, 539.25
+    rows = [b[1] for e in page.edges for b in (e.bbox,) if e.orientation == "h"
+            and b[0] == left and b[2] == right and b[1] == b[3] and abs(b[1] - top) <= .01 + eps]
+
+    if len(rows) != 1:
+        return None
+
+    y = rows[0]
+    lower = [b[1] for e in page.edges for b in (e.bbox,) if e.orientation == "h" and b[1] == b[3]
+             and b[0] == left and b[2] == right and abs(b[1] - y - .75) <= eps]
+
+    if len(lower) != 1:
+        return None
+
+    end = lower[0]
+    expected = [("h", (left, y, right, y)), ("h", (left, end, right, end)),
+                ("v", (left, y, left, end)), ("v", (right, y, right, end))]
+    touching = [(e.orientation, e.bbox) for e in page.edges if e.bbox[0] <= right and e.bbox[2] >= left
+                and e.bbox[1] <= end and e.bbox[3] >= line.bbox[1]]
+    obstacles = [r.bbox for r in page.lines if r is not line and r.text.strip()]
+    obstacles.extend(part.bbox for part in (*page.table_candidates, *page.image_boxes, *page.margin_numbers))
+    obstacles.extend(e.fragment.bbox for e in page.excluded if e.fragment.raw_text.strip())
+
+    if (sorted(touching) != sorted(expected) or any(a <= right and c >= left and b <= end and d >= line.bbox[1]
+                                                  for a, b, c, d in obstacles)):
+        return None
+
+    return left, y, right, end
+
+
+def _heading_rules(
+    pages: tuple[LayoutPage, ...], sections: list[Section], failures: set[int],
+) -> set[tuple[int, Box]]:
+    """문서에서 석 쪽 이상 실제 절 제목 바로 아래에 나타나는 가로선만 모은다."""
+
+    candidates = set()
+    grouped = {}
+
+    for section in sections:
+        grouped.setdefault(section.anchor.page, []).append(section)
+
+    for page in pages:
+        if page.failed or page.number in failures or page.number not in grouped:
+            continue
+
+        for section in grouped[page.number]:
+            rows = [line for line in page.lines if line.fragment == section.anchor]
+
+            if len(rows) != 1 or not _ruled_heading(page, section, rows[0]):
+                continue
+
+            rule = _heading_rule(page, rows[0])
+
+            if rule is not None:
+                candidates.add((page.number, rule))
+
+    return candidates if len({n for n, _ in candidates}) >= 3 else set()
+
+
 def _siis_stamp(page: LayoutPage, version: str) -> str | None:
     """SIIS의 머리말과 꼬리말에서 판본·발행일·인쇄 번호와 저작권을 함께 확인한다."""
 
@@ -11206,6 +11346,8 @@ def compose_document(
     footer_rules = _footer_rules(layout.pages, repeat_threshold, table_failures,
                                  {number: data[0] for number, data in band_pairs.items() if data[2]})
     siis_bands = _siis_bands(layout.pages, spec.version, repeat_threshold, table_failures) if spec.kind == "tcg_siis" else {}
+    heading_rules = (_heading_rules(layout.pages, sections, table_failures)
+                     if spec.kind == "spdm" and rules.detect_margin_numbers else set())
 
     # 앞쪽 배경 아래의 나머지 네 변은 실제로 반복된 꼬리말이어야 한다.
     footer_pages = {number for number, _ in footer_rules}
@@ -12133,7 +12275,7 @@ def compose_document(
         bar_candidates = []
         revision_bars = []
         formula_lines = {}
-        footer_blocks = []
+        decoration_blocks = []
         page_lines = tuple(original_lines)
 
         for figure in figures:
@@ -12167,11 +12309,18 @@ def compose_document(
                     touching[0]["samples"] = (box,)
                     continue
 
+            # 실제 절을 구분한 선은 그림으로 만들지 않고 제목의 원문과 별개로 위치를 남긴다.
+            if can_recover and not near_caption and len(strokes) == 4 and (page.number, box) in heading_rules:
+                decoration_blocks.append(box)
+                evidence = Fragment(page.number, box, (), "", "evidence", None)
+                excluded_by_page[page.number].append(Excluded("section_heading", evidence))
+                continue
+
             # 반복된 두 띠의 글자는 여백에 남기고 독립된 배경 획의 영역만 근거로 더한다.
             band_reason = siis_bands.get((page.number, box, len(strokes)))
 
             if band_reason and can_recover and not near_caption:
-                footer_blocks.append(box)
+                decoration_blocks.append(box)
                 evidence = Fragment(page.number, box, (), "", "evidence", None)
                 excluded_by_page[page.number].append(Excluded(band_reason, evidence))
                 continue
@@ -12183,7 +12332,7 @@ def compose_document(
                                       and t.bbox[3] < box[1] <= t.bbox[3] + 3 < box[3] for t in page.table_candidates))
 
                 if len(strokes) == 4 or top_shared:
-                    footer_blocks.append(box)
+                    decoration_blocks.append(box)
                     evidence = Fragment(page.number, box, (), "", "evidence", None)
                     excluded_by_page[page.number].append(Excluded("footer", evidence))
                     continue
@@ -13803,7 +13952,7 @@ def compose_document(
 
         # 단어와 문장 조각이 여러 개로 갈렸을 때는 한 행 전체의 원문 문자 번호를 대조한다.
         obstacles = [region["bbox"] for region in regions if not region.get("reference")]
-        obstacles.extend(footer_blocks)
+        obstacles.extend(decoration_blocks)
         obstacles.extend(caption["bbox"] for caption in captions)
         obstacles.extend(section.anchor.bbox for section in section_records if section.anchor.page == page.number)
         obstacles.extend(edge.bbox for edge in page.edges if edge.orientation == "v")
@@ -14261,7 +14410,7 @@ def compose_document(
                 line, previous_line = item["line"], previous["line"]
                 a, b = previous["reading"], item["reading"]
                 blockers = [region["bbox"] for region in regions if not region.get("reference")]
-                blockers.extend(footer_blocks)
+                blockers.extend(decoration_blocks)
                 blockers.extend(section.anchor.bbox for section in section_records if section.anchor.page == page.number)
                 blockers.extend(caption["bbox"] for caption in captions if caption["bound"] is not None)
                 blocked = line.rotation == 0 and any(max(box[0], line.bbox[0], previous_line.bbox[0]) < min(box[2], line.bbox[2], previous_line.bbox[2])
