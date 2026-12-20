@@ -5526,6 +5526,165 @@ def _reclaim_links(units: tuple[Box, ...], handles: tuple[Box, ...], edges: tupl
             and len({(i // 4, j) for i, j in links}) == 12)
 
 
+def _nsid_words(box: Box, conflict: bool, group: tuple[Char, ...]) -> bool:
+    """예약 범례와 두 호스트·제어기 및 다섯 네임스페이스의 원래 세 문자 구간을 확인한다."""
+    legend = "  Figure key: " + "".join(f"PR {host} – WE – A Persistent Reservation from host {host} "
+                                      "of type Write Exclusive " for host in "AB")
+    legend += " " if conflict else ""
+    ports = " Port A (Host A) Port B (Host B) Namespace 1 Namespace 2 Namespace 9  TPer "
+    outcome = "Reservation Conflict Error " if conflict else ""
+    command = "IF-SEND command "
+    labels = (outcome + "Controller 1 Controller 2 Namespace 5 Namespace 6 " + command + "PR A - WE " * 3
+              + "PR B - WE " + ("" if conflict else "Operation proceeds ") + "PR B - WE ")
+    text = legend + ports + labels
+
+    if len(group) != len(text) or "".join(c.text for c in group) != text:
+        return False
+
+    a, b = len(legend), len(legend) + len(ports)
+
+    if not all(_source_sequence(part) for part in (group[:a], group[a:b], group[b:])):
+        return False
+
+    x, y, z, w = box
+    small = text.index(command)
+    plain = group[0].font == "ArialMT"
+    normal, reduced = (10.5, 10.02) if plain else (10.56, 9.96)
+
+    for i, c in enumerate(group):
+        left, t, r, d = c.bbox
+        size = reduced if i == 0 or conflict and i == a - 1 or small <= i < small + len(command) else normal
+
+        if (c.rotation != 0 or len(c.text) != 1 or not x <= left < r <= z
+                or not y <= t < d <= w + (.75 if conflict and i == a - 1 else 0)
+                or abs(c.size - size) > .001 + 1e-9 or abs(d - t - size) > .001 + 1e-9
+                or not re.fullmatch("ArialMT" if plain else r"[A-Z]{6}\+ArialMT", c.font)):
+            return False
+
+    return True
+
+
+def _nsid_positions(box: Box, conflict: bool, group: tuple[Char, ...]) -> bool:
+    """범례·그림의 글자 위치와 다섯 이름 아래의 번호, 호스트별 예약 순서를 대조한다."""
+    x, y, _, _ = box
+    text = "".join(c.text for c in group)
+    key = 208 if conflict else 214
+    result = ("Reservation Conflict Error", 106, 121) if conflict else ("Operation proceeds", 236, 123)
+    pieces = [("Figure key:", 6, key), ("PR A –", 6, key + 12), ("PR B –", 6, key + 24), ("Port A", 90, 9),
+              ("Port B", 328, 9), ("Controller 1", 100, 40), ("Controller 2", 331, 40),
+              ("IF-SEND command", 120, 63), ("TPer", 230, 67), result]
+
+    for token, left, top in pieces:
+        index = text.find(token)
+
+        if index < 0 or abs(group[index].bbox[0] - x - left) > 3 or abs(group[index].bbox[1] - y - top) > 3:
+            return False
+
+    for number, left in zip("12569", (25, 117, 210, 303, 398)):
+        index = text.find("Namespace " + number)
+
+        if index < 0:
+            return False
+
+        name, value = group[index].bbox, group[index + 10].bbox
+
+        if (abs(name[0] - x - left) > 2 or abs(name[1] - y - 140) > 3
+                or abs(value[0] - name[0] - 25) > 2 or abs(value[1] - name[1] - 13) > 1):
+            return False
+
+    marks = sorted((group[m.start()].bbox, m[1]) for m in re.finditer(r"PR ([AB]) - WE", text))
+
+    return (len(marks) == 5 and all(host == expected and abs(rect[0] - x - left) <= 5 and 92 < rect[1] - y < 103
+                                    for (rect, host), expected, left in zip(marks, "AABBA", (31, 118, 211, 303, 399))))
+
+
+def _nsid_images(box: Box, images: tuple[ImageBox, ...], ids: tuple[str, ...]) -> bool:
+    """도해 안의 바탕·포트·네임스페이스와 제어기 아래 띠의 일곱 그림만 허용한다."""
+    x, y, z, w = box
+    local = [i for i in images if i.bbox[0] < z and x < i.bbox[2] and i.bbox[1] < w and y < i.bbox[3]]
+
+    if len(local) != 7 or len(ids) != 7 or len(set(ids)) != 7 or sorted(ids) != sorted(i.id for i in local):
+        return False
+
+    places = ((6.8, 5.1, 481.5, 189.5), (6.8, 6.8, 243.4, 22.9), (244.1, 6.8, 481.5, 22.9),
+              (16.5, 139.2, 89.3, 178.1), (106.8, 139.2, 182.6, 178.1), (388.7, 138.5, 464.2, 177.5),
+              (18.5, 64.7, 464.4, 76.7))
+
+    return all(sum(all(abs(t - a - d) <= .3 + 1e-9 for t, a, d in zip(image.bbox, (x, y, x, y), rect))
+                   for image in local) == 1 for rect in places)
+
+
+def _nsid_strokes(box: Box, conflict: bool, edges: tuple[Edge, ...]) -> bool:
+    """범례까지 감싼 사각 틀과 예약 타원 다섯 개, 명령 및 진행 범위 화살표를 대조한다."""
+    x, y, z, w = box
+    inside = [e for e in edges for a, b, c, d in (e.bbox,) if x <= c and a <= z and y <= d and b <= w]
+    counts = tuple(sum(e.orientation == k for e in inside) for k in ("h", "v", "other"))
+    old, new = ((58, 59, 43), (70, 70, 47)) if conflict else ((53, 53, 51), (72, 72, 55))
+
+    if (counts not in (old, new) or any(not (x <= a <= c <= z and y <= b <= d <= w)
+                                        for e in inside for a, b, c, d in (e.bbox,))):
+        return False
+
+    lines = [e.bbox for e in inside if e.orientation == "h"]
+    posts = [e.bbox for e in inside if e.orientation == "v"]
+    curves = [e.bbox for e in inside if e.orientation == "other"]
+
+    if (any(sum(a - x < .5 and z - c < .5 and b == d == side for a, b, c, d in lines) != 1 for side in (y, w))
+            or any(sum(b - y < .5 and w - d < .5 and a == c == side for a, b, c, d in posts) != 1 for side in (x, z))):
+        return False
+
+    arcs = [(a, b, c, d) for a, b, c, d in curves if 35 < c - a < 42 and 13 < d - b < 14 and 84 < b - y < 108]
+
+    if len(arcs) != 40:
+        return False
+
+    for center in (54, 143, 237, 329, 424):
+        oval = [arc for arc in arcs if abs((arc[0] + arc[2]) / 2 - x - center) < 26]
+
+        if len(oval) != 8:
+            return False
+
+        left, top, _, _ = map(min, zip(*oval))
+        _, _, right, bottom = map(max, zip(*oval))
+        u, v = (left + right) / 2, (top + bottom) / 2
+
+        if any(sum(max(abs(m - n) for m, n in zip(arc, part)) <= .01 + 1e-9 for arc in oval) != 2
+               for part in ((left, top, u, v), (u, top, right, v), (left, v, u, bottom), (u, v, right, bottom))):
+            return False
+
+    shafts = posts if counts == old else curves
+    arrow = sum(149 < a - x < 152 and 16 < b - y < 18 and 26 < c - a < 28 and 116 < d - b < 118
+                for a, b, c, d in shafts)
+    tips = sum(147 < a - x < 150 and 132 < b - y < 135 and 153 < c - x < 155 and 138 < d - y < 140
+               for a, b, c, d in curves)
+    span = sum(38 < a - x < 40 and 429 < c - x < 431 and 119 < b - y < 121 and b == d for a, b, c, d in lines)
+
+    return arrow == (1 if counts == old else 2) and tips == 1 and span == (0 if conflict else arrow)
+
+
+def _nsid_scope(
+    page: LayoutPage, box: Box, title: str, chars: tuple[Char, ...], ids: tuple[str, ...], counts: tuple[int, ...],
+) -> bool:
+    """표의 일부처럼 잡힌 두 가지 NSID 적용 범위 그림의 원문·그림·선 근거를 함께 확인한다."""
+    x, y, z, w = box
+    label = " ".join(title.split())
+    conflict = label == "Figure 2 - Example: NSID Usage Scope (10b)"
+
+    if (page.failed or any(not key.startswith(f"p{page.number}:i") for key in ids)
+            or not conflict and label != "Figure 1 - Example: NSID Usage Scope (01b)"
+            or not 495 < z - x < 496 or not 254 < w - y < 255 or not _nsid_images(box, page.image_boxes, ids)):
+        return False
+
+    group = tuple(sorted((c for c in chars for a, b, r, d in (c.bbox,)
+                          if x <= (a + r) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda c: (len(c.id), c.id)))
+
+    if (not _nsid_words(box, conflict, group) or any(not c.id.startswith(f"p{page.number}:c") for c in group)
+            or counts != ((2, 3, 5) if group[0].font == "ArialMT" else (2, 3))):
+        return False
+
+    return _nsid_positions(box, conflict, group) and _nsid_strokes(box, conflict, page.edges)
+
+
 def _placement_diagram(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> Box | None:
     """그룹과 단위의 배열을 세 핸들의 연결로 대조해 논리 배치도와 표를 구분한다."""
 
@@ -16165,11 +16324,20 @@ def compose_document(
                     or region["parent"] is not None or table_failed
                     or any(child["parent"] == region_index for child in regions)
                     or not (standalone or region["kind"] == "table" and any(q.get("cells") for q in region["candidates"]))
-                    or not any(candidate.get("edges") for candidate in region["candidates"])
-                    or any(candidate.get("image_ids") for candidate in region["candidates"])):
+                    or not any(candidate.get("edges") for candidate in region["candidates"])):
                 continue
 
-            if not standalone:
+            pictures = [q for q in region["candidates"] if q.get("image_ids")]
+            image_ids = ()
+
+            if pictures:
+                if (standalone or spec.kind != "tcg_siis" or len(pictures) != 1
+                        or len(pictures[0].get("edges", ())) != 48 or pictures[0].get("cells")
+                        or any(q.get("edges") or not q.get("cells") for q in region["candidates"] if q is not pictures[0])):
+                    continue
+
+                image_ids = tuple(pictures[0]["image_ids"])
+            elif not standalone:
                 conflicts.append(region_index)
 
             x, y, z, w = region["bbox"]
@@ -16189,7 +16357,16 @@ def compose_document(
                     continue
 
                 native = tuple(page_chars.values())
-                area = _command_diagram(region["bbox"], title, native, page.edges)
+
+                if image_ids:
+                    counts = tuple(sorted(len(q["cells"]) for q in region["candidates"] if q.get("cells")))
+
+                    if not _nsid_scope(page, region["bbox"], title, native, image_ids, counts):
+                        continue
+
+                    area = region["bbox"]
+                else:
+                    area = _command_diagram(region["bbox"], title, native, page.edges)
 
                 if area is None:
                     area = _device_diagram(region["bbox"], title, native, page.edges)
@@ -16210,7 +16387,8 @@ def compose_document(
                     continue
 
                 # 도해의 기능 이름은 다른 캡션으로 소비하지 않는다.
-                labels = {i for i, other in enumerate(captions) if other["key"] is None and not other["eligible"]
+                labels = {i for i, other in enumerate(captions) if not image_ids and other["key"] is None
+                          and not other["eligible"]
                           and x <= other["bbox"][0] and other["bbox"][2] <= z
                           and y <= other["bbox"][1] and other["bbox"][3] <= w
                           and all(ch.id in page_chars for line in other["lines"] for ch in line.chars)
@@ -16219,7 +16397,7 @@ def compose_document(
                 obstacles = tuple(other["bbox"] for other in regions if other is not region)
                 obstacles += tuple(other["bbox"] for i, other in enumerate(captions) if other is not caption and i not in labels)
                 obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
-                obstacles += tuple(item.bbox for item in page.image_boxes)
+                obstacles += tuple(item.bbox for item in page.image_boxes if item.id not in image_ids)
 
                 if _drawing_space(area, caption["bbox"], page, native, obstacles):
                     drawings.append((region_index, index, area))
