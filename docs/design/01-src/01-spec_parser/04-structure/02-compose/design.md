@@ -295,6 +295,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 225 `spec_parser.structure.compose._printed_time` | 함수 | 첨자 배경이 없는 셀에서 원문 글자의 위치와 계산 결과가 맞는 시간식을 확인한다. | [225-_printed_time/design.md](225-_printed_time/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 226 `spec_parser.structure.compose._clipped_column` | 함수 | 높은 코드 배경이 있는 표에서 추정한 열 경계가 머리글과 본문을 함께 자르는지 확인한다. | [226-_clipped_column/design.md](226-_clipped_column/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 227 `spec_parser.structure.compose._nested_columns` | 함수 | 중첩 후보를 검토할 때 셀 소속을 유지하는 내부 열 보정안만 준비한다. | [227-_nested_columns/design.md](227-_nested_columns/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 228 `spec_parser.structure.compose._wrapped_label` | 함수 | 줄 끝과 다음 줄 처음으로 나뉜 같은 필드의 원문 글자와 이름을 확인한다. | [228-_wrapped_label/design.md](228-_wrapped_label/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 229 `spec_parser.structure.compose._label_backgrounds` | 함수 | 본문 셀에서 짝이 하나인 두 줄 필드의 실제 배경과 획을 모은다. | [229-_label_backgrounds/design.md](229-_label_backgrounds/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

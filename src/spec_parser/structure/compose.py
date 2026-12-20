@@ -1999,7 +1999,7 @@ def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]], in_cell
     return replace(line, text=text, maps=maps)
 
 
-def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
+def _join_content(lines: tuple[Line, ...], forms: set[str], wrapped_ids: set[str] | None = None) -> TextRun:
     """일반 줄 연결 결과에서 이름의 내부로 확인된 줄 경계 공백만 제외한다."""
 
     run = join_lines(lines, "content", "text")
@@ -2024,6 +2024,25 @@ def _join_content(lines: tuple[Line, ...], forms: set[str]) -> TextRun:
         after = indexed[run.fragments[right].char_ids]
 
         if _wrapped_token(before, after, forms, run.text):
+            cuts.add(mapping.start)
+            continue
+
+        if not wrapped_ids or not before.text.endswith(("-", "/")):
+            continue
+
+        head = re.search(r"(?<![\w/-])(?:[A-Z][A-Za-z0-9]*-|[A-Z]+(?:_[A-Z]+)+/)$", before.text)
+        tail = re.match(r"[A-Z][A-Za-z0-9_]*(?![\w/-])", after.text)
+
+        if not head or not tail or not _word_boundary(before, after, head[0], tail[0]):
+            continue
+
+        label = before.chars[-len(head[0]):] + after.chars[:len(tail[0])]
+
+        if not all(c.id in wrapped_ids for c in label):
+            continue
+
+        if (head[0].endswith("-") and head[0] + tail[0] in forms
+                or head[0].endswith("/") and head[0][:-1] in forms and tail[0] in forms and tail[0] == head[0][:-1] + "_RSP"):
             cuts.add(mapping.start)
 
     if not cuts:
@@ -7984,6 +8003,67 @@ def _folded_text(box: Box, chars: tuple[Char, ...], opening: bool) -> tuple[Char
     return group
 
 
+def _wrapped_label(first: Box, second: Box, chars: tuple[Char, ...]) -> bool:
+    """서로 다른 줄 끝과 시작에 나뉜 두 조각에서 같은 서체·원문 순서와 필드 이름을 대조한다."""
+
+    if second[0] >= first[0] or first[3] >= second[1]:
+        return False
+
+    head = _folded_text(first, chars, True)
+    tail = _folded_text(second, chars, False)
+
+    if (not head or not tail or head[0].font != tail[0].font or not _source_sequence(head + tail)
+            or abs(head[0].size - tail[0].size) > .001 + 1e-9
+            or not .15 * head[0].size + 1e-9 < second[1] - first[3] < .25 * head[0].size - 1e-9):
+        return False
+
+    lead = "".join(c.text for c in head)
+    end = "".join(c.text for c in tail)
+
+    if re.fullmatch(r"[A-Z]+(?:_[A-Z]+)+/", lead):
+        return end == lead[:-1] + "_RSP"
+
+    word = r"[A-Z][A-Za-z0-9]*"
+
+    return bool(re.fullmatch(rf"{word}(?: {word})?(?:-| =)?", lead) and re.fullmatch(rf"{word}(?: {word})?", end))
+
+
+def _label_backgrounds(
+    cells: tuple[Box, ...], areas: tuple[Box, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> dict[Box, tuple[Edge, ...]]:
+    """하나의 본문 칸에서 앞뒤 짝이 유일하고 선이 완전한 필드 배경만 모은다."""
+    opening = {}
+    closing = {}
+    owners = {}
+    top = min(c[1] for c in cells)
+
+    for box in areas:
+        x, y, z, w = box
+        found = [c for c in cells if c[0] < x and top < c[1] < y and z < c[2] and w < c[3]]
+
+        if len(found) != 1:
+            continue
+
+        owners[box] = found[0]
+
+        for start, group in ((True, opening), (False, closing)):
+            match = _folded_frame(box, edges, start)
+
+            if match and all(abs(a - b) <= .001 + 1e-9 for a, b in zip(match[0], box)):
+                group[box] = match[1]
+
+    pairs = [(a, b) for a in opening for b in closing if a not in closing and b not in opening
+             and owners[a] == owners[b] and _wrapped_label(a, b, chars)]
+    frames = {}
+
+    for a, b in pairs:
+        if sum(a == x or b == y for x, y in pairs) == 1:
+            frames[a] = opening[a]
+            frames[b] = closing[b]
+
+    return frames
+
+
 def _folded_boxes(
     cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
 ) -> dict[Box, tuple[Edge, ...]]:
@@ -9480,6 +9560,8 @@ def compose_document(
         cell_backgrounds = []
         inline_rows = [ids.copy() for _, ids in body_candidates]
         call_rows = []
+        split_areas = []
+        wrapped_ids = set()
         power_origins = [(ch.bbox[0] - .4 * ch.size, ch.bbox[1] - .36325 * ch.size)
                          for ch in page_chars.values() if ch.text in ("2", "W") and abs(ch.size - 6.375) <= .001 + 1e-9
                          and re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", ch.font)]
@@ -9527,6 +9609,10 @@ def compose_document(
             inspected_edges.update(component_indices)
             box = (min(item.bbox[0] for item in component), min(item.bbox[1] for item in component),
                    max(item.bbox[2] for item in component), max(item.bbox[3] for item in component))
+
+            if containing_cells and not table_failed and len(component) == 6:
+                split_areas.append(box)
+
             native = [char for char in page_chars.values() if char.text.strip()
                       and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
                       and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3]]
@@ -9743,6 +9829,33 @@ def compose_document(
                     inline_edge_indices.update(indices)
                     inline_backgrounds.append((area, ids))
                     inline_rows.append({c.id for c in chars})
+
+        # 줄 끝과 다음 줄 시작에 나뉜 이름은 서로 다른 배경과 한 셀의 원문을 함께 확인한다.
+        if len(split_areas) >= 2:
+            source_chars = tuple(page_chars.values())
+
+            for region in regions:
+                if (region["kind"] != "table" or region["unknown"] or region["uncertain"]
+                        or not region["cells"] or len(region["candidates"]) != 1):
+                    continue
+
+                x, y, z, w = region["bbox"]
+                others = [r["bbox"] for r in regions if r is not region] + [i.bbox for i in page.image_boxes]
+                areas = tuple(b for b in split_areas if x < b[0] < b[2] < z and y < b[1] < b[3] < w
+                              and not any(a < b[2] and b[0] < c and t < b[3] and b[1] < d for a, t, c, d in others))
+
+                if len(areas) < 2 or not _monospace_cells(region["bbox"], region["cells"], source_chars):
+                    continue
+
+                matches = _label_backgrounds(region["cells"], areas, page.edges, source_chars)
+
+                for area, parts in matches.items():
+                    corner_edges.update(edge.bbox for edge in parts if edge.orientation == "other")
+                    ids = {c.id for c in source_chars if c.text.strip()
+                           and area[0] <= (c.bbox[0] + c.bbox[2]) / 2 <= area[2]
+                           and area[1] <= (c.bbox[1] + c.bbox[3]) / 2 <= area[3]}
+                    cell_backgrounds.append((area, ids))
+                    wrapped_ids.update(ids)
 
         # 여러 줄의 코드 배경을 같은 칸 안의 작은 표로 잘못 읽은 경우에도 원래 후보의 위치는 보존한다.
         if (not table_failed and (len(regions) > 1 or any(r.get("power") for r in regions))
@@ -11340,7 +11453,7 @@ def compose_document(
                                            and area[2] <= bounds[2] + 3 and area[3] <= bounds[3] + 3]
                             cell_lines = tuple(_inline_spacing(line, backgrounds, in_cell=True) for line in cell_lines)
 
-                        run = formatted or _join_content(cell_lines, forms)
+                        run = formatted or _join_content(cell_lines, forms, wrapped_ids)
                         cell_fragments, cell_text, cell_maps = run.fragments, run.text, run.maps
 
                         if mark is not None:
