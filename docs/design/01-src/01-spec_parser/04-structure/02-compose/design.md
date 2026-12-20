@@ -345,6 +345,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 275 `spec_parser.structure.compose._code_row_grid` | 함수 | 둥근 코드 배경 때문에 행이 더 생긴 표의 전체 격자와 실제 테두리를 대조한다. | [275-_code_row_grid/design.md](275-_code_row_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 276 `spec_parser.structure.compose._error_citations` | 함수 | 실제 오류 코드 표의 세 인용 번호와 다음 응답 지연 표의 필드 및 설명을 대조한다. | [276-_error_citations/design.md](276-_error_citations/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 277 `spec_parser.structure.compose._cited_error_end` | 함수 | 마지막 오류 표 조각의 소속을 이웃 표의 표제와 실제 셀 인용으로 확인한다. | [277-_cited_error_end/design.md](277-_cited_error_end/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 278 `spec_parser.structure.compose._siis_stamp` | 함수 | SIIS의 원문 머리말과 꼬리말에서 판본·발행일·쪽 번호와 저작권을 대조한다. | [278-_siis_stamp/design.md](278-_siis_stamp/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 279 `spec_parser.structure.compose._siis_frame` | 함수 | SIIS의 여백 글자만 둘러싼 직사각형의 원문 외곽과 획 수를 확인한다. | [279-_siis_frame/design.md](279-_siis_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 280 `spec_parser.structure.compose._siis_bands` | 함수 | SIIS에서 같은 판본 표기와 같은 배치로 함께 반복된 머리말·꼬리말 띠를 찾는다. | [280-_siis_bands/design.md](280-_siis_bands/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

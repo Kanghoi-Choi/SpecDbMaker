@@ -7695,6 +7695,125 @@ def _footer_box(page: LayoutPage, band: Box | None = None) -> Box | None:
     return x, y, z, w
 
 
+def _siis_stamp(page: LayoutPage, version: str) -> str | None:
+    """SIIS의 머리말과 꼬리말에서 판본·발행일·인쇄 번호와 저작권을 함께 확인한다."""
+
+    if (page.failed or page.number <= 1 or page.printed_label != str(page.number - 1)
+            or (page.width, page.height) != (612, 792) or not re.fullmatch(r"[1-9]\.[0-9]{2}(?:-r[1-9]\.[0-9]{2})?", version)):
+        return None
+
+    title = "TCG Storage Interface Interactions Specification (SIIS)"
+    head = tuple(e.fragment for e in page.excluded if e.reason == "header")
+    foot = sorted((e.fragment for e in page.excluded if e.reason == "footer" and e.fragment.raw_text.strip()),
+                  key=lambda f: f.bbox[0])
+    parts = (*head, *foot)
+    ids = tuple(k for f in parts for k in f.char_ids)
+
+    if (tuple(f.raw_text for f in head) != (title + " ", " ") or len(foot) not in (2, 3)
+            or any(f.page != page.number or f.rotation != 0 or f.role != "content"
+                   or len(f.char_ids) != len(f.raw_text) for f in parts)
+            or ids != tuple(f"p{page.number}:c{i}" for i in range(len(ids)))
+            or any(abs(f.bbox[0] - 36) > .01 for f in head) or head[0].bbox[3] >= head[1].bbox[1]
+            or not 13.4 <= foot[0].bbox[0] <= 13.6 or not 563 <= foot[-1].bbox[2] <= 565
+            or any(a.bbox[2] >= b.bbox[0] or abs(a.bbox[1] - b.bbox[1]) > .01 for a, b in zip(foot, foot[1:]))):
+        return None
+
+    text = " ".join(" ".join(f.raw_text for f in foot).split())
+    prefix, _, notice = text.rpartition(" Page ")
+    fields = tuple(field.strip() for field in prefix.split("|"))
+    number, _, revision = version.partition("-r")
+    regular = ("Version " + number, "Revision " + revision if revision else "", "PUBLISHED" if revision else "Published")
+    short = ("V" + number, "R" + revision, "<PUBLISHED >")
+
+    if (len(fields) != 5 or fields[0] != title
+            or (fields[1], fields[2], fields[4]) not in ((regular, short) if revision else (regular,))):
+        return None
+
+    issued = re.fullmatch(r"([0-9]{1,2})/([0-9]{1,2})/(20[0-9]{2})", fields[3])
+
+    if not issued or notice != f"{page.printed_label} © TCG {issued[3]}":
+        return None
+
+    try:
+        date(int(issued[3]), int(issued[1]), int(issued[2]))
+    except ValueError:
+        return None
+
+    return prefix
+
+
+def _siis_frame(page: LayoutPage, lower: bool) -> tuple[Box, int] | None:
+    """SIIS의 여백 글자만 감싼 독립된 직사각형의 원문 위치와 획 수를 찾는다."""
+
+    reason = "footer" if lower else "header"
+    end = page.width if lower else 378
+    low, high = (758, 766) if lower else (32.249, 32.25)
+    eps = 1e-9
+    tops = [b[1] for e in page.edges for b in (e.bbox,) if e.orientation == "h" and b[0] == 0 and b[2] == end
+            and low - eps <= b[1] <= high + eps and b[1] == b[3]]
+
+    if len(tops) != 1:
+        return None
+
+    top = tops[0]
+    bottom = top + 26 if lower else 64.5
+    edges = [(e.orientation, e.bbox) for e in page.edges if e.bbox[0] <= end and e.bbox[2] >= 0
+             and e.bbox[1] <= bottom + eps and e.bbox[3] >= top - eps]
+    expected = [("h", (0, top, end, top)), ("h", (0, bottom, end, bottom)), ("v", (end, top, end, bottom))]
+
+    if not lower or len(edges) == 4:
+        expected.append(("v", (0, top, 0, bottom)))
+
+    if sorted(edges) != sorted(expected):
+        return None
+
+    words = [e.fragment for e in page.excluded if e.reason == reason and e.fragment.raw_text.strip()]
+    others = [e.fragment for e in page.excluded if e.reason != reason and e.fragment.raw_text.strip()]
+    others.extend(line for line in page.lines if line.text.strip())
+    others.extend((*page.margin_numbers, *page.image_boxes, *page.table_candidates))
+
+    if (not words or any(not (0 < x < z < end and top < y < w < bottom)
+                         for f in words for x, y, z, w in (f.bbox,))
+            or any(x <= end and z >= 0 and y <= bottom and w >= top
+                   for item in others for x, y, z, w in (item.bbox,))):
+        return None
+
+    return (0.0, top, float(end), bottom), len(edges)
+
+
+def _siis_bands(
+    pages: tuple[LayoutPage, ...], version: str, threshold: int, failures: set[int],
+) -> dict[tuple[int, Box, int], str]:
+    """같은 판본 표기와 배치가 함께 반복된 SIIS의 머리말·꼬리말 띠를 짝으로 찾는다."""
+
+    repeated = {}
+
+    for page in pages:
+        if page.number in failures:
+            continue
+
+        stamp = _siis_stamp(page, version)
+
+        if stamp is None:
+            continue
+
+        head = _siis_frame(page, False)
+        foot = _siis_frame(page, True)
+
+        if head is not None and foot is not None:
+            repeated.setdefault((stamp, head, foot), set()).add(page.number)
+
+    result = {}
+
+    for (_, head, foot), numbers in repeated.items():
+        if len(numbers) >= max(5, threshold):
+            for n in sorted(numbers):
+                result[n, *head] = "header"
+                result[n, *foot] = "footer"
+
+    return result
+
+
 def _footer_rules(
     pages: tuple[LayoutPage, ...], threshold: int, failures: set[int],
     bands: dict[int, Box] | None = None,
@@ -10897,6 +11016,7 @@ def compose_document(
     recovered_bands = {}
     footer_rules = _footer_rules(layout.pages, repeat_threshold, table_failures,
                                  {number: data[0] for number, data in band_pairs.items() if data[2]})
+    siis_bands = _siis_bands(layout.pages, spec.version, repeat_threshold, table_failures) if spec.kind == "tcg_siis" else {}
 
     # 앞쪽 배경 아래의 나머지 네 변은 실제로 반복된 꼬리말이어야 한다.
     footer_pages = {number for number, _ in footer_rules}
@@ -11857,6 +11977,15 @@ def compose_document(
                         and _table_baseline(touching[0]["bbox"], touching[0]["cells"], box, tuple(strokes), page.edges)):
                     touching[0]["samples"] = (box,)
                     continue
+
+            # 반복된 두 띠의 글자는 여백에 남기고 독립된 배경 획의 영역만 근거로 더한다.
+            band_reason = siis_bands.get((page.number, box, len(strokes)))
+
+            if band_reason and can_recover and not near_caption:
+                footer_blocks.append(box)
+                evidence = Fragment(page.number, box, (), "", "evidence", None)
+                excluded_by_page[page.number].append(Excluded(band_reason, evidence))
+                continue
 
             # 표의 3포인트 허용차가 바로 아래의 별개 구분선 윗변까지 포함할 수 있다.
             if can_recover and not near_caption and (page.number, box) in footer_rules:
