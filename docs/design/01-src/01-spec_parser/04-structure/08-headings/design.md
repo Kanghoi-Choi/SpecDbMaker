@@ -53,6 +53,7 @@ import하면 자료형을 참조하고 함수를 선언한다. 단독 실행에 
 | 대상 | 종류 | 역할 | 설계 | 구현 위치 |
 | --- | --- | --- | --- | --- |
 | 01 `spec_parser.structure.headings.number_image` | 함수 | 인쇄 제목 앞의 이미지 후보 확인 | [01-number_image/design.md](01-number_image/design.md) | [../../../../../../src/spec_parser/structure/headings.py](../../../../../../src/spec_parser/structure/headings.py) |
+| 02 `spec_parser.structure.headings._number_position` | 함수 | 절 번호 너비·간격과 두 동명 완료 절의 인쇄 정렬을 확인한다. | [02-_number_position/design.md](02-_number_position/design.md) | [../../../../../../src/spec_parser/structure/headings.py](../../../../../../src/spec_parser/structure/headings.py) |
 
 ## 사용 대상과 선행 조건
 

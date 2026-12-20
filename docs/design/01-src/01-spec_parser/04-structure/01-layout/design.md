@@ -141,6 +141,8 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 75 `spec_parser.structure.layout._step_rows` | 함수 | NVMe 재설정 절차 한 쪽에서 번호 순서와 앞 동작의 끝을 원문으로 확인한다. | [75-_step_rows/design.md](75-_step_rows/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 76 `spec_parser.structure.layout._operation_steps` | 함수 | NVMe Base에서 두 쪽에 걸친 재설정 다섯 단계와 실제 절 제목을 구분한다. | [76-_operation_steps/design.md](76-_operation_steps/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 77 `spec_parser.structure.layout._field_reference` | 함수 | NVMe에서 절 번호에 없는 그림·필드·크기·판본 번호의 앞뒤 문맥을 대조한다. | [77-_field_reference/design.md](77-_field_reference/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 78 `spec_parser.structure.layout._parent_title` | 함수 | 동명 절의 상위 책갈피와 번호가 인쇄되거나 이미지인 제목 줄을 하나씩 대응한다. | [78-_parent_title/design.md](78-_parent_title/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 79 `spec_parser.structure.layout._twin_alignment` | 함수 | 동명 절 두 개와 사이에 놓인 상위 절의 번호 위치가 같은 여백을 따르는지 확인한다. | [79-_twin_alignment/design.md](79-_twin_alignment/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

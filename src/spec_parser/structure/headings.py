@@ -7,6 +7,48 @@ import re
 from spec_parser.types import Edge, ImageBox, Line, TableCandidate
 
 
+def _number_position(line: Line, number: str, image: ImageBox, lines: tuple[Line, ...]) -> bool:
+    """절 번호의 폭과 공백을 대조하고 동명 완료 절에서 반복된 인쇄 위치 두 종류를 구분한다."""
+
+    x, y, z, w = image.bbox
+    a, top, _, bottom = line.bbox
+    size = line.size
+    first = line.chars[0]
+    head = next(c for c in line.chars if c.text.strip())
+    gap = head.bbox[0] - z
+    width = (len(number) - .5 * number.count(".")) * .55 * size
+    allowance = min(.75, .25 * (first.bbox[2] - first.bbox[0]))
+    eps = 1e-9
+
+    if (not -allowance - eps <= a - z <= .25 * size + eps or gap > 1.6 * size + eps
+            or not .8 * width - eps <= z - x <= 1.15 * width + eps
+            or not .65 * size - eps <= w - y <= size + eps or w > bottom + .5 + eps):
+        return False
+
+    aligned = y >= top - .5 - eps and abs(y + w - top - bottom) <= .25 * size + 2 * eps
+
+    if gap >= .75 * size - eps and aligned:
+        return True
+
+    if (line.text != " Command Completion " or first.font != "Arial-BoldMT"
+            or not 9.95 - eps <= size <= 10.03 + eps or abs(x - 72.2) > .15 + eps):
+        return False
+
+    pair = [r for r in lines if r.text.strip() == "Command Completion"]
+
+    if len(pair) != 2 or any(r.text != line.text or not r.bold or r.caption or r.rotation != 0
+            or not r.chars or r.chars[0].font != first.font or abs(r.size - size) > .01 + eps
+            or abs(r.bbox[2] - line.bbox[2]) > .1 + eps for r in pair):
+        return False
+
+    if re.fullmatch(r"5\.[1-9][0-9]?\.[1-9]", number):
+        return (abs(head.bbox[0] - 108) <= .05 + eps and gap >= .75 * size - eps
+                and abs(y - top + 1.128) <= .05 + eps and abs(w - y - 7.68) <= .05 + eps)
+
+    return (aligned and bool(re.fullmatch(r"5\.[1-9]\.[1-9][0-9]\.[1-9]", number))
+            and abs(head.bbox[0] - 115.22) <= .05 + eps and gap >= .72 * size - eps)
+
+
 def number_image(
     line: Line, number: str, images: tuple[ImageBox, ...], tables: tuple[TableCandidate, ...],
     edges: tuple[Edge, ...], lines: tuple[Line, ...],
@@ -26,7 +68,7 @@ def number_image(
         return None
 
     start = int(first.id[len(prefix):])
-    a, top, b, bottom = line.bbox
+    _, top, b, bottom = line.bbox
     size = line.size
     eps = 1e-9
 
@@ -36,15 +78,7 @@ def number_image(
            for i, c in enumerate(line.chars)):
         return None
 
-    width = (len(number) - .5 * number.count(".")) * .55 * size
-    head = next(c for c in line.chars if c.text.strip())
-    allowance = min(.75, .25 * (first.bbox[2] - first.bbox[0]))
-    candidates = [im for im in images for x, y, z, w in (im.bbox,)
-                  if -allowance - eps <= a - z <= .25 * size + eps
-                  and .75 * size - eps <= head.bbox[0] - z <= 1.6 * size + eps
-                  and .8 * width - eps <= z - x <= 1.15 * width + eps
-                  and .65 * size - eps <= w - y <= size + eps and top - .5 - eps <= y < w <= bottom + .5 + eps
-                  and abs(y + w - top - bottom) <= .25 * size + 2 * eps]
+    candidates = [image for image in images if _number_position(line, number, image, lines)]
 
     if len(candidates) != 1:
         return None

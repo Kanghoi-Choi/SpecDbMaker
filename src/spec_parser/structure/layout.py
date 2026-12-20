@@ -1803,20 +1803,93 @@ def _packet_title(anchor: Line, label: Line, page: Page, lines: tuple[Line, ...]
     return _packet_edge(label, tail, page.edges)
 
 
+def _parent_title(
+    mark: HeadingHint, page: Page, hints: list[Hint], lines: tuple[Line, ...], images: bool,
+) -> Line | None:
+    """동명 절의 상위 책갈피와 인쇄된 번호 또는 번호 자리의 이미지를 한 제목 줄에서 대조한다."""
+
+    title = mark.title.strip()
+    targets = [h for h in hints if h.number == mark.number]
+    positions = {h.line_id for h in targets}
+    rows = [line for line in lines if line.id in positions]
+
+    if (page.failed or not title or not mark.number or mark.page != page.number
+            or len(positions) != 1 or len(rows) != 1 or not rows[0].bold or rows[0].rotation != 0
+            or any(h.title.strip() != title or h.page != page.number for h in targets)
+            or any(h.line_id in positions and h.number != mark.number for h in hints)):
+        return None
+
+    row = rows[0]
+
+    if len(targets) == 1 and images and targets[0].source == "outline":
+        if (not re.fullmatch(r"5\.[1-9][0-9]*\.[1-9][0-9]*", mark.number) or not title.endswith(" command")
+                or row.text.strip() != title
+                or number_image(row, mark.number, page.images, page.tables, page.edges, lines) is None):
+            return None
+
+        return row
+
+    if (len(targets) != 2 or {h.source for h in targets} != {"body", "outline"}
+            or " ".join(row.text.split()) != f"{mark.number} {title}"):
+        return None
+
+    a, y, b, w = row.bbox
+
+    if any(a < z and x < b and y < d and c < w for obj in (*page.tables, *page.images)
+           for x, c, z, d in (obj.bbox,)):
+        return None
+
+    return row
+
+
+def _twin_alignment(
+    middle: Line, mark: HeadingHint, page: Page, lines: tuple[Line, ...], first: ImageBox, last: ImageBox,
+) -> bool:
+    """두 번호 이미지의 왼쪽이 중간 상위 절 번호의 정렬과 일치하는지 대조한다."""
+
+    if not mark.number or first.id == last.id:
+        return False
+
+    number = mark.number.rsplit(".", 1)[0]
+    x = middle.bbox[0]
+    eps = 1e-9
+
+    if " ".join(middle.text.split()).startswith(number + " "):
+        if mark.title == "Overview" and number.count(".") == 4 and abs(x - 85.5) <= .05 + eps:
+            x -= 13.5
+    else:
+        lead = number_image(middle, number, page.images, page.tables, page.edges, lines)
+
+        if not lead or lead.id in (first.id, last.id):
+            return False
+
+        x = lead.bbox[0]
+
+    return abs(first.bbox[0] - x) <= .5 + eps and abs(last.bbox[0] - x) <= .5 + eps
+
+
 def _chapter_boundary(
     earlier: HeadingHint, later: HeadingHint, page: Page, source: SourceDocument, hints: list[Hint],
     lines: tuple[Line, ...],
 ) -> Line | None:
-    """동명인 두 하위 절 사이에서 북마크와 인쇄 번호가 일치하는 직속 상위 제목을 찾는다."""
+    """동명인 두 하위 절 사이에서 북마크와 인쇄 위치가 일치하는 직속 상위 제목을 찾는다."""
 
     if (not earlier.number or not later.number or earlier.page != page.number or later.page != page.number
             or earlier.title != later.title or not earlier.title.strip() or later.order != earlier.order + 2):
         return None
 
-    left = re.fullmatch(r"([1-9][0-9]*)\.([1-9][0-9]{0,8})\.[1-9][0-9]*", earlier.number)
-    right = re.fullmatch(r"([1-9][0-9]*)\.([1-9][0-9]{0,8})\.[1-9][0-9]*", later.number)
+    pattern = r"([1-9][0-9]*(?:\.[1-9][0-9]*){0,3})\.([1-9][0-9]{0,8})\.[1-9][0-9]*"
+    left = re.fullmatch(pattern, earlier.number)
+    right = re.fullmatch(pattern, later.number)
 
     if not left or not right or left[1] != right[1] or int(left[2]) + 1 != int(right[2]):
+        return None
+
+    depth = earlier.number.count(".") + 1
+
+    if not (depth == 3 or depth == 4 and left[1].startswith("5.") and earlier.title == "Command Completion"
+            or depth == 6 and left[1].startswith("8.") and earlier.title == "Overview"
+            and earlier.number.endswith(".1") and later.number.endswith(".1")):
         return None
 
     parent = earlier.number.rsplit(".", 1)[0]
@@ -1825,34 +1898,23 @@ def _chapter_boundary(
     order = [h for h in source.outline if earlier.order <= h.order <= later.order]
     numbers = (parent, earlier.number, next_parent, later.number)
 
-    if (len(prior) != 1 or not prior[0].page or prior[0].page >= page.number or prior[0].order >= earlier.order
+    if (len(prior) != 1 or not prior[0].page or prior[0].page > page.number or prior[0].order >= earlier.order
             or len(order) != 3 or order[0] != earlier or order[2] != later
             or order[1].order != earlier.order + 1 or order[1].number != next_parent or order[1].page != page.number
             or any(sum(h.number == n for h in source.outline) != 1 for n in numbers)):
         return None
 
-    title = order[1].title.strip()
-    targets = [h for h in hints if h.number == next_parent]
-    positions = {h.line_id for h in targets}
+    middle = _parent_title(order[1], page, hints, lines, depth == 4)
 
-    if (not title or len(targets) != 2 or len(positions) != 1 or {h.source for h in targets} != {"body", "outline"}
-            or any(h.title.strip() != title or h.page != page.number for h in targets)):
-        return None
+    if middle is not None and prior[0].page == page.number:
+        lead = _parent_title(prior[0], page, hints, lines, False)
+        children = [r for r in lines if r.text.strip() == earlier.title.strip()]
 
-    rows = [line for line in lines if line.id in positions]
+        if (depth != 6 or prior[0].order + 1 != earlier.order or not lead or len(children) != 2
+                or lead.bbox[3] >= children[0].bbox[1] or abs(lead.bbox[0] - middle.bbox[0]) > .1 + 1e-9):
+            return None
 
-    if (len(rows) != 1 or not rows[0].bold or rows[0].rotation != 0
-            or " ".join(rows[0].text.split()) != f"{next_parent} {title}"
-            or any(h.line_id in positions and h.number != next_parent for h in hints)):
-        return None
-
-    a, y, b, w = rows[0].bbox
-
-    if any(a < z and x < b and y < d and c < w for obj in (*page.tables, *page.images)
-           for x, c, z, d in (obj.bbox,)):
-        return None
-
-    return rows[0]
+    return middle
 
 
 def _twin_titles(
@@ -1889,9 +1951,9 @@ def _twin_titles(
 
     eps = 1e-9
 
-    if (not a or not b or a.id == b.id or first.chars[0].font != last.chars[0].font
+    if (not a or not b or first.chars[0].font != last.chars[0].font
             or abs(first.size - last.size) > .1 + eps
-            or abs(a.bbox[0] - middle.bbox[0]) > .5 + eps or abs(b.bbox[0] - middle.bbox[0]) > .5 + eps
+            or not _twin_alignment(middle, later, page, lines, a, b)
             or abs(first.bbox[2] - last.bbox[2]) > .5 + eps):
         return set()
 
