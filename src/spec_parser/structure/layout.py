@@ -1621,7 +1621,46 @@ def _numbered_titles(
     return anchors
 
 
-def _table_caption_title(anchor: Line, label: Line, page: Page, lines: tuple[Line, ...]) -> bool:
+def _code_columns(anchor: Line, label: Line, page: Page, lines: tuple[Line, ...]) -> bool:
+    """SPDM 요청·응답 코드의 무번호 표제와 바로 다음 네 열의 원문을 대조한다."""
+
+    text = label.text
+    tol = .01 + 1e-9
+
+    if (page.failed or text not in ("SPDM request codes", "SPDM response codes")
+            or not re.fullmatch(r"[1-9][0-9]?\.[1-9][0-9]? " + text, anchor.text)
+            or anchor.fragment.raw_text != anchor.text.replace(" ", "", 1) or label.fragment.raw_text != text
+            or not anchor.chars or not label.chars or abs(anchor.size - 13.5) > tol or abs(label.size - 9) > tol
+            or abs(label.bbox[0] - 72.75) > tol or abs(anchor.bbox[0] - 72.75) > tol):
+        return False
+
+    fonts = (anchor.chars[0].font, label.chars[0].font)
+    tables = [t for t in page.tables if abs(t.bbox[0] - label.bbox[0]) <= 2.1 and label.bbox[2] < t.bbox[2]
+              and 0 < t.bbox[1] - label.bbox[3] <= 15]
+
+    if (fonts not in (("Helvetica-Bold", "Helvetica-Bold"), ("SegoeUI-Bold", "Arial-BoldMT"))
+            or any(c.font != font for row, font in zip((anchor, label), fonts) for c in row.chars)
+            or len(tables) != 1):
+        return False
+
+    table = tables[0]
+    x, y, z, _ = table.bbox
+    cells = sorted(c for c in table.cells if c and c[1] == y)
+    names = ("Request", "Code value") if text == "SPDM request codes" else ("Response", "Value")
+    chars = [c for r in lines for c in r.chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z
+             and y < (c.bbox[1] + c.bbox[3]) / 2 < y + 21]
+
+    if (len(cells) != 4 or any(abs(c[3] - y - 21) > tol for c in cells)
+            or any(c.rotation != 0 or c.font != fonts[1] or abs(c.size - 7.5) > tol for c in chars)):
+        return False
+
+    words = tuple("".join(c.text for c in sorted(chars, key=lambda ch: ch.bbox[0])
+                          if left < (c.bbox[0] + c.bbox[2]) / 2 < right) for left, _, right, _ in cells)
+
+    return words == (*names, "Implementation requirement", "Message format") and sum(map(len, words)) == len(chars)
+
+
+def _table_caption_title(anchor: Line, label: Line, page: Page, lines: tuple[Line, ...], spdm: bool = False) -> bool:
     """본문에서 같은 이름으로 참조한 표의 이름과 실제 번호 제목을 구분한다."""
 
     if (page.failed or anchor.rotation != 0 or not anchor.bold or not label.bold or label.rotation != 0
@@ -1631,15 +1670,16 @@ def _table_caption_title(anchor: Line, label: Line, page: Page, lines: tuple[Lin
             or not 1.25 * label.size <= anchor.size <= 2 * label.size):
         return False
 
-    font = anchor.chars[0].font
+    code = spdm and _code_columns(anchor, label, page, lines)
+    delta, gap = (2.1, 15) if code else (2, 1.5 * label.size + 1e-9)
 
-    if any(c.font != font or c.rotation != 0 or abs(c.size - line.size) > .1
+    if any(c.font != (line if code else anchor).chars[0].font or c.rotation != 0 or abs(c.size - line.size) > .1
            for line in (anchor, label) for c in line.chars if not c.text.isspace()):
         return False
 
     start, top, end, bottom = label.bbox
-    tables = [t for t in page.tables if abs(t.bbox[0] - start) <= 2 and end < t.bbox[2]
-              and 0 < t.bbox[1] - bottom <= 1.5 * label.size + 1e-9]
+    tables = [t for t in page.tables if abs(t.bbox[0] - start) <= delta and end < t.bbox[2]
+              and 0 < t.bbox[1] - bottom <= gap]
 
     if len(tables) != 1:
         return False
@@ -3458,7 +3498,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                     between = any(p.id in marked and anchor.bbox[1] < p.bbox[1] < label.bbox[1] for p in lines)
 
                     if not between:
-                        embedded = (rules.allow_unnumbered_caption and _table_caption_title(anchor, label, page, tuple(lines))
+                        embedded = (rules.allow_unnumbered_caption and _table_caption_title(
+                                        anchor, label, page, tuple(lines), spec.kind == "spdm")
                                     or _packet_title(anchor, label, page, tuple(lines))
                                     or rules.allow_unnumbered_caption and _phase_label(anchor, label, page, tuple(lines)))
 
