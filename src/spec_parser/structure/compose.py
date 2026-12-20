@@ -9498,6 +9498,208 @@ def _noted_grid(
     return box, tuple(c for c in cells[:-1] if c is not None), indexes, marks
 
 
+def _inset_source(page: LayoutPage, box: Box, blocked: set[str]) -> tuple[Char, ...]:
+    """한 후보에 든 안팎 표의 원문과 바로 위의 번호 표제를 확인한다."""
+
+    x, y, z, w = box
+    captions = [r for r in page.lines if r.caption and 1e-9 < y - r.bbox[3] < 10 - 1e-9]
+    nearby = [o.bbox for o in (*page.image_boxes, *page.table_candidates)
+              if o.bbox[0] < z and x < o.bbox[2] and o.bbox[1] < w + 2 and y < o.bbox[3]]
+
+    if (page.failed or nearby != [box] or not any(t.bbox == box for t in page.table_candidates)
+            or len(captions) != 1 or captions[0].rotation != 0
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,4}: .+", captions[0].fragment.raw_text)):
+        return ()
+
+    chars = []
+
+    for line in page.lines:
+        group = [c for c in line.chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z
+                 and y < (c.bbox[1] + c.bbox[3]) / 2 < w + 2]
+
+        if not group:
+            continue
+
+        f = line.fragment
+
+        if (len(line.chars) != len(group) or line.rotation != 0 or f.rotation != 0 or f.page != page.number
+                or f.role != "content" or f.char_ids != tuple(c.id for c in group)
+                or f.raw_text != "".join(c.text for c in group) or not blocked.isdisjoint(f.char_ids)
+                or any(c.rotation != 0 or len(c.text) != 1 or (c.bbox[1] + c.bbox[3]) / 2 >= w for c in group)):
+            return ()
+
+        chars.extend(group)
+
+    ordered = tuple(sorted(chars, key=lambda c: (len(c.id), c.id)))
+
+    if not _source_sequence(ordered) or not ordered[0].id.startswith(f"p{page.number}:c"):
+        return ()
+
+    return ordered
+
+
+def _byte_inset(
+    box: Box, cells: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> tuple[Box, tuple[Box, ...], Box, tuple[Box, ...]] | None:
+    """다섯 열의 바이트 표 안에서 오른쪽 여백이 있는 1바이트 비트 설명을 구분한다."""
+
+    if len(cells) != 56:
+        return None
+
+    outer, group = cells[:45], cells[46:]
+    rows = _plain_rows(box, outer)
+
+    if len(rows) != 9 or len(rows[0]) != 5:
+        return None
+
+    host = rows[1][-1]
+    x, y, z, w = min(c[0] for c in group), min(c[1] for c in group), cells[45][0], host[3]
+    child = (x, y, z, w)
+    nested = _plain_rows(child, group)
+
+    if (len(nested) != 5 or abs(x - host[0] - 9.72) > .01 + 1e-9 or abs(host[2] - z - 9.72) > .01 + 1e-9
+            or y - host[1] <= 20 + 1e-9 or not _byte_offset(host, outer, chars)):
+        return None
+
+    for cell, name in zip(rows[0], ("Bytes", "I/O1", "Admin1", "Disc1", "Description")):
+        a, b, c, d = cell
+        label = tuple(t for t in chars if a < (t.bbox[0] + t.bbox[2]) / 2 < c and b < (t.bbox[1] + t.bbox[3]) / 2 < d)
+
+        if not _source_sequence(label) or "".join(t.text for t in label) != name + " ":
+            return None
+
+    inner = tuple(t for t in chars if x < (t.bbox[0] + t.bbox[2]) / 2 < z and y < (t.bbox[1] + t.bbox[3]) / 2 < w)
+
+    if not _bit_labels(nested, inner, edges):
+        return None
+
+    return box, outer, child, group
+
+
+def _action_frame(box: Box, cells: tuple[Box, ...], edges: tuple[Edge, ...]) -> tuple[Box, ...]:
+    """값 설명을 담은 세 행의 테두리 전체로 누락된 Bits 칸과 실제 열 경계를 확인한다."""
+
+    if len(cells) != 5:
+        return ()
+
+    x, y, z, w = box
+    mid, top, base = cells[0][2], cells[0][1], cells[0][3]
+    expected = ((x, top, mid, base), (x, base, mid, w), (mid, y, z, top), (mid, top, z, base), (mid, base, z, w))
+
+    if (cells != expected or not y < top < base < w or abs(x - 73.068) > .001 + 1e-9
+            or abs(mid - 106.928) > .001 + 1e-9 or abs(z - 538.355) > .001 + 1e-9):
+        return ()
+
+    cols = (75.504, 109.58, 536.74)
+    levels = (y, top, base, w + 1.74)
+    tol = .01 + 1e-9
+
+    for pos in cols:
+        for b, d in zip(levels, levels[1:]):
+            for side in (pos - .24, pos + .24):
+                if not any(e.orientation == "v" and abs(a - side) <= tol and abs(c - side) <= tol
+                           and abs(s - b - .24) <= tol and abs(t - d + .24) <= tol
+                           for e in edges for a, s, c, t in (e.bbox,)):
+                    return ()
+
+    for level in levels:
+        for a, c in zip(cols, cols[1:]):
+            left = a + (.72 if a == cols[0] and level == y else .24)
+
+            for side in (level - .24, level + .24):
+                if sum(e.orientation == "h" and abs(l - left) <= tol and abs(r - c + .24) <= tol
+                       and abs(b - side) <= tol and abs(d - side) <= tol
+                       for e in edges for l, b, r, d in (e.bbox,)) != 1:
+                    return ()
+
+    return tuple((a, b, c, d) for b, d in zip(levels, levels[1:]) for a, c in zip(cols, cols[1:]))
+
+
+def _value_inset(
+    box: Box, cells: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> tuple[Box, tuple[Box, ...], Box, tuple[Box, ...]] | None:
+    """세 행 비트 표의 아래 설명에 인쇄된 4비트 값 범위와 실제 하위 표를 확인한다."""
+
+    if len(cells) != 14:
+        return None
+
+    outer = _action_frame(box, cells[:5], edges)
+
+    if not outer:
+        return None
+
+    for cell, name in zip(outer, ("Bits", "Description", "15:04", "Reserved", "03:00")):
+        a, b, c, d = cell
+        label = tuple(t for t in chars if a < (t.bbox[0] + t.bbox[2]) / 2 < c and b < (t.bbox[1] + t.bbox[3]) / 2 < d)
+
+        if (not _source_sequence(label) or "".join(t.text for t in label) != name + " "
+                or name in ("Bits", "Description") and any("bold" not in t.font.lower() for t in label if t.text.strip())):
+            return None
+
+    host = outer[-1]
+    w = box[3] - 1.74
+    group = tuple((a, b, c, w if d == box[3] else d) for a, b, c, d in cells[6:])
+    x, y, z = min(c[0] for c in group), min(c[1] for c in group), cells[5][0]
+    child = (x, y, z, w)
+    nested = _plain_rows(child, group)
+    inner = tuple(t for t in chars if x < (t.bbox[0] + t.bbox[2]) / 2 < z and y < (t.bbox[1] + t.bbox[3]) / 2 < w)
+
+    if (len(nested) != 4 or abs(x - host[0] - 5.88) > .01 + 1e-9 or abs(host[2] - z - 6.12) > .01 + 1e-9
+            or y - host[1] <= 12 + 1e-9 or any(not outer[0][0] < (t.bbox[0] + t.bbox[2]) / 2 < host[2] for t in chars)):
+        return None
+
+    labels = _byte_cells(nested, inner, edges)
+
+    if (not labels or labels[0] != ("Value", "Definition") or labels[-1][1] != "Reserved"
+            or tuple(v for v, _ in labels[1:]) != ("0h", "1h", "2h to Fh")):
+        return None
+
+    return (outer[0][0], box[1], host[2], host[3]), outer, child, group
+
+
+def _noted_inset(
+    page: LayoutPage, box: Box, cells: tuple[Box | None, ...], areas: tuple[Box, ...], blocked: set[str],
+) -> tuple[Box, tuple[Box, ...], Box, tuple[Box, ...]] | None:
+    """안쪽 표를 가리키는 메모의 위치와 겹쳐 생긴 빈 칸을 대조해 두 표를 분리한다."""
+
+    if (len(cells) not in (14, 56) or None in cells or len(areas) != 4
+            or not any(t.bbox == box and t.cells == cells for t in page.table_candidates)):
+        return None
+
+    raw = tuple(c for c in cells if c is not None)
+    extra = raw[5 if len(raw) == 14 else 45]
+    chars = _inset_source(page, box, blocked)
+    reference = _note_reference(page, areas)
+    a, b, c, d = extra
+
+    if (not chars or not reference or abs(b - areas[1][3] + 1.53) > .001 + 1e-9 or c != box[2]
+            or any(t.bbox[2] > a and t.bbox[0] < c and t.bbox[3] > b and t.bbox[1] < d for t in chars)
+            or any(e.orientation == "h" and e.bbox[0] < c - 1 and e.bbox[2] > a + 1
+                   and abs(e.bbox[1] - b) < .5 for e in page.edges)):
+        return None
+
+    if len(raw) == 56:
+        result = _byte_inset(box, raw, chars, page.edges)
+    else:
+        result = _value_inset(box, raw, chars, page.edges)
+
+    if result is None:
+        return None
+
+    _, outer, child, group = result
+    host = raw[37] if len(raw) == 56 else raw[4]
+    x, y, z, w = child
+
+    if (d != host[3] or a != z or not y < b < w
+            or not any(p < x and q < y and z < r and w <= s for p, q, r, s in outer)
+            or not any(host[0] < t.bbox[0] < a and host[1] < t.bbox[1] < y and t.text.strip() for t in chars)
+            or not any(r == z and all(p < t.bbox[0] < t.bbox[2] < r and q < t.bbox[1] < t.bbox[3] < s
+                                     for t in reference) for p, q, r, s in group)):
+        return None
+
+    return result
+
+
 def _spdm_label(page: LayoutPage, label: Line, box: Box) -> bool:
     """크게 떨어진 SPDM 표제의 인쇄 서식과 표제 직전 여백 번호의 실제 문자 순서를 확인한다."""
 
@@ -15346,6 +15548,15 @@ def compose_document(
             box = region["bbox"]
             source_chars = tuple(page_chars.values())
             parts = _nested_bits(box, region["cells"], source_chars, page.edges)
+            inset = None
+
+            if not parts and len(note_areas) == 1:
+                areas = next(iter(note_areas.values()))
+                inset = _noted_inset(page, box, region["cells"], areas, excluded_ids)
+
+                if inset is not None:
+                    box, outer, child, subset = inset
+                    parts = {child: subset}
 
             if not parts:
                 continue
@@ -15357,14 +15568,18 @@ def compose_document(
                            and box[1] <= e.bbox[1] and e.bbox[2] <= box[2] and e.bbox[3] <= box[3] for e in page.edges)):
                 continue
 
-            removed = {area for subset in parts.values() for area in subset}
-            outer = tuple(cell for cell in region["cells"] if cell not in removed)
+            if inset is None:
+                removed = {area for subset in parts.values() for area in subset}
+                outer = tuple(cell for cell in region["cells"] if cell not in removed)
 
             # 별도 후보인 표가 새로운 비트 표와 다른 설명 칸에 완전히 들어갈 때만 공존시킨다.
             available = [cell for cell in outer if cell[2] == box[2] and cell[1] > box[1]
                          and all(cell[3] != part[3] for part in parts)]
             overlaps = [item for item in regions if item is not region for a in (item["bbox"],)
                         if max(box[0], a[0]) < min(box[2], a[2]) and max(box[1], a[1]) < min(box[3], a[3])]
+
+            if inset is not None and overlaps:
+                continue
 
             containers = {c for item in overlaps for a in (item["bbox"],) for c in available
                           if c[0] < a[0] and c[1] < a[1] and a[2] <= c[2] and a[3] <= c[3]}
@@ -15380,6 +15595,7 @@ def compose_document(
                 continue
 
             region["cells"] = outer
+            region["bbox"] = box
 
             for child, subset in parts.items():
                 regions.append({"bbox": child, "cells": subset, "kind": "table", "parent": None,

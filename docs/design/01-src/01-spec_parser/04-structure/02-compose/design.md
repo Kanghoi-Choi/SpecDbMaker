@@ -419,6 +419,11 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 349 `spec_parser.structure.compose._noted_rows` | 함수 | 편집 메모가 가리키는 비트 표의 번호 표제와 머리 칸·비트 행을 확인한다. | [349-_noted_rows/design.md](349-_noted_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 350 `spec_parser.structure.compose._note_bottom` | 함수 | 밑줄 때문에 당겨진 두 행 표의 실제 아래 경계를 두 열의 가로획으로 구한다. | [350-_note_bottom/design.md](350-_note_bottom/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 351 `spec_parser.structure.compose._noted_grid` | 함수 | 여백 메모를 확인한 비트 표에서 변경 막대를 분리할 근거와 판독할 격자를 구한다. | [351-_noted_grid/design.md](351-_noted_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 352 `spec_parser.structure.compose._inset_source` | 함수 | 안팎 표가 한 후보인 영역의 번호 표제와 연속된 실제 원문을 확인한다. | [352-_inset_source/design.md](352-_inset_source/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 353 `spec_parser.structure.compose._byte_inset` | 함수 | 다섯 열 바이트 표에 포함된 별도 비트 표와 설명 칸의 관계를 확인한다. | [353-_byte_inset/design.md](353-_byte_inset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 354 `spec_parser.structure.compose._action_frame` | 함수 | 값 표를 포함한 두 열 세 행의 실제 테두리로 빠진 머리 칸과 양쪽 경계를 찾는다. | [354-_action_frame/design.md](354-_action_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 355 `spec_parser.structure.compose._value_inset` | 함수 | 네 비트의 전체 값 범위와 비트 표 안에 들어간 두 열 값 표를 대조한다. | [355-_value_inset/design.md](355-_value_inset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 356 `spec_parser.structure.compose._noted_inset` | 함수 | 여백 메모가 안쪽 표를 가리킬 때 거기에 겹친 빈 영역과 실제 두 격자를 구별한다. | [356-_noted_inset/design.md](356-_noted_inset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
