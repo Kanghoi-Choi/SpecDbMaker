@@ -7400,7 +7400,7 @@ def _footer_box(page: LayoutPage, band: Box | None = None) -> Box | None:
         return None
 
     *above, top, bottom = sorted(rows, key=lambda b: b[1])
-    x, y, z, w = top[0], top[1], top[2], bottom[1]
+    x, y, z, w = top[0], top[1], top[2], bottom[3]
 
     # 이미 분리한 표 또는 쪽 경계 문단의 배경에 대응하는 선은 위쪽 별개 요소다.
     for row in above:
@@ -7415,7 +7415,8 @@ def _footer_box(page: LayoutPage, band: Box | None = None) -> Box | None:
                    and abs(row[2] - t.bbox[2]) <= 6 for t in page.table_candidates):
             return None
 
-    if (top[1] != top[3] or bottom != (x, w, z, w) or not .5 - eps <= w - y <= 1.5 + eps
+    if (abs(top[3] - y) > eps or abs(w - bottom[1]) > eps or bottom[::2] != (x, z)
+            or not .5 - eps <= w - y <= 1.5 + eps
             or not 0 < labels[0].bbox[1] - w <= .06 * page.height + eps
             or any(line.text.strip() and line.bbox[3] >= y for line in page.lines)
             or any(line.caption and 0 <= y - line.bbox[3] <= 1.5 * line.size + eps
