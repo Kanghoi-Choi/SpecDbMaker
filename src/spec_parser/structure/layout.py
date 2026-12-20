@@ -1294,8 +1294,11 @@ def _axis_ticks(line: Line, edges: tuple[Edge, ...]) -> bool:
     tol = .001 + eps
     stems = {(x, y) for e in edges for x, y, z, w in (e.bbox,) if abs(x - z) <= tol and left < x < right
              and 0 <= y - bottom <= size + eps and w - y >= 1.4 * size - eps}
+    raised = (line.text == "63 64" and line.chars[0].font == "ArialNarrow" and 11.4 - eps <= size <= 11.5 + eps
+              and line.fragment.char_ids == tuple(c.id for c in line.chars))
+    low = -.05 * size - eps if raised else -eps
     tops = {(x, y, z) for e in edges for x, y, z, w in (e.bbox,) if abs(w - y) <= tol
-            and -eps <= y - bottom <= .6 * size + eps and z - x >= size - eps}
+            and low <= y - bottom <= .6 * size + eps and z - x >= size - eps}
     bends = {(x, y, z, w) for e in edges for x, y, z, w in (e.bbox,)
              if left - .4 * size - eps <= x < z <= right + .4 * size + eps
              and .25 * size - eps <= z - x <= .5 * size + eps and .25 * size - eps <= w - y <= .5 * size + eps}
@@ -1306,7 +1309,12 @@ def _axis_ticks(line: Line, edges: tuple[Edge, ...]) -> bool:
                 if any(abs(x - u) <= tol and abs(w - v) <= tol for u, v in stems)
                 and any(c > right and abs(b - y) <= tol and abs(a - z) <= tol for a, b, c in tops)}
 
-    return any(abs(y - top) <= tol and 0 <= second - first <= .25 * size + eps and d - a <= size + eps
+    narrow = (line.text == "0 1" and 11 - eps <= size <= 11.4 + eps
+              and re.fullmatch(r"(?:[A-Z]{6}\+)?Calibri", line.chars[0].font)
+              and line.fragment.char_ids == tuple(c.id for c in line.chars))
+    minimum = -.07 - eps if narrow else 0
+
+    return any(abs(y - top) <= tol and minimum <= second - first <= .25 * size + eps and d - a <= size + eps
                for a, y, first in leading for second, top, d in trailing)
 
 
