@@ -18,6 +18,7 @@
 ## 참조 계약
 
 - [../258-_error_values/design.md](../258-_error_values/design.md)의 오류 코드 열의 이름·단일 값·예약 범위가 0부터 연속인지 확인한다.
+- [../265-_registry_sequence/design.md](../265-_registry_sequence/design.md)에서 머리글과 각 기관 값의 순서를 대조한다.
 
 ## 사용 조건과 보장
 
@@ -64,12 +65,15 @@ def _error_fields(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
 | --- | --- | --- | --- |
 | [../258-_error_values/design.md](../258-_error_values/design.md) | 오류 코드 열의 이름·단일 값·예약 범위가 0부터 연속인지 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../258-_error_values/design.md](../258-_error_values/design.md) | 오류 코드와 예약 범위의 연속성 및 다른 값 보류 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../265-_registry_sequence/design.md](../265-_registry_sequence/design.md) | 등록 기관의 실제 머리글과 첫 ID부터 이어지는 기관 이름·길이를 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../265-_registry_sequence/design.md](../265-_registry_sequence/design.md) | 머리행과 기관 ID, 이름 및 길이의 순서 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
 1. 세 행 미만이면 거짓이다. Error code and error data는 Error code 또는 ErrorCode에 Value, Description, Error data, ExtendedErrorData가 이어지는 머리와 연속한 본문 코드를 요구한다.
 2. ResponseNotReady extended error data는 Offset, Field, Size (bytes), Value 또는 Byte offset, Field, Size (bytes), Description 머리다. 0부터 1바이트씩 RDTExponent, RequestCode, Token, RDTM이 차례로 놓인다.
 3. Registry or standards body ID는 ID, Vendor ID length (bytes), Registry or standards body name, Description 머리다. ID는 0x0부터 한 자리 대문자 16진수다. DMTF, TCG, USB, PCI-SIG, IANA, HDBaseT, MIPI, CXL, JEDEC, VESA, IANA CBOR, DMTF-DSP의 순서로 10~12개가 있어야 한다. 길이는 차례로 0, 2, 2, 2, 4, 4, 2, 2, 2, 0, Variable, 2다. PCI-SIG·MIPI·CXL·JEDEC·VESA 뒤 ®와 HDBaseT 뒤 ™도 허용한다.
+   - 머리와 모든 행은 [../265-_registry_sequence/design.md](../265-_registry_sequence/design.md)에 함께 전달한다. 전체 표 판정 시에는 위의 기관 10개 이상 조건도 유지한다.
 4. ExtendedErrorData format for vendor or other standards-defined ERROR response message는 Byte offset, Length, Field name, Description 머리 또는 위의 Byte offset, Field, Size (bytes), Description 머리다. 0, 1, 1 + Len과 길이 1, Len, Variable 및 이름 Len, VendorID, OpaqueErrorData가 각 열의 순서와 맞아야 한다. 두 번째 머리는 Vendor ID도 허용한다. 나머지 표제는 보류한다.
 
 ## 검증
