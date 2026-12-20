@@ -298,7 +298,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 228 `spec_parser.structure.compose._wrapped_label` | 함수 | 줄 끝과 다음 줄 처음으로 나뉜 같은 필드의 원문 글자와 이름을 확인한다. | [228-_wrapped_label/design.md](228-_wrapped_label/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 229 `spec_parser.structure.compose._label_backgrounds` | 함수 | 본문 셀에서 짝이 하나인 두세 줄 문구의 첫 배경과 끝 배경을 모은다. | [229-_label_backgrounds/design.md](229-_label_backgrounds/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 230 `spec_parser.structure.compose._middle_text` | 함수 | 첫 줄과 끝 줄 사이에 남은 사각 배경 한 줄과 글자를 확인한다. | [230-_middle_text/design.md](230-_middle_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
-| 231 `spec_parser.structure.compose._wrapped_series` | 함수 | 셀에서 같은 이름과 인덱스로 이어지는 두세 줄의 인쇄 문구를 확인한다. | [231-_wrapped_series/design.md](231-_wrapped_series/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 231 `spec_parser.structure.compose._wrapped_series` | 함수 | 셀에서 인덱스 또는 대입식으로 이어지는 두세 줄의 인쇄 문구를 확인한다. | [231-_wrapped_series/design.md](231-_wrapped_series/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 232 `spec_parser.structure.compose._assignment_lines` | 함수 | 대입 표기가 쉼표 뒤에서 두 줄로 나뉜 경우 필드명과 괄호를 확인한다. | [232-_assignment_lines/design.md](232-_assignment_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -8058,10 +8058,29 @@ def _middle_text(
     return _folded_text((x, top, right, bottom), chars, None)
 
 
-def _wrapped_series(first: Box, last: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> bool:
-    """두세 줄로 인쇄된 같은 이름의 첨자 열을 원문 순서와 양끝 배경으로 확인한다."""
+def _assignment_lines(first: str, last: str) -> bool:
+    """쉼표에서 줄을 바꾼 대입 표기의 요청·응답 이름과 닫는 괄호를 확인한다."""
+    match = re.fullmatch(r"[A-Z][1-9][0-9]*=Concatenate\(([A-Z]+(?:_[A-Z]+)*)(?:, ([A-Z]+(?:_[A-Z]+)*))?,", first)
 
-    if abs(first[0] - last[0]) > .001 + 1e-9 or first[3] >= last[1] or first[2] <= last[2]:
+    if not match:
+        return False
+
+    field, other = match.groups()
+
+    if other:
+        # 일부 판본의 원래 요청명과 응답명은 철자가 다르다. 인쇄된 단어를 각각 보존한다.
+        return field == "GET_" + other and bool(re.fullmatch(r"GET_[A-Z]+(?:_[A-Z]+)*, [A-Z]+(?:_[A-Z]+)*\)", last))
+
+    if field.startswith("GET_"):
+        return last == field[4:] + ")"
+
+    return last == field + "_AUTH(excluding Signature))"
+
+
+def _wrapped_series(first: Box, last: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> bool:
+    """두세 줄로 인쇄된 인덱스 표기와 대입식을 원문 순서와 양끝 배경으로 확인한다."""
+
+    if abs(first[0] - last[0]) > .001 + 1e-9 or first[3] >= last[1]:
         return False
 
     head = _folded_text(first, chars, True)
@@ -8075,13 +8094,17 @@ def _wrapped_series(first: Box, last: Box, edges: tuple[Edge, ...], chars: tuple
     size = head[0].size
     name = re.fullmatch(r"hash\(Concatenat(?:e|ion)\(([A-Z][A-Za-z0-9_]*)\[0\],", lead)
 
-    if not name:
-        return False
-
     if .15 * size + 1e-9 < last[1] - first[3] < .25 * size - 1e-9:
-        return _source_sequence(head + tail) and end == name[1] + "[1], ...))"
+        if not _source_sequence(head + tail):
+            return False
 
-    if end != name[1] + "[n]))":
+        if not name:
+            return _assignment_lines(lead, end)
+
+        return (first[2] > last[2] and end == name[1] + "[1], ...))"
+                or end == name[1] + "[1], ..., " + name[1] + "[n]))")
+
+    if not name or first[2] <= last[2] or end != name[1] + "[n]))":
         return False
 
     middle = _middle_text(first, last, edges, chars, size)
@@ -8118,7 +8141,8 @@ def _label_backgrounds(
     pairs = [(a, b) for a in opening for b in closing if a not in closing and b not in opening
              and owners[a] == owners[b]
              and (_wrapped_label(a, b, chars)
-                  or not any(a[0] < z and x < a[2] and a[1] < w and y < b[3] for x, y, z, w in obstacles)
+                  or not any(min(a[0], b[0]) < z and x < max(a[2], b[2]) and a[1] < w and y < b[3]
+                             for x, y, z, w in obstacles)
                   and _wrapped_series(a, b, edges, chars))]
     frames = {}
 
