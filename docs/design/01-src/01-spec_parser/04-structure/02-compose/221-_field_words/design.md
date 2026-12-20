@@ -18,6 +18,7 @@
 ## 참조 계약
 
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 원문 문자와 서체·크기 계약을 따른다.
+- [../246-_field_row/design.md](../246-_field_row/design.md)의 같은 행 판정 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -64,13 +65,13 @@ def _field_words(
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
 | [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md) | 원문 문자와 서체·크기 | 계약·선언 | 구현 착수 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 같은 행의 글자 순서 대조 | 계약·선언 | 호출부 작성 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 같은 행의 글자 순서 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../246-_field_row/design.md](../246-_field_row/design.md) | 일반 문구와 코드가 같은 줄인지 서체·위치와 원문 순서로 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../246-_field_row/design.md](../246-_field_row/design.md) | 표와 본문에서 서체·기준 크기·문자 연속성 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
-1. 뒤쪽 코드와 일반 문자가 모두 있다. 한 글자가 한 문자이고 같은 쪽의 원문 순번이 이어져야 한다. 보통 글자는 회전 없이 7.5±0.01포인트이며 위쪽 차이는 0.001포인트까지다. 전체 문자 사이 간격은 −0.001~6포인트다.
-2. 고정폭 배경 안의 글자가 모두 Menlo-Regular이면 일반 글자는 Helvetica, DejaVuSansMono이면 SegoeUI다. 코드도 회전이 없고 6.375±0.01포인트이며 일반 글자보다 0.70~0.95포인트 아래다. 수치 비교에 10⁻⁹포인트의 표현 오차를 더한다.
+1. [../246-_field_row/design.md](../246-_field_row/design.md)에 일반 문자, 왼쪽과 오른쪽 코드, 7.5포인트를 전달한다. 같은 행 판정이 거짓이면 거짓이다.
+2. 각 문자 묶음 안의 원문을 차례로 이어 왼쪽 이름과 일반 문구 및 오른쪽 이름으로 삼는다.
 3. or는 PSK_FINISH와 KEY_UPDATE 또는 KEY_UPDATE와 HEARTBEAT 사이에 있고, 점 뒤 If는 KeyPairID와 KeyUsageCap 또는 AsymAlgoCap 사이에 있다. 점 하나로 이어지는 SVH.ID도 확인한다.
 4. the same as 뒤의 SPDMVersion과 SPDMVersion of the DELIVER_ENCAPSULATED_RESPONSE를 확인한다. 공백과 대소문자가 모두 같아야 한다.
 

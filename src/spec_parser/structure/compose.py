@@ -1962,6 +1962,85 @@ def _binary_plurals(line: Line, owned: dict[str, Box]) -> set[int]:
     return {pos for _, pos in cuts} if [n for n, _ in cuts] == [start + 1, start + 7] else set()
 
 
+def _field_code(
+    chars: tuple[Char, ...], owned: dict[str, Box], box: Box,
+) -> tuple[Char, ...]:
+    """한 코드 배경의 글자를 내부의 실제 고정폭 공백까지 포함해 원문 순서로 모은다."""
+
+    ids = {key for key, area in owned.items() if area == box}
+    positions = [i for i, char in enumerate(chars) if char.id in ids]
+
+    if not positions or len(positions) != len(ids):
+        return ()
+
+    group = chars[positions[0]:positions[-1] + 1]
+    eps = .001 + 1e-9
+
+    if (group[0].text.isspace() or group[-1].text.isspace()
+            or {c.id for c in group if c.text != " " or c.id in owned} != ids):
+        return ()
+
+    for i, char in enumerate(group):
+        if char.text == " " and (
+            abs(char.bbox[2] - char.bbox[0] - .602 * char.size) > eps
+            or abs(group[i - 1].bbox[2] - char.bbox[0]) > eps
+            or abs(char.bbox[2] - group[i + 1].bbox[0]) > eps
+        ):
+            return ()
+
+    return group
+
+
+def _field_reference(
+    chars: tuple[Char, ...], offset: int, owned: dict[str, Box], in_cell: bool,
+) -> bool:
+    """별도 코드 배경 사이의 점이 필드 참조 안의 구분자인지 확인한다."""
+
+    if not 2 <= offset < len(chars):
+        return False
+
+    dot, first = chars[offset - 1:offset + 1]
+    before, after = owned.get(chars[offset - 2].id), owned.get(first.id)
+    eps = .001 + 1e-9
+
+    if (dot.text != "." or dot.id in owned or before is None or after is None or before == after
+            or abs(before[2] - dot.bbox[0]) > eps or not 0 <= after[0] - dot.bbox[2] <= .01 + 1e-9
+            or abs(first.bbox[0] - after[0] - .4 * first.size) > eps):
+        return False
+
+    left = _field_code(chars, owned, before)
+    right = _field_code(chars, owned, after)
+
+    if (not left or not right or left[-1] is not chars[offset - 2] or right[0] is not first
+            or not _field_row((dot,), left, right, 7.5 if in_cell else 9)):
+        return False
+
+    pair = ("".join(c.text for c in left), "".join(c.text for c in right))
+
+    if pair == ("SVH", "ID"):
+        return in_cell
+
+    if (abs(before[1] - after[1]) > eps or abs(before[3] - after[3]) > eps
+            or abs(left[0].bbox[0] - before[0] - .4 * left[0].size) > eps
+            or abs(before[2] - left[-1].bbox[2] - .4 * left[-1].size) > .01 + 1e-9):
+        return False
+
+    if pair in (("[${message_name}]", "${field_name}"), ("KEY_EXCHANGE", "OpaqueData"), ("Hash", "Length")):
+        return True
+
+    if in_cell:
+        return pair in (("Request attributes", "Erase"),
+                        ("KEY_PAIR_INFO", "CurrentKeyUsage"), ("KEY_PAIR_INFO", "CurrentAsymAlgo"))
+
+    if pair[1] == "*":
+        return re.fullmatch(r"\[(?:KEY_EXCHANGE|PSK_EXCHANGE|FINISH|PSK_FINISH)(?:_RSP)?\]", pair[0]) is not None
+
+    return pair in (("[FINISH]", "SPDM Header Fields"), ("[FINISH]", "Signature"),
+                    ("[FINISH_RSP]", "SPDM Header fields"), ("FINISH", "Param2"),
+                    ("KEY_EXCHANGE_RSP", "MutAuthRequested"),
+                    ("ENCAPSULATED_RESPONSE_ACK", "EncapsulatedRequest"), ("SET_CERTIFICATE", "Param1"))
+
+
 def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]], in_cell: bool = False) -> Line:
     """코드 배경과 맞닿은 문장부호·복수형 사이에서 배경 여백이 만든 공백을 뺀다."""
 
@@ -1989,19 +2068,7 @@ def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]], in_cell
 
         if a.id in owned and b.id not in owned and b.text in ".,;:)]":
             code, mark, delta = a, b, owned[a.id][2] - b.bbox[0]
-        elif (in_cell and a.text == "." and a.id not in owned and b.id in owned and offset >= 4
-              and _field_words((a,), line.chars[offset - 4:offset - 1], line.chars[offset:offset + 2])):
-            left = owned.get(line.chars[offset - 2].id)
-            box = owned[b.id]
-
-            if (left is None or left == box or abs(left[2] - a.bbox[0]) > .001 + 1e-9
-                    or sum(v == left for v in owned.values()) != 3 or sum(v == box for v in owned.values()) != 2
-                    or not 0 <= box[0] - a.bbox[2] <= .01 + 1e-9
-                    or abs(b.bbox[0] - box[0] - .4 * b.size) > .001 + 1e-9
-                    or any(owned.get(ch.id) != left for ch in line.chars[offset - 4:offset - 1])
-                    or owned.get(line.chars[offset + 1].id) != box):
-                continue
-
+        elif a.text == "." and _field_reference(line.chars, offset, owned, in_cell):
             code, mark, delta = b, a, 0
         elif b.id in owned and a.id not in owned and a.text in "([":
             code, mark, delta = b, a, owned[b.id][0] - a.bbox[2]
@@ -8012,26 +8079,41 @@ def _code_row(
     return replace(row, caption=role == "caption"), frames
 
 
+def _field_row(
+    words: tuple[Char, ...], left: tuple[Char, ...], right: tuple[Char, ...], size: float,
+) -> bool:
+    """일반 문구와 인접 필드가 같은 행에서 순서대로 인쇄됐는지 확인한다."""
+
+    chars = left + words + right
+    eps = 1e-9
+
+    if not words or not right or size not in (7.5, 9) or not _source_sequence(chars):
+        return False
+
+    font = right[0].font
+    regular = {"Menlo-Regular": "Helvetica", "DejaVuSansMono": "SegoeUI"}.get(font)
+    top = words[0].bbox[1]
+    low, high = (.70, .95) if size == 7.5 else (.84, 1.14)
+
+    if (not regular or any(c.font != regular or c.rotation != 0 or len(c.text) != 1
+                           or abs(c.size - size) > .01 + eps or abs(c.bbox[1] - top) > .001 + eps for c in words)
+            or any(a.bbox[2] > b.bbox[0] + .001 + eps or b.bbox[0] - a.bbox[2] > 6 + eps
+                   for a, b in zip(chars, chars[1:]))):
+        return False
+
+    return all(c.font == font and c.rotation == 0 and abs(c.size - .85 * size) <= .01 + eps
+               and low - eps <= c.bbox[1] - top <= high + eps for c in left + right)
+
+
 def _field_words(
     words: tuple[Char, ...], left: tuple[Char, ...], right: tuple[Char, ...],
 ) -> bool:
     """필드 배경 사이에 인쇄된 접속사·조건·점 표기가 원문 순서와 일치하는지 확인한다."""
 
-    if (not words or not right or not _source_sequence(left + words + right)
-            or any(c.rotation or len(c.text) != 1 or abs(c.size - 7.5) > .01 + 1e-9
-                   or abs(c.bbox[1] - words[0].bbox[1]) > .001 + 1e-9 for c in words)
-            or any(a.bbox[2] > b.bbox[0] + .001 + 1e-9 or b.bbox[0] - a.bbox[2] > 6 + 1e-9
-                   for a, b in zip(left + words + right, (left + words + right)[1:]))):
+    if not _field_row(words, left, right, 7.5):
         return False
 
     first, phrase, second = ("".join(c.text for c in run) for run in (left, words, right))
-    font = right[0].font
-    regular = {"Menlo-Regular": "Helvetica", "DejaVuSansMono": "SegoeUI"}.get(font)
-
-    if (not regular or any(c.font != regular for c in words)
-            or any(c.font != font or c.rotation or abs(c.size - 6.375) > .01 + 1e-9
-                   or not .70 - 1e-9 <= c.bbox[1] - words[0].bbox[1] <= .95 + 1e-9 for c in left + right)):
-        return False
 
     if phrase == "or":
         return (first, second) in (("PSK_FINISH", "KEY_UPDATE"), ("KEY_UPDATE", "HEARTBEAT"))
