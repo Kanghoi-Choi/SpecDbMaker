@@ -8044,6 +8044,154 @@ def _monospace_cells(box: Box, cells: tuple[Box | None, ...], chars: tuple[Char,
     return True
 
 
+def _compact_code(frame: Box, edges: tuple[Edge, ...], group: tuple[Char, ...]) -> bool:
+    """고정폭 이름·ID·비트 범위와 이를 감싼 둥근 배경의 실제 여백을 대조한다."""
+
+    text = "".join(c.text for c in group)
+
+    if (not re.fullmatch(r"0x[0-9A-F]{1,4}|[A-Z][A-Za-z0-9_]{2,63}|\[[0-9]{1,2}:[0-9]{1,2}\]", text)
+            or not _source_sequence(group) or len(text) != len(group)):
+        return False
+
+    first = group[0]
+    size = first.size
+    eps = 1e-9
+    tol = .001 + eps
+
+    if abs(size - 6.375) > tol:
+        return False
+
+    if first.font == "Menlo-Regular":
+        return _monospace_frame(frame, edges, group)
+
+    if first.font != "Consolas" or not _rounded_frame(frame, edges):
+        return False
+
+    x, y, z, w = frame
+    start = first.bbox[0]
+
+    if (abs(start - x - .4 * size) > tol or not .4 * size - tol <= z - group[-1].bbox[2] <= .42 * size + tol
+            or abs(first.bbox[1] - y - .2 * size) > .003 + eps or abs(w - first.bbox[3] - .2 * size) > .003 + eps):
+        return False
+
+    for i, char in enumerate(group):
+        a, b, c, d = char.bbox
+
+        if (len(char.text) != 1 or char.font != first.font or char.rotation != 0 or abs(char.size - size) > tol
+                or abs(b - first.bbox[1]) > tol or abs(d - first.bbox[3]) > tol
+                or abs(a - start - i * .549 * size) > tol or abs(c - a - .549 * size) > tol):
+            return False
+
+    return True
+
+
+def _code_partition(
+    printed: Box, parts: tuple[Box, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> bool:
+    """세 조각 중 가운데만 글자와 배경이 있고 위아래는 비어 있는지 확인한다."""
+
+    if len(parts) != 3:
+        return False
+
+    x, y, z, w = printed
+    a, b, c, d = parts[1]
+    eps = 1e-9
+
+    if (not y + 3 - eps <= b < d <= w - 3 + eps
+            or parts != ((a, y, c, b), (a, b, c, d), (a, d, c, w))):
+        return False
+
+    inside = tuple(e for e in edges if e.bbox[0] <= z - 1 + eps and e.bbox[2] >= x + 1 - eps
+                   and e.bbox[1] <= w - 1 + eps and e.bbox[3] >= y + 1 - eps)
+
+    if len(inside) != 8:
+        return False
+
+    left = min(e.bbox[0] for e in inside)
+    right = max(e.bbox[2] for e in inside)
+
+    if min(left - x, z - right) < 1 - eps or max(abs(left - a), abs(right - c)) > 1 + eps:
+        return False
+
+    group = tuple(sorted((ch for ch in chars
+                          if ch.bbox[0] <= max(c, z) + eps and ch.bbox[2] >= min(a, x) - eps
+                          and ch.bbox[1] <= w + eps and ch.bbox[3] >= y - eps),
+                         key=lambda ch: (ch.bbox[0], ch.id)))
+
+    if any(ch.bbox[0] <= max(x, a) or ch.bbox[2] >= min(z, c) or ch.bbox[1] <= b or ch.bbox[3] >= d for ch in group):
+        return False
+
+    return _compact_code((left, b, right, d), inside, group)
+
+
+def _partition_rows(
+    cells: tuple[Box, ...], xs: tuple[float, ...], ys: tuple[float, ...], printed: tuple[float, ...],
+    edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> tuple[Box, ...]:
+    """실제 가로선 사이에서 한 열만 세 갈래로 분리된 행을 원문 코드와 대조한다."""
+
+    merged = []
+    columns = set()
+    count = 0
+
+    for i, (a, c) in enumerate(zip(xs, xs[1:])):
+        for j, (b, d) in enumerate(zip(ys, ys[1:])):
+            parts = tuple(sorted(cell for cell in cells
+                                 if cell[0] == a and cell[2] == c and b <= cell[1] < cell[3] <= d))
+            count += len(parts)
+            box = (a, b, c, d)
+
+            if parts != (box,):
+                bounds = (printed[i], b, printed[i + 1], d)
+
+                if not j or len(parts) != 3 or not _code_partition(bounds, parts, edges, chars):
+                    return ()
+
+                columns.add(i)
+
+            merged.append(box)
+
+    if len(columns) != 1 or count != len(cells):
+        return ()
+
+    return tuple(merged)
+
+
+def _code_row_grid(
+    box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> tuple[Box | None, ...]:
+    """코드의 위아래 배경을 별도 칸으로 읽은 표를 이중 테두리 전체와 대조한다."""
+
+    if not 17 <= len(cells) <= 64 or None in cells:
+        return cells
+
+    xs = tuple(sorted({c[i] for c in cells for i in (0, 2)}))
+
+    if len(xs) not in (4, 5) or box[0] != xs[0] or box[2] != xs[-1]:
+        return cells
+
+    groups = [tuple(sorted(c for c in cells if c[0] == x)) for x in xs[:-1]]
+    base = min(groups, key=len)
+
+    if (not 5 <= len(base) <= 12 or len(cells) <= len(base) * (len(xs) - 1)
+            or base[0][1] != box[1] or base[-1][3] != box[3]):
+        return cells
+
+    ys = tuple(c[1] for c in base) + (box[3],)
+    vertical = tuple(sorted(e.bbox[0] for e in edges if e.orientation == "v"
+                            and abs(e.bbox[1] - box[1]) <= 1 and abs(e.bbox[3] - box[3]) <= 1
+                            and box[0] - 3 <= e.bbox[0] <= box[2] + 3))
+    printed = tuple((a + b) / 2 for a, b in zip(vertical[::2], vertical[1::2]))
+
+    if (len(vertical) != len(xs) * 2 or any(not .5 <= b - a <= 1 for a, b in zip(vertical[::2], vertical[1::2]))
+            or any(abs(a - b) > 2.5 + 1e-9 for a, b in zip(printed, xs))
+            or any(b - a < 12 - 1e-9 for seq in (xs, ys, printed) for a, b in zip(seq, seq[1:]))
+            or not _paired_borders(printed, ys, vertical, edges)):
+        return cells
+
+    return _partition_rows(cells, xs, ys, printed, edges, chars) or cells
+
+
 def _code_boxes(box: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> dict[Box, tuple[Edge, ...]]:
     """지정 영역에서 위쪽 모서리와 두 변이 만나는 글자 배경을 여덟 획으로 다시 확인한다."""
     x, y, z, w = box
@@ -11050,6 +11198,15 @@ def compose_document(
                        for area in [other["bbox"] for other in regions if other is not region]
                        + [image.bbox for image in page.image_boxes]):
                     continue
+
+                if (rules.detect_margin_numbers and region["kind"] == "table" and not region.get("samples")
+                        and 17 <= len(region["cells"]) <= 64 and len(region["candidates"]) == 1
+                        and region["candidates"][0].get("bbox") == box and region["candidates"][0].get("cells") == region["cells"]
+                        and not any(max(box[0], t[0]) <= min(box[2], t[2]) and max(box[1], t[1]) <= min(box[3], t[3])
+                                    for t in [other["bbox"] for other in regions if other is not region]
+                                    + [image.bbox for image in page.image_boxes] + [cap["bbox"] for cap in captions]
+                                    + [s.anchor.bbox for s in section_records if s.anchor.page == page.number])):
+                    region["cells"] = _code_row_grid(box, region["cells"], page.edges, tuple(page_chars.values()))
 
                 region["cells"] = _ruled_columns(box, region["cells"], page.edges, tuple(page_chars.values()))
 

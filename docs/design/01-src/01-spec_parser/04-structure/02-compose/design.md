@@ -339,6 +339,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 269 `spec_parser.structure.compose._printed_table_label` | 함수 | 표제 문단이 굵게 인쇄한 원문 한 줄과 글자 단위로 대응하는지 확인한다. | [269-_printed_table_label/design.md](269-_printed_table_label/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 270 `spec_parser.structure.compose._numbered_error_position` | 함수 | 오류 표제의 앞 번호와 양쪽 표의 가로 위치 및 쪽 전환 간격을 대조한다. | [270-_numbered_error_position/design.md](270-_numbered_error_position/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 271 `spec_parser.structure.compose._numbered_error_table` | 함수 | 미연결 오류 표제의 원문과 앞뒤 표의 위치·필드·번호 및 안내문을 함께 확인한다. | [271-_numbered_error_table/design.md](271-_numbered_error_table/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 272 `spec_parser.structure.compose._compact_code` | 함수 | 코드 이름과 ID 및 비트 범위를 고정폭 글자와 둥근 배경에서 대조한다. | [272-_compact_code/design.md](272-_compact_code/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 273 `spec_parser.structure.compose._code_partition` | 함수 | 한 칸이 세 부분으로 잘못 나뉘었는지 가운데 코드 배경으로 대조한다. | [273-_code_partition/design.md](273-_code_partition/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 274 `spec_parser.structure.compose._partition_rows` | 함수 | 인쇄한 행마다 한 열의 세 부분만 원래 너비의 한 칸으로 모은다. | [274-_partition_rows/design.md](274-_partition_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 275 `spec_parser.structure.compose._code_row_grid` | 함수 | 둥근 코드 배경 때문에 행이 더 생긴 표의 전체 격자와 실제 테두리를 대조한다. | [275-_code_row_grid/design.md](275-_code_row_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
