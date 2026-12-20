@@ -5370,9 +5370,12 @@ def _script_positions(chars: tuple[Char, ...]) -> dict[int, tuple[int, int]]:
         raised = (base.text == "2" and re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", base.font)
                   and abs(base.size - 6.375) <= .001 + eps and abs(script.size - 5.291) <= .001 + eps
                   and -.324 - eps <= shift <= -.322 + eps)
+        printed = (base.font == "Helvetica" and script.text.isdigit()
+                   and abs(base.size - 7.5) <= .001 + eps and abs(script.size - 6.225) <= .001 + eps
+                   and abs(gap - .068) <= .001 + eps and -.255 - eps <= shift <= -.253 + eps)
 
         if (not .75 - eps <= size <= .9 + eps or not -.01 - eps <= gap <= .8 * base.size + eps or not (
-            (raised or -.6 - eps <= shift <= -.35 + eps) if base.text == "2" else .15 - eps <= shift <= .35 + eps
+            (raised or printed or -.6 - eps <= shift <= -.35 + eps) if base.text == "2" else .15 - eps <= shift <= .35 + eps
         )):
             continue
 
@@ -5381,7 +5384,7 @@ def _script_positions(chars: tuple[Char, ...]) -> dict[int, tuple[int, int]]:
             continue
 
         if script.text.isdigit() and base.text == "2":
-            value = re.match(r"=([1-9][0-9]{0,9})(?=$|[ ,;)]|\.(?![0-9]))", text[j:])
+            value = re.match(r"= ?([1-9][0-9]{0,9})(?=$|[ ,;)]|\.(?![0-9]))", text[j:])
 
             if not value or int(text[k:j]) > 31 or 2 ** int(text[k:j]) != int(value[1]):
                 continue
@@ -5797,6 +5800,26 @@ def _raised_note(cell: Cell, lines: tuple[Line, ...], forms: set[str], headers: 
         return cell
 
     return replace(cell, text=run.text, fragments=run.fragments, maps=run.maps)
+
+
+def _printed_time(chars: tuple[Char, ...]) -> bool:
+    """배경 없는 셀에서는 시간식 자체의 밑·위첨자와 인쇄한 계산 결과가 모두 맞아야 한다."""
+
+    if not any(c.font == "Helvetica" and c.text == "2" and abs(c.size - 7.5) <= .001 + 1e-9 for c in chars):
+        return False
+
+    ordered = tuple(sorted(chars, key=lambda c: (len(c.id), c.id)))
+    text = "".join(c.text for c in ordered)
+
+    for start, (split, end) in _script_positions(ordered).items():
+        base, digit = ordered[start], ordered[split]
+
+        if (base.font == "Helvetica" and base.text == "2" and abs(base.size - 7.5) <= .001 + 1e-9
+                and digit.text.isdigit() and abs(digit.size - 6.225) <= .001 + 1e-9
+                and re.match(r"= ?[1-9][0-9]{0,9} µs\b", text[end:])):
+            return True
+
+    return False
 
 
 def _script_cell(page: int, chars: tuple[Char, ...]) -> TextRun | None:
@@ -8267,9 +8290,9 @@ def _packet_grid(box: Box, cells: tuple[Box | None, ...], tick: Box) -> Box | No
 
 
 def _power_frames(frames: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
-    """높은 고정폭 배경이 맞붙은 밑 2와 지수 및 선택적인 계산 결과를 대조한다."""
+    """높은 고정폭 배경이 맞붙은 밑 2와 지수·계산 결과 또는 WT와 아래첨자 Max를 대조한다."""
 
-    if (len(frames) not in (2, 3) or len(edges) != len(frames) * 8 or not chars or chars[0].text != "2"
+    if (len(frames) not in (2, 3) or len(edges) != len(frames) * 8 or not chars or chars[0].text not in ("2", "W")
             or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", chars[0].font)):
         return False
 
@@ -8278,13 +8301,13 @@ def _power_frames(frames: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple
     if len(positions) != 1 or 0 not in positions:
         return False
 
-    _, stop = positions[0]
-    groups = [chars[:1], chars[1:stop]]
+    split, stop = positions[0]
+    groups = [chars[:split], chars[split:stop]]
 
     if stop < len(chars):
         result = "".join(c.text for c in chars[stop:])
 
-        if not chars[1].text.isdigit() or not re.fullmatch(r"=[1-9][0-9]* µs", result):
+        if chars[0].text != "2" or not chars[split].text.isdigit() or not re.fullmatch(r"=[1-9][0-9]* µs", result):
             return False
 
         groups.append(chars[stop:])
@@ -9394,7 +9417,7 @@ def compose_document(
         inline_rows = [ids.copy() for _, ids in body_candidates]
         call_rows = []
         power_origins = [(ch.bbox[0] - .4 * ch.size, ch.bbox[1] - .36325 * ch.size)
-                         for ch in page_chars.values() if ch.text == "2" and abs(ch.size - 6.375) <= .001 + 1e-9
+                         for ch in page_chars.values() if ch.text in ("2", "W") and abs(ch.size - 6.375) <= .001 + 1e-9
                          and re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", ch.font)]
 
         for edge_index, edge in enumerate(page.edges):
@@ -9471,7 +9494,8 @@ def compose_document(
                                     and max(r["bbox"][1], box[1]) < min(r["bbox"][3], box[3])]
 
                         if len(overlaps) == 1 and not overlaps[0]["unknown"] and not overlaps[0]["uncertain"] and (
-                            _power_candidate(frames, overlaps[0]["bbox"], overlaps[0]["cells"], code) if tall else
+                            code[0].text == "2" and _power_candidate(frames, overlaps[0]["bbox"], overlaps[0]["cells"], code)
+                            if tall else
                             _frame_candidate(frames, overlaps[0]["bbox"], overlaps[0]["cells"], code)
                         ):
                             candidate = overlaps.pop()
@@ -9483,7 +9507,7 @@ def compose_document(
                             parent["scripted"] = True
 
                             if tall:
-                                parent["power"] = True
+                                parent["power" if code[0].text == "2" else "wt_subscript"] = True
 
                             continue
 
@@ -9664,7 +9688,7 @@ def compose_document(
             for owner in tuple(regions):
                 if (owner not in regions or owner["unknown"] or owner["uncertain"] or not owner["cells"]
                         or len(owner["candidates"]) != 1 or owner["candidates"][0].get("bbox") != owner["bbox"]
-                        or owner.get("scripted") and not owner.get("power")):
+                        or owner.get("scripted") and not owner.get("power") and not owner.get("wt_subscript")):
                     continue
 
                 x, y, z, w = owner["bbox"]
@@ -11226,7 +11250,11 @@ def compose_document(
                         if simple and not any("bold" in char.font.lower() for char in chars):
                             cell_lines = _region_identifier_lines(cell_lines)
 
-                        formatted = _script_cell(page.number, chars) if simple and mark is None and region.get("scripted") else None
+                        # 앞쪽의 밑과 지수는 아래첨자 배경이 다음 쪽으로 넘어가도 독립적으로 대조한다.
+                        formatted = None
+
+                        if simple and mark is None and (region.get("scripted") or _printed_time(chars)):
+                            formatted = _script_cell(page.number, chars)
 
                         # 세로로 합친 칸도 같은 열 안에서 확인한 코드 배경은 대조할 수 있다.
                         if (cell_backgrounds and not table_failed and not region["uncertain"]
