@@ -432,6 +432,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 362 `spec_parser.structure.compose._nsid_images` | 함수 | NSID 도해에 속한 배경 일곱 곳의 식별자와 인쇄 영역을 대조한다. | [362-_nsid_images/design.md](362-_nsid_images/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 363 `spec_parser.structure.compose._nsid_strokes` | 함수 | NSID 적용 범위 예시의 외곽·예약 타원 다섯 개와 명령 및 진행 범위 화살표를 확인한다. | [363-_nsid_strokes/design.md](363-_nsid_strokes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 364 `spec_parser.structure.compose._nsid_scope` | 함수 | 표 후보로 겹친 두 NSID 적용 범위 예시의 표제·이미지·문자·도해를 확인한다. | [364-_nsid_scope/design.md](364-_nsid_scope/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 365 `spec_parser.structure.compose._capability_rows` | 함수 | 무번호 기능 조회 요청·응답의 필드 순서와 코드 및 크기 설명을 확인한다. | [365-_capability_rows/design.md](365-_capability_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 366 `spec_parser.structure.compose._separate_capabilities` | 함수 | 이전 쪽에서 이어진 기능 조회 요청과 바로 다음 쪽의 무번호 응답이 서로 다른 표인지 판정한다. | [366-_separate_capabilities/design.md](366-_separate_capabilities/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

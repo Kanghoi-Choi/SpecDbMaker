@@ -11831,6 +11831,62 @@ def _byte_stride(before: tuple[str, ...], after: tuple[str, ...]) -> bool:
             and target == start + " + " + size)
 
 
+def _capability_rows(rows: tuple[tuple[str, ...], ...], request: bool) -> bool:
+    """무번호 기능 조회 표의 실제 필드와 요청·응답별 코드 및 버퍼 크기 설명을 확인한다."""
+    size = ("16", "MaxSPDMmsgSize", "4")
+    fields = (("0", "SPDMVersion", "1"), ("1", "RequestResponseCode", "1"), ("2", "Param1", "1"),
+              ("3", "Param2", "1"), ("4", "Reserved", "1"), ("5", "CTExponent", "1"), ("6", "Reserved", "2"),
+              ("8", "Flags", "4"), ("12", "DataTransferSize", "4"))
+
+    if (len(rows) not in (10, 11) or request and len(rows) != 11 or any(len(row) != 4 for row in rows)
+            or rows[0] != ("Byte offset", "Field", "Size (bytes)", "Description")
+            or tuple(row[:3] for row in rows[1:10]) != fields or any(not row[3].strip() for row in rows)
+            or rows[1][3] != "Shall be the SPDMVersion as described in SPDM version."
+            or any(rows[i][3] != "Reserved." for i in (3, 4, 5, 7))):
+        return False
+
+    role = "Requester" if request else "Responder"
+    code = "0xE1 = GET_CAPABILITIES" if request else "0x61 = CAPABILITIES"
+    reference = ". See Table 4 — SPDM request codes." if request else ". See Table 5 — SPDM response codes."
+    flags = "11" if request else "12"
+
+    return (rows[2][3] in (code + reference, code + " " + reference)
+            and rows[8][3] == f"See Table {flags} — Flag fields definitions for the {role}."
+            and rows[9][3].startswith(f"This field shall indicate the maximum buffer size, in bytes, of the {role} ")
+            and (len(rows) == 10 or rows[10][:3] == size and rows[10][3].startswith(
+                f"If the {role} supports the Large SPDM message transfer mechanism ")))
+
+
+def _separate_capabilities(left: Element, right: Element, page: int) -> bool:
+    """직전 쪽에 걸친 요청의 마지막 필드와 다음 쪽에서 다시 시작하는 응답을 구별한다."""
+
+    if (not left.merge or len(left.merge.source_ids) != 2 or len(set(left.merge.source_ids)) != 2
+            or left.merge.evidence != ("page_continuation",)
+            or right.merge or not left.caption or not right.caption or left.caption.marker or right.caption.marker
+            or left.uncertain or right.uncertain or left.related_ids or right.related_ids
+            or left.ownership != "section" or right.ownership != "section" or not left.section_id
+            or left.section_id != right.section_id or left.role != "target" or right.role != "target"
+            or left.content.rows != 11 or right.content.rows != 10):
+        return False
+
+    for element, request, start in ((left, True, page - 1), (right, False, page + 1)):
+        rows = _error_rows(element.content)
+        titles = [f for f in element.fragments if f.role == "caption" and f.char_ids]
+
+        if (not _capability_rows(rows, request) or not titles
+                or any(f.page != start or f.rotation != 0 for f in titles)):
+            return False
+
+        for cell in element.content.cells:
+            expected = page if request and cell.row > 1 else start
+            native = [f for f in cell.fragments if f.char_ids]
+
+            if not native or any(f.page != expected or f.rotation != 0 for f in native):
+                return False
+
+    return True
+
+
 def _message_series(
     title: str | None, first: tuple[tuple[str, ...], ...], last: tuple[tuple[str, ...], ...],
 ) -> bool:
@@ -11853,6 +11909,9 @@ def _message_series(
         return (len(fields) == 4 and fields[:3] == (
             ("0", "AlgType", "1"), ("1", "AlgCount", "1"), ("2", "AlgSupported", "2"),
         ) and fields[3] in (("4", "AlgExternal", "4* ExtAlgCount5"), ("4", "AlgExternal", "4* ExtAlgCount5'")))
+
+    if title == "Successful CAPABILITIES response message format":
+        return len(first) == 10 and len(last) == 2 and _capability_rows(first + last[1:], False)
 
     return (bool(re.fullmatch(
         r"Table [1-9][0-9]{0,3} — (?:Successful )?[A-Z][A-Z_0-9]* (?:request|response) message format", title,
@@ -18461,21 +18520,24 @@ def compose_document(
                 # 두 표의 크기와 머리가 같아도 서로 다른 요청·응답 코드로 다시 시작하면 분리한다.
                 if (spec.kind == "spdm" and rules.allow_unnumbered_caption and merge_allowed and header_count == 1
                         and normalized_captions == ["GET_CAPABILITIES request message format",
-                                                    "Successful CAPABILITIES response message format"]
-                        and not any(e.uncertain or e.merge or e.content.header_rows != (0,)
-                                    or e.content.rows != 11 or e.content.columns != 4 for e in (left, right))):
-                    expected = ("0xE1 = GET_CAPABILITIES. See Table 4 — SPDM request codes.",
-                                "0x61 = CAPABILITIES. See Table 5 — SPDM response codes.")
-                    capability_fields = ("Byte offset", "Field", "Size (bytes)", "Description",
-                              "0", "SPDMVersion", "1", "Shall be the SPDMVersion as described in SPDM version.",
-                              "1", "RequestResponseCode", "1")
-
-                    if all(tuple((c.row, c.column, c.text) for c in sorted(t.cells, key=lambda c: (c.row, c.column))
-                                 if c.row <= 2 and c.rowspan == c.colspan == 1 and c.value_state == "present"
-                                 and not c.nested_table_ids) == tuple((i // 4, i % 4, word)
-                                                                      for i, word in enumerate((*capability_fields, code)))
-                           for t, code in zip((left_table, right_table), expected)):
+                                                    "Successful CAPABILITIES response message format"]):
+                    if _separate_capabilities(left, right, page_number):
                         continue
+
+                    if not any(e.uncertain or e.merge or e.content.header_rows != (0,)
+                               or e.content.rows != 11 or e.content.columns != 4 for e in (left, right)):
+                        expected = ("0xE1 = GET_CAPABILITIES. See Table 4 — SPDM request codes.",
+                                    "0x61 = CAPABILITIES. See Table 5 — SPDM response codes.")
+                        capability_fields = ("Byte offset", "Field", "Size (bytes)", "Description",
+                                  "0", "SPDMVersion", "1", "Shall be the SPDMVersion as described in SPDM version.",
+                                  "1", "RequestResponseCode", "1")
+
+                        if all(tuple((c.row, c.column, c.text) for c in sorted(t.cells, key=lambda c: (c.row, c.column))
+                                     if c.row <= 2 and c.rowspan == c.colspan == 1 and c.value_state == "present"
+                                     and not c.nested_table_ids) == tuple((i // 4, i % 4, word)
+                                                                          for i, word in enumerate((*capability_fields, code)))
+                               for t, code in zip((left_table, right_table), expected)):
+                            continue
 
                 # 다음 표의 제목을 옮긴 뒤에도 앞 표 아래에 따로 인쇄된 시작 위치를 구별한다.
                 if (right.id in turn_bound and not left.uncertain and not right.uncertain
