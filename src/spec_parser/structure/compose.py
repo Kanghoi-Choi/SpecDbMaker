@@ -11467,7 +11467,7 @@ def _assignment_lines(first: str, last: str) -> bool:
 
 
 def _wrapped_series(first: Box, last: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> bool:
-    """두세 줄로 인쇄된 인덱스 표기와 대입식을 원문 순서와 양끝 배경으로 확인한다."""
+    """두세 줄로 인쇄된 인덱스와 대입식 및 메시지 코드를 원문 순서와 양끝 배경으로 확인한다."""
 
     if abs(first[0] - last[0]) > .001 + 1e-9 or first[3] >= last[1]:
         return False
@@ -11486,6 +11486,13 @@ def _wrapped_series(first: Box, last: Box, edges: tuple[Edge, ...], chars: tuple
     if .15 * size + 1e-9 < last[1] - first[3] < .25 * size - 1e-9:
         if not _source_sequence(head + tail):
             return False
+
+        if lead.startswith("0x"):
+            names = {"0x67 =": "PSK_FINISH_RSP", "0x68 =": "HEARTBEAT_ACK", "0x69 =": "KEY_UPDATE_ACK",
+                     "0x6B =": "ENCAPSULATED_RESPONSE_ACK", "0xEA =": "GET_ENCAPSULATED_REQUEST"}
+
+            return (head[0].font == "DejaVuSansMono" and abs(size - 6.375) <= .001 + 1e-9
+                    and abs(tail[0].size - 6.375) <= .001 + 1e-9 and names.get(lead) == end)
 
         if not name:
             return _assignment_lines(lead, end)

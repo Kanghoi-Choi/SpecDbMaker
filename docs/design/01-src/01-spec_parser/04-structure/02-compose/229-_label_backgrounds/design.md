@@ -22,7 +22,7 @@
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 `Char` PDF에서 직접 추출한 문자
 - [../198-_folded_frame/design.md](../198-_folded_frame/design.md)의 각 줄의 실제 여섯 획과 좌표 확인
 - [../228-_wrapped_label/design.md](../228-_wrapped_label/design.md)의 두 줄 원문·여백·필드 이름 확인
-- [../231-_wrapped_series/design.md](../231-_wrapped_series/design.md)의 셀에서 인덱스 또는 대입식으로 이어지는 두세 줄의 인쇄 문구를 확인한다.
+- [../231-_wrapped_series/design.md](../231-_wrapped_series/design.md)의 셀에서 인덱스·대입식 또는 메시지 코드로 이어지는 두세 줄의 인쇄 문구를 확인한다.
 
 ## 사용 조건과 보장
 
@@ -89,7 +89,7 @@ def _label_backgrounds(
 | [../198-_folded_frame/design.md](../198-_folded_frame/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../228-_wrapped_label/design.md](../228-_wrapped_label/design.md) | 두 줄 원문·여백·필드 이름 확인 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../228-_wrapped_label/design.md](../228-_wrapped_label/design.md) | 한 셀에서 줄바꿈된 이름의 연결과 거부 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
-| [../231-_wrapped_series/design.md](../231-_wrapped_series/design.md) | 셀에서 인덱스 또는 대입식으로 이어지는 두세 줄의 인쇄 문구를 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../231-_wrapped_series/design.md](../231-_wrapped_series/design.md) | 셀에서 인덱스·대입식 또는 메시지 코드로 이어지는 두세 줄의 인쇄 문구를 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../231-_wrapped_series/design.md](../231-_wrapped_series/design.md) | 두세 줄의 원문과 사각 배경 근거 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
