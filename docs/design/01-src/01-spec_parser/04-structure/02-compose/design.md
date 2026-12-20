@@ -311,6 +311,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 241 `spec_parser.structure.compose._notation_fold` | 함수 | 세 줄에 나뉜 중괄호와 Payload의 실제 배경 세 개와 아래첨자 위치를 대조한다. | [241-_notation_fold/design.md](241-_notation_fold/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 242 `spec_parser.structure.compose._notation_grid` | 함수 | 기호 정의의 두 열과 마지막 두 행에서 세 아래첨자와 원래 격자를 함께 확인한다. | [242-_notation_grid/design.md](242-_notation_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 243 `spec_parser.structure.compose._binary_plurals` | 함수 | 기호 정의에서 고정폭 숫자의 배경 여백 때문에 복수형이 분리된 두 곳을 함께 찾는다. | [243-_binary_plurals/design.md](243-_binary_plurals/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 244 `spec_parser.structure.compose._offset_border` | 함수 | 첫 열의 코드 배경 여백을 가로지르는 추정 경계를 실제 필드 열의 이중선까지 옮길 수 있는지 확인한다. | [244-_offset_border/design.md](244-_offset_border/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

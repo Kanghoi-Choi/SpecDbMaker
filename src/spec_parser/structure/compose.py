@@ -5374,6 +5374,43 @@ def _nested_columns(
     return restored
 
 
+def _offset_border(
+    box: Box, cells: tuple[Box, ...], centers: dict[float, float], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> bool:
+    """첫 열의 배경 여백이 옆 칸에 걸쳐 보일 때 실제 필드·행과 모든 글자의 소속을 확인한다."""
+    xs = sorted(centers)
+    rows = _plain_rows(box, cells)
+
+    if (len(xs) != 5 or len(rows) != 2 or len(rows[0]) != 4
+            or not 5 < centers[xs[1]] - xs[1] <= 6
+            or any(abs(centers[x] - x) > 1 for x in xs[2:-1]) or not _monospace_cells(box, cells, chars)):
+        return False
+
+    groups = [tuple(sorted((ch for ch in chars for a, b, r, d in (ch.bbox,)
+                            if x <= (a + r) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda c: (len(c.id), c.id)))
+              for row in rows for x, y, z, w in row]
+    words = ["".join(c.text for c in group) for group in groups]
+    old, new = xs[1], centers[xs[1]]
+
+    if (words[:4] != ["Byte offset", "Field", "Size (bytes)", "Description"]
+            or not re.fullmatch(r"[0-9]{1,3} \+[A-Za-z]+(?:\+[A-Za-z]+){2}", words[4])
+            or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]+", words[5])
+            or not _source_sequence(tuple(c for group in groups for c in group))
+            or any(not group or any(len(c.text) != 1 or c.rotation != 0 for c in group) for group in groups)
+            or "bold" not in groups[1][0].font.casefold() or "bold" in groups[5][0].font.casefold()
+            or any(abs(groups[i][0].bbox[0] - new - 1.875) > .001 + 1e-9 for i in (1, 5))):
+        return False
+
+    if (any(c.bbox[2] >= old for c in groups[4])
+            or any(min(a, b) <= (c.bbox[0] + c.bbox[2]) / 2 <= max(a, b)
+                   for group in groups for c in group for a, b in centers.items())):
+        return False
+
+    areas = _code_boxes(rows[1][0], edges, chars)
+
+    return len(areas) == 3 and sum(a < old < z < new for a, _, z, _ in areas) == 1
+
+
 def _ruled_columns(
     box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
 ) -> tuple[Box | None, ...]:
@@ -5399,7 +5436,7 @@ def _ruled_columns(
         return cells
 
     centers = {x: (a + b) / 2 for x, a, b in zip(xs, vertical[::2], vertical[1::2])
-               if .5 <= b - a <= 1 and abs(x - (a + b) / 2) <= 5}
+               if .5 <= b - a <= 1 and abs(x - (a + b) / 2) <= 6}
 
     if (len(centers) != len(xs)
             or any(abs(centers[x] - x) > 3 for x in (xs[0], xs[-1]))
@@ -5428,6 +5465,9 @@ def _ruled_columns(
         return cells
 
     restored = tuple((centers[a], b, centers[c], d) for a, b, c, d in cells)
+
+    if any(abs(x - center) > 5 for x, center in centers.items()):
+        return restored if _offset_border(box, restored, centers, edges, chars) else cells
 
     if drift or _clipped_column(box, restored, centers, edges, chars):
         return restored
