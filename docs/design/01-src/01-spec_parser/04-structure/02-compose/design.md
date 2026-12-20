@@ -367,6 +367,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 297 `spec_parser.structure.compose._code_turn` | 함수 | 앞쪽 마지막 응답 코드 절에서 다음 쪽의 표까지 이어진 번호와 설명을 확인한다. | [297-_code_turn/design.md](297-_code_turn/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 298 `spec_parser.structure.compose._code_label` | 함수 | 무번호 SPDM 코드 표제와 직전에 배치된 행 번호의 원문·간격을 대조한다. | [298-_code_label/design.md](298-_code_label/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 299 `spec_parser.structure.compose._code_explanation` | 함수 | SPDM 응답 코드 설명 두 줄의 단일 강조 구간과 배경 도형을 확인한다. | [299-_code_explanation/design.md](299-_code_explanation/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 300 `spec_parser.structure.compose._spdm_label` | 함수 | SPDM 무번호 표제와 직전 여백 번호의 서체·인쇄 간격·문자 순번을 대조한다. | [300-_spdm_label/design.md](300-_spdm_label/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 301 `spec_parser.structure.compose._spdm_columns` | 함수 | SPDM 표제 직후의 원문을 인쇄된 열 순서로 대조하여 연속된 첫 행들을 반환한다. | [301-_spdm_columns/design.md](301-_spdm_columns/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 302 `spec_parser.structure.compose._format_title` | 함수 | SPDM 형식 표의 필드와 숫자 코드에서 표제의 이름과 요청·응답 방향을 확인한다. | [302-_format_title/design.md](302-_format_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 303 `spec_parser.structure.compose._format_caption` | 함수 | SPDM의 넓은 간격으로 놓인 메시지 형식 표제와 첫 세 행의 동일성을 확인한다. | [303-_format_caption/design.md](303-_format_caption/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

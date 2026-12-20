@@ -8086,15 +8086,15 @@ def _dated_heading(
     return anchor, anchor.raw_text[len(number) + 1:], rule
 
 
-def _code_label(page: LayoutPage, label: Line, box: Box) -> bool:
-    """크게 떨어진 코드 표제의 인쇄 서식과 표제 직전 여백 번호의 실제 문자 순서를 확인한다."""
+def _spdm_label(page: LayoutPage, label: Line, box: Box) -> bool:
+    """크게 떨어진 SPDM 표제의 인쇄 서식과 표제 직전 여백 번호의 실제 문자 순서를 확인한다."""
 
     name = label.text
     eps = 1e-9
     x, y, _, _ = box
     part = label.fragment
 
-    if (page.failed or name not in ("SPDM request codes", "SPDM response codes") or not label.caption or not label.bold
+    if (page.failed or not name.strip() or not label.caption or not label.bold
             or not _source_sequence(label.chars) or label.rotation != 0 or part.rotation != 0 or part.role != "content"
             or part.page != page.number or part.bbox != label.bbox or name != part.raw_text
             or tuple(c.id for c in label.chars) != part.char_ids or name != "".join(c.text for c in label.chars)
@@ -8115,6 +8115,106 @@ def _code_label(page: LayoutPage, label: Line, box: Box) -> bool:
     return (mark.page == page.number and mark.role == "content" and mark.rotation == 0 and int(start[1]) >= length
             and bool(re.fullmatch(r"[1-9][0-9]{0,3}", mark.raw_text))
             and mark.char_ids == tuple(f"p{page.number}:c{int(start[1]) - i}" for i in range(length, 0, -1)))
+
+
+def _spdm_columns(
+    page: LayoutPage, label: Line, box: Box, cells: tuple[Box, ...], count: int,
+) -> tuple[tuple[str, ...], ...]:
+    """완전한 첫 행들에서 표제 직후의 연속된 글자를 칸 순서로 대조해 인쇄 문자열을 구한다."""
+
+    if not label.chars or not 1 <= count <= 3 or not cells:
+        return ()
+
+    x, top, z, limit = box
+    words = []
+    marks = label.chars
+    bounds = ()
+
+    for i in range(count):
+        row = sorted(c for c in cells if c[1] == top)
+        current = tuple((a, c) for a, _, c, _ in row)
+
+        if (not 2 <= len(row) <= 5 or row[0][0] != x or row[-1][2] != z or i and current != bounds
+                or any(a[2] != b[0] for a, b in zip(row, row[1:]))
+                or any(a >= c or d != row[0][3] or not top < d <= limit for a, _, c, d in row)
+                or any(t < row[0][3] and b > top and t != top for _, t, _, b in cells)):
+            return ()
+
+        bounds = current
+        bottom = row[0][3]
+        chars = [c for r in page.lines for c in r.chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z
+                 and top < (c.bbox[1] + c.bbox[3]) / 2 < bottom]
+        groups = [tuple(sorted((c for c in chars if a < (c.bbox[0] + c.bbox[2]) / 2 < b),
+                               key=lambda c: (len(c.id), c.id))) for a, b in bounds]
+
+        if (not all(groups) or sum(map(len, groups)) != len(chars)
+                or any(c.rotation != 0 or not c.text for c in chars)
+                or i == 0 and any(c.font != "Helvetica-Bold" or abs(c.size - 7.5) > .01 + 1e-9 for c in chars)):
+            return ()
+
+        marks += tuple(c for group in groups for c in group)
+        words.append(tuple("".join(c.text for c in group) for group in groups))
+        top = bottom
+
+    return tuple(words) if _source_sequence(marks) else ()
+
+
+def _format_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
+    """SPDM 메시지 형식 표의 버전 행과 요청·응답 코드 행에서 제목의 메시지 이름과 방향을 확인한다."""
+
+    name = re.fullmatch(r"(Successful )?([A-Z][A-Z0-9_]+) (request|response) message format", title)
+
+    if not name or len(rows) != 3 or any(len(row) != 4 for row in rows):
+        return False
+
+    header, version, code = rows
+    request = name[3] == "request"
+    token = name[2]
+
+    if (name[1] and request or version[:3] != ("0", "SPDMVersion", "1")
+            or version[3] != ("V1.0 = 0x10" if token in ("GET_VERSION", "VERSION") else "V1.1 = 0x11")
+            or code[:3] != ("1", "RequestResponseCode", "1")):
+        return False
+
+    if header == ("Offset", "Value", "Field", "Description"):
+        if title != "END_SESSION_ACK response message format":
+            return False
+    elif (header[0] not in ("Offset", "Offsets") or header[1] != "Field" or header[3] != "Value"
+          or header[2] not in ("Size (bytes)", "Size(bytes)", "Size in bytes", "Size inbytes", "Sizeinbytes")):
+        return False
+
+    data = re.fullmatch(r"0x([0-9A-F]{2}) ?= ?(.+)", code[3])
+    suffix = "Request" if request else "Response"
+
+    return bool(data and (int(data[1], 16) >= 128) == request and data[2] in (token, token + suffix))
+
+
+def _format_caption(page: LayoutPage, label: Line, box: Box, cells: tuple[Box, ...]) -> bool:
+    """무번호 SPDM 메시지 표제와 해당 표의 첫 세 행이 같은 메시지를 가리키는지 확인한다."""
+
+    x, y, z, _ = box
+    eps = 1e-9
+
+    if (not label.text.endswith(" message format") or not _spdm_label(page, label, box)
+            or (page.width, page.height) != (612, 792) or page.printed_label != str(page.number)
+            or abs(y - label.bbox[3] - 14.634) > .01 + eps
+            or sum(t.bbox == box for t in page.table_candidates) != 1
+            or any(a <= z and label.bbox[0] <= c and b < y - .5 and d >= label.bbox[1]
+                   for obj in (*page.edges, *page.image_boxes, *page.table_candidates) for a, b, c, d in (obj.bbox,))):
+        return False
+
+    heads = [c for c in cells if c[1] == y]
+
+    if len(heads) != 4 or not any(abs(heads[0][3] - y - h) <= .01 + eps for h in (21, 32.25, 43.5)):
+        return False
+
+    return _format_title(label.text, _spdm_columns(page, label, box, cells, 3))
+
+
+def _code_label(page: LayoutPage, label: Line, box: Box) -> bool:
+    """두 코드 표명에 해당하는 넓은 간격의 무번호 제목을 확인한다."""
+
+    return label.text in ("SPDM request codes", "SPDM response codes") and _spdm_label(page, label, box)
 
 
 def _code_explanation(page: LayoutPage, first: Line, last: Line, token: str) -> bool:
@@ -13564,7 +13664,10 @@ def compose_document(
                     ):
                         prior = pages_by_number.get(page.number - 1)
 
-                    if _code_caption(page, sections, caption["lines"][0], b, prior):
+                    label = caption["lines"][0]
+
+                    if (_code_caption(page, sections, label, b, prior)
+                            or _format_caption(page, label, b, tuple(c["bbox"] for c in region["grid"]))):
                         distance_limit = 1.65
 
                 allowed_gap = distance_limit * max(line.size for line in caption["lines"])

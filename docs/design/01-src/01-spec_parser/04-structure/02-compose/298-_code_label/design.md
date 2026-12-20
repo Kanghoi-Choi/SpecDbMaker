@@ -22,7 +22,7 @@
 - [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md)의 `Fragment` 출력과 연결하는 원문 조각
 - [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md)의 `Box` 가시 페이지 위치의 네 좌표
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 `Char` PDF에서 직접 추출한 문자
-- [../14-_source_sequence/design.md](../14-_source_sequence/design.md)의 한 페이지 안에서 실제 원문 문자 번호의 연속성을 검사한다.
+- [../300-_spdm_label/design.md](../300-_spdm_label/design.md)의 일반 SPDM 표제 서식과 여백 번호 확인
 
 ## 사용 조건과 보장
 
@@ -76,12 +76,12 @@ def _code_label(page: LayoutPage, label: Line, box: Box) -> bool:
 | [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md) | `Fragment` 출력과 연결하는 원문 조각 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md) | `Box` 가시 페이지 위치의 네 좌표 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md) | `Char` PDF에서 직접 추출한 문자 | 계약 확정·선언 준비 | 구현 착수 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 한 페이지 안에서 실제 원문 문자 번호의 연속성을 검사한다. | 계약 확정·선언 준비 | 구현 착수 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../300-_spdm_label/design.md](../300-_spdm_label/design.md) | SPDM 무번호 표제와 직전 여백 번호의 서체·인쇄 간격·문자 순번을 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../300-_spdm_label/design.md](../300-_spdm_label/design.md) | 공통 서체·간격·여백 번호·문자 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
-1. 정상 쪽에서 수평 content 원문과 줄 외곽·순번·텍스트가 같은 굵은 캡션이다. 정확히 SPDM request codes 또는 SPDM response codes이며 실제 연속 문자가 수평의 Helvetica-Bold 9pt다.
+1. 두 코드 표명에 한해 [../300-_spdm_label/design.md](../300-_spdm_label/design.md)에 쪽·표제·표 외곽을 넘겨 다음을 확인한다. 정상 쪽에서 수평 content 원문과 줄 외곽·순번·텍스트가 같은 굵은 캡션이다. 정확히 SPDM request codes 또는 SPDM response codes이며 실제 연속 문자가 수평의 Helvetica-Bold 9pt다.
 2. 줄 크기 9pt, 왼쪽 72.75pt와의 허용차는 각 0.01pt다. 표 왼쪽과 차이가 2.1pt 이내이고 표 윗변이 표제 아래 글자 크기 1.5배 초과 1.65배 이내에 있다. 상한은 1e-9pt 반올림 오차를 허용한다.
 3. 표 왼쪽 바깥에서 윗변이 표제와 0.3pt와 반올림 오차 이내인 행 번호가 하나다. 같은 쪽 수평 content 양의 십진수 1~4자리로 첫 자리 0이 없고, 표제의 첫 문자 번호는 최대 19자리다. 번호의 모든 원문 ID는 음수 없이 표제 바로 앞까지 차례로 이어진다.
 
