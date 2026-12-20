@@ -393,6 +393,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 323 `spec_parser.structure.compose._marks_before_title` | 함수 | 인쇄된 그림 표제 바로 앞줄의 변경 표시와 제목까지의 원문 순서를 확인한다. | [323-_marks_before_title/design.md](323-_marks_before_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 324 `spec_parser.structure.compose._cell_reference` | 함수 | 셀의 반복 참조 끝과 위에 찍힌 숫자를 원문 위치로 구분한다. | [324-_cell_reference/design.md](324-_cell_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 325 `spec_parser.structure.compose._cell_changes` | 함수 | 판독한 셀에 찍힌 반복 참조의 변경 표시를 원문 획별로 보존한다. | [325-_cell_changes/design.md](325-_cell_changes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 326 `spec_parser.structure.compose._byte_stride` | 함수 | 인접한 두 바이트 행의 위치·길이와 이어지는 항이 일치하는지 확인한다. | [326-_byte_stride/design.md](326-_byte_stride/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 327 `spec_parser.structure.compose._message_series` | 함수 | 같은 바이트 머리 아래 메시지의 첫 네 필드 또는 구조의 모든 필드가 이어지는지 확인한다. | [327-_message_series/design.md](327-_message_series/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 328 `spec_parser.structure.compose._message_continues` | 함수 | 인쇄된 첫 두 행과 바이트 계열을 대조해 쪽 끝보다 위에서 나뉜 SPDM 표의 연결을 확인한다. | [328-_message_continues/design.md](328-_message_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

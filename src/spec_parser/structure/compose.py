@@ -10556,6 +10556,89 @@ def _transfer_caption(
     return first.number + 1 == last.number and y <= .15 * last.height
 
 
+def _byte_stride(before: tuple[str, ...], after: tuple[str, ...]) -> bool:
+    """앞 필드의 고정 바이트 수 또는 표에 인쇄한 길이 항을 다음 위치에서 대조한다."""
+
+    if len(before) != 4 or len(after) != 4:
+        return False
+
+    start, field, size, _ = before
+    target, following, length, _ = after
+
+    if (field == following or not all(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", word) for word in (field, following))
+            or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*|[1-9][0-9]{0,4}(?: \* [A-Z]')?", length)
+            and not (following == "AlgExternal" and length in ("4* ExtAlgCount5", "4* ExtAlgCount5'"))):
+        return False
+
+    number = re.fullmatch(r"(0|[1-9][0-9]{0,4})((?: \+ [1-9]?[A-Z]){0,3})", start)
+
+    if not number:
+        return False
+
+    if re.fullmatch(r"[1-9][0-9]{0,4}", size):
+        return str(int(number[1]) + int(size)) + number[2] == target
+
+    return (not number[2] and bool(re.fullmatch(r"[1-9][0-9]{0,4} \* [A-Z]'", size))
+            and target == start + " + " + size)
+
+
+def _message_series(
+    title: str | None, first: tuple[tuple[str, ...], ...], last: tuple[tuple[str, ...], ...],
+) -> bool:
+    """쪽 경계를 가로질러 메시지의 공통 네 필드 또는 명시한 구조의 전체 필드를 대조한다."""
+
+    if (len(first) < 2 or len(last) < 2 or first[0] != last[0]
+            or first[0] != ("Byte offset", "Field", "Size (bytes)", "Description")
+            or not _byte_stride(first[-1], last[1])):
+        return False
+
+    fields = tuple(row[:3] for group in (first, last) for row in group[1:])
+
+    if title is None:
+        return fields == (
+            ("0", "OperationalModeCapabilties", "4"), ("4", "OperationalModeState", "4"),
+            ("8", "DeviceModeCapabilties", "4"), ("12", "DeviceModeState", "4"),
+        )
+
+    if re.fullmatch(r"Table [1-9][0-9]{0,3} — KeySchedule structure", title):
+        return (len(fields) == 4 and fields[:3] == (
+            ("0", "AlgType", "1"), ("1", "AlgCount", "1"), ("2", "AlgSupported", "2"),
+        ) and fields[3] in (("4", "AlgExternal", "4* ExtAlgCount5"), ("4", "AlgExternal", "4* ExtAlgCount5'")))
+
+    return (bool(re.fullmatch(
+        r"Table [1-9][0-9]{0,3} — (?:Successful )?[A-Z][A-Z_0-9]* (?:request|response) message format", title,
+    )) and fields[:4] == (("0", "SPDMVersion", "1"), ("1", "RequestResponseCode", "1"),
+                          ("2", "Param1", "1"), ("3", "Param2", "1")))
+
+
+def _message_continues(
+    left: TableContent, right: TableContent, title: str | None, bottom: float, page: LayoutPage, ys: list[float],
+) -> bool:
+    """쪽 끝보다 앞서 나뉜 바이트 표의 반복 머리와 본문 첫 행을 원문과 대조한다."""
+
+    eps = 1e-9
+
+    if (page.failed or (page.width, page.height) != (612, 792) or page.printed_label != str(page.number)
+            or left.columns != 4 or right.columns != 4 or right.rows < 2 or len(ys) != right.rows + 1
+            or abs(ys[0] - 91.125) > .01 + eps or min(abs(ys[1] - ys[0] - h) for h in (21, 32.25)) > .01 + eps
+            or not ys[1] < ys[2] < page.height or not 2 * page.height / 3 <= bottom < .8 * page.height
+            or bottom + ys[2] - ys[0] <= .88 * page.height + eps
+            or any(not any(f.char_ids for f in c.fragments) or any(f.rotation != 0 for f in c.fragments if f.char_ids)
+                   for table in (left, right) for c in table.cells)):
+        return False
+
+    first = _error_rows(left)
+    last = _error_rows(right)
+
+    if not _message_series(title, first, last):
+        return False
+
+    printed = _turn_fields(right, page, 2)
+
+    return (len(printed) == 2 and all("".join(raw.split()) == "".join(value.split())
+                                      for group, row in zip(printed, last) for raw, value in zip(group, row)))
+
+
 def _chunk_ack(
     left: TableContent, right: TableContent, title: str, end: float, height: float, ys: list[float],
 ) -> bool:
@@ -16772,6 +16855,15 @@ def compose_document(
                     and right_box[1] <= .15 * right_page.height and left_box[3] >= .6 * left_page.height):
                 long_row = any(_timing_continues(left_table, right_table, left_box, right_geometry["ys"], footer)
                                for number, footer in footer_rules if number == page_number)
+
+            if (spec.kind == "spdm" and rules.detect_margin_numbers and merge_allowed and not boundary_position
+                    and not long_row and header_count == 1 and all(closed) and not left.uncertain and not right.uncertain
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and not left.related_ids and not right.related_ids and left.role == right.role == "target"
+                    and right.caption is None and right.merge is None and left_page.printed_label == str(page_number)
+                    and left_page.width == right_page.width and left_page.height == right_page.height):
+                long_row = _message_continues(left_table, right_table, normalized_captions[0], left_box[3],
+                                              right_page, right_geometry["ys"])
 
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
 
