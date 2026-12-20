@@ -398,6 +398,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 328 `spec_parser.structure.compose._message_continues` | 함수 | 인쇄된 첫 두 행과 바이트 계열을 대조해 쪽 끝보다 위에서 나뉜 SPDM 표의 연결을 확인한다. | [328-_message_continues/design.md](328-_message_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 329 `spec_parser.structure.compose._discovery_paths` | 함수 | 장치 검색 순서도의 두 세로축, 왕복 화살표 여섯 개와 종료선이 인쇄 문구에 대응하는지 확인한다. | [329-_discovery_paths/design.md](329-_discovery_paths/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 330 `spec_parser.structure.compose._discovery_frame` | 함수 | 장치 검색 순서도에서 위쪽 두 참여자와 원래 벡터 영역을 함께 담을 범위를 구한다. | [330-_discovery_frame/design.md](330-_discovery_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 331 `spec_parser.structure.compose._linked_changes` | 함수 | 쉼표로 이은 연속 번호의 본문 참조 두세 쌍을 한꺼번에 대조한다. | [331-_linked_changes/design.md](331-_linked_changes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 332 `spec_parser.structure.compose._series_title` | 함수 | 번호 표제와 가까운 공유 도형에서 마지막 인용의 두 표시만으로도 표제 직전의 본문인지 확인한다. | [332-_series_title/design.md](332-_series_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

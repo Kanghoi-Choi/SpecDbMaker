@@ -905,6 +905,67 @@ def _cell_changes(
     return tuple(evidence)
 
 
+def _linked_changes(
+    rows: tuple[Line, ...], page: LayoutPage, excluded: set[str],
+) -> tuple[tuple[tuple[Box, set[str]], ...], ...]:
+    """쉼표로 이은 연속 그림 번호 두세 개의 변경 표시 전체를 확인한다."""
+
+    if (page.failed or page.width != 612 or len(rows) not in (1, 2) or any(
+        line.rotation != 0 or line.fragment.rotation != 0 or line.bold or line.caption
+        or line.fragment.page != page.number or line.fragment.role != "content" or line.bbox != line.fragment.bbox
+        or abs(line.size - 9.96) > .001 + 1e-9 or line.text != line.fragment.raw_text
+        or not excluded.isdisjoint(line.fragment.char_ids) or tuple(c.id for c in line.chars) != line.fragment.char_ids
+        or any(len(c.text) != 1 for c in line.chars) or "".join(c.text for c in line.chars) != line.text for line in rows
+    )):
+        return ()
+
+    split = _broken_reference(*rows, page.width, excluded) if len(rows) == 2 else ()
+
+    if len(rows) == 2 and not split:
+        return ()
+
+    chars = tuple(c for line in rows for c in line.chars)
+    text = "".join(c.text for c in chars)
+    pairs = list(re.finditer(r"(?<!\S)Figure ([1-9][0-9]{0,4})Figure \1(?=[, .)])", text))
+    result = []
+
+    for i in range(1, len(pairs)):
+        for n in (2, 3):
+            if i + 1 < n:
+                continue
+
+            group = pairs[i + 1 - n:i + 1]
+            bodies = [chars[p.start():p.end()] for p in group]
+
+            if (split and split not in bodies or not _source_sequence(chars[group[0].start():group[-1].end()])
+                    or not bodies[0][0].id.startswith(f"p{page.number}:c")
+                    or any(text[a.end():b.start()] != ", " or int(a[1]) + 1 != int(b[1]) for a, b in zip(group, group[1:]))):
+                continue
+
+            marks = tuple(mark for body in bodies for mark in _reference_marks(body, page.edges))
+
+            if len(marks) == 2 * n + bool(split):
+                result.append(marks)
+
+    return tuple(result)
+
+
+def _series_title(
+    marks: tuple[tuple[Box, set[str]], ...], edges: tuple[Edge, ...], lines: tuple[Line, ...],
+    title: tuple[Line, ...], excluded: set[str],
+) -> bool:
+    """공유 도형의 끝 두 표시가 표제 바로 앞줄의 온전한 마지막 참조와 일치하는지 확인한다."""
+
+    if len(marks) not in (4, 5, 6):
+        return False
+
+    last = marks[-2:]
+    strokes = tuple(e for e in edges if any(x <= e.bbox[0] and e.bbox[2] <= z and y <= e.bbox[1] and e.bbox[3] <= w
+                                             for (x, y, z, w), _ in last))
+
+    return _marks_before_title(lines, title, strokes, excluded) == last
+
+
 def _revision_marks(
     edges: tuple[Edge, ...], lines: tuple[Line, ...], excluded_ids: set[str],
 ) -> tuple[tuple[Box, set[str]], ...]:
@@ -13739,6 +13800,8 @@ def compose_document(
         revision_positions = []
         wrapped_candidates = {}
         titled_marks = {}
+        shared_candidates = {}
+        shared_labels = {}
         wrapped_tails = {}
         crossing_marks = {}
         revision_ids = set()
@@ -13832,7 +13895,7 @@ def compose_document(
                     for other in regions + figures if other is not figure for area in (other["bbox"],)
                 ):
                     if near_caption:
-                        titled_marks[box] = (nearby_captions[0], marks)
+                        titled_marks[(box,)] = (nearby_captions[0], marks, ())
                     else:
                         text_decorations.extend(marks)
 
@@ -14016,6 +14079,15 @@ def compose_document(
                         wrapped_candidates[box] = tuple(strokes)
                         wrapped_tails[box] = original_lines[index - 1].id
 
+            if (can_recover and spec.kind == "nvme_base" and scope.target_prefixes is None
+                    and len(strokes) in (16, 24)):
+                if not near_caption:
+                    shared_candidates[box] = tuple(strokes)
+                elif (len(nearby_captions) == 1 and nearby_captions[0]["key"]
+                      and nearby_captions[0]["key"][0] == "figure"):
+                    shared_candidates[box] = tuple(strokes)
+                    shared_labels[box] = nearby_captions[0]
+
             if can_recover and not near_caption and len(strokes) == 4 and box[2] - box[0] < 1:
                 bar_candidates.append((regions[-1], tuple(strokes)))
 
@@ -14051,6 +14123,58 @@ def compose_document(
 
             if taken:
                 regions = [r for r in regions if r["bbox"] not in taken]
+
+        # 쉼표로 이어진 인용의 획을 함께 읽고 줄이 바뀐 경우에는 나머지 네 획까지 대조한다.
+        if shared_candidates:
+            available = {r["bbox"] for r in regions}
+            shared_candidates.update((box, strokes) for box, strokes in wrapped_candidates.items()
+                                     if len(strokes) == 4 and box in available and box not in wrapped_tails)
+            used = set()
+            recovered = set()
+
+            for i, first in enumerate(page_lines):
+                if "Figure " not in first.text:
+                    continue
+
+                for count in (1, 2):
+                    rows = page_lines[i:i + count]
+
+                    if len(rows) != count:
+                        continue
+
+                    for marks in _linked_changes(rows, page, excluded_ids):
+                        covered = _change_blocks(marks, shared_candidates)
+                        counts = sorted(len(shared_candidates[box]) for box in covered)
+                        ids = {key for _, part in marks for key in part}
+
+                        if ((counts not in ([16], [24]) if count == 1 else counts != [4, 16])
+                                or not used.isdisjoint(covered) or not revision_ids.isdisjoint(ids)
+                                or any(x <= (c.bbox[0] + c.bbox[2]) / 2 <= z and y <= (c.bbox[1] + c.bbox[3]) / 2 <= w
+                                       for r in regions if r["bbox"] not in covered for x, y, z, w in (r["bbox"],)
+                                       for key in ids for c in (page_chars[key],))):
+                            continue
+
+                        near = [shared_labels[box] for box in covered if box in shared_labels]
+
+                        if near:
+                            strokes = tuple(e for box in covered for e in shared_candidates[box])
+
+                            if len(near) != 1 or not _series_title(
+                                marks, strokes, page_lines, tuple(near[0]["lines"]), excluded_ids,
+                            ):
+                                continue
+
+                            titled_marks[covered] = (near[0], marks, rows)
+                        else:
+                            recovered.update(covered)
+                            text_decorations.extend(marks)
+                            revision_ids.update(ids)
+                            revision_positions.extend((box[1], box[0]) for box in covered)
+
+                        used.update(covered)
+
+            if recovered:
+                regions = [r for r in regions if r["bbox"] not in recovered]
 
         # 막대를 먼저 읽었어도 모든 본문 변경 표기를 확인한 뒤 같은 기준으로 판단한다.
         if revision_ids and bar_candidates:
@@ -15218,33 +15342,29 @@ def compose_document(
         confirmed_marks = set()
 
         if titled_marks and not unbound_without_region:
-            for i, candidate in enumerate(regions):
-                box = candidate["bbox"]
+            for boxes, (label, marks, rows) in titled_marks.items():
+                members = [(i, r) for i, r in enumerate(regions) if r["bbox"] in boxes]
 
-                if (box not in titled_marks or i in proposal_owners or candidate["kind"] != "figure"
-                        or candidate["parent"] is not None or candidate["chars"] or candidate["skip"]):
-                    continue
-
-                label, marks = titled_marks[box]
-
-                if label["bound"] is None:
+                if (len(members) != len(boxes) or label["bound"] is None
+                        or any(i in proposal_owners or r["kind"] != "figure" or r["parent"] is not None
+                               or r["chars"] or r["skip"] for i, r in members)):
                     continue
 
                 target = regions[label["bound"]]
                 previous = original_lines[original_lines.index(label["lines"][0]) - 1]
-                owner = candidate["owner"]
+                owner = target["owner"]
 
                 if (target["caption"] is not label or target["parent"] is not None or target["skip"]
                         or not 0 < target["bbox"][1] - label["bbox"][3] <= 1.5 * label["lines"][0].size
-                        or owner[1] != "section" or owner[3] or target["owner"] != owner
-                        or any(ownership[line.bbox] != owner for line in (previous, *label["lines"]))
+                        or owner[1] != "section" or owner[3] or any(r["owner"] != owner for _, r in members)
+                        or any(ownership[line.bbox] != owner for line in (*rows, previous, *label["lines"]))
                         or any(not revision_ids.isdisjoint(ids) for _, ids in marks)):
                     continue
 
-                confirmed_marks.add(box)
+                confirmed_marks.update(boxes)
                 text_decorations.extend(marks)
-                revision_positions.append((box[1], box[0]))
-                revision_ids.update(marks[0][1], marks[1][1])
+                revision_positions.extend((box[1], box[0]) for box in boxes)
+                revision_ids.update(key for _, ids in marks for key in ids)
 
             if confirmed_marks:
                 headings = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
