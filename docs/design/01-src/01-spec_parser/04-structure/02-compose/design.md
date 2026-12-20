@@ -391,6 +391,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 321 `spec_parser.structure.compose._broken_reference` | 함수 | NVMe 본문 두 줄의 끝과 시작에서 줄바꿈으로 끊긴 그림 참조 후보를 찾는다. | [321-_broken_reference/design.md](321-_broken_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 322 `spec_parser.structure.compose._change_blocks` | 함수 | 한 묶음 안의 모든 표시가 확인한 직사각형들로만 구성됐는지 선 단위로 확인한다. | [322-_change_blocks/design.md](322-_change_blocks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 323 `spec_parser.structure.compose._marks_before_title` | 함수 | 인쇄된 그림 표제 바로 앞줄의 변경 표시와 제목까지의 원문 순서를 확인한다. | [323-_marks_before_title/design.md](323-_marks_before_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 324 `spec_parser.structure.compose._cell_reference` | 함수 | 셀의 반복 참조 끝과 위에 찍힌 숫자를 원문 위치로 구분한다. | [324-_cell_reference/design.md](324-_cell_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 325 `spec_parser.structure.compose._cell_changes` | 함수 | 판독한 셀에 찍힌 반복 참조의 변경 표시를 원문 획별로 보존한다. | [325-_cell_changes/design.md](325-_cell_changes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

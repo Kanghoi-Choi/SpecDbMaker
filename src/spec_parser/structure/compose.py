@@ -834,6 +834,77 @@ def _marks_before_title(
     return marks
 
 
+def _cell_reference(chars: tuple[Char, ...], start: int, end: int) -> bool:
+    """셀 참조 양끝을 확인하고 같은 높이의 다음 숫자와 위에 찍힌 각주 번호를 구별한다."""
+
+    if not 0 <= start < end <= len(chars) or start and chars[start - 1].text not in (" ", "("):
+        return False
+
+    if end == len(chars) or chars[end].text in (" ", ")", ".", ",", ";", ":"):
+        return True
+
+    if end + 1 == len(chars) or chars[end + 1].text != ")":
+        return False
+
+    last, note, stop = chars[end - 1:end + 2]
+    eps = 1e-9
+
+    return (_source_sequence((last, note, stop)) and bool(re.fullmatch("[1-9]", note.text))
+            and all(c.rotation == 0 and c.font == "ArialMT" and abs(c.size - 9) <= .001 + eps
+                    for c in (last, note, stop))
+            and abs(last.bbox[3] - note.bbox[3] - 5.04) <= .01 + eps
+            and abs(last.bbox[1] - note.bbox[1] - 5.04) <= .01 + eps
+            and abs(stop.bbox[3] - last.bbox[3]) <= .001 + eps
+            and abs(note.bbox[0] - last.bbox[2]) <= .1 + eps and abs(stop.bbox[0] - note.bbox[2]) <= .1 + eps)
+
+
+def _cell_changes(
+    chars: tuple[Char, ...], run: TextRun, box: Box, page: LayoutPage,
+) -> tuple[Fragment, ...]:
+    """판독된 셀의 반복 인용과 실제 획을 대조하여 그 셀 안의 표시만 근거로 남긴다."""
+
+    if (page.failed or run.text.count("Figure ") < 2 or any(len(c.text) != 1 for c in chars)
+            or any(f.role != "content" or f.page != page.number or f.rotation != 0
+                   or len(f.char_ids) != len(f.raw_text) for f in run.fragments)):
+        return ()
+
+    ordered = tuple(sorted(chars, key=lambda c: (len(c.id), c.id)))
+    text = "".join(c.text for c in ordered)
+    native = [i for f in run.fragments for i in f.char_ids]
+
+    if len(native) != len(chars) or len(set(native)) != len(chars) or set(native) != {c.id for c in chars}:
+        return ()
+
+    raw = {i: letter for f in run.fragments for i, letter in zip(f.char_ids, f.raw_text)}
+
+    if any(raw[c.id] != c.text for c in chars):
+        return ()
+
+    evidence = []
+    seen = set()
+    x, y, z, w = box
+
+    for match in re.finditer(r"(Figure [1-9][0-9]{0,4})\1", text):
+        start, end = match.span()
+
+        if not _cell_reference(ordered, start, end):
+            continue
+
+        parts = ordered[start:end]
+        marks = _reference_marks(parts, page.edges)
+
+        if (not marks or any(not c.id.startswith(f"p{page.number}:c") for c in parts)
+                or any(not (x < a and y < b and c < z and d < w) or area in seen
+                       for area, _ in marks for a, b, c, d in (area,))):
+            continue
+
+        for area, _ in marks:
+            seen.add(area)
+            evidence.append(Fragment(page.number, area, (), "", "evidence", None))
+
+    return tuple(evidence)
+
+
 def _revision_marks(
     edges: tuple[Edge, ...], lines: tuple[Line, ...], excluded_ids: set[str],
 ) -> tuple[tuple[Box, set[str]], ...]:
@@ -15164,6 +15235,11 @@ def compose_document(
 
                         if mark is not None:
                             cell_fragments += (Fragment(page.number, mark.bbox, (mark.id,), mark.text, "evidence", 0),)
+
+                        if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
+                                and not child_ids and region["parent"] is None and rotations == {0}
+                                and mark is None and formatted is None):
+                            cell_fragments += _cell_changes(chars, run, cell["bbox"], page)
 
                         state = "present" if run.text else "empty"
 
