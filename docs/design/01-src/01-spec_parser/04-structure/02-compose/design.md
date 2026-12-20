@@ -316,6 +316,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 246 `spec_parser.structure.compose._field_row` | 함수 | 일반 문구와 코드가 같은 줄인지 서체·위치와 원문 순서로 확인한다. | [246-_field_row/design.md](246-_field_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 247 `spec_parser.structure.compose._field_reference` | 함수 | 두 코드 배경 사이의 점으로 이어지는 필드 이름과 별표를 확인한다. | [247-_field_reference/design.md](247-_field_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 248 `spec_parser.structure.compose._field_code` | 함수 | 코드 배경 안의 명칭을 원래의 고정폭 공백까지 포함해 찾는다. | [248-_field_code/design.md](248-_field_code/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 249 `spec_parser.structure.compose._revision_frame` | 함수 | 변경 표시 한 조각의 직사각형과 네 변이 정확히 대응하는지 확인한다. | [249-_revision_frame/design.md](249-_revision_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 250 `spec_parser.structure.compose._revision_text` | 함수 | 앞에 밑줄, 뒤에 취소선이 붙은 동일한 그림 참조의 글자 위치와 외곽을 대조한다. | [250-_revision_text/design.md](250-_revision_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 251 `spec_parser.structure.compose._revision_marks` | 함수 | 한 줄에 반복한 그림 참조의 밑줄과 취소선을 각각 해당 표기의 문자 ID에 연결한다. | [251-_revision_marks/design.md](251-_revision_marks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

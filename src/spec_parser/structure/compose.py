@@ -318,6 +318,117 @@ def _text_underline(
     return (left, top, right, bottom), {char.id for char in chars}
 
 
+def _revision_frame(edges: tuple[Edge, ...]) -> Box | None:
+    """네 획이 다른 선과 섞이지 않은 변경 표시의 한 직사각형인지 확인한다."""
+
+    if len(edges) != 4:
+        return None
+
+    x = min(e.bbox[0] for e in edges)
+    y = min(e.bbox[1] for e in edges)
+    z = max(e.bbox[2] for e in edges)
+    w = max(e.bbox[3] for e in edges)
+
+    if min(z - x, w - y) <= .1:
+        return None
+
+    sides = (Edge((x, y, z, y), "h"), Edge((x, w, z, w), "h"),
+             Edge((x, y, x, w), "v"), Edge((z, y, z, w), "v"))
+
+    for side in sides:
+        if not any(e.orientation == side.orientation
+                   and all(abs(a - b) <= 1e-9 for a, b in zip(side.bbox, e.bbox)) for e in edges):
+            return None
+
+    return x, y, z, w
+
+
+def _revision_text(chars: tuple[Char, ...], added: Box, removed: Box) -> bool:
+    """두 참조의 실제 글자와 서체·간격을 각각 밑줄·취소선과 대조한다."""
+
+    if (not _source_sequence(chars) or any(len(c.text) != 1 for c in chars)
+            or not re.fullmatch(r"(Figure [1-9][0-9]{0,4})\1", "".join(c.text for c in chars))):
+        return False
+
+    eps = 1e-9
+    top, bottom = chars[0].bbox[1], chars[0].bbox[3]
+    size = chars[0].size
+
+    if (chars[0].font != "ArialMT" or abs(size - 9.96) > .05 + eps
+            or abs(bottom - top - size) > .001 + eps or any(
+                c.rotation != 0 or c.font != chars[0].font or abs(c.size - size) > .001 + eps
+                or abs(c.bbox[1] - top) > .001 + eps or abs(c.bbox[3] - bottom) > .001 + eps for c in chars)):
+        return False
+
+    for a, b in zip(chars, chars[1:]):
+        gap = b.bbox[0] - a.bbox[2]
+
+        if a.text == " ":
+            if not -.08 * size - eps <= gap <= .42 * size + eps:
+                return False
+        elif abs(gap) > .2 + eps:
+            return False
+
+    middle = len(chars) // 2
+
+    for group, box in ((chars[:middle], added), (chars[middle:], removed)):
+        if abs(group[0].bbox[0] - box[0]) > .001 + eps or abs(group[-1].bbox[2] - box[2]) > .15 + eps:
+            return False
+
+    return (.25 - eps <= bottom - added[3] <= .30 + eps and 4.12 - eps <= bottom - removed[3] <= 4.17 + eps
+            and .71 - eps <= added[3] - added[1] <= .75 + eps and .47 - eps <= removed[3] - removed[1] <= .51 + eps
+            and abs(added[2] - removed[0]) <= .01 + eps)
+
+
+def _revision_marks(
+    edges: tuple[Edge, ...], lines: tuple[Line, ...], excluded_ids: set[str],
+) -> tuple[tuple[Box, set[str]], ...]:
+    """한 줄의 같은 그림 참조에 연달아 인쇄된 두 변경 표시의 원문 범위를 각각 찾는다."""
+
+    if len(edges) != 8:
+        return ()
+
+    ordered = sorted(edges, key=lambda e: e.bbox[1])
+    removed = _revision_frame(tuple(ordered[:4]))
+    added = _revision_frame(tuple(ordered[4:]))
+
+    if added is None or removed is None or removed[3] >= added[1] or added[0] >= removed[0]:
+        return ()
+
+    rows = []
+
+    for line in lines:
+        if line.bbox[1] >= added[3] or line.bbox[3] <= removed[1]:
+            continue
+
+        chars = tuple(c for c in line.chars if added[0] <= (c.bbox[0] + c.bbox[2]) / 2 <= removed[2]
+                      and c.bbox[1] < added[3] and c.bbox[3] > removed[1])
+
+        if chars:
+            rows.append((line, chars))
+
+    if len(rows) != 1:
+        return ()
+
+    line, chars = rows[0]
+
+    if (line.rotation != 0 or line.caption or line.bold or not excluded_ids.isdisjoint(line.fragment.char_ids)
+            or not _revision_text(chars, added, removed)):
+        return ()
+
+    start = line.chars.index(chars[0])
+    end = start + len(chars)
+
+    if (line.chars[start:end] != chars or tuple(c.id for c in chars) != line.fragment.char_ids[start:end]
+            or start and line.chars[start - 1].text not in (" ", "(")
+            or end < len(line.chars) and line.chars[end].text not in (" ", ")", ".", ",", ";", ":")):
+        return ()
+
+    middle = len(chars) // 2
+
+    return (added, {c.id for c in chars[:middle]}), (removed, {c.id for c in chars[middle:]})
+
+
 def _restore_row(row_lines: tuple[Line, ...]) -> Line:
     """같은 행으로 판독한 원문 조각을 가로 위치순으로 재조립한다."""
 
@@ -10763,6 +10874,7 @@ def compose_document(
                     break
 
         text_decorations = []
+        revision_positions = []
         formula_lines = {}
         footer_blocks = []
         page_lines = tuple(original_lines)
@@ -10810,17 +10922,29 @@ def compose_document(
                     excluded_by_page[page.number].append(Excluded("footer", evidence))
                     continue
 
-            # 독립적인 밑줄은 이미 문자를 가진 본문에 위치만 연결한다.
-            if can_recover and not near_caption and box[3] - box[1] <= 1 + 1e-9:
-                underline = _text_underline(tuple(strokes), page_lines, excluded_ids)
+            # 같은 본문에 남길 변경 표시와 독립 밑줄은 담당 문자의 위치도 대조한다.
+            if can_recover and not near_caption:
+                marks = ()
 
-                if underline and not any(
+                if len(strokes) == 8:
+                    marks = _revision_marks(tuple(strokes), page_lines, excluded_ids)
+                elif box[3] - box[1] <= 1 + 1e-9:
+                    underline = _text_underline(tuple(strokes), page_lines, excluded_ids)
+
+                    if underline:
+                        marks = (underline,)
+
+                if marks and not any(
                     area[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= area[2]
                     and area[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= area[3]
-                    for char_id in underline[1] for char in (page_chars[char_id],)
+                    for _, ids in marks for char_id in ids for char in (page_chars[char_id],)
                     for other in regions + figures if other is not figure for area in (other["bbox"],)
                 ):
-                    text_decorations.append(underline)
+                    text_decorations.extend(marks)
+
+                    if len(marks) == 2:
+                        revision_positions.append((box[1], box[0]))
+
                     continue
 
             # 넓은 배경의 문자는 명시적인 설명 표식이나 한 줄 주석과 대조한다.
@@ -13045,6 +13169,19 @@ def compose_document(
                     related = []
             elif element.kind in ("math", "list") and index > 0:
                 previous = page_elements[index - 1]
+
+                # 변경 표시를 그림에서 빼면서 드러난 앞 항목의 끝 문장은 다음 목록의 도입으로 삼지 않는다.
+                if element.kind == "list" and previous.kind == "paragraph" and revision_positions:
+                    start = previous.fragments[0].bbox
+                    stop = element.fragments[0].bbox
+                    last, first = element_lines[previous.id][-1], element_lines[element.id][0]
+
+                    if (any((start[1], start[0]) < pos < (stop[1], stop[0]) for pos in revision_positions)
+                            and (element.ownership != "section" or previous.ownership != "section" or not element.section_id
+                                 or element.section_id != previous.section_id or element.uncertain or previous.uncertain
+                                 or not previous.content.text.rstrip().endswith(":")
+                                 or not 0 <= first.bbox[1] - last.bbox[3] <= first.size)):
+                        continue
 
                 if (element.kind == "list" and previous.kind == "paragraph"
                         and element.ownership == "section" and element.section_id == previous.section_id
