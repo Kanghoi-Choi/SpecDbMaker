@@ -32,11 +32,11 @@
 ## 호출 정의
 
 ```python
-def _running_type(first: Line, last: Line, page: Page, mi: bool) -> bool:
+def _running_type(first: Line, last: Line, page: Page, mi: bool, field: bool = False) -> bool:
     ...
 ```
 
-암묵적인 수신 객체와 기본값·가변 인자가 없다. 모든 인자는 위치 또는 이름으로 제공한다.
+암묵적인 수신 객체와 가변 인자가 없다. 모든 인자는 위치 또는 이름으로 제공한다.
 
 ## 매개변수
 
@@ -58,6 +58,13 @@ def _running_type(first: Line, last: Line, page: Page, mi: bool) -> bool:
   - 타입: `bool`
   - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.
   - 의미·제약: 관리 인터페이스 규격 여부
+
+### 선택 매개변수
+
+- `field`
+  - 타입: `bool`
+  - 전달 방식: 위치 또는 이름. 기본값은 `False`다.
+  - 의미·제약: 책갈피 번호가 없는 필드·판본·수량·그림 문구의 판정이 끝난 경우에만 참이다.
 
 ## 반환값
 
@@ -83,6 +90,7 @@ def _running_type(first: Line, last: Line, page: Page, mi: bool) -> bool:
 1. 612×792pt의 정상 쪽에서 서로 다른 두 줄을 비교한다. 첫 줄은 x=72pt에서 0.1pt 이내에 시작해 542.4~543pt에서 끝나며 둘째 줄은 왼쪽 차이가 0.05pt 이내이고 543pt를 넘지 않는다. 첫 줄이 둥근 글머리 기호와 공백으로 시작할 때는 x가 93~95.4pt이고 둘째 줄은 18pt 더 들여쓴다.
 2. 두 줄은 수평 보통체이며 캡션이 아니다. Base는 10.02pt와 간격 1.35~1.55pt, MI는 10.2pt와 간격 3.03pt를 쓴다. 크기 허용차는 0.01pt, MI 간격 허용차는 0.03pt이고 비교 경계에 1e-9pt의 오차를 허용한다.
 3. 같은 쪽 수평 content 조각의 영역·문자열·ID를 확인한다. 단일 글자가 줄 안에서 x 오름차순이고 위쪽 좌표는 해당 줄 위쪽에서 0.1pt 이내다. 전체 문자 ID가 줄 사이에서도 끊김 없이 이어진다. 글꼴은 ArialMT이고 첫 글머리 기호만 SymbolMT를 쓴다.
+4. field가 참일 때 MI이면 두 줄의 오른쪽 상한을 543.4pt로 한다. 이때 Base 글머리표 줄은 x=90pt에서 0.05pt 이내이며 뒤 줄 간격은 2.34pt에서 0.02pt 이내로 한정한다. 나머지 조건은 같고 위치와 간격 경계의 반올림 오차는 1e-9pt다.
 
 ## 검증
 
@@ -90,3 +98,4 @@ def _running_type(first: Line, last: Line, page: Page, mi: bool) -> bool:
 | --- | --- | --- | --- |
 | _running_type-01 보통체 | 양쪽 정렬·글머리·MI 각각의 본문 | 참이다. | 실물과 문자 위치를 대조한다. |
 | _running_type-02 보류 | 실제 절 제목·간격 차이·다른 방향·선행 줄 문자 누락 | 거짓이다. | 자간, 줄 간격, 원문 ID와 서체의 임곗값을 바꾼다. |
+| _running_type-03 필드 | 필드의 MI 오른쪽 끝과 Base 목록 간격 | 지정한 문맥에서만 추가 범위를 허용한다. | field 값과 오른쪽 끝·행간·왼쪽 시점을 바꾼다. |

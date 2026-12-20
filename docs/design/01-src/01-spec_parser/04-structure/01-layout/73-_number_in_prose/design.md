@@ -25,6 +25,7 @@
 - [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md)의 `TableCandidate` 해석 전의 표·셀 후보
 - [../71-_wrapped_words/design.md](../71-_wrapped_words/design.md)의 NVMe의 문장이 줄을 넘기며 절처럼 보이는 숫자 양쪽의 문구를 대조한다.
 - [../72-_running_type/design.md](../72-_running_type/design.md)의 NVMe 두 줄 본문의 서체와 행간, 원문 문자 번호의 연속성을 대조한다.
+- [../77-_field_reference/design.md](../77-_field_reference/design.md)의 책갈피에 없는 숫자의 문맥 대조
 
 ## 사용 조건과 보장
 
@@ -97,12 +98,15 @@ def _number_in_prose(
 | [../71-_wrapped_words/design.md](../71-_wrapped_words/design.md) | 원본 문구를 이어 읽을 수 있는지 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../72-_running_type/design.md](../72-_running_type/design.md) | NVMe 두 줄 본문의 서체와 행간, 원문 문자 번호의 연속성을 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../72-_running_type/design.md](../72-_running_type/design.md) | 두 줄의 글꼴과 위치 및 원문 연속성 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../77-_field_reference/design.md](../77-_field_reference/design.md) | NVMe에서 절 번호에 없는 그림·필드·크기·판본 번호의 앞뒤 문맥을 대조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../77-_field_reference/design.md](../77-_field_reference/design.md) | 책갈피 번호가 없는 문구의 적격 여부 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
-1. 실제 문자가 있는 보통체 줄이고 후보를 남은 줄에서 찾을 수 있어야 한다. 번호가 0이면 책갈피에 없어야 한다. 양의 번호는 다른 쪽의 번호와 정확히 한 번 일치하고 실제 제목이 비어 있거나 후보의 문장과 일치해서는 안 된다.
+1. 실제 문자가 있는 보통체 줄이고 후보를 남은 줄에서 찾을 수 있어야 한다. 적용할 문구의 판정과 별개로 번호가 0이면 책갈피에 없어야 한다. 책갈피와 연결하는 양의 번호는 다른 쪽의 번호와 정확히 한 번 일치하고 실제 제목이 비어 있거나 후보의 문장과 일치해서는 안 된다.
 2. 후보의 가로 범위와 겹치며 위쪽 간격이 0보다 크고 3.1pt 이내인 비공백 줄이 하나여야 한다. 두 줄의 문구와 서체, 문자 순번 및 배치를 확인한다.
 3. 두 줄의 공통 외곽에 닿는 획·표·이미지가 있거나 별도 비공백 줄이 양의 면적으로 겹치면 거짓이다. 제목으로 오인된 행의 body 단서를 만들지 않을지에만 사용하며 줄을 직접 병합하지 않는다.
+4. 해당 번호가 책갈피에 전혀 없을 때는 [../77-_field_reference/design.md](../77-_field_reference/design.md)에 두 줄·번호·규격을 준다. 참이면 [../72-_running_type/design.md](../72-_running_type/design.md)의 field에 참을 전달한다. 이 경우 외에는 앞서 정의한 0 또는 양의 번호의 조건 및 기존 문구 대조를 모두 적용한다.
 
 ## 검증
 
@@ -110,3 +114,4 @@ def _number_in_prose(
 | --- | --- | --- | --- |
 | _number_in_prose-01 제외 | 실제 장 번호는 다른 쪽에 있고 수치나 참조문이 두 줄로 인쇄됐다. | 참이다. | 앞뒤 원문과 해당 규격의 책갈피를 대조한다. |
 | _number_in_prose-02 유지 | 표·다른 표제·동일 쪽 책갈피·간격 초과·원문 단절 | 거짓이다. | 선·표·그림·추가 줄 및 책갈피의 위치와 개수를 바꾼다. |
+| _number_in_prose-03 별도 문구 | 1.0, 512, 필드와 그림 번호가 임의의 절로 인식됨 | 책갈피가 없고 문구와 원문이 확인되면 참이다. | 번호와 같은 책갈피를 추가하고 판본·필드·그림 설명을 바꾼다. |

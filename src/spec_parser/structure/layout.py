@@ -2606,21 +2606,28 @@ def _wrapped_words(head: str, tail: str, number: str, mi: bool) -> bool:
             and bool(re.match(r" Supported \(ETDAS\) field is (?:set to 1h|cleared to 0h) ", after)))
 
 
-def _running_type(first: Line, last: Line, page: Page, mi: bool) -> bool:
+def _running_type(first: Line, last: Line, page: Page, mi: bool, field: bool = False) -> bool:
     """줄이 바뀐 NVMe 본문 두 줄의 글꼴·위치와 문자 근거의 연속성을 확인한다."""
 
     size = 10.2 if mi else 10.02
     eps = 1e-9
     bullet = first.text.startswith("• ")
+    right = 543.4 + eps if mi and field else 543
     x = first.bbox[0]
+    left = 93 - eps <= x <= 95.4 + eps if bullet else abs(x - 72) <= .1 + eps
     gap = last.bbox[1] - first.bbox[3]
+    spaced = abs(gap - 3.03) <= .03 + eps if mi else 1.35 - eps <= gap <= 1.55 + eps
+
+    if field and bullet and not mi:
+        left = abs(x - 90) <= .05 + eps
+        spaced = abs(gap - 2.34) <= .02 + eps
+
     start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", first.chars[0].id) if first.chars else None
 
     if (not start or not last.chars or page.failed or (page.width, page.height) != (612, 792)
-            or not 542.4 <= first.bbox[2] <= 543 or last.bbox[2] > 543 or first.id == last.id
+            or not 542.4 <= first.bbox[2] <= right or last.bbox[2] > right or first.id == last.id
             or abs(last.bbox[0] - x - (18 if bullet else 0)) > .05 + eps
-            or (not 93 - eps <= x <= 95.4 + eps if bullet else abs(x - 72) > .1 + eps)
-            or (abs(gap - 3.03) > .03 + eps if mi else not 1.35 - eps <= gap <= 1.55 + eps)):
+            or not left or not spaced):
         return False
 
     for row in (first, last):
@@ -2639,21 +2646,61 @@ def _running_type(first: Line, last: Line, page: Page, mi: bool) -> bool:
                for i, c in enumerate(first.chars + last.chars))
 
 
+def _field_reference(head: str, tail: str, number: str, mi: bool) -> bool:
+    """절 책갈피와 무관하게 나뉜 그림 번호, 판본, 크기와 필드 번호를 앞뒤 문구로 확인한다."""
+
+    if (not re.fullmatch(r"0|[1-9][0-9]{0,2}|1\.0", number) or not tail.startswith(number)
+            or not head.endswith(" ") or not tail.endswith(" ")):
+        return False
+
+    after = tail[len(number):]
+
+    if mi:
+        return (head.endswith("The format of NVMe Management Dword ") and number == "0"
+                and bool(re.match(r" is shown in Figure [1-9][0-9]* and the format of NVMe Management Dword 1 ", after))
+                or number not in ("0", "1.0") and (
+                    bool(re.search(r"Management Dwords 0 and 1 are shown in Figure [1-9][0-9]* and Figure $", head))
+                    and after.startswith(" respectively. The NVMe Management Response field ")
+                    or head.endswith("additional commands to Figure ") and after.startswith(". The NVM Express Admin ")
+                    or head.endswith("NVMe Admin Commands is shown in Figure ")
+                    and bool(re.fullmatch(r" and is described in Figure [1-9][0-9]*\. +", after))))
+
+    if number in ("0", "1.0"):
+        return (number == "1.0" and head.endswith("revision 1.0 to controllers compliant with revision ")
+                and after.startswith(". Host software should only issue CNS values defined in revision 1.1 "))
+
+    if head.endswith("Command Dword "):
+        return (number == "11" and (after.startswith(" is reserved unless otherwise stated. ")
+                                    or bool(re.fullmatch(r" \(refer to Figure [1-9][0-9]*\)\. +", after)))
+                or number == "12" and after.startswith(" field, Command Dword 13 field, Command Dword 14 field, ")
+                or number == "14" and after.startswith(" does not specify a UUID Index value. ")
+                or number == "15" and after.startswith(" fields are not used, then the Command Dwords are reserved. "))
+
+    return (number == "512" and head.endswith("data transfer that is not a multiple of ")
+            and after.startswith(" bytes, then the controller shall return an error ")
+            or head.endswith("defined in Figure ")
+            and after.startswith((". Any additional I/O Command Set ", ". This log page "))
+            or head.endswith("defined by Figure ") and after.startswith(". The Boot Partition Identifier bit ")
+            or bool(re.search(r"Figure [1-9][0-9]* and Figure $", head))
+            and after.startswith(" describe the property map ")
+            or head.endswith("(refer to Figure ") and after.startswith((
+                ") specifies the NVM Set for which the log page ", ") is not cleared to 0h, then the controller ",
+                ") is cleared to 0h; or ")))
+
+
 def _number_in_prose(
     line: Line, number: str, page: Page, lines: tuple[Line, ...], outline: tuple[HeadingHint, ...], mi: bool,
 ) -> bool:
-    """앞줄의 문장이 확실히 이어지고 다른 쪽에 절 번호가 있을 때 본문의 숫자를 제목에서 제외한다."""
+    """앞 문장과 연결된 참조·필드·수량을 책갈피와 대조해 절 번호에서 제외한다."""
 
     if not line.chars or line.bold or page.failed or line not in lines:
         return False
 
     marks = [h for h in outline if h.number == number]
 
-    if number == "0":
-        if marks:
-            return False
-    elif (len(marks) != 1 or marks[0].page is None or marks[0].page == page.number or not marks[0].title.strip()
-          or marks[0].title.strip() in (line.text.strip(), line.text[len(number):].strip(" .)"))):
+    if marks and (number == "0" or len(marks) != 1 or marks[0].page is None or marks[0].page == page.number
+                  or not marks[0].title.strip() or marks[0].title.strip() in (
+                      line.text.strip(), line.text[len(number):].strip(" .)"))):
         return False
 
     x, y, z, bottom = line.bbox
@@ -2665,8 +2712,12 @@ def _number_in_prose(
     head = above[0]
     left, right = min(x, head.bbox[0]), max(z, head.bbox[2])
     top = head.bbox[1]
+    field = not marks and _field_reference(head.text, line.text, number, mi)
 
-    if (not _wrapped_words(head.text, line.text, number, mi) or not _running_type(head, line, page, mi)
+    if not field and (not marks and number != "0" or not _wrapped_words(head.text, line.text, number, mi)):
+        return False
+
+    if (not _running_type(head, line, page, mi, field)
             or any(a <= right and left <= c and b <= bottom and top <= d
                    for obj in (*page.edges, *page.images, *page.tables) for a, b, c, d in (obj.bbox,))):
         return False
