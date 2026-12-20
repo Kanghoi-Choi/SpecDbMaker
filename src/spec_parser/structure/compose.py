@@ -9591,6 +9591,114 @@ def _error_tables(title: str, previous: TableContent, following: TableContent) -
         ("0", "Len", "1"), ("1", "Vendor ID", "Len"), ("1 + Len", "OpaqueErrorData", "Variable"))
 
 
+def _error_values(rows: tuple[tuple[str, ...], ...]) -> bool:
+    """오류 코드의 단일 값과 예약 범위가 처음부터 빠짐없이 순서대로 놓이는지 확인한다."""
+
+    names = ("Reserved", "InvalidRequest", "Reserved", "Busy", "UnexpectedRequest", "Unspecified", "DecryptError",
+             "UnsupportedRequest", "RequestInFlight", "InvalidResponseCode", "SessionLimitExceeded", "SessionRequired",
+             "ResetRequired", "ResponseTooLarge", "RequestTooLarge", "LargeResponse", "MessageLost", "InvalidPolicy",
+             "DataTooLarge")
+    values = {i: (name,) for i, name in enumerate(names)}
+    values[0x41] = ("VersionMismatch", "MajorVersionMismatch")
+    values.update({0x42 + i: (name,) for i, name in enumerate((
+        "ResponseNotReady", "RequestResynch", "OperationFailed", "NoPendingRequests", "RequestSessionTerminated", "InvalidState",
+    ))})
+    values[0xFF] = ("Vendor/Other Standards Defined", "Vendor or Standard Defined", "Vendor or Standards-Defined")
+    reserved = {0x0B: ("0x0b - 0x40", 0x41), 0x11: ("0x11 - 0x40", 0x41), 0x12: ("0x12–0x40", 0x41),
+                0x13: ("0x13–0x40", 0x41), 0x44: ("0x44 - 0xFE", 0xFF), 0x46: ("0x46–0xFE", 0xFF),
+                0x48: ("0x48–0xFE", 0xFF)}
+    expected = 0
+
+    for row in rows:
+        if len(row) != 5:
+            return False
+
+        if row[0] == "Reserved" and expected in reserved and row[1] == reserved[expected][0]:
+            expected = reserved[expected][1]
+        elif row[1] == f"0x{expected:02X}" and row[0] in values.get(expected, ()):
+            expected += 1
+        else:
+            return False
+
+    return bool(rows)
+
+
+def _error_fields(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
+    """반복 머리를 한 번만 둔 두 표의 오류 형식·등록 기관·바이트 순서를 대조한다."""
+
+    if len(rows) < 3:
+        return False
+
+    header = rows[0]
+    body = tuple(row[:3] for row in rows[1:])
+    data = ("Byte offset", "Field", "Size (bytes)", "Description")
+
+    if title == "Error code and error data":
+        return (len(header) == 5 and header[0] in ("Error code", "ErrorCode")
+                and header[1:] == ("Value", "Description", "Error data", "ExtendedErrorData")
+                and _error_values(rows[1:]))
+
+    if title == "ResponseNotReady extended error data":
+        return (header in (("Offset", "Field", "Size (bytes)", "Value"), data)
+                and body == (("0", "RDTExponent", "1"), ("1", "RequestCode", "1"), ("2", "Token", "1"), ("3", "RDTM", "1")))
+
+    if title == "Registry or standards body ID":
+        names = (("DMTF",), ("TCG",), ("USB",), ("PCI-SIG", "PCI-SIG®"), ("IANA",), ("HDBaseT", "HDBaseT™"),
+                 ("MIPI", "MIPI®"), ("CXL", "CXL®"), ("JEDEC", "JEDEC®"), ("VESA", "VESA®"), ("IANA CBOR",), ("DMTF-DSP",))
+        sizes = ("0", "2", "2", "2", "4", "4", "2", "2", "2", "0", "Variable", "2")
+
+        return (header == ("ID", "Vendor ID length (bytes)", "Registry or standards body name", "Description")
+                and 10 <= len(body) <= len(names)
+                and all(len(row) == 3 and row[:2] == (f"0x{i:X}", sizes[i]) and row[2] in names[i]
+                        for i, row in enumerate(body)))
+
+    if title != "ExtendedErrorData format for vendor or other standards-defined ERROR response message":
+        return False
+
+    if header == ("Byte offset", "Length", "Field name", "Description"):
+        return body == (("0", "1", "Len"), ("1", "Len", "VendorID"), ("1 + Len", "Variable", "OpaqueErrorData"))
+
+    return (header == data and len(body) == 3 and body[1] in (("1", "Vendor ID", "Len"), ("1", "VendorID", "Len"))
+            and body[0] == ("0", "Len", "1") and body[2] == ("1 + Len", "OpaqueErrorData", "Variable"))
+
+
+def _error_continues(
+    left: TableContent, right: TableContent, title: str, end: float, width: float, height: float,
+    axes: tuple[list[float], list[float]], ys: list[float],
+) -> bool:
+    """반복 머리글 아래의 큰 첫 행이 앞쪽에 들어가지 않는 오류 응답 표만 확인한다."""
+
+    eps = 1e-9
+    name = re.sub(r"^Table [1-9][0-9]{0,3} — ", "", title)
+    a, b = axes
+
+    if (left.columns != right.columns or len(a) != len(b) or len(a) != left.columns + 1
+            or len(ys) != right.rows + 1 or len(ys) < 3 or not .55 * height - eps <= end <= .9 * height + eps
+            or not .1 * height - eps <= ys[0] <= .15 * height + eps or not 18 - eps <= ys[1] - ys[0] <= 24 + eps
+            or end + ys[2] - ys[1] <= height - ys[0] + eps
+            or any(x >= y for seq in (a, b, ys) for x, y in zip(seq, seq[1:]))):
+        return False
+
+    for i, (x, y) in enumerate(zip(a, b)):
+        limit = .005 * width
+
+        if name == "Registry or standards body ID" and left.rows == 2 and right.rows == 10:
+            limit = 3.5 if i == 3 else .01
+
+        if abs(x - y) > limit + eps:
+            return False
+
+    first, last = _error_rows(left), _error_rows(right)
+
+    if (not first or not last or first[0] != last[0]
+            or any(not any(f.char_ids for f in c.fragments)
+                   or any(f.rotation != 0 for f in c.fragments if f.char_ids)
+                   for t in (left, right) for c in t.cells)):
+        return False
+
+    return _error_fields(name, first + last[1:])
+
+
 def _error_margin(label: Fragment, page: LayoutPage) -> bool:
     """표제 앞의 번호를 확인하고 번호만 따로 그린 경우에는 안내문 번호까지 대조한다."""
 
@@ -13918,6 +14026,18 @@ def compose_document(
                                for number, footer in footer_rules if number == page_number)
 
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
+
+            # 표의 실제 첫 행이 앞쪽에 들어가지 않을 때 오류 표의 코드와 필드 순서까지 확인한다.
+            if (not merge_allowed and rules.detect_margin_numbers and header_count == 1 and all(closed)
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and left.section_id and left.ownership == "section" and left.role == right.role == "target"
+                    and left.caption and not left.caption.marker and right.caption is None and not right.maps
+                    and not left.uncertain and not right.uncertain and not left.related_ids and not right.related_ids
+                    and left_page.width == right_page.width and left_page.height == right_page.height
+                    and any(f.role == "caption" and f.char_ids for f in left.fragments)
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))):
+                merge_allowed = _error_continues(left_table, right_table, left.caption.text, left_box[3], left_page.width,
+                                                 left_page.height, (left_xs, right_xs), right_geometry["ys"])
 
             # 개정 이력은 표제가 바로 위에 있고 두 쪽의 이력이 끊기지 않을 때만 예외로 연결한다.
             if (left.ownership == "frontmatter" and left.section_id is None and len(left_candidates) == 2

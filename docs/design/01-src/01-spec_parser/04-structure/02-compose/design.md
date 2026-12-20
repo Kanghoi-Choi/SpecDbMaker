@@ -325,6 +325,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 255 `spec_parser.structure.compose._error_label` | 함수 | 앞 표 아래의 표제와 원래 줄, 여백 번호, 문자별 대응을 대조한다. | [255-_error_label/design.md](255-_error_label/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 256 `spec_parser.structure.compose._registry_intro` | 함수 | 등록 기관 표제와 표 사이의 두 줄 안내문을 확인한다. | [256-_registry_intro/design.md](256-_registry_intro/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 257 `spec_parser.structure.compose._error_pair` | 함수 | 오류 응답 표제가 앞 표의 끝과 다음 표의 구조·위치에 동시에 맞는지 판단한다. | [257-_error_pair/design.md](257-_error_pair/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 258 `spec_parser.structure.compose._error_values` | 함수 | 오류 코드 열의 이름·단일 값·예약 범위가 0부터 연속인지 확인한다. | [258-_error_values/design.md](258-_error_values/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 259 `spec_parser.structure.compose._error_fields` | 함수 | 반복 머리글을 제외한 오류 응답 표의 전체 필드와 값을 표제별로 확인한다. | [259-_error_fields/design.md](259-_error_fields/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 260 `spec_parser.structure.compose._error_continues` | 함수 | 오류 응답 표의 다음 쪽 첫 행이 앞쪽 남은 영역에 들어가지 않고 실제 필드가 이어지는지 확인한다. | [260-_error_continues/design.md](260-_error_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
