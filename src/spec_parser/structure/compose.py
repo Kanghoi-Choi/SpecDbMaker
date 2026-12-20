@@ -9481,6 +9481,122 @@ def _appendix_lines(page: LayoutPage, first: Line, tail: Line, body: Line) -> Fr
     return Fragment(page.number, (x, y, z, d), tuple(ch.id for ch in chars), first.text + tail.text, "content", 0)
 
 
+def _message_contents(layout: Layout, number: str, title: str, page: LayoutPage) -> bool:
+    """SPDM 목차의 실제 한두 줄이 응답 메시지 절의 전체 문구와 인쇄 쪽을 함께 가리키는지 확인한다."""
+
+    if (not page.printed_label or page.printed_label != str(page.number)
+            or sum(p.printed_label == page.printed_label for p in layout.pages) != 1):
+        return False
+
+    prefix = re.compile(re.escape(number) + r"(?![.0-9])")
+    matches = []
+
+    for item in layout.pages:
+        entries = sorted((e.fragment for e in item.excluded if e.reason == "toc"), key=lambda f: (f.bbox[1], f.bbox[0]))
+
+        for i, entry in enumerate(entries):
+            if prefix.match(entry.raw_text):
+                matches.append((item, entries[i:i + 2]))
+
+    if len(matches) != 1:
+        return False
+
+    toc, parts = matches[0]
+    first = parts[0]
+    full = re.compile(re.escape(number + title) + r"(?:\. *){2,}" + re.escape(page.printed_label))
+
+    if toc.failed or toc.number >= page.number or min(abs(first.bbox[0] - x) for x in (77, 87)) > .01 + 1e-9:
+        return False
+
+    if full.fullmatch(first.raw_text):
+        parts = parts[:1]
+    elif (len(parts) != 2 or not full.fullmatch(first.raw_text + " " + parts[1].raw_text)
+          or abs(parts[1].bbox[0] - 87) > .01 + 1e-9
+          or abs(parts[1].bbox[1] - first.bbox[3] - 4) > .01 + 1e-9):
+        return False
+
+    ids = tuple(k for part in parts for k in part.char_ids)
+    start = re.fullmatch(rf"p{toc.number}:c([0-9]{{1,19}})", ids[0]) if ids else None
+
+    return (start is not None and ids == tuple(f"p{toc.number}:c{int(start[1]) + i}" for i in range(len(ids)))
+            and all(f.page == toc.number and f.rotation == 0 and f.role == "content"
+                    and len(f.raw_text) == len(f.char_ids) for f in parts))
+
+
+def _message_lines(page: LayoutPage, first: Line, last: Line, number: str) -> Fragment | None:
+    """두 줄로 나뉜 메시지 제목의 서체·줄 간격·실제 인쇄 순서와 주변 장애물을 확인한다."""
+
+    tol = .01 + 1e-9
+    x, y, z, bottom = first.bbox
+    a, top, c, d = last.bbox
+    chars = first.chars + last.chars
+
+    if (not first.chars or not last.chars or first.caption or first.id == last.id
+            or max(abs(x - 72.75), abs(a - x), abs(top - bottom - 3.375)) > tol or max(z, c) >= 539.25
+            or first.fragment.raw_text not in (first.text, number + first.text[len(number) + 1:])
+            or last.fragment.raw_text != last.text or not _source_sequence(chars)
+            or chars[0].font not in ("Helvetica-Bold", "SegoeUI-Bold") or not _heading_mark(page, first)):
+        return None
+
+    for row in (first, last):
+        part = row.fragment
+
+        if (row.rotation != 0 or not row.bold or part.rotation != 0 or part.page != page.number or part.role != "content"
+                or abs(row.size - 13.5) > tol or part.bbox != row.bbox or abs(part.bbox[3] - part.bbox[1] - 13.5) > tol
+                or tuple(ch.id for ch in row.chars) != part.char_ids or "".join(ch.text for ch in row.chars) != part.raw_text
+                or any(ch.rotation != 0 or abs(ch.size - 13.5) > tol or ch.font != chars[0].font or len(ch.text) != 1
+                       for ch in row.chars)):
+            return None
+
+    others = [r.bbox for r in page.lines if r.id not in (first.id, last.id) and r.text.strip()]
+    others.extend(obj.bbox for obj in (*page.table_candidates, *page.image_boxes, *page.edges))
+    others.extend(e.fragment.bbox for e in page.excluded if e.fragment.raw_text.strip())
+
+    if any(l <= 539.25 and r >= 72.75 and b <= d and w >= y for l, b, r, w in others):
+        return None
+
+    return Fragment(page.number, (min(x, a), y, max(z, c), d), tuple(ch.id for ch in chars),
+                    first.fragment.raw_text + last.fragment.raw_text, "content", 0)
+
+
+def _message_heading(
+    layout: Layout, page: LayoutPage, first: Line, number: str, title: str,
+) -> tuple[Fragment, str, Box] | None:
+    """책갈피와 목차가 확인하는 SPDM 요청·응답 제목과 아래 가로선을 원문 두 줄에서 복구한다."""
+
+    if (page.failed or not re.fullmatch(r"[1-9][0-9]?\.[1-9][0-9]?", number)
+            or first.text != f"{number} {title}" or not title.endswith((" request and", " response"))
+            or not re.fullmatch(r"[A-Z][A-Z0-9_]+ request and(?: [A-Z][A-Z0-9_]+ response)?", title)
+            or any(issue.code == "TABLE_CANDIDATE_FAILED" and any(t.get("page") == page.number for t in issue.targets)
+                   for issue in layout.issues)):
+        return None
+
+    rows = [line for line in page.lines if abs(line.bbox[1] - first.bbox[3] - 3.375) <= .01 + 1e-9]
+
+    if len(rows) != 1:
+        return None
+
+    last = rows[0]
+    whole = title + " " + last.text
+    marks = [h for h in layout.outline if h.number == number]
+    hints = [h for h in page.heading_hints if h.line_id in (first.id, last.id) or h.number == number]
+
+    if (not re.fullmatch(r"[A-Z][A-Z0-9_]+ request and [A-Z][A-Z0-9_]+ response messages", whole)
+            or len(marks) != 1 or marks[0].page != page.number or marks[0].title != whole
+            or hints != [Hint(number, title, first.id, page.number, "body")]):
+        return None
+
+    anchor = _message_lines(page, first, last, number)
+    rule = _heading_rule(page, last)
+
+    if (anchor is None or rule is None or not _message_contents(layout, number, whole, page)
+            or any(edge.bbox[0] <= rule[2] + 6 and edge.bbox[2] >= rule[0] - 6
+                   and rule[3] < edge.bbox[1] <= rule[3] + 6 for edge in page.edges)):
+        return None
+
+    return anchor, whole, rule
+
+
 def _appendix_title(
     layout: Layout, page: LayoutPage, line: Line, number: str, title: str,
 ) -> tuple[Fragment, Hint] | None:
@@ -11165,6 +11281,7 @@ def compose_document(
 
     section_records = []
     heading_char_ids = set()
+    message_rules = {}
 
     for key, hints in sorted(heading_groups.items(), key=lambda item: line_positions[item[0][2]]):
         number, page_number, line_id = key
@@ -11187,6 +11304,15 @@ def compose_document(
                 anchor = appendix[0]
                 title += anchor.raw_text[len(line.text):]
 
+        message = None
+
+        if (not uncertain and spec.kind == "spdm" and rules.detect_margin_numbers and len(hints) == 1
+                and hints[0].source == "body" and title.endswith((" request and", " response"))):
+            message = _message_heading(layout, pages_by_number[page_number], line, number, title)
+
+            if message is not None:
+                anchor, title, _ = message
+
         identifier = "section:" + hashlib.sha256(json.dumps(
             {"doc_id": layout.doc_id, "number": number, "page": page_number,
              "char_ids": anchor.char_ids}, ensure_ascii=False, sort_keys=True,
@@ -11196,6 +11322,10 @@ def compose_document(
 
         if appendix is not None:
             support += (asdict(appendix[1]),)
+
+        if message is not None:
+            support = tuple(asdict(Hint(number, title, line.id, page_number, source)) for source in ("outline", "toc"))
+            message_rules[identifier] = (page_number, message[2])
 
         section = Section(identifier, number, title, None, (identifier,), anchor, support, "ancestor", uncertain)
         section_records.append(section)
@@ -11348,6 +11478,10 @@ def compose_document(
     siis_bands = _siis_bands(layout.pages, spec.version, repeat_threshold, table_failures) if spec.kind == "tcg_siis" else {}
     heading_rules = (_heading_rules(layout.pages, sections, table_failures)
                      if spec.kind == "spdm" and rules.detect_margin_numbers else set())
+
+    if heading_rules and message_rules:
+        heading_rules.update(message_rules[s.id] for s in sections
+                             if s.id in message_rules and s.scope == "target" and not s.uncertain)
 
     # 앞쪽 배경 아래의 나머지 네 변은 실제로 반복된 꼬리말이어야 한다.
     footer_pages = {number for number, _ in footer_rules}

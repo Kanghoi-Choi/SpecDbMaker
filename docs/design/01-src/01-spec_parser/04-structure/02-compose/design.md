@@ -357,6 +357,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 287 `spec_parser.structure.compose._ruled_heading` | 함수 | SPDM 절의 본문·책갈피·목차 단서와 실제 한 줄 제목·여백 번호가 일치하는지 확인한다. | [287-_ruled_heading/design.md](287-_ruled_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 288 `spec_parser.structure.compose._heading_rule` | 함수 | 절 제목 아래 SPDM 구분선의 네 변과 주변 간섭을 원문에서 확인한다. | [288-_heading_rule/design.md](288-_heading_rule/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 289 `spec_parser.structure.compose._heading_rules` | 함수 | 세 쪽 이상에서 반복된 SPDM 절 제목 아래의 가로선만 모은다. | [289-_heading_rules/design.md](289-_heading_rules/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 290 `spec_parser.structure.compose._message_contents` | 함수 | 메시지 제목과 일치하는 SPDM 목차 한두 줄의 원문과 인쇄 번호를 대조한다. | [290-_message_contents/design.md](290-_message_contents/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 291 `spec_parser.structure.compose._message_lines` | 함수 | 두 줄 SPDM 메시지 제목의 실제 서체·간격·원문 순서 및 간섭을 대조한다. | [291-_message_lines/design.md](291-_message_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 292 `spec_parser.structure.compose._message_heading` | 함수 | SPDM 요청·응답의 두 줄 제목과 아래 구분선을 책갈피·목차·실제 원문으로 확인한다. | [292-_message_heading/design.md](292-_message_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
