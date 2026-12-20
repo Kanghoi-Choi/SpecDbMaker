@@ -318,6 +318,153 @@ def _text_underline(
     return (left, top, right, bottom), {char.id for char in chars}
 
 
+def _note_outline(line: Line, number: int, edges: tuple[Edge, ...]) -> Box | None:
+    """오른쪽에서 잘린 편집 메모 한 줄의 원문과 두 둥근 모서리를 포함한 다섯 획을 대조한다."""
+
+    part = line.fragment
+    ids = tuple(c.id for c in line.chars)
+    tol = .01 + 1e-9
+
+    if (len(edges) != 5 or line.text != "Formatte" or not line.bold or line.rotation != 0 or part.rotation != 0
+            or part.page != number or part.role != "content" or part.raw_text != line.text or line.bbox != part.bbox
+            or part.char_ids != ids or len(ids) != len(line.text) or not _source_sequence(line.chars)
+            or not ids[0].startswith(f"p{number}:c") or "".join(c.text for c in line.chars) != line.text
+            or not re.fullmatch(r"[A-Z]{6}\+Tahoma-Bold", line.chars[0].font)
+            or abs(line.size - 8.04) > tol or abs(line.bbox[0] - 576.22) > tol or line.bbox[2] != 612
+            or any(c.rotation != 0 or c.font != line.chars[0].font or abs(c.size - 8.04) > tol
+                   or abs(c.bbox[1] - line.bbox[1]) > tol or abs(c.bbox[3] - line.bbox[3]) > tol
+                   or not line.bbox[0] <= c.bbox[0] < c.bbox[2] <= 612 for c in line.chars)
+            or any(a.bbox[0] >= b.bbox[0] or abs(a.bbox[2] - b.bbox[0]) > .1 + 1e-9
+                   for a, b in zip(line.chars, line.chars[1:]))
+            or line.chars[-1].bbox[2] != 612 or line.chars[0].bbox[0] != line.bbox[0]):
+        return None
+
+    y, w = edges[2].bbox[1], edges[1].bbox[3]
+    frame = ((571.66, w - 3, 574.66, w), (574.66, w, 612, w), (574.66, y, 612, y),
+             (571.66, y, 574.66, y + 3), (571.66, y + 3, 571.66, w - 3))
+
+    if (tuple(e.orientation for e in edges) != ("other", "h", "h", "other", "v")
+            or any(abs(q - p) > tol for e, box in zip(edges, frame) for q, p in zip(e.bbox, box))
+            or edges[1].bbox[2] != 612 or edges[2].bbox[2] != 612 or not 70 < y < w < 715
+            or abs(w - y - 14) > .1 + 1e-9 or abs(line.bbox[1] - y - 4) > .1 + 1e-9
+            or abs(line.bbox[3] - line.bbox[1] - 8.04) > tol):
+        return None
+
+    return (edges[4].bbox[0], y, 612, w)
+
+
+def _note_pointer(frame: Box, diagonal: Edge, rule: Edge) -> Box | None:
+    """편집 메모에서 본문까지 원문 순서로 이어지는 사선과 수평선의 범위를 확인한다."""
+
+    x, y, _, _ = frame
+    a, b, c, d = diagonal.bbox
+    p, q, r, s = rule.bbox
+    tol = .01 + 1e-9
+
+    if (diagonal.orientation != "v" or rule.orientation != "h" or not 72 <= p < 540 or q != s
+            or abs(c - x) > tol or abs(a - 544.66) > tol or abs(a - r) > tol
+            or not 1.5 < d - b < 14 or not 70 < b < d < 715):
+        return None
+
+    if (abs(q - b) <= tol and abs(d - y - 6) <= tol
+            or abs(q - d) <= tol and abs(b - y - 6) <= tol):
+        return (p, min(b, q), c, max(d, q))
+
+    return None
+
+
+def _note_clipping(last: Char, number: int, issues: tuple[Issue, ...]) -> bool:
+    """메모의 맨 끝 글자가 쪽 오른쪽 경계에서 실제로 잘렸는지 원본 지적과 대조한다."""
+
+    hits = [q for q in issues if q.code == "CHAR_CLIPPED"
+            and any(t.get("page") == number and t.get("bbox") == list(last.bbox) for t in q.targets)]
+
+    if len(hits) != 1 or len(hits[0].targets) != 1 or last.text != "e" or last.bbox[2] != 612:
+        return False
+
+    box = hits[0].evidence.get("original_bbox")
+
+    return (isinstance(box, list) and len(box) == 4 and box[:2] == list(last.bbox[:2]) and box[3] == last.bbox[3]
+            and type(box[2]) in (int, float) and 612 < box[2] < 615)
+
+
+def _note_tip(rule: Edge, edges: tuple[Edge, ...]) -> Box | None:
+    """본문 쪽 수평선 시작점에 있는 화살촉이 메모 바로 앞의 세 획과 일치하는지 확인한다."""
+
+    x, y, _, _ = rule.bbox
+
+    if rule.orientation != "h" or tuple(e.orientation for e in edges) != ("other", "other", "h"):
+        return None
+
+    a, b, c = edges
+    expected = ((x + .06, y - 2.94, x + 1.5, y + .06), (x - 1.39, y - 2.94, x + .06, y + .06),
+                (x - 1.39, y + .06, x + 1.5, y + .06))
+
+    if (any(abs(v - t) > .01 + 1e-9 for e, box in zip(edges, expected) for v, t in zip(e.bbox, box))
+            or abs(a.bbox[0] - b.bbox[2]) > 1e-9 or abs(a.bbox[1] - b.bbox[1]) > 1e-9
+            or any(abs(t - v) > 1e-9 for t, v in zip(c.bbox, (b.bbox[0], b.bbox[3], a.bbox[2], a.bbox[3])))
+            or abs(c.bbox[3] - c.bbox[1]) > 1e-9):
+        return None
+
+    return (b.bbox[0], a.bbox[1], a.bbox[2], c.bbox[3])
+
+
+def _margin_notes(
+    page: LayoutPage, issues: tuple[Issue, ...], excluded: set[str],
+) -> tuple[set[int], dict[str, tuple[Box, ...]]]:
+    """변경 메모의 쪽 여백과 연결선·글자가 하나씩 대응하면 해당 획 번호와 줄별 근거를 반환한다."""
+
+    lines = sorted((r for r in page.lines if r.bbox[2] > 550), key=lambda r: r.bbox[1])
+    count = len(lines)
+    start = 2 * count
+
+    if (page.failed or (page.width, page.height) != (612, 792) or not count
+            or any(o.bbox[2] > 550 for o in (*page.image_boxes, *page.table_candidates))
+            or any(r.id in {h.line_id for h in page.heading_hints} for r in lines)
+            or len(page.edges) < start + 2 or len({r.id for r in lines}) != count):
+        return set(), {}
+
+    top, side = page.edges[start:start + 2]
+    indexes = [i for i, e in enumerate(page.edges) if i > start + 1 and e.bbox[2] > 550]
+    ids = [k for r in lines for k in r.fragment.char_ids]
+
+    if (top.orientation != "h" or top.bbox != (549.1, 0, 612, 0)
+            or side.orientation != "v" or side.bbox != (549.1, 0, 549.1, 792)
+            or len(indexes) != 5 * count or len(set(ids)) != len(ids) or not excluded.isdisjoint(ids)
+            or any(r.bbox[2] <= 550 and set(r.fragment.char_ids).intersection(ids) for r in page.lines)
+            or any(549.5 < e.bbox[2] <= 550 or abs(e.bbox[2] - 544.66) <= .01 + 1e-9
+                   for e in page.edges[start + 2:])):
+        return set(), {}
+
+    result, bottom = {}, 0
+
+    for i, line in enumerate(lines):
+        group = indexes[5 * i:5 * i + 5]
+        frame = _note_outline(line, page.number, tuple(page.edges[j] for j in group))
+
+        if (not frame or frame[1] <= bottom or group[0] < start + 5 or group[-1] - group[0] != 4
+                or not _note_clipping(line.chars[-1], page.number, issues)):
+            return set(), {}
+
+        pointer = _note_pointer(frame, page.edges[2 * i], page.edges[2 * i + 1])
+        tip = _note_tip(page.edges[2 * i + 1], page.edges[group[0] - 3:group[0]])
+
+        if not pointer or not tip:
+            return set(), {}
+
+        result[line.id] = (frame, pointer, tip, (549.1, 0, 612, 792))
+        bottom = frame[3]
+
+    tips = {k for pos in indexes[::5] for k in range(pos - 3, pos)}
+    selected = set(range(start + 2)).union(indexes, tips)
+    boxes = {page.edges[i].bbox for i in selected}
+
+    if len(boxes) != len(selected) or sum(e.bbox in boxes for e in page.edges) != len(selected):
+        return set(), {}
+
+    return selected, result
+
+
 def _revision_frame(edges: tuple[Edge, ...]) -> Box | None:
     """네 획이 다른 선과 섞이지 않은 변경 표시의 한 직사각형인지 확인한다."""
 
@@ -12227,6 +12374,14 @@ def compose_document(
         table_failed = any(issue.code == "TABLE_CANDIDATE_FAILED"
                            and any(target.get("page") == page.number for target in issue.targets) for issue in layout.issues)
 
+        note_areas = {}
+
+        if spec.kind == "nvme_base" and not table_failed and scope.target_prefixes is None:
+            note_edges, note_areas = _margin_notes(page, layout.issues, excluded_ids)
+
+            if note_edges:
+                page = replace(page, edges=tuple(e for i, e in enumerate(page.edges) if i not in note_edges))
+
         # 실제 번호 제목과 한 행인 코드 배경이 그림에 들어가기 전에 원문 글자를 먼저 연결한다.
         label_edges = set()
         label_boxes = []
@@ -12268,7 +12423,8 @@ def compose_document(
                 original_lines.sort(key=lambda line: (line.bbox[1], line.bbox[0], line.id))
 
         for line in original_lines:
-            if not line.caption or line.rotation != 0 or set(line.fragment.char_ids) & excluded_ids:
+            if (not line.caption or line.rotation != 0 or line.id in note_areas
+                    or set(line.fragment.char_ids) & excluded_ids):
                 continue
 
             normalized = " ".join(unicodedata.normalize("NFC", line.text).split())
@@ -15059,6 +15215,14 @@ def compose_document(
                                     "reading": reading_box, "parallel": parallel,
                                     "column": parallel or line.id in separate_lines})
 
+        # 잘린 메모 문구는 본문 단이나 별개 캡션으로 이어 붙이지 않는다.
+        note_groups = []
+
+        if note_areas:
+            note_groups = [[t] for t in text_candidates if t["line"].id in note_areas]
+            text_candidates = [t for t in text_candidates if t["line"].id not in note_areas]
+            list_blocked_lines.update(note_areas)
+
         column_edges = []
 
         for index, item in enumerate(text_candidates):
@@ -15425,6 +15589,8 @@ def compose_document(
 
             groups = first_page_groups
 
+        groups.extend(note_groups)
+
         for group in groups:
             item = group[0]
             lines = tuple(entry["line"] for entry in group)
@@ -15446,6 +15612,8 @@ def compose_document(
                                for box, native_ids in inline_backgrounds + body_candidates if native_ids <= group_ids)
             fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
                                for box, native_ids in text_decorations + revision_bars if native_ids & group_ids)
+            fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
+                               for box in note_areas.get(first.id, ()))
             identifier = "element:" + hashlib.sha256(json.dumps(
                 {"doc_id": layout.doc_id, "kind": item["kind"], "first_page": page.number,
                  "first_bbox": first.bbox, "first_char_ids": first.fragment.char_ids}, ensure_ascii=False,
@@ -15462,6 +15630,10 @@ def compose_document(
                 continued_lists.add(identifier)
 
             element_geometry[identifier] = {"page": page.number, "bbox": first.bbox}
+
+            if first.id in note_areas:
+                element_geometry[identifier]["boundary_decoration"] = True
+
             snapshot = asdict(element)
             snapshot = {key: snapshot[key] for key in ("id", "kind", "section_id", "ownership", "fragments", "caption", "content", "uncertain")}
 
@@ -15503,6 +15675,9 @@ def compose_document(
                     related = []
             elif element.kind in ("math", "list") and index > 0:
                 previous = page_elements[index - 1]
+
+                if previous.kind == "paragraph" and element_geometry[previous.id].get("boundary_decoration"):
+                    continue
 
                 # 변경 표시를 그림에서 빼면서 드러난 앞 항목의 끝 문장은 다음 목록의 도입으로 삼지 않는다.
                 if element.kind == "list" and previous.kind == "paragraph" and revision_positions:
