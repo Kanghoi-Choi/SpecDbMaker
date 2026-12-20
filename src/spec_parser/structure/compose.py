@@ -7636,7 +7636,30 @@ def _footer_rules(
         key = tuple(round(v, 3) for v in (page.width, page.height, *box))
         repeated.setdefault(key, []).append((page.number, box))
 
-    return {pair for group in repeated.values() if len(group) >= max(5, threshold) for pair in group}
+    fixed = {pair for group in repeated.values() if len(group) >= max(5, threshold) for pair in group}
+
+    if fixed or len(repeated) != 2:
+        return fixed
+
+    # 홀수 쪽과 짝수 쪽에서 같은 구분선이 높이만 다르게 반복되는 양면 조판을 확인한다.
+    a, b = sorted(repeated, key=lambda k: k[3])
+    delta = b[3] - a[3]
+
+    if (a[:3] != b[:3] or a[4] != b[4] or not 0 < delta <= 1 + 1e-9
+            or abs(b[5] - a[5] - delta) > 1e-9 or len(repeated[a]) + len(repeated[b]) < threshold):
+        return fixed
+
+    numbers = {page.number for page in pages if page.printed_label == str(page.number)}
+    first = repeated[a][0][0] % 2
+
+    for key, parity in ((a, first), (b, 1 - first)):
+        count = sum(page.number % 2 == parity for page in pages)
+
+        if (len(repeated[key]) < max(5, math.ceil(.6 * count))
+                or any(n % 2 != parity or n not in numbers for n, _ in repeated[key])):
+            return fixed
+
+    return set(repeated[a] + repeated[b])
 
 
 def _numbered_anchor(line: Line, number: str, page: LayoutPage, layout: Layout) -> Fragment:
