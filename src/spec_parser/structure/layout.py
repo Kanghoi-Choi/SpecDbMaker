@@ -779,6 +779,89 @@ def _outer_number(line: Line) -> bool:
     return True
 
 
+def _closing_line(number: Line, page: Page, lines: tuple[Line, ...]) -> str:
+    """개정 이력과 참고문헌 끝에서 숫자와 같은 높이에 인쇄된 한 줄을 확인한다."""
+
+    left, top, right, bottom = number.bbox
+    eps = 1e-9
+    rows = [line for line in lines if line.id != number.id and line.text.strip()
+            and line.bbox[3] > top and line.bbox[1] < bottom]
+
+    if len(rows) != 1:
+        return ""
+
+    row = rows[0]
+
+    if (page.failed or number.fragment.page != page.number or row.fragment.page != page.number
+            or number.caption or number.fragment.rotation != 0 or not _outer_number(number)
+            or row.rotation != 0 or row.fragment.rotation != 0
+            or not row.chars or any(c.rotation != 0 for c in row.chars)
+            or row.fragment.char_ids != tuple(c.id for c in row.chars)
+            or number.bold != row.bold or row.caption or not 16 - eps <= row.bbox[0] - right <= 22 + eps
+            or not -1 - eps <= row.bbox[1] - top <= 3 + eps or not .05 <= left / page.width <= .06):
+        return ""
+
+    if any(a <= row.bbox[0] and c >= left and b <= bottom and d >= top
+           for obj in (*page.tables, *page.images, *page.edges) for a, b, c, d in (obj.bbox,)):
+        return ""
+
+    if number.bold:
+        if number.chars[0].font != "Arial-BoldMT":
+            return ""
+
+        if re.fullmatch(r"[1-9][0-9]? Bibliography", row.text) and abs(row.size - 18) <= .01 + eps:
+            return row.text
+
+        if (13.5 - eps <= row.size <= 14.1 + eps and re.fullmatch(
+                r"[1-9][0-9]?\.[1-9][0-9]? Version [0-9]+\.[0-9]+\.[0-9]+ \((?:Updated )?[0-9]{4}-[0-9]{2}-[0-9]{2}\)",
+                row.text)):
+            return row.text
+    elif (number.chars[0].font == "ArialMT" and abs(row.size - 9) <= .01 + eps
+          and re.fullmatch(r"DMTF DSP4014, DMTF Process for Working Bodies(?: 2\.6\.|\.| https://www\.dmtf\.org/dsp/DSP4014)",
+                           row.text)):
+        return row.text
+
+    return ""
+
+
+def _closing_numbers(
+    pool: tuple[Line, ...], confirmed: set[str], pages: tuple[Page, ...],
+    lines: dict[int, tuple[Line, ...]], failures: set[int],
+) -> set[str]:
+    """확정된 개정 이력의 세 줄부터 마지막 참고문헌까지 같은 열의 번호를 잇는다."""
+
+    anchors = [i for i, line in enumerate(pool) if line.id in confirmed]
+
+    if len(anchors) < 100 or not 2 <= len(pool) - anchors[-1] - 1 <= 6:
+        return set()
+
+    block = pool[anchors[-1] - 2:]
+    start = block[0].fragment.page
+    end = len(pages)
+
+    if (any(line.id not in confirmed or line.fragment.page != start for line in block[:3])
+            or any(line.fragment.page != end for line in block[-2:]) or block[-3].fragment.page >= end
+            or any(start <= n <= end for n in failures)
+            or max(line.bbox[0] for line in block) - min(line.bbox[0] for line in block) > .01 + 1e-9
+            or any(not 0 <= b.fragment.page - a.fragment.page <= 6
+                   or a.fragment.page == b.fragment.page and a.bbox[3] > b.bbox[1]
+                   for a, b in zip(block, block[1:]))):
+        return set()
+
+    rows = [_closing_line(n, pages[n.fragment.page - 1], lines[n.fragment.page]) for n in block]
+
+    if (not all(rows) or any(line.text != str(int(block[0].text) + i) for i, line in enumerate(block))
+            or not rows[-2].endswith(" Bibliography") or not rows[-1].startswith("DMTF DSP4014,")):
+        return set()
+
+    chapter = int(rows[-2].split()[0]) - 1
+
+    if any(not row.startswith(f"{chapter}.{i} Version ") for i, row in enumerate(rows[:-2], 1)):
+        return set()
+
+    return {line.id for line in block[3:]}
+
+
 def _margin_chain(lines: tuple[Line, ...], confirmed: set[str], failures: set[int]) -> set[str]:
     """서로 다른 쪽의 확정 번호 사이를 채우는 동일한 왼쪽 여백 번호만 찾는다."""
 
@@ -2878,6 +2961,9 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
     if margin_pool or pending_numbers:
         failures = {p.number for p in source.pages if p.failed} | diagram_failures
         recovered = _margin_chain(tuple(margin_pool), confirmed_numbers, failures)
+        closing_lines = {s["page"].number: tuple(s["lines"]) for s in stages}
+        recovered.update(_closing_numbers(tuple(margin_pool), confirmed_numbers | recovered, source.pages,
+                                         closing_lines, failures))
 
         # 여러 쪽에 걸친 연속성이 확인되기 전에는 목록 줄에서 숫자를 떼지 않는다.
         if not failures and inset_numbers:

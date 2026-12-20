@@ -125,6 +125,8 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 60 `spec_parser.structure.layout._outer_number` | 함수 | 여백 숫자의 원문 순서·글자 폭과 나란히 인쇄된 두 1의 자간을 확인한다. | [60-_outer_number/design.md](60-_outer_number/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 61 `spec_parser.structure.layout._folio_border` | 함수 | 인쇄 번호보다 위에 놓인 독립 구분선의 네 변과 아래쪽 간격을 대조한다. | [61-_folio_border/design.md](61-_folio_border/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 62 `spec_parser.structure.layout._raised_folios` | 함수 | 일반 꼬리말보다 조금 높은 중앙에서 구분선과 함께 반복되는 인쇄 쪽 번호를 확인한다. | [62-_raised_folios/design.md](62-_raised_folios/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 63 `spec_parser.structure.layout._closing_line` | 함수 | 개정 판본 제목 또는 참고문헌 첫 두 줄과 같은 높이의 여백 번호를 대조한다. | [63-_closing_line/design.md](63-_closing_line/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 64 `spec_parser.structure.layout._closing_numbers` | 함수 | 개정 이력의 세 확정 번호에서 마지막 참고문헌에 이르는 줄 번호의 연속성을 확인한다. | [64-_closing_numbers/design.md](64-_closing_numbers/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
