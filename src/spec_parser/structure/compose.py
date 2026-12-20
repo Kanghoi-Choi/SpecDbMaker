@@ -1924,8 +1924,46 @@ def _cut_spaces(text: str, maps: tuple[TextMap, ...], cuts: set[int]) -> tuple[s
     return "".join(c for i, c in enumerate(text) if i not in cuts), tuple(remaining)
 
 
+def _binary_plurals(line: Line, owned: dict[str, Box]) -> set[int]:
+    """이진수 설명의 0s와 1s에서 코드 여백으로 삽입한 공백 두 개를 함께 찾는다."""
+    text = "".join(c.text for c in line.chars)
+    match = re.search(r"\bconsisting of(0s and1s)(?= |$)", text)
+
+    if not match or any(len(c.text) != 1 for c in line.chars) or not _source_sequence(line.chars[match.start():match.end()]):
+        return set()
+
+    start, end = match.span(1)
+    group = line.chars[start:end]
+    boxes = [owned.get(c.id) for c in group[::6]]
+    code = group[0].font
+    regular = {"Menlo-Regular": "Helvetica", "DejaVuSansMono": "SegoeUI"}.get(code)
+    eps = .001 + 1e-9
+
+    if (not regular or None in boxes or boxes[0] == boxes[1]
+            or any(sum(b == box for b in owned.values()) != 1 for box in boxes)
+            or any(c.rotation != 0 for c in group) or not 2 < boxes[1][0] - group[5].bbox[2] < 2.2
+            or any(abs(a.bbox[2] - b.bbox[0]) > eps for a, b in zip(group[1:5], group[2:6]))
+            or any(c.font != regular or c.id in owned or abs(c.size - 7.5) > eps
+                   or abs(c.bbox[1] - group[1].bbox[1]) > eps for c in group[1:6] + group[7:])):
+        return set()
+
+    for i, (x, y, z, w) in zip((0, 6), boxes):
+        digit, suffix = group[i:i + 2]
+
+        if (digit.font != code or abs(digit.size - 6.375) > eps or abs(suffix.bbox[0] - z) > eps
+                or abs(digit.bbox[0] - x - 2.55) > eps or abs(z - digit.bbox[2] - 2.55) > eps
+                or abs(w - y - 9.971) > eps or not suffix.bbox[1] < digit.bbox[1] < digit.bbox[3] < suffix.bbox[3]):
+            return set()
+
+    cuts = [(line.maps[i + 1].raw_start, m.start) for i, m in enumerate(line.maps)
+            if m.inserted and 0 < i < len(line.maps) - 1 and line.text[m.start:m.end] == " "
+            and line.maps[i - 1].raw_end == line.maps[i + 1].raw_start in (start + 1, start + 7)]
+
+    return {pos for _, pos in cuts} if [n for n, _ in cuts] == [start + 1, start + 7] else set()
+
+
 def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]], in_cell: bool = False) -> Line:
-    """코드 배경과 맞닿은 문장부호 사이에서 배경 여백이 만든 공백을 뺀다."""
+    """코드 배경과 맞닿은 문장부호·복수형 사이에서 배경 여백이 만든 공백을 뺀다."""
 
     if line.rotation != 0 or line.caption or not line.chars or any(len(c.text) != 1 for c in line.chars):
         return line
@@ -1935,7 +1973,7 @@ def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]], in_cell
     if not owned:
         return line
 
-    cuts = set()
+    cuts = _binary_plurals(line, owned) if in_cell and "0" in line.text else set()
 
     for i, mapping in enumerate(line.maps):
         if (not mapping.inserted or i == 0 or i + 1 == len(line.maps)
@@ -1982,9 +2020,18 @@ def _inline_spacing(line: Line, backgrounds: list[tuple[Box, set[str]]], in_cell
                 and re.fullmatch(r"(?:[A-Z]{6}\+)?(?:SegoeUI|ArialMT|Helvetica)", mark.font)
                 and abs(code.size - .85 * mark.size) <= .001 + 1e-9
                 and 1.55 * code.size + 1e-9 < box[3] - box[1] < 1.58 * code.size - 1e-9)
+
+        # 괄호로 감싼 비트 표기는 닫는 쪽도 같은 한 줄에서 확인한다.
+        bit = line.chars[offset - 1:offset + 6] if in_cell and tall and opening and b.text == "[" else ()
+        paired = (len(bit) == 7 and "".join(c.text for c in bit) == "([LSb])" and _source_sequence(bit)
+                  and sum(q == box for q in owned.values()) == 5 and bit[-1].id not in owned
+                  and all(owned.get(c.id) == box and c.font == b.font and c.rotation == 0 for c in bit[1:-1])
+                  and bit[-1].font == mark.font and bit[-1].rotation == 0 and abs(bit[-1].size - mark.size) <= .001 + 1e-9
+                  and abs(bit[-1].bbox[1] - mark.bbox[1]) <= .001 + 1e-9 and abs(bit[-1].bbox[0] - box[2]) <= .001 + 1e-9)
         eps = 1e-9 if tall else 0
 
-        if ((regular and (abs(delta) <= .001 + 1e-9 or opening) or tall and abs(delta) <= .001 + 1e-9)
+        if ((regular and (abs(delta) <= .001 + 1e-9 or opening)
+             or tall and (abs(delta) <= .001 + 1e-9 or paired))
                 and a.rotation == b.rotation == 0 and .75 * mark.size <= code.size <= .95 * mark.size
                 and eps < b.bbox[0] - a.bbox[2] <= .45 * mark.size + eps
                 and mark.bbox[1] - eps <= code.bbox[1] < code.bbox[3] <= mark.bbox[3] + eps
@@ -5938,6 +5985,159 @@ def _script_cell(page: int, chars: tuple[Char, ...]) -> TextRun | None:
     return _script_text(page, ordered, sorted(cuts), upper, lower)
 
 
+def _notation_text(box: Box, group: tuple[Char, ...], folded: bool) -> bool:
+    """기호 정의 한 줄에서 S의 아래첨자와 나머지 글자의 간격·위치·글꼴을 구별한다."""
+    text = "".join(c.text for c in group)
+    expected = ("}::[[SX]]",) if folded else ("{ Payload }::[[SX]]", "{ HEARTBEAT }::[[S2]]", "S2")
+
+    if text not in expected or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Menlo-Regular|DejaVuSansMono)", group[0].font):
+        return False
+
+    index = text.index("S") + 1
+
+    if _script_positions(group) != {index - 1: (index, index + 1)}:
+        return False
+
+    x, y, z, w = box
+    eps = .001 + 1e-9
+
+    if (abs(group[0].bbox[0] - x - (0 if folded else 2.55)) > eps
+            or abs(z - group[-1].bbox[2] - 2.55) > eps or abs(w - y - 9.971) > eps):
+        return False
+
+    for i, c in enumerate(group):
+        a, b, r, d = c.bbox
+        size = 5.291 if i == index else 6.375
+        offset = 1.581 if i == index else 0
+
+        if (c.font != group[0].font or abs(c.size - size) > eps or abs(b - y - 2.3155 - offset) > eps
+                or abs(r - a - .602 * c.size) > eps or abs(d - b - c.size) > eps):
+            return False
+
+        if i and not -eps <= a - group[i - 1].bbox[2] <= (.006 if i == index else .001) + 1e-9:
+            return False
+
+    return True
+
+
+def _notation_box(
+    group: tuple[Char, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> tuple[Box, ...]:
+    """기호의 한 줄을 둘러싼 여덟 획과 원문을 확인하고 둥근 모서리만 반환한다."""
+
+    if not group:
+        return ()
+
+    x, y, z = group[0].bbox[0] - 2.55, group[0].bbox[1] - 2.3155, group[-1].bbox[2] + 2.55
+    w = y + 9.971
+    eps = .002 + 1e-9
+    parts = tuple(e for e in edges if e.bbox[0] <= z + eps and e.bbox[2] >= x - eps
+                  and e.bbox[1] <= w + eps and e.bbox[3] >= y - eps)
+
+    if len(parts) != 8:
+        return ()
+
+    box = (min(e.bbox[0] for e in parts), min(e.bbox[1] for e in parts),
+           max(e.bbox[2] for e in parts), max(e.bbox[3] for e in parts))
+    inside = tuple(sorted((c for c in chars for a, b, r, d in (c.bbox,)
+                           if box[0] <= (a + r) / 2 <= box[2] and box[1] <= (b + d) / 2 <= box[3]),
+                          key=lambda c: (len(c.id), c.id)))
+
+    if (inside != group or not _rounded_frame(box, parts) or not _notation_text(box, group, False)
+            or any(abs(e.bbox[2] - e.bbox[0] - 2.25) > .001 + 1e-9 for e in parts if e.orientation == "other")):
+        return ()
+
+    return tuple(e.bbox for e in parts if e.orientation == "other")
+
+
+def _notation_fold(
+    group: tuple[Char, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> tuple[Box, ...]:
+    """왼쪽 열에서 중괄호와 Payload가 세 줄의 서로 다른 배경으로 나뉜 경우를 확인한다."""
+    text = "".join(c.text for c in group)
+
+    if (text not in ("{Payload}", "{Payload}::[[SX]]") or not _source_sequence(group)
+            or any(c.font != group[0].font or len(c.text) != 1 for c in group)):
+        return ()
+
+    x, y = group[1].bbox[:2]
+    first = _folded_frame((x, y - 13.566, group[0].bbox[2], y - 3.595), edges, True)
+    last = _folded_frame((x, y + 8.934, group[-1].bbox[2] + 2.55, y + 18.905), edges, False)
+    eps = .001 + 1e-9
+
+    if (not first or not last or abs(first[0][0] - x) > eps or abs(last[0][0] - x) > eps
+            or _folded_text(first[0], chars, True) != group[:1]
+            or abs(group[0].bbox[1] + 11.25 - y) > eps or abs(group[8].bbox[1] - y - 11.25) > eps):
+        return ()
+
+    parts = tuple(e for e in edges if e.bbox[0] <= group[7].bbox[2] + .01 and x - eps <= e.bbox[2]
+                  and first[0][3] < e.bbox[3] and e.bbox[1] < last[0][1])
+
+    if len(parts) != 4:
+        return ()
+
+    mid = (x, min(e.bbox[1] for e in parts), max(e.bbox[2] for e in parts), max(e.bbox[3] for e in parts))
+
+    if not _plain_frame(mid, parts) or _folded_text(mid, chars, None) != group[1:8]:
+        return ()
+
+    if text == "{Payload}":
+        if _folded_text(last[0], chars, False) != group[8:]:
+            return ()
+    elif not _notation_text(last[0], group[8:], True):
+        return ()
+
+    return tuple(e.bbox for e in first[1] + last[1] if e.orientation == "other")
+
+
+def _notation_grid(
+    page: int, box: Box, cells: tuple[Box, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> tuple[Box, ...]:
+    """기호 정의 표의 마지막 두 칸에서 예와 설명의 세 아래첨자 배경을 함께 확인한다."""
+
+    if len(cells) not in (18, 20):
+        return ()
+
+    rows = _plain_rows(box, cells)
+
+    if len(rows) not in (9, 10) or len(rows[0]) != 2:
+        return ()
+
+    groups = [tuple(sorted((c for c in chars for a, b, r, d in (c.bbox,)
+                            if x <= (a + r) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda c: (len(c.id), c.id)))
+              for x, y, z, w in rows[0] + rows[-2][:1] + rows[-1]]
+    names = ["".join(c.text for c in group) for group in groups]
+    left, right = groups[-2:]
+    sample = "{ HEARTBEAT }::[[S2]]"
+
+    folded = names[2:4] == ["{Payload}", "{Payload}::[[SX]]"]
+
+    if (names[:2] != ["Notation", "Description"] or not folded and names[2:4] != ["{ Payload }", "{ Payload }::[[SX]]"]
+            or names[-1].count(sample) != 1 or names[-1].count("S2") != 2 or not names[-1].endswith("secretS2.")
+            or any(not group or any(not c.id.startswith(f"p{page}:c") or len(c.text) != 1 or c.rotation != 0
+                                    for c in group) for group in groups)):
+        return ()
+
+    i = names[-1].index(sample)
+    areas = _notation_box(right[i:i + len(sample)], edges, chars) + _notation_box(right[-3:-1], edges, chars)
+
+    if folded:
+        areas += _notation_fold(groups[2], edges, chars) + _notation_fold(left, edges, chars)
+    else:
+        areas += _notation_box(left, edges, chars)
+
+    if len(set(areas)) != (16 if folded else 12):
+        return ()
+
+    first, last = _script_cell(page, left), _script_cell(page, right)
+
+    if (not first or not last or first.text != "{ Payload }::[[SX]]" or last.text.count(sample) != 1
+            or not last.text.endswith("major secret S2.")):
+        return ()
+
+    return areas
+
+
 def _script_grid(
     page: int, cells: tuple[Box | None, ...], box: Box, code: tuple[Char, ...], chars: tuple[Char, ...],
 ) -> bool:
@@ -9876,6 +10076,7 @@ def compose_document(
 
         # 높이가 큰 코드 배경은 다른 표나 이미지와 겹치지 않는 완전한 격자에서만 허용한다.
         code_cells = set()
+        corner_edges = set()
 
         if not table_failed and any("Menlo-" in c.font or "DejaVuSansMono" in c.font for c in page_chars.values()):
             for region in regions:
@@ -9891,9 +10092,15 @@ def compose_document(
                 if _monospace_cells(region["bbox"], region["cells"], tuple(page_chars.values())):
                     code_cells.update(region["cells"])
 
-        # 원래 선으로 종류를 확인하고, 표 밖 선들의 연결 성분을 그림 후보로 만든다.
-        corner_edges = set()
+                    if region["kind"] == "table" and len(region["candidates"]) == 1:
+                        notation = _notation_grid(page.number, region["bbox"], region["cells"], page.edges,
+                                                  tuple(page_chars.values()))
 
+                        if notation:
+                            corner_edges.update(notation)
+                            region["scripted"] = True
+
+        # 원래 선으로 종류를 확인하고, 표 밖 선들의 연결 성분을 그림 후보로 만든다.
         for edge in page.edges:
             if edge.orientation != "other" or not (
                 0 < edge.bbox[2] - edge.bbox[0] <= 3 and 0 < edge.bbox[3] - edge.bbox[1] <= 3
