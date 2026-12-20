@@ -9258,6 +9258,246 @@ def _capability_caption(
             and _capability_break(page, following, box, cells) == (header, code))
 
 
+def _note_reference(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[Char, ...]:
+    """메모 화살촉 바로 위에서 밑줄과 취소선으로 표시된 같은 그림 참조 두 개를 찾는다."""
+
+    if page.failed or len(areas) != 4:
+        return ()
+
+    frame, pointer, tip, _ = areas
+    found = []
+    tol = .01 + 1e-9
+
+    for line in page.lines:
+        if line.rotation != 0 or line.caption or line.fragment.rotation != 0:
+            continue
+
+        raw = line.fragment.raw_text
+
+        for match in re.finditer(r"(Figure [1-9][0-9]{0,4})\1", raw):
+            start, end = match.span()
+            chars = line.chars[start:end]
+
+            if (len(chars) != end - start or not _cell_reference(line.chars, start, end)
+                    or line.fragment.page != page.number or line.fragment.role != "content"
+                    or not chars[0].id.startswith(f"p{page.number}:c")
+                    or tuple(c.id for c in line.chars) != line.fragment.char_ids
+                    or "".join(c.text for c in line.chars) != raw or any(len(c.text) != 1 for c in line.chars)):
+                continue
+
+            x, y, _, w = chars[0].bbox
+
+            if (abs(chars[0].size - 9) <= .001 + 1e-9 and abs(x - pointer[0] - .12) <= tol
+                    and abs(y - frame[1] - 1.29) <= tol and abs(tip[3] - pointer[3] - .06) <= tol
+                    and min(abs(pointer[3] - w - d) for d in (.03, .15)) <= tol
+                    and len(_reference_marks(chars, page.edges)) == 2):
+                found.append(chars)
+
+    return found[0] if len(found) == 1 else ()
+
+
+def _note_bar(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[int, ...]:
+    """오른쪽 편집 메모와 윗변을 공유하는 한 줄 또는 두 문단 길이의 변경 막대를 찾는다."""
+
+    if page.failed or len(areas) != 4 or (page.width, page.height) != (612, 792) or page.number % 2 != 1:
+        return ()
+
+    frame, pointer, _, _ = areas
+    tol = .001 + 1e-9
+    starts = [i for i, e in enumerate(page.edges) if e.orientation == "h" and abs(e.bbox[0] - 535.54) <= tol
+              and abs(e.bbox[2] - 536.26) <= tol and abs(e.bbox[1] - frame[1]) <= tol]
+
+    if len(starts) != 1:
+        return ()
+
+    i = starts[0]
+    sides = page.edges[i:i + 4]
+    bar = _revision_frame(sides)
+
+    if (not bar or tuple(e.orientation for e in sides) != ("h", "h", "v", "v")
+            or sides[0].bbox[1] != bar[1] or sides[2].bbox[0] != bar[0]
+            or min(abs(bar[3] - bar[1] - h) for h in (10.32, 10.44, 34.32)) > tol
+            or min(abs(bar[3] - pointer[3] - d) for d in (0, 24)) > tol):
+        return ()
+
+    x, y, z, w = bar
+
+    borders = []
+
+    for j, edge in enumerate(page.edges):
+        a, b, c, d = edge.bbox
+
+        if i <= j < i + 4 or c < x - 1e-9 or z < a - 1e-9 or d < y - 1e-9 or w < b - 1e-9:
+            continue
+
+        if not (edge.orientation == "h" and abs(b - d) <= 1e-9 and a < x - 200 and abs(c - 539.85) <= tol):
+            return ()
+
+        borders.append(b)
+
+    expected = [pointer[3], pointer[3] + .48] if w - y > 11 else [y] if abs(w - y - 10.32) <= tol else []
+
+    if len(borders) != len(expected) or any(abs(b - t) > tol for b, t in zip(sorted(borders), expected)):
+        return ()
+
+    return tuple(range(i, i + 4))
+
+
+def _note_followup(page: LayoutPage, reference: tuple[Char, ...], bar: Box, blocked: set[str]) -> bool:
+    """표를 벗어난 막대의 끝이 같은 참조를 다시 인쇄한 바로 다음 문장과 맞는지 확인한다."""
+
+    if page.failed or not reference:
+        return False
+
+    rows = [r for r in page.lines if r.bbox[0] < 540 and bar[1] < r.bbox[3] and r.bbox[1] < bar[3]]
+
+    if len(rows) != 2:
+        return False
+
+    first, last = sorted(rows, key=lambda r: r.bbox[1])
+    text = "".join(c.text for c in reference)
+    raw = last.fragment.raw_text
+
+    if (first.chars[-len(reference) - 2:-2] != reference or first.fragment.raw_text[-2:] != ". "
+            or raw.count(text) != 1 or not raw.endswith("(refer to " + text + "). ")
+            or abs(last.bbox[0] - 72.024) > .001 + 1e-9 or last.bbox[2] >= bar[0]
+            or last.fragment.page != page.number or last.fragment.role != "content"
+            or last.rotation != 0 or last.caption or last.fragment.rotation != 0
+            or any(c.rotation != 0 or abs(c.size - 9.96) > .001 + 1e-9 or len(c.text) != 1
+                   or abs(c.bbox[3] + .068 - bar[3]) > .001 + 1e-9 for c in last.chars)
+            or "".join(c.text for c in last.chars) != raw
+            or tuple(c.id for c in last.chars) != last.fragment.char_ids
+            or not blocked.isdisjoint(last.fragment.char_ids)
+            or not _source_sequence(first.chars + last.chars)):
+        return False
+
+    start = raw.index(text)
+
+    return len(_reference_marks(last.chars[start:start + len(reference)], page.edges)) == 2
+
+
+def _noted_rows(
+    page: LayoutPage, box: Box, cells: tuple[Box | None, ...], blocked: set[str],
+) -> tuple[tuple[Box, ...], ...]:
+    """여백 메모 근처 비트 표의 번호 표제, 두 머리 칸과 행별 비트 구간을 확인한다."""
+
+    x, y, z, w = box
+
+    if (page.failed or len(cells) not in (4, 11) or None in cells
+            or abs(x - 72.024) > .001 + 1e-9 or abs(z - 540.1) > .001 + 1e-9):
+        return ()
+
+    rows = _plain_rows(box, tuple(c for c in cells[:10] if c is not None))
+    labels = ("Bits", "15:00") if len(cells) == 4 else ("Bits", "31:03", "02", "01", "00")
+    captions = [r for r in page.lines if r.caption and 1e-9 < y - r.bbox[3] < 10 - 1e-9]
+    chars = [c for r in page.lines for c in r.chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z
+             and y < (c.bbox[1] + c.bbox[3]) / 2 < w]
+
+    if (len(rows) != len(labels) or len(rows[0]) != 2 or len(captions) != 1
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,4}: .+", captions[0].fragment.raw_text)
+            or any(c.id in blocked or c.rotation != 0 for c in chars)
+            or len(chars) != len({c.id for c in chars}) or any(
+                a < z and c > x and b < w + (25 if len(rows) == 2 else 0) and d > y
+                for item in (*page.image_boxes, *page.table_candidates)
+                if item.bbox != box
+                for a, b, c, d in (item.bbox,))
+            or sum(t.bbox == box for t in page.table_candidates) != 1 or any(i.bbox == box for i in page.image_boxes)):
+        return ()
+
+    for cell, label in [(r[0], s) for r, s in zip(rows, labels)] + [(rows[0][1], "Description")]:
+        a, b, c, d = cell
+        part = tuple(ch for ch in chars if a < (ch.bbox[0] + ch.bbox[2]) / 2 < c
+                     and b < (ch.bbox[1] + ch.bbox[3]) / 2 < d)
+
+        if (not _source_sequence(part) or not part[0].id.startswith(f"p{page.number}:c")
+                or "".join(ch.text for ch in part) != label + " "):
+            return ()
+
+    return rows
+
+
+def _note_bottom(page: LayoutPage, rows: tuple[tuple[Box, ...], ...], y: float) -> float | None:
+    """반복 참조의 밑줄에 당겨진 표 아래쪽을 두 열의 실제 가로 테두리로 확인한다."""
+
+    if page.failed or len(rows) != 2 or any(len(row) != 2 for row in rows):
+        return None
+
+    x, _, z, w = rows[-1][0]
+    right = rows[-1][1][2]
+
+    if not .8 + 1e-9 < y - w < .85 - 1e-9 or rows[-1][1][3] != w:
+        return None
+
+    for a, c in ((x, z), (z, right)):
+        for b in (y, y + .48):
+            matches = [e for e in page.edges if e.orientation == "h" and abs(e.bbox[1] - b) <= .001 + 1e-9
+                       and abs(e.bbox[3] - b) <= .001 + 1e-9 and abs(e.bbox[0] - a - .24) <= .01 + 1e-9
+                       and abs(e.bbox[2] - c + .24) <= .01 + 1e-9]
+
+            if len(matches) != 1:
+                return None
+
+    if any(x < (c.bbox[0] + c.bbox[2]) / 2 < right and w <= (c.bbox[1] + c.bbox[3]) / 2 <= y + .48
+           for r in page.lines for c in r.chars):
+        return None
+
+    return y + .24
+
+
+def _noted_grid(
+    page: LayoutPage, box: Box, cells: tuple[Box | None, ...], notes: dict[str, tuple[Box, ...]], blocked: set[str],
+) -> tuple[Box, tuple[Box, ...], set[int], dict[str, Box]] | None:
+    """한 비트 표의 모든 메모와 막대가 대응할 때만 판독용 격자와 분리할 획을 반환한다."""
+
+    rows = _noted_rows(page, box, cells, blocked)
+    selected = (1,) if len(rows) == 2 else (2, 3)
+
+    if not rows or len(notes) != len(selected):
+        return None
+
+    marks, indexes = {}, set()
+
+    for (key, areas), i in zip(notes.items(), selected):
+        reference = _note_reference(page, areas)
+        sides = _note_bar(page, areas)
+        x, y, z, w = rows[i][1]
+
+        if (not reference or not sides or not indexes.isdisjoint(sides) or any(
+                not (x < c.bbox[0] < c.bbox[2] < z and y < (c.bbox[1] + c.bbox[3]) / 2 < w) for c in reference)):
+            return None
+
+        top, bottom = (page.edges[j].bbox for j in sides[:2])
+        bar = (top[0], top[1], top[2], bottom[3])
+        indexes.update(sides)
+        marks[key] = bar
+
+        if len(rows) == 2:
+            edge = _note_bottom(page, rows, areas[1][3])
+
+            if edge is None or abs(bar[3] - edge - 23.76) > .001 + 1e-9:
+                return None
+
+            if not _note_followup(page, reference, bar, blocked):
+                return None
+
+            grid = tuple((*c[:3], edge if c[3] == w else c[3]) for c in cells if c is not None)
+
+            return (*box[:3], edge), grid, indexes, marks
+
+        if not y < bar[1] < bar[3] < w:
+            return None
+
+    extra = cells[-1]
+    expected = ((bar[0] + bar[2]) / 2, y, z, bar[3] - 1.53)
+
+    if (extra is None or any(abs(a - b) > .001 + 1e-9 for a, b in zip(extra, expected))
+            or any(c.bbox[2] >= extra[0] and c.bbox[0] <= z and c.bbox[3] > y and c.bbox[1] < extra[3]
+                   for r in page.lines for c in r.chars)):
+        return None
+
+    return box, tuple(c for c in cells[:-1] if c is not None), indexes, marks
+
+
 def _spdm_label(page: LayoutPage, label: Line, box: Box) -> bool:
     """크게 떨어진 SPDM 표제의 인쇄 서식과 표제 직전 여백 번호의 실제 문자 순서를 확인한다."""
 
@@ -13452,6 +13692,7 @@ def compose_document(
                            and any(target.get("page") == page.number for target in issue.targets) for issue in layout.issues)
 
         note_areas = {}
+        note_grids = {}
         comment_areas = []
         comment_prose = set()
 
@@ -13516,6 +13757,22 @@ def compose_document(
 
             if note_edges:
                 page = replace(page, edges=tuple(e for i, e in enumerate(page.edges) if i not in note_edges))
+
+                matches = []
+
+                for candidate in page.table_candidates:
+                    grid = _noted_grid(page, candidate.bbox, candidate.cells, note_areas, excluded_ids)
+
+                    if grid is not None:
+                        matches.append((candidate.bbox, grid))
+
+                if len(matches) == 1:
+                    original, (area, cells, indexes, bars) = matches[0]
+                    note_grids[original] = (area, cells)
+                    page = replace(page, edges=tuple(e for i, e in enumerate(page.edges) if i not in indexes))
+
+                    for key, bar in bars.items():
+                        note_areas[key] += (bar,)
 
         # 실제 번호 제목과 한 행인 코드 배경이 그림에 들어가기 전에 원문 글자를 먼저 연결한다.
         label_edges = set()
@@ -13603,7 +13860,8 @@ def compose_document(
                 continue
 
             seen_tables.add(key)
-            regions.append({"bbox": candidate.bbox, "cells": candidate.cells, "kind": "table",
+            area, cells = note_grids.get(candidate.bbox, key)
+            regions.append({"bbox": area, "cells": cells, "kind": "table",
                             "unknown": False, "uncertain": False, "parent": None,
                             "candidates": [{"page": page.number, "bbox": candidate.bbox, "cells": candidate.cells}]})
 
