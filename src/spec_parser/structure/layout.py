@@ -2675,6 +2675,135 @@ def _number_in_prose(
                    and r.bbox[1] < bottom and top < r.bbox[3] for r in lines)
 
 
+def _step_type(page: Page, before: Line, item: Line, tail: Line | None) -> bool:
+    """NVMe 처리 단계의 보통체 숫자와 굵은 설명, 인접한 원문 글자를 대조한다."""
+
+    parts = (before, item) if tail is None else (before, item, tail)
+    size = item.size
+    gap = item.bbox[1] - before.bbox[3]
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", before.chars[0].id) if before.chars else None
+
+    if (page.failed or (page.width, page.height) != (612, 792) or not start or len(item.chars) < 4
+            or not 9.95 - 1e-9 <= size <= 10.03 + 1e-9 or before.bold or not item.bold or abs(gap - 7.5) > .1 + 1e-9
+            or abs(item.bbox[0] - 90) > .05 + 1e-9 or abs(item.chars[3].bbox[0] - 108) > .05 + 1e-9
+            or not 6.8 - 1e-9 <= item.chars[3].bbox[0] - item.chars[2].bbox[2] <= 7 + 1e-9
+            or tail is not None and (not tail.bold or abs(tail.bbox[0] - 108) > .05 + 1e-9
+                                     or abs(tail.bbox[1] - item.bbox[3] - 1.5) > .1 + 1e-9)):
+        return False
+
+    index = int(start[1])
+
+    for row in parts:
+        part = row.fragment
+
+        if (not row.chars or row.rotation != 0 or part.rotation != 0 or part.page != page.number or part.role != "content"
+                or abs(row.size - size) > .01 + 1e-9 or part.bbox != row.bbox or part.raw_text != row.text
+                or row.text != "".join(c.text for c in row.chars) or tuple(c.id for c in row.chars) != part.char_ids
+                or any(a.bbox[0] >= b.bbox[0] for a, b in zip(row.chars, row.chars[1:]))):
+            return False
+
+        for pos, char in enumerate(row.chars):
+            plain = row is before or row is item and pos < 3
+
+            if (char.id != f"p{page.number}:c{index}" or char.rotation != 0 or len(char.text) != 1
+                    or abs(char.size - size) > .01 + 1e-9 or abs(char.bbox[1] - row.bbox[1]) > .01 + 1e-9
+                    or char.font != ("ArialMT" if plain else "Arial-BoldMT")):
+                return False
+
+            index += 1
+
+    return not any(a <= 543 and c >= 72 and b <= parts[-1].bbox[3] and d >= before.bbox[1]
+                   for obj in (*page.tables, *page.images, *page.edges) for a, b, c, d in (obj.bbox,))
+
+
+def _step_rows(page: Page, lines: tuple[Line, ...], first: bool) -> tuple[Line, ...]:
+    """한 쪽의 번호 순서와 다음 단계로 잇는 문장을 확인하고 첫 단계의 굵은 둘째 줄까지 찾는다."""
+
+    rows = sorted((r for r in lines if r.text.strip()), key=lambda r: (r.bbox[1], r.bbox[0], r.id))
+    indices = [i for i, r in enumerate(rows) if re.match(r"[0-9]+\. ", r.text) and r.bold]
+    expected = "12" if first else "345"
+
+    if (len(indices) != len(expected) or not indices[0]
+            or any(not rows[i].text.startswith(n + ". ") for i, n in zip(indices, expected))):
+        return ()
+
+    result = []
+
+    for n, i in zip(expected, indices):
+        before, item = rows[i - 1], rows[i]
+        tail = None
+
+        if n == "1":
+            if (i < 2 or i + 1 == len(rows) or abs(before.bbox[0] - 72) > .05 + 1e-9
+                    or before.text != "A Cross-Controller Reset operation consists of the following steps: "
+                    or rows[i - 2].text.strip() != "Cross-Controller Reset Operation Processing" or not rows[i - 2].bold):
+                return ()
+
+            tail = rows[i + 1]
+        elif abs(before.bbox[0] - 108) > .05 + 1e-9:
+            return ()
+        elif n == "5":
+            if (i < 2 or before.text != "step. " or not rows[i - 2].text.endswith("operation proceeds to the next ")):
+                return ()
+        elif before.text != "Otherwise, the operation proceeds to the next step. ":
+            return ()
+
+        if not _step_type(page, before, item, tail):
+            return ()
+
+        result.append(item)
+
+        if tail is not None:
+            result.append(tail)
+
+    return tuple(result)
+
+
+def _operation_steps(
+    first: Page, second: Page, upper: tuple[Line, ...], lower: tuple[Line, ...],
+    outline: tuple[HeadingHint, ...], contents: set[str],
+) -> set[str]:
+    """두 쪽의 다섯 처리 단계가 하나의 NVMe 절에 속하고 실제 장 제목과 구분되는지 확인한다."""
+
+    title = "Cross-Controller Reset Operation Processing"
+    headings = [h for h in outline if h.page in (first.number, second.number)]
+
+    if (second.number != first.number + 1 or first.failed or second.failed
+            or len(headings) != 1 or headings[0].page != first.number or headings[0].title != title
+            or not headings[0].number or not re.fullmatch(r"[1-9][0-9]*(?:\.[1-9][0-9]*){3}", headings[0].number)
+            or sum(h.number == headings[0].number for h in outline) != 1
+            or sum(r.text.strip() == title for r in upper + lower) != 1):
+        return set()
+
+    head = _step_rows(first, upper, True)
+    rest = _step_rows(second, lower, False)
+
+    if not head or not rest:
+        return set()
+
+    start, tail, check = head
+    validate, trigger, finish = rest
+    action = "1. Determine whether the NVM subsystem is able to validate "
+    steps = (*head, *rest)
+
+    if (not start.text.startswith(action) or not start.text.endswith(" and ") or not tail.text.endswith(". ")
+            or check.text != "2. Determine whether the operation is authorized. "
+            or validate.text != "3. Validate " + start.text[len(action):] + tail.text
+            or trigger.text != "4. Initiate a Controller Level Reset (CLR). "
+            or finish.text != "5. Complete the Cross-Controller Reset operation. "
+            or len({r.id for r in steps}) != 6 or any(abs(r.size - start.size) > .01 + 1e-9 for r in steps)):
+        return set()
+
+    for row in steps:
+        text = " ".join(row.text.split())
+        plain = re.sub(r"^([0-9]+)\. ", r"\1 ", text)
+
+        if {text, plain, text.removesuffix("."), plain.removesuffix(".")} & contents:
+            return set()
+
+    return {r.id for r in steps}
+
+
 def _wrapped_reference(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
     """앞줄 끝에서 시작한 표·그림 참조의 나머지가 독립 절 번호인지 대조한다."""
     title = re.match(r"([1-9][0-9]{0,3} — .+?) (shows|illustrates|describes|defines)(?:,? |$)", line.text)
@@ -3462,6 +3591,22 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
         stage["lines"] = []
 
+    # 두 쪽의 처리 순서가 모두 확인된 경우에만 굵은 설명을 제목 후보에서 뺀다.
+    step_lines = set()
+
+    if spec.kind == "nvme_base":
+        for mark in source.outline:
+            if (mark.title != "Cross-Controller Reset Operation Processing" or mark.page is None
+                    or not 1 <= mark.page < len(stages) or mark.page in diagram_failures
+                    or mark.page + 1 in diagram_failures):
+                continue
+
+            first, second = stages[mark.page - 1:mark.page + 1]
+
+            if first["toc"] is None and second["toc"] is None:
+                step_lines.update(_operation_steps(first["page"], second["page"], tuple(first["lines"]),
+                                                   tuple(second["lines"]), source.outline, article_titles))
+
     # 실제 부록의 첫 줄을 미리 확인해야 앞쪽 문장에서 같은 글자가 관사인지 판정할 수 있다.
     marker = None
     marks = [item for item in source.outline if item.number == "A"]
@@ -3484,7 +3629,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
         page_size = median(sizes) if sizes else None
         hints = []
         byte_examples = []
-        event_ids = set()
+        event_ids = set(step_lines)
         outline_edges = []
         protected = set()
 
@@ -3498,6 +3643,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                 protected.add(line.id)
 
             body = (match is not None and not quantity_label and line.id not in restored_markers
+                    and line.id not in step_lines
                     and (line.bold or page_size is not None and line.size >= page_size + 1))
             article = (body and match[1] == "A" and normalized not in article_titles and page_size is not None
                        and (_article_clause(line, page_size) or marker is not None
