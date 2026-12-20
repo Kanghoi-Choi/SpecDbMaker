@@ -8719,6 +8719,158 @@ def _siis_frame(page: LayoutPage, lower: bool) -> tuple[Box, int] | None:
     return (0.0, top, float(end), bottom), len(edges)
 
 
+def _comment_stripes(page: LayoutPage, first: Line, last: Line) -> tuple[Box, ...]:
+    """설명 표식의 위아래에 닿는 모든 원본 획을 너비가 같은 행 배경들과 맞춘다."""
+
+    extents = ((34.5, 577.56), (34.5, 577.5), (34.56, 577.54))
+    eps = 1e-9
+    rows = [edge.bbox for edge in page.edges if edge.orientation == "h" and edge.bbox[::2] in extents]
+    tops = [area for area in rows if 1.4 - eps <= first.bbox[1] - area[1] <= 3.4 + eps]
+    ends = [area for area in rows if -1.8 - eps <= area[1] - last.bbox[3] <= 1.1 + eps]
+
+    if len(tops) != 1 or len(ends) != 1 or tops[0][::2] != ends[0][::2]:
+        return ()
+
+    x, y, z, _ = tops[0]
+    w = ends[0][3]
+    box = (x, y, z, w)
+    obstacles = [o.bbox for o in (*page.table_candidates, *page.image_boxes, *page.margin_numbers)]
+    obstacles.extend(e.fragment.bbox for e in page.excluded)
+
+    if any(a <= z and x <= c and b <= w and y <= d for a, b, c, d in obstacles):
+        return ()
+
+    touching = tuple(e for e in page.edges if e.bbox[0] <= z and x <= e.bbox[2] and e.bbox[1] <= w and y <= e.bbox[3])
+    parts = _tcg_rectangles(box, page.edges, touching)
+
+    if (len(parts) < 3 or any(b[::2] != (x, z) or not 11.9 - eps <= b[3] - b[1] <= 24.1 + eps for b in parts)
+            or any(abs(a[3] - b[1]) > .006 + 1e-9 for a, b in zip(parts, parts[1:]))):
+        return ()
+
+    return parts
+
+
+def _comment_marker(line: Line, strip: Box, opening: str, start: bool) -> bool:
+    """설명 시작·종료 표식 한 줄을 기울임 또는 굵은 고딕 인쇄와 맞춘다."""
+
+    end = "End Informative Comment" if opening == "Begin Informative Comment" else "End of Informative Comment"
+    text = (opening if start else end) + " "
+
+    if (opening not in ("Begin Informative Comment", "Start of Informative Comment")
+            or line.fragment.raw_text != text or line.text != text or line.bbox[0] != 36
+            or not line.chars or "".join(c.text for c in line.chars) != text):
+        return False
+
+    font = line.chars[0].font
+    offset = line.bbox[1] - strip[1]
+    size = 10.5
+
+    if strip[::2] == (34.5, 577.56):
+        if line.caption or font != "Arial-ItalicMT" or not 1.5 - 1e-9 <= offset <= 1.56 + 1e-9:
+            return False
+    elif opening != "Start of Informative Comment":
+        return False
+    elif strip[::2] == (34.5, 577.5):
+        if not line.caption or font != "Arial-BoldMT" or min(abs(offset - v) for v in (2.7525, 3.288)) > .001 + 1e-9:
+            return False
+    elif strip[::2] == (34.56, 577.54):
+        style = "Bold" if line.caption else "Italic"
+
+        if not re.fullmatch(r"[A-Z]{6}\+Arial-" + style + "MT", font) or not 1.46 - 1e-9 <= offset <= 1.54 + 1e-9:
+            return False
+
+        size = 10.56
+    else:
+        return False
+
+    return all(abs(c.size - size) <= .001 + 1e-9 and (c.font == font or i == len(text) - 1 and c.text == " "
+               and re.fullmatch(r"(?:[A-Z]{6}\+)?Arial(?:-Italic)?MT", c.font)) for i, c in enumerate(line.chars))
+
+
+def _comment_row(page: LayoutPage, strip: Box, blocked: set[str], marker: bool) -> Line | None:
+    """행 배경 안의 인쇄 글자만 모아 고정폭 코드와 일반 문구의 가로 순서를 읽는다."""
+
+    x, y, z, w = strip
+    rows = tuple(r for r in page.lines if y <= (r.bbox[1] + r.bbox[3]) / 2 < w)
+
+    if (not rows or marker and len(rows) != 1 or not marker and any(r.caption for r in rows)
+            or any(not r.chars or r.rotation != 0 or r.fragment.page != page.number or r.fragment.role != "content"
+                   or r.bbox != r.fragment.bbox or r.fragment.rotation != 0 or not blocked.isdisjoint(r.fragment.char_ids)
+                   or r.fragment.char_ids != tuple(c.id for c in r.chars)
+                   or r.fragment.raw_text != "".join(c.text for c in r.chars) for r in rows)):
+        return None
+
+    line = rows[0] if len(rows) == 1 else _restore_row(rows)
+    chars = line.chars
+
+    if (not line.fragment.raw_text.strip() or any(c.rotation != 0 or len(c.text) != 1
+            or not y <= (c.bbox[1] + c.bbox[3]) / 2 < w
+            or not x <= (c.bbox[0] + c.bbox[2]) / 2 <= z and not (
+                x == 34.56 and c is chars[-1] and c.text == " " and x <= c.bbox[0] < z
+                and (c.bbox[0] + c.bbox[2]) / 2 <= z + .03 + 1e-9) for c in chars)
+            or any(l.bbox[0] >= r.bbox[0] for l, r in zip(chars, chars[1:]))):
+        return None
+
+    if marker:
+        return line
+
+    families = {re.sub(r"^[A-Z]{6}\+", "", c.font) for c in chars}
+
+    if (not families <= {"ArialMT", "Arial-BoldMT", "CourierNewPSMT", "SymbolMT"}
+            or not families.intersection(("ArialMT", "Arial-BoldMT"))
+            or len(rows) > 1 and "CourierNewPSMT" not in families
+            or any(abs(c.size - (10.56 if x == 34.56 else 10.5)) > .001 + 1e-9
+                   and not (z == 577.56 and re.fullmatch(r"(?:[A-Z]{6}\+)?CourierNewPSMT", c.font)
+                            and abs(c.size - 9) <= 1e-9) for c in chars)):
+        return None
+
+    return line
+
+
+def _comment_band(
+    page: LayoutPage, first: Line, blocked: set[str],
+) -> tuple[Box, tuple[Line, ...]] | None:
+    """인쇄된 설명 시작·종료 사이에서만 배경을 확인하고 원래 본문 행을 돌려준다."""
+
+    if page.failed or (page.width, page.height) != (612, 792):
+        return None
+
+    start = first.fragment.raw_text.strip()
+    marks = ("Begin Informative Comment", "Start of Informative Comment", "End Informative Comment",
+             "End of Informative Comment")
+
+    if start not in marks[:2] or first not in page.lines:
+        return None
+
+    last = next((row for row in page.lines if row.bbox[1] > first.bbox[1]
+                 and row.fragment.raw_text.strip() in marks), None)
+
+    if last is None or not last.chars or last.fragment.raw_text.strip() not in marks[2:]:
+        return None
+
+    parts = _comment_stripes(page, first, last)
+    lines = []
+
+    for i, strip in enumerate(parts):
+        marker = i in (0, len(parts) - 1)
+        line = _comment_row(page, strip, blocked, marker)
+
+        if line is None or marker and not _comment_marker(line, strip, start, i == 0):
+            return None
+
+        lines.append(replace(line, caption=False) if marker else line)
+
+    chars = tuple(c for line in lines for c in line.chars)
+
+    if (not chars or chars[0].id.split(":")[0] != f"p{page.number}" or not _source_sequence(chars)
+            or chars[0].font != last.chars[0].font or lines[0].id != first.id or lines[-1].id != last.id):
+        return None
+
+    box = (parts[0][0], parts[0][1], parts[0][2], parts[-1][3])
+
+    return box, tuple(lines)
+
+
 def _siis_bands(
     pages: tuple[LayoutPage, ...], version: str, threshold: int, failures: set[int],
     opal: bool = False,
@@ -13226,6 +13378,7 @@ def compose_document(
     breaks: dict[str, set[str]] = {}
     background_starts = set()
     background_ends = set()
+    complete_comments = set()
     page_targets = {}
     edge_pages = {}
     forms = {word for line in lines_by_id.values() if line.rotation is not None
@@ -13299,6 +13452,64 @@ def compose_document(
                            and any(target.get("page") == page.number for target in issue.targets) for issue in layout.issues)
 
         note_areas = {}
+        comment_areas = []
+        comment_prose = set()
+
+        if not table_failed and spec.kind in ("tcg_opal", "tcg_siis"):
+            # 굵은 설명 표식이 주변 그림의 표제 후보가 되기 전에 같은 배경의 줄을 함께 확인한다.
+            comment_ids = set()
+            restored = []
+
+            for first in page.lines:
+                if first.fragment.raw_text.strip() not in ("Start of Informative Comment", "Begin Informative Comment"):
+                    continue
+
+                block = _comment_band(page, first, excluded_ids)
+
+                if block is None:
+                    continue
+
+                area, body = block
+                current = next((s for s in reversed(section_records) if (s.anchor.page, s.anchor.bbox[1])
+                                < (page.number, first.bbox[1])), None)
+
+                if (not current or current.uncertain or direct_scopes[current.id] != "target"
+                        or any(s.anchor.page == page.number and first.bbox[1] <= s.anchor.bbox[1] <= body[-1].bbox[3]
+                               for s in section_records)
+                        or any(h.page is None or current.anchor.page < h.page <= page.number for h in unlocated)):
+                    continue
+
+                ids = {c.id for row in body for c in row.chars}
+
+                if not ids.isdisjoint(comment_ids):
+                    continue
+
+                comment_areas.append((area, ids))
+                comment_ids.update(ids)
+                complete_comments.update(ids)
+
+                # 한 설명 안에서 두 괄호가 모두 절 번호로 닫히는 호환성 조건이다.
+                for left, right, tail in zip(body[1:-3], body[2:-2], body[3:-1]):
+                    if (spec.kind == "tcg_opal" and re.fullmatch(
+                            r"Reporting [Ff]eature does not specify any alignment restrictions "
+                            r"\(i\.e\. ALIGN = FALSE, see section [1-9]\d*(?:\.\d+)+\) , and if the ", left.text)
+                            and right.text == "TPer does not specify any granularity restrictions for byte tables "
+                            "(i.e. MandatoryWriteGranularity = 1 for all byte tables, "
+                            and re.match(r"see section [1-9]\d*(?:\.\d+)+\), and if the ", tail.text)):
+                        comment_prose.update((left.id, right.id))
+                restored.extend(body)
+
+                for marker in (body[0], body[-1]):
+                    background_starts.update(marker.fragment.char_ids)
+                    background_ends.update(marker.fragment.char_ids)
+
+            if restored:
+                original_lines = [row for row in original_lines if comment_ids.isdisjoint(row.fragment.char_ids)]
+                original_lines.extend(restored)
+                original_lines.sort(key=lambda line: (line.bbox[1], line.bbox[0], line.id))
+                page = replace(page, edges=tuple(e for e in page.edges if not any(
+                    e.bbox[0] <= z and x <= e.bbox[2] and e.bbox[1] <= w and y <= e.bbox[3]
+                    for (x, y, z, w), _ in comment_areas)))
 
         if spec.kind == "nvme_base" and not table_failed and scope.target_prefixes is None:
             note_edges, note_areas = _margin_notes(page, layout.issues, excluded_ids)
@@ -14196,7 +14407,7 @@ def compose_document(
                 if changed:
                     break
 
-        text_decorations = []
+        text_decorations = list(comment_areas)
         revision_positions = []
         wrapped_candidates = {}
         titled_marks = {}
@@ -16309,6 +16520,7 @@ def compose_document(
         centered = {line.id for line in remaining_lines if any(symbol in line.text for symbol in "=≤≥∑∫√")
                     and abs(line.bbox[0] - (page.width - line.bbox[2])) <= 12}
         centered.difference_update(recovered_bands.get(page.number, ()))
+        centered.difference_update(comment_prose)
 
         # 같은 쪽과 확정 섹션에서 반복되는 목록만 일반 다단 판정보다 먼저 연결한다.
         ordered = tuple(sorted((line for line in remaining_lines if line.text.strip()),
@@ -17229,6 +17441,10 @@ def compose_document(
                    for fragment in element.fragments if fragment.page == page_number and fragment.role != "caption"))
         right = min(right_candidates, key=lambda element: min((fragment.bbox[1], fragment.bbox[0], element.id)
                     for fragment in element.fragments if fragment.page == page_number + 1 and fragment.role != "caption"))
+
+        if complete_comments and any(not complete_comments.isdisjoint(f.char_ids)
+                                     for element in (left, right) for f in element.fragments):
+            continue
 
         if left.id == right.id or left.section_id != right.section_id or left.ownership != right.ownership:
             continue

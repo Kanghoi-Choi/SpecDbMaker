@@ -409,6 +409,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 339 `spec_parser.structure.compose._method_bands` | 함수 | TCG Core 호출 예시 상자의 네 모서리와 분할된 양옆 테두리에서 물리 행을 찾는다. | [339-_method_bands/design.md](339-_method_bands/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 340 `spec_parser.structure.compose._method_row` | 함수 | TCG Core 호출 상자의 인쇄 행에서 별도 공백을 실제 글자와 함께 원문 순서로 읽는다. | [340-_method_row/design.md](340-_method_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 341 `spec_parser.structure.compose._method_lines` | 함수 | TCG Core의 한 호출과 응답이 들어 있는 표제 없는 도형에서 실제 근거 행을 확인한다. | [341-_method_lines/design.md](341-_method_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 342 `spec_parser.structure.compose._comment_stripes` | 함수 | TCG 설명 시작·종료 줄 사이에 같은 폭의 인쇄 행 배경만 쌓여 있는지 확인한다. | [342-_comment_stripes/design.md](342-_comment_stripes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 343 `spec_parser.structure.compose._comment_marker` | 함수 | 설명의 시작과 종료 문구를 같은 계열의 기울임 또는 굵은 인쇄 표식으로 대조한다. | [343-_comment_marker/design.md](343-_comment_marker/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 344 `spec_parser.structure.compose._comment_row` | 함수 | 배경 한 행의 실제 설명 글자와 고정폭 코드를 원문 위치로 읽는다. | [344-_comment_row/design.md](344-_comment_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 345 `spec_parser.structure.compose._comment_band` | 함수 | 한 쪽의 설명 문구와 배경 전체를 대조해 실제 본문 행과 표식을 확인한다. | [345-_comment_band/design.md](345-_comment_band/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
