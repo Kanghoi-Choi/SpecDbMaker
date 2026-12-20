@@ -8086,6 +8086,166 @@ def _dated_heading(
     return anchor, anchor.raw_text[len(number) + 1:], rule
 
 
+def _code_label(page: LayoutPage, label: Line, box: Box) -> bool:
+    """크게 떨어진 코드 표제의 인쇄 서식과 표제 직전 여백 번호의 실제 문자 순서를 확인한다."""
+
+    name = label.text
+    eps = 1e-9
+    x, y, _, _ = box
+    part = label.fragment
+
+    if (page.failed or name not in ("SPDM request codes", "SPDM response codes") or not label.caption or not label.bold
+            or not _source_sequence(label.chars) or label.rotation != 0 or part.rotation != 0 or part.role != "content"
+            or part.page != page.number or part.bbox != label.bbox or name != part.raw_text
+            or tuple(c.id for c in label.chars) != part.char_ids or name != "".join(c.text for c in label.chars)
+            or any(c.rotation != 0 or c.font != "Helvetica-Bold" or abs(c.size - 9) > .01 + eps for c in label.chars)
+            or abs(label.size - 9) > .01 + eps or abs(label.bbox[0] - 72.75) > .01 + eps or abs(x - label.bbox[0]) > 2.1 + eps
+            or not 1.5 * label.size < y - label.bbox[3] <= 1.65 * label.size + eps):
+        return False
+
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", label.chars[0].id)
+    marks = [f for f in page.margin_numbers if f.bbox[2] < x and abs(f.bbox[1] - label.bbox[1]) <= .3 + eps]
+
+    if not start or len(marks) != 1:
+        return False
+
+    mark = marks[0]
+    length = len(mark.raw_text)
+
+    return (mark.page == page.number and mark.role == "content" and mark.rotation == 0 and int(start[1]) >= length
+            and bool(re.fullmatch(r"[1-9][0-9]{0,3}", mark.raw_text))
+            and mark.char_ids == tuple(f"p{page.number}:c{int(start[1]) - i}" for i in range(length, 0, -1)))
+
+
+def _code_explanation(page: LayoutPage, first: Line, last: Line, token: str) -> bool:
+    """응답 코드 설명 두 줄에서 원문의 한 강조 구간과 코드 배경의 여덟 획을 대조한다."""
+
+    if token not in ("Request Response Code", "ERROR", "Implementation requirement"):
+        return False
+
+    both = first.chars + last.chars
+    eps = .01 + 1e-9
+
+    for row in (first, last):
+        part = row.fragment
+
+        if (not row.chars or part.page != page.number or part.role != "content" or part.rotation != 0
+                or tuple(c.id for c in row.chars) != part.char_ids or part.raw_text != "".join(c.text for c in row.chars)
+                or row.text.replace(" ", "") != part.raw_text.replace(" ", "") or abs(row.size - 9) > eps):
+            return False
+
+    bold = token == "Implementation requirement"
+    font = "Helvetica-Bold" if bold else "Menlo-Regular"
+    marked = tuple(c for c in both if c.font != "Helvetica")
+
+    if (not _source_sequence(both) or not both[0].id.startswith(f"p{page.number}:c")
+            or not _source_sequence(marked) or "".join(c.text for c in marked) != token
+            or any(c.rotation != 0 or c.font not in ("Helvetica", font)
+                   or abs(c.size - (7.65 if c.font == "Menlo-Regular" else 9)) > eps for c in both)
+            or any(c not in (last if token == "ERROR" else first).chars for c in marked)
+            or abs(last.bbox[1] - first.bbox[1] - 13.5) > eps):
+        return False
+
+    edges = tuple(e for e in page.edges if e.bbox[3] >= first.bbox[1] - 2 and e.bbox[1] <= last.bbox[3] + 2)
+
+    if bold or len(edges) != 8:
+        return bold and not edges
+
+    box = (min(e.bbox[0] for e in edges), min(e.bbox[1] for e in edges),
+           max(e.bbox[2] for e in edges), max(e.bbox[3] for e in edges))
+
+    return (_rounded_frame(box, edges) and abs(box[3] - box[1] - 11.965) <= eps
+            and abs(box[0] + 3.06 - marked[0].bbox[0]) <= eps and abs(box[2] - 3.06 - marked[-1].bbox[2]) <= eps
+            and all(box[0] < c.bbox[0] < c.bbox[2] < box[2] and box[1] < c.bbox[1] < c.bbox[3] < box[3]
+                    for c in marked))
+
+
+def _code_turn(previous: LayoutPage, page: LayoutPage, section: Section, label: Line) -> bool:
+    """응답 코드 절이 앞쪽 끝에 있고 표가 다음 쪽에서 시작할 때 다섯 행 번호와 설명을 확인한다."""
+
+    if (previous.failed or page.failed or previous.number + 1 != page.number or section.anchor.page != previous.number
+            or previous.printed_label != str(previous.number) or page.printed_label != str(page.number)
+            or label.text != "SPDM response codes" or section.title != label.text or section.anchor.bbox[1] < 540
+            or label.bbox[3] > 145 or (page.width, page.height) != (612, 792)):
+        return False
+
+    upper = sorted((r for r in previous.lines if r.bbox[1] > section.anchor.bbox[3] and r.text.strip()),
+                   key=lambda r: r.bbox[1])
+    lower = sorted((r for r in page.lines if r.bbox[1] < label.bbox[1] and r.text.strip()), key=lambda r: r.bbox[1])
+    marks = sorted((m for m in previous.margin_numbers if m.bbox[1] >= section.anchor.bbox[1] - 1),
+                   key=lambda m: m.bbox[1])
+    marks += sorted((m for m in page.margin_numbers if m.bbox[1] <= label.bbox[3]), key=lambda m: m.bbox[1])
+
+    if (len(upper) != 4 or len(lower) != 2 or len(marks) != 5 or not re.fullmatch(r"[1-9][0-9]{0,3}", marks[0].raw_text)
+            or any(m.raw_text != str(int(marks[0].raw_text) + i) or m.rotation != 0 or m.role != "content"
+                   or m.page != (previous.number if i < 3 else page.number) for i, m in enumerate(marks))
+            or not upper[0].text.startswith("The Request Response Code field ")
+            or not upper[1].text.endswith("use the following SPDM response codes.")
+            or not upper[2].text.startswith("On a successful completion ")
+            or not upper[3].text.endswith("the ERROR response message should be returned.")
+            or not lower[0].text.startswith("The SPDM response codes table defines ")
+            or not lower[1].text.endswith("requirements on the Responder.")):
+        return False
+
+    if (any(r.bold or r.rotation != 0 or abs(r.bbox[0] - 72.75) > .01 + 1e-9 for r in upper + lower)
+            or any(abs(m.bbox[1] - r.bbox[1]) > .3 + 1e-9 for m, r in zip(marks[1:], (upper[0], upper[2], lower[0], label)))
+            or any(e.bbox[3] >= section.anchor.bbox[3] + 7 for e in (*previous.image_boxes, *previous.table_candidates))
+            or any(e.bbox[1] <= label.bbox[1] for e in (*page.table_candidates, *page.image_boxes))):
+        return False
+
+    return (_code_explanation(previous, upper[0], upper[1], "Request Response Code")
+            and _code_explanation(previous, upper[2], upper[3], "ERROR")
+            and _code_explanation(page, lower[0], lower[1], "Implementation requirement"))
+
+
+def _code_caption(
+    page: LayoutPage, sections: list[Section], label: Line, box: Box, previous: LayoutPage | None = None,
+) -> bool:
+    """동명 절과 설명·행 번호 및 첫 행을 모두 확인한 SPDM 코드 표의 넓은 제목 간격을 판정한다."""
+
+    x, y, z, _ = box
+    eps = 1e-9
+    name = label.text
+    above = [s for s in sections if s.anchor.page == page.number and s.anchor.bbox[3] < label.bbox[1]]
+    origin = page
+
+    if not above and previous is not None:
+        above = [s for s in sections if s.anchor.page == previous.number]
+        origin = previous
+
+    tables = [t for t in page.table_candidates if t.bbox == box]
+
+    if (not _code_label(page, label, box) or len(tables) != 1
+            or not above or above[-1].title != name or above[-1].scope != "target" or above[-1].uncertain):
+        return False
+
+    section = above[-1]
+
+    if origin is not page and not _code_turn(origin, page, section, label):
+        return False
+
+    top = section.anchor.bbox[3] if origin is page else 0
+    rows = [r for r in origin.lines if r.fragment == section.anchor]
+    refs = [r for r in page.lines if top < r.bbox[1] < r.bbox[3] < label.bbox[1]
+            and not r.bold and r.text.startswith("The " + name + " table defines ")]
+    cells = sorted(c for c in tables[0].cells if c and c[1] == y)
+
+    if (len(rows) != 1 or not _ruled_heading(origin, section, rows[0])
+            or _heading_rule(origin, rows[0]) is None
+            or len(refs) != 1 or len(cells) != 4 or any(abs(c[3] - y - 21) > .01 + eps for c in cells)
+            or any(a <= z and x <= c and b < y - .5 and d >= label.bbox[1]
+                   for obj in (*page.edges, *page.image_boxes, *page.table_candidates) for a, b, c, d in (obj.bbox,))):
+        return False
+
+    first = ("Request", "Code value") if name == "SPDM request codes" else ("Response", "Value")
+    letters = sorted((c for r in page.lines for c in r.chars if y < (c.bbox[1] + c.bbox[3]) / 2 < y + 21
+                      and x < (c.bbox[0] + c.bbox[2]) / 2 < z), key=lambda c: c.bbox[0])
+    words = tuple("".join(c.text for c in letters if a < (c.bbox[0] + c.bbox[2]) / 2 < b) for a, _, b, _ in cells)
+
+    return (_source_sequence(tuple(letters)) and words == (*first, "Implementation requirement", "Message format")
+            and all(c.rotation == 0 and c.font == "Helvetica-Bold" and abs(c.size - 7.5) <= .01 + eps for c in letters))
+
+
 def _footer_rules(
     pages: tuple[LayoutPage, ...], threshold: int, failures: set[int],
     bands: dict[int, Box] | None = None,
@@ -13390,7 +13550,26 @@ def compose_document(
 
                 distance_limit = 3 if region.get("diagram_caption") in caption_ids else 1.5
 
-                if (gap < -3 or gap < 0 and not outside or gap > distance_limit * max(line.size for line in caption["lines"])
+                if (spec.kind == "spdm" and rules.allow_unnumbered_caption and rules.detect_margin_numbers
+                        and not table_failed and caption["key"] is None and len(caption["lines"]) == 1
+                        and region["kind"] == "table" and not region["unknown"] and not region["uncertain"]
+                        and b == region["bbox"] and region["columns"] == 4
+                        and 1.5 * caption["lines"][0].size < gap <= 1.65 * caption["lines"][0].size + 1e-9
+                        and not any(s.id not in kept_ids and s.anchor.page == page.number and s.anchor.bbox[1] < a[1]
+                                    for s in section_records)):
+                    prior = None
+
+                    if page.number - 1 not in table_failures and not any(
+                        s.id not in kept_ids and s.anchor.page == page.number - 1 for s in section_records
+                    ):
+                        prior = pages_by_number.get(page.number - 1)
+
+                    if _code_caption(page, sections, caption["lines"][0], b, prior):
+                        distance_limit = 1.65
+
+                allowed_gap = distance_limit * max(line.size for line in caption["lines"])
+
+                if (gap < -3 or gap < 0 and not outside or gap > allowed_gap + (1e-9 if distance_limit == 1.65 else 0)
                         or overlap < .5 * min(a[2] - a[0], b[2] - b[0])):
                     continue
 

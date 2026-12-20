@@ -363,6 +363,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 293 `spec_parser.structure.compose._date_parts` | 함수 | 판본 제목과 별도 서체로 뽑힌 공백·일자를 원문의 문자 순서대로 연결한다. | [293-_date_parts/design.md](293-_date_parts/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 294 `spec_parser.structure.compose._dated_heading` | 함수 | 표지의 판본과 날짜가 확인하는 SPDM 변경 이력 제목의 원문과 아래 선을 찾는다. | [294-_dated_heading/design.md](294-_dated_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 295 `spec_parser.structure.compose._band_edition` | 함수 | SIIS와 Opal의 꼬리말에서 규격과 판본·개정 표기가 맞는 제목과 발행일 항목을 구한다. | [295-_band_edition/design.md](295-_band_edition/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 296 `spec_parser.structure.compose._code_caption` | 함수 | 절 아래의 무번호 SPDM 코드 표에서 설명·행 번호·표 머리 근거로 넓은 표제 간격을 확인한다. | [296-_code_caption/design.md](296-_code_caption/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 297 `spec_parser.structure.compose._code_turn` | 함수 | 앞쪽 마지막 응답 코드 절에서 다음 쪽의 표까지 이어진 번호와 설명을 확인한다. | [297-_code_turn/design.md](297-_code_turn/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 298 `spec_parser.structure.compose._code_label` | 함수 | 무번호 SPDM 코드 표제와 직전에 배치된 행 번호의 원문·간격을 대조한다. | [298-_code_label/design.md](298-_code_label/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 299 `spec_parser.structure.compose._code_explanation` | 함수 | SPDM 응답 코드 설명 두 줄의 단일 강조 구간과 배경 도형을 확인한다. | [299-_code_explanation/design.md](299-_code_explanation/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
