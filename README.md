@@ -93,6 +93,31 @@ else:
 - 미검수 단위·실패·미해결 지적이 있으면 `partial`이다. 다시 호출하면 같은 내용·정책의 성공은 건너뛰고 미검수 단위를 처리한다. 실행 한도만 바꿔도 기존 성공을 재사용한다. 제공자·주소·모델·모델 옵션·출력 토큰 상한·검수 지침·렌더 배율은 정책에 포함된다.
 - 새 지적은 `stored.snapshot.issues`에 `AI_FINDING`으로, 단위별 결과와 실패 코드는 `stored.snapshot.review_records`에 남는다. 원문과 파싱 결과는 보존한다. 지적을 해소하려면 아래 수정 파일을 사용한다.
 
+## 열린 지적을 대상별로 확인하기
+
+같은 표의 머리글과 셀처럼 한 화면에서 대조할 수 있는 지적을 함께 읽는다. 현재 열린 지적에는 사람이 처리한 뒤 관련 원문이나 구조가 달라져 다시 열린 지적과 검수 실패도 포함된다. 검수 서비스 호출 없이 저장된 결과로 실행할 수 있다.
+
+```python
+from pathlib import Path
+
+from spec_parser.bundle_store import read_bundle
+from spec_parser.review.triage import review_cases
+
+bundle = Path(".work/opal-result").resolve()
+snapshot = read_bundle(bundle).snapshot
+cases = review_cases(snapshot)
+print("열린 항목", sum(len(case.issue_ids) for case in cases), "검토 묶음", len(cases))
+
+for case in cases[:10]:
+    print(case.pages, case.topics, case.object_ids, case.issue_ids)
+```
+
+선택한 지적만 보고 싶으면 검증된 한 문서와 중복 없는 지적 튜플을 `spec_parser.review.triage.group_issues(document, issues)`에 전달한다. 이 호출에서는 처리 여부를 자동으로 걸러내지 않는다.
+
+- 섹션·요소의 전체 대상이 같을 때만 묶는다. 정확한 원문 위치나 글자의 소유자가 모호하면 해당 지적을 따로 남긴다. 페이지를 알 수 없으면 `pages`가 빈 튜플이다.
+- 묶음은 열람 단위다. 각 지적의 판단과 수정은 원래 지적 ID와 현재 검수 근거를 사용한다. 묶음 ID로 여러 지적을 한꺼번에 처리할 수 없다.
+- 열린 지적이 없어도 미검수 단위나 최종 승인이 남아 있을 수 있다. `spec_parser.review.state_of(snapshot)`으로 상태를, `spec_parser.review.state.evaluate(snapshot).missing_unit_ids`로 미검수 단위를 확인한다.
+
 ## 사람의 수정 반영
 
 저장 묶음의 `snapshot_id`를 기준으로 [docs/design/01-src/01-spec_parser/01-types/42-correctionset/design.md](docs/design/01-src/01-spec_parser/01-types/42-correctionset/design.md)에 맞춘 UTF-8 JSON 파일을 작성한다. 아래 예시는 사람이 원문과 대조한 첫 쪽의 인쇄 번호를 변경한다. 실제 값과 작업자 이름을 확인한 뒤 실행한다.

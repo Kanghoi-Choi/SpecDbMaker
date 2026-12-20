@@ -7,7 +7,7 @@
 - 종류: 폴더
 - 이름: `review`
 - 구현 위치: [../../../../../src/spec_parser/review](../../../../../src/spec_parser/review)
-- 역할: 검수 근거·사람 수정·승인 상태 계산
+- 역할: 검수 근거·사람 수정·승인 상태 계산과 열린 지적의 검토 목록 구성
 - 책임 경계: 소스의 포함 범위·담당 위치·연결만 정의한다. 실행 처리는 소유 소스 파일과 함수가 담당한다.
 
 ## 범위·전제·실행 환경
@@ -36,6 +36,7 @@ review/
 ├─ approve.py
 ├─ http_worker.py
 ├─ __init__.py
+└─ triage.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -48,6 +49,7 @@ review/
 | `spec_parser.review.inspect` | inspect_units의 패키지 공개 호출 경계를 제공한다. | [06-__init__/02-inspect/design.md](06-__init__/02-inspect/design.md) |
 | `spec_parser.review.correct` | apply_changes의 패키지 공개 호출 경계를 제공한다. | [06-__init__/03-correct/design.md](06-__init__/03-correct/design.md) |
 | `spec_parser.review.approve` | approve_snapshot의 패키지 공개 호출 경계를 제공한다. | [06-__init__/04-approve/design.md](06-__init__/04-approve/design.md) |
+| `spec_parser.review.triage` | `review_cases`로 현재 열린 항목을, `group_issues`로 선택 지적을 `ReviewCase` 단위로 읽는다. | [07-triage/design.md](07-triage/design.md) |
 
 초기화·선언 연결은 [06-__init__/design.md](06-__init__/design.md)가 담당한다. 이 폴더 자체에 함수 처리 단계를 부여하지 않는다.
 
@@ -61,6 +63,7 @@ review/
 | 04 `approve.py` | 소스 파일 | approve 소스의 선언·import·파일 상태 | [04-approve/design.md](04-approve/design.md) | [../../../../../src/spec_parser/review/approve.py](../../../../../src/spec_parser/review/approve.py) |
 | 05 `http_worker.py` | 소스 파일 | http_worker 소스의 선언·import·파일 상태 | [05-http_worker/design.md](05-http_worker/design.md) | [../../../../../src/spec_parser/review/http_worker.py](../../../../../src/spec_parser/review/http_worker.py) |
 | 06 `__init__.py` | 소스 파일 | __init__ 소스의 선언·import·파일 상태 | [06-__init__/design.md](06-__init__/design.md) | [../../../../../src/spec_parser/review/__init__.py](../../../../../src/spec_parser/review/__init__.py) |
+| 07 `triage.py` | 소스 파일 | 원문 근거별 검토 목록의 선언과 연결 | [07-triage/design.md](07-triage/design.md) | [../../../../../src/spec_parser/review/triage.py](../../../../../src/spec_parser/review/triage.py) |
 
 ## 사용 대상과 선행 조건
 
