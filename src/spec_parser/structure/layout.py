@@ -1540,7 +1540,7 @@ def _image_table_title(
 def _contents_rows(page: Page, lines: tuple[Line, ...]) -> tuple[tuple[Char, ...], ...]:
     """작은 대문자와 들여쓴 번호가 갈라진 쪽에서 실제 가로 행과 원문 문자 순서를 맞춘다."""
 
-    if (page.failed or page.tables or len(page.images) < 2 or not lines
+    if (page.failed or page.tables or len(page.images) == 1 or not lines
             or any(line.rotation != 0 or not line.chars or line.bbox[3] <= line.bbox[1] for line in lines)):
         return ()
 
@@ -1589,6 +1589,42 @@ def _contents_rows(page: Page, lines: tuple[Line, ...]) -> tuple[tuple[Char, ...
     return tuple(rows)
 
 
+def _contents_image(row: tuple[Char, ...], images: tuple[ImageBox, ...]) -> tuple[ImageBox, int] | None:
+    """목차 번호의 작은 이미지와 글자 사이의 실제 여백으로 두 단계와 세 단계 들여쓰기를 구별한다."""
+    char = next((c for c in row if not c.text.isspace()), None)
+
+    if not char or char.size <= 0 or row[0].text != " ":
+        return None
+
+    size = char.size
+    eps = 1e-9
+    hits = []
+
+    for image in images:
+        a, b, x, y = image.bbox
+        gap = char.bbox[0] - x
+        vertical = abs(b + y - char.bbox[1] - char.bbox[3])
+
+        if (0 < gap <= size + eps and vertical <= .45 * size + eps
+                and .65 * size - eps <= y - b <= size + eps and size - eps <= x - a <= 2.25 * size + eps):
+            hits.append((image, 0))
+            continue
+
+        if (char != row[1] or not re.fullmatch(r"(?:[A-Z]{6}\+)?Calibri", row[0].font)
+                or not re.fullmatch(r"(?:[A-Z]{6}\+)?ArialMT", char.font)
+                or abs(row[0].size - 1.22 * size) > .001 + eps or vertical > .16 * size + eps
+                or not .74 * size - eps <= y - b <= .76 * size + eps or not 0 < row[0].bbox[0] - x <= .2 * size + eps):
+            continue
+
+        indent = (char.bbox[0] - row[0].bbox[0]) / size
+
+        for length, low, high, shift in ((5, 1.95, 2.21, 2.22), (6, 2.5, 2.73, 1.67), (7, 3.06, 3.21, 2.23)):
+            if low * size - eps <= x - a <= high * size + eps and abs(indent - shift) <= .01 + eps:
+                hits.append((image, length))
+
+    return hits[0] if len(hits) == 1 else None
+
+
 def _contents_match(
     row: tuple[Char, ...], images: tuple[ImageBox, ...], targets: tuple[HeadingHint, ...],
 ) -> tuple[HeadingHint, ImageBox | None] | None:
@@ -1600,33 +1636,25 @@ def _contents_match(
         return None
 
     name = " ".join(unicodedata.normalize("NFC", match[1]).split()).casefold()
-    label = re.fullmatch(r"([0-9]+(?:\.[0-9]+)*|appendix [a-z]) (.+)", name)
+    label = re.fullmatch(r"([0-9]+(?:\.[0-9]+)*|appendix [a-z]|annex [a-z]\.|[a-z](?:\.[1-9][0-9]*){1,2}\.?) (.+)", name)
     image = None
 
     if label:
-        number = label[1].split()[-1].upper()
+        number = label[1].split()[-1].rstrip(".").upper()
         name = label[2]
+        candidates = [h for h in targets if h.number == number]
     else:
-        char = next((c for c in row if not c.text.isspace()), None)
+        located = _contents_image(row, images)
 
-        if not char or char.size <= 0 or not raw.startswith(" "):
+        if located is None:
             return None
 
-        hits = [img for img in images for a, b, x, y in (img.bbox,)
-                if 0 < char.bbox[0] - x <= char.size + 1e-9
-                and abs(b + y - char.bbox[1] - char.bbox[3]) <= .45 * char.size + 1e-9
-                and .65 * char.size - 1e-9 <= y - b <= char.size + 1e-9
-                and char.size - 1e-9 <= x - a <= 2.25 * char.size + 1e-9]
+        image, length = located
+        pattern = r"[1-9][0-9]*(?:\.[1-9][0-9]*){2}" if length else r"[1-9][0-9]*\.[1-9][0-9]*"
+        candidates = [h for h in targets if h.number and (not length or len(h.number) == length)
+                      and re.fullmatch(pattern, h.number)]
 
-        if len(hits) != 1:
-            return None
-
-        image = hits[0]
-        number = None
-
-    matches = [h for h in targets if h.number and name
-               and (h.number == number if number else re.fullmatch(r"[1-9][0-9]*\.[1-9][0-9]*", h.number))
-               and " ".join(unicodedata.normalize("NFC", h.title).split()).casefold() == name]
+    matches = [h for h in candidates if name and " ".join(unicodedata.normalize("NFC", h.title).split()).casefold() == name]
 
     if len(matches) != 1:
         return None
@@ -1638,6 +1666,11 @@ def _mixed_contents(
     page: Page, lines: tuple[Line, ...], outline: tuple[HeadingHint, ...], labels: dict[str, list[int]],
 ) -> bool:
     """직전 목차에 이어지는 모든 행이 인쇄 쪽·북마크 순서와 맞는 경우만 받는다."""
+
+    if not page.images and not any(re.fullmatch(r"[ivxlcdm]+", label, re.I) and pages == [page.number]
+                                   for label, pages in labels.items()):
+        return False
+
     rows = _contents_rows(page, lines)
 
     if not rows:
@@ -1671,6 +1704,11 @@ def _mixed_contents(
                 return False
 
             used.add(image.id)
+
+    if not page.images:
+        return (any(re.fullmatch(r"[A-Z]", item.number) for item in matched)
+                and any("." in item.number for item in matched)
+                and all(re.fullmatch(r"[A-Z](?:\.[1-9][0-9]*){0,2}", item.number) for item in matched))
 
     starts = [i.bbox[0] for i in page.images]
 
