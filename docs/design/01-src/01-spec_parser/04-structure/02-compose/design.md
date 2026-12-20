@@ -328,6 +328,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 258 `spec_parser.structure.compose._error_values` | 함수 | 오류 코드 열의 이름·단일 값·예약 범위가 0부터 연속인지 확인한다. | [258-_error_values/design.md](258-_error_values/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 259 `spec_parser.structure.compose._error_fields` | 함수 | 반복 머리글을 제외한 오류 응답 표의 전체 필드와 값을 표제별로 확인한다. | [259-_error_fields/design.md](259-_error_fields/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 260 `spec_parser.structure.compose._error_continues` | 함수 | 오류 응답 표의 다음 쪽 첫 행이 앞쪽 남은 영역에 들어가지 않고 실제 필드가 이어지는지 확인한다. | [260-_error_continues/design.md](260-_error_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 261 `spec_parser.structure.compose._bar_text` | 함수 | 변경 막대의 높이에 들어가는 각 줄에 원문으로 확인한 그림 참조 표시가 있는지 확인한다. | [261-_bar_text/design.md](261-_bar_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 262 `spec_parser.structure.compose._revision_bar` | 함수 | 여러 그림 참조의 변경 표시와 함께 인쇄된 여백 막대를 원문 행에 연결한다. | [262-_revision_bar/design.md](262-_revision_bar/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

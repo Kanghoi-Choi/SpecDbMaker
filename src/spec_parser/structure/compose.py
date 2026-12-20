@@ -380,6 +380,85 @@ def _revision_text(chars: tuple[Char, ...], added: Box, removed: Box) -> bool:
             and abs(added[2] - removed[0]) <= .01 + eps)
 
 
+def _bar_text(page: LayoutPage, box: Box, confirmed: set[str]) -> set[str]:
+    """여백 막대와 높이가 겹치는 본문 각 줄에 확인한 변경 표기가 있는지 대조한다."""
+
+    ids = set()
+    previous = None
+    last = box[1]
+    eps = 1e-9
+    rows = sorted(page.lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))
+
+    for line in rows:
+        chars = [c for c in line.chars if c.text.strip() and box[1] <= (c.bbox[1] + c.bbox[3]) / 2 <= box[3]]
+
+        if not chars:
+            continue
+
+        covered = [c for c in chars if c.id in confirmed]
+
+        if (line.rotation != 0 or line.bold or line.caption or not covered or line.fragment.page != page.number
+                or any(c.rotation != 0 or not .1 * page.width <= c.bbox[0] < c.bbox[2] <= .9 * page.width for c in chars)
+                or tuple(c.id for c in line.chars) != line.fragment.char_ids or any(len(c.text) != 1 for c in line.chars)):
+            return set()
+
+        top, bottom = covered[0].bbox[1], covered[0].bbox[3]
+
+        if (top < box[1] - eps or bottom > box[3] + .1 + eps
+                or previous is None and not 1.3 - eps <= top - box[1] <= 14.25 + eps
+                or previous is not None and not 9 - eps <= top - previous <= 24 + eps
+                or any(abs(c.bbox[1] - top) > .01 + eps or abs(c.bbox[3] - bottom) > .01 + eps for c in covered)):
+            return set()
+
+        raw = "".join(c.text for c in line.chars)
+
+        if any(line.chars[m.start()].id not in confirmed for m in re.finditer(r"Figure(?= |$)", raw)):
+            return set()
+
+        ids.update(confirmed.intersection(line.fragment.char_ids))
+        previous = top
+        last = bottom
+
+    if not ids or box[3] - last > 6.75 + eps:
+        return set()
+
+    return ids
+
+
+def _revision_bar(
+    page: LayoutPage, edges: tuple[Edge, ...], confirmed: set[str], obstacles: tuple[Box, ...],
+) -> set[str]:
+    """변경 표시 옆의 얇은 여백 막대가 다른 도형과 분리된 경우만 본문에 연결한다."""
+
+    if page.failed or not confirmed:
+        return set()
+
+    box = _revision_frame(edges)
+
+    if box is None:
+        return set()
+
+    x, y, z, w = box
+    eps = 1e-9
+    extras = (*page.margin_numbers, *(e.fragment for e in page.excluded), *page.table_candidates, *page.image_boxes)
+    expected = page.width - 35.9 if page.number % 2 else 36
+
+    if (abs(page.width - 612) > .01 + eps or abs(page.height - 792) > .01 + eps
+            or abs(x - expected) > .01 + eps or abs(z - x - .72) > .001 + eps
+            or not 11.3 - eps <= w - y <= 60 + eps or y < .07 * page.height or w > .93 * page.height
+            or any(b <= w + eps and d >= y - eps for _, b, _, d in obstacles)
+            or any(item.bbox[1] <= w + eps and item.bbox[3] >= y - eps for item in extras)):
+        return set()
+
+    touching = [e for e in page.edges if e.bbox[0] <= z + eps and e.bbox[2] >= x - eps
+                and e.bbox[1] <= w + eps and e.bbox[3] >= y - eps]
+
+    if len(touching) != 4 or any(e not in touching for e in edges):
+        return set()
+
+    return _bar_text(page, box, confirmed)
+
+
 def _revision_marks(
     edges: tuple[Edge, ...], lines: tuple[Line, ...], excluded_ids: set[str],
 ) -> tuple[tuple[Box, set[str]], ...]:
@@ -11206,6 +11285,9 @@ def compose_document(
 
         text_decorations = []
         revision_positions = []
+        revision_ids = set()
+        bar_candidates = []
+        revision_bars = []
         formula_lines = {}
         footer_blocks = []
         page_lines = tuple(original_lines)
@@ -11275,6 +11357,7 @@ def compose_document(
 
                     if len(marks) == 2:
                         revision_positions.append((box[1], box[0]))
+                        revision_ids.update(marks[0][1], marks[1][1])
 
                     continue
 
@@ -11437,6 +11520,26 @@ def compose_document(
             unknown = not figure["image_ids"] or table_failed
             regions.append({"bbox": figure["bbox"], "cells": (), "kind": "figure", "unknown": unknown,
                             "uncertain": unknown, "parent": None, "candidates": [candidate]})
+
+            if can_recover and not near_caption and len(strokes) == 4 and box[2] - box[0] < 1:
+                bar_candidates.append((regions[-1], tuple(strokes)))
+
+        # 막대를 먼저 읽었어도 모든 본문 변경 표기를 확인한 뒤 같은 기준으로 판단한다.
+        if revision_ids and bar_candidates:
+            headings = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+            for candidate, strokes in bar_candidates:
+                others = tuple(r["bbox"] for r in regions if r is not candidate)
+                ids = _revision_bar(page, strokes, revision_ids, others + headings)
+
+                if ids:
+                    box = candidate["bbox"]
+                    revision_bars.append((box, ids))
+                    revision_positions.append((box[1], box[0]))
+
+            if revision_bars:
+                removed = {box for box, _ in revision_bars}
+                regions = [r for r in regions if r["bbox"] not in removed]
 
         changed = True
 
@@ -13442,7 +13545,7 @@ def compose_document(
             fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
                                for box, native_ids in inline_backgrounds + body_candidates if native_ids <= group_ids)
             fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
-                               for box, native_ids in text_decorations if native_ids & group_ids)
+                               for box, native_ids in text_decorations + revision_bars if native_ids & group_ids)
             identifier = "element:" + hashlib.sha256(json.dumps(
                 {"doc_id": layout.doc_id, "kind": item["kind"], "first_page": page.number,
                  "first_bbox": first.bbox, "first_char_ids": first.fragment.char_ids}, ensure_ascii=False,
