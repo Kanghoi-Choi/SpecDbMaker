@@ -424,6 +424,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 354 `spec_parser.structure.compose._action_frame` | 함수 | 값 표를 포함한 두 열 세 행의 실제 테두리로 빠진 머리 칸과 양쪽 경계를 찾는다. | [354-_action_frame/design.md](354-_action_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 355 `spec_parser.structure.compose._value_inset` | 함수 | 네 비트의 전체 값 범위와 비트 표 안에 들어간 두 열 값 표를 대조한다. | [355-_value_inset/design.md](355-_value_inset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 356 `spec_parser.structure.compose._noted_inset` | 함수 | 여백 메모가 안쪽 표를 가리킬 때 거기에 겹친 빈 영역과 실제 두 격자를 구별한다. | [356-_noted_inset/design.md](356-_noted_inset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 357 `spec_parser.structure.compose._ct_field` | 함수 | CTExponent 시간식의 원래 셀과 바로 앞 세 칸의 원문 및 바이트 위치를 확인한다. | [357-_ct_field/design.md](357-_ct_field/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 358 `spec_parser.structure.compose._ct_print` | 함수 | 시간식 한 행에서 코드 이름과 위첨자 두 종류의 실제 서체·크기·높이를 대조한다. | [358-_ct_print/design.md](358-_ct_print/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 359 `spec_parser.structure.compose._ct_text` | 함수 | 바이트 표의 CTExponent 설명 여덟 행을 원래 순서대로 복원해 지수와 밑을 구분한다. | [359-_ct_text/design.md](359-_ct_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -9700,6 +9700,127 @@ def _noted_inset(
     return result
 
 
+def _ct_field(page: LayoutPage, box: Box, ordered: tuple[Char, ...]) -> bool:
+    """시간 설명 칸까지 같은 원문 순서로 이어진 바이트 위치·필드·크기와 인쇄 영역을 대조한다."""
+
+    if (page.failed or (page.width, page.height) != (612, 792) or page.printed_label != str(page.number)
+            or not _source_sequence(ordered) or not ordered[0].id.startswith(f"p{page.number}:c")):
+        return False
+
+    x, y, z, w = box
+    seq = int(ordered[0].id.split(":c")[1])
+    names = {f"p{page.number}:c{i}" for i in range(seq - 12, seq + len(ordered))}
+    group = (c for line in page.lines for c in line.chars if c.id in names)
+    native = tuple(sorted(group, key=lambda c: (len(c.id), c.id)))
+    prefix = native[:12]
+    font = ordered[0].font
+    tol = .01 + 1e-9
+    legacy = font == "SegoeUI"
+
+    if (font not in ("SegoeUI", "ArialMT") or not _source_sequence(native) or native[12:] != ordered
+            or "".join(c.text for c in prefix) != "5CTExponent1" or any(len(c.text) != 1 for c in native)
+            or (not 358 <= x <= 360 or abs(z - 538.875) > tol)
+            or abs(w - y - (138.789 if legacy else 138.121)) > tol
+            or any(c.rotation != 0 or not y < c.bbox[1] < c.bbox[3] < w for c in native)
+            or any(not x < c.bbox[0] < c.bbox[2] < z for c in ordered)):
+        return False
+
+    if any(not c.bbox[0] < c.bbox[2] or c.font != font or abs(c.size - 7.5) > .001 + 1e-9
+           or abs(c.bbox[3] - c.bbox[1] - 7.5) > .001 + 1e-9
+           or abs(c.bbox[1] - y - (66.875 if legacy else 65.743)) > tol for c in prefix):
+        return False
+
+    return (abs(prefix[0].bbox[0] - 75) <= tol and 154 < prefix[1].bbox[0] < 157
+            and 269 < prefix[-1].bbox[0] < 271 and 78 < prefix[0].bbox[2] < 80
+            and 187 < prefix[-2].bbox[2] < 206 and 273 < prefix[-1].bbox[2] < 275
+            and all(a.bbox[0] < b.bbox[0] and abs(a.bbox[2] - b.bbox[0]) <= .3 + 1e-9
+                    for a, b in zip(prefix[1:-2], prefix[2:-1])))
+
+
+def _ct_print(row: tuple[Char, ...], font: str, top: float) -> bool:
+    """시간식 한 행에서 본문, 코드, 지수의 실제 인쇄 높이와 좌우 순서를 확인한다."""
+
+    if not row or font not in ("ArialMT", "SegoeUI") or abs(row[0].bbox[0] - 360.1531) > .01 + 1e-9:
+        return False
+
+    legacy = font == "SegoeUI"
+    mono = "DejaVuSansMono" if legacy else "Consolas"
+    text = "".join(c.text for c in row)
+    fields = {i for m in re.finditer(r"CT(?:Exponent)?", text) for i in range(m.start(), m.end())}
+    powers = {i for m in re.finditer(r"(?<=2)(?:CTExponent|10(?==))", text) for i in range(m.start(), m.end())}
+    tol = .001 + 1e-9
+
+    for i, c in enumerate(row):
+        name, size, shift = font, 7.5, 0
+
+        if i in fields:
+            name = mono
+
+            if i in powers:
+                size, shift = 5.2912, -2.4694 if legacy else -1.4087
+            else:
+                size, shift = 6.375, .7481 if legacy else 1.1809
+        elif i in powers:
+            size, shift = 6.225, -3.0904 if legacy else -2.3888
+        elif legacy and c.text in "—()":
+            name, shift = "ArialMT", -.2925
+
+        if (c.rotation != 0 or c.font != name or abs(c.size - size) > tol
+                or abs(c.bbox[1] - top - shift) > tol or abs(c.bbox[3] - c.bbox[1] - size) > tol):
+            return False
+
+        if i and (c.bbox[0] <= row[i - 1].bbox[0] or not -.85 - tol <= c.bbox[0] - row[i - 1].bbox[2] <= 4.72 + tol):
+            return False
+
+    return True
+
+
+def _ct_text(page: LayoutPage, box: Box, chars: tuple[Char, ...]) -> TextRun | None:
+    """두 지수와 예시 결과가 실제로 대응하는 CTExponent 설명을 원래 여덟 행 순서로 읽는다."""
+
+    if len(chars) not in (212, 213, 216):
+        return None
+
+    ordered = tuple(sorted(chars, key=lambda c: (len(c.id), c.id)))
+    raw = "".join(c.text for c in ordered)
+    match = re.fullmatch(
+        r"(Shall be (?:the )?exponent of base 2, which (?:is )?used to)(calculateCT\.)"
+        r"(SeeTable [1-9] — Timing specification for SPDM)(messages\.)"
+        r"(The equation forCTshall be 2CTExponent)(microseconds \(µs\)\.)"
+        r"(For example, ifCTExponentis 10,CTis 210= 1024)(µs\.)", raw,
+    )
+
+    if not match or not _ct_field(page, box, ordered):
+        return None
+
+    font = ordered[0].font
+    heights = ((7.9807, 19.2307, 41.7855, 53.0355, 78.0979, 89.4027, 114.4651, 125.7699)
+               if font == "SegoeUI" else (7.1826, 18.4326, 41.1419, 52.3919, 76.8884, 88.3477, 112.8442, 124.3035))
+    cuts = {0, len(ordered)}
+
+    for i, height in enumerate(heights, 1):
+        start, end = match.span(i)
+
+        if not _ct_print(ordered[start:end], font, box[1] + height):
+            return None
+
+        cuts.add(start)
+
+    upper = {match.end(5) - 10, match.end(7) - 8}
+
+    for marker in re.finditer(r"CT(?:Exponent)?|(?<=2)10(?==)", raw):
+        cuts.update(marker.span())
+
+    cuts.update(n - 1 for n in upper)
+    run = _script_text(page.number, ordered, sorted(cuts), upper, set())
+
+    expected = (match[1] + " calculate CT. " + match[3].replace("SeeTable", "See Table") + " messages. "
+                "The equation for CT shall be 2 CTExponent microseconds (µs). "
+                "For example, if CTExponent is 10, CT is 2 10 = 1024 µs.")
+
+    return run if run.text == expected else None
+
+
 def _spdm_label(page: LayoutPage, label: Line, box: Box) -> bool:
     """크게 떨어진 SPDM 표제의 인쇄 서식과 표제 직전 여백 번호의 실제 문자 순서를 확인한다."""
 
@@ -16627,6 +16748,12 @@ def compose_document(
 
                         if simple and mark is None and (region.get("scripted") or _printed_time(chars)):
                             formatted = _script_cell(page.number, chars)
+
+                        if (formatted is None and simple and mark is None and not table_failed
+                                and spec.kind == "spdm" and rules.detect_margin_numbers and region["columns"] == 4
+                                and cell["row"] in (1, 3, 6) and cell["column"] == 3 and headings.get(1) == "Field"
+                                and headings.get(3) == "Description"):
+                            formatted = _ct_text(page, cell["bbox"], chars)
 
                         # 세로로 합친 칸도 같은 열 안에서 확인한 코드 배경은 대조할 수 있다.
                         if (cell_backgrounds and not table_failed and not region["uncertain"]
