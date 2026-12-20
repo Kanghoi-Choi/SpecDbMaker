@@ -2534,6 +2534,16 @@ def _offset_marker(line: Line, letter: Char, start: int, visible: dict[str, Char
     native = line.chars[3:]
     font = letter.font
 
+    if font == "Helvetica-Oblique":
+        after = [visible.get(f"p{line.fragment.page}:c{start + i}") for i in range(4, 15)]
+        tol = .01 + 1e-9
+
+        return (not native and letter.text == "n" and letter.rotation == 0
+                and all(c is not None and c.text == text and c.font == "Helvetica" and c.rotation == 0
+                        and abs(c.bbox[1] - letter.bbox[1]) <= tol and abs(c.size - 9) <= tol
+                        for c, text in zip(after, "is a number"))
+                and abs(after[0].bbox[0] - letter.bbox[2] - 2.5) <= tol)
+
     if not native:
         return font in ("ArialMT", "Arial-ItalicMT", "Helvetica", "Menlo-Regular", "DejaVuSansMono")
 
@@ -2541,7 +2551,7 @@ def _offset_marker(line: Line, letter: Char, start: int, visible: dict[str, Char
         mark = native[:1]
         shift = .863 if font in ("SegoeUI", "DejaVuSansMono") else .257
 
-        if font == "Helvetica":
+        if font == "Helvetica" or font == "Menlo-Regular" and native[0].bbox[1] < digits[0].bbox[1]:
             shift = -.433
 
         face = "ArialMT"
@@ -2588,7 +2598,7 @@ def _offset_number(line: Line, page: Page, visible: dict[str, Char]) -> Line | N
     start = int(digits[0].id.split(":c")[1])
     letter = visible.get(f"p{page.number}:c{start + 3}")
     shifts = {"ArialMT": .257, "Arial-ItalicMT": .257, "SegoeUI": 1.214, "Consolas": 1.674,
-              "Helvetica": -.271, "Menlo-Regular": .816, "DejaVuSansMono": 2.112}
+              "Helvetica": -.271, "Helvetica-Oblique": -.271, "Menlo-Regular": .816, "DejaVuSansMono": 2.112}
 
     if not letter or not re.fullmatch(r"[A-Za-z]", letter.text) or letter.font not in shifts:
         return None
