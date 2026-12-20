@@ -8240,6 +8240,65 @@ def _turn_pair(label: Element, table: Element, line: Line, first: LayoutPage, la
     return replace(table, caption=TextContent(run.text, None), fragments=table.fragments + run.fragments, maps=maps)
 
 
+def _capability_break(
+    page: LayoutPage, following: LayoutPage, box: Box, cells: tuple[Box, ...],
+) -> tuple[tuple[str, ...], ...]:
+    """두 행에서 끊긴 CAPABILITIES 응답 표의 머리와 코드 행을 바로 다음 쪽에서 확인한다."""
+
+    eps = 1e-9
+    below = box[3]
+    candidates = [t for t in following.table_candidates if abs(t.bbox[1] - 91.125) <= .01 + eps]
+
+    if (following.failed or following.number != page.number + 1 or following.printed_label != str(following.number)
+            or (following.width, following.height) != (612, 792) or len(candidates) != 1
+            or below < .8 * page.height or len(cells) != 8
+            or any(r.text.strip() and r.bbox[3] > below for r in page.lines)
+            or any(m.bbox[1] > below for m in page.margin_numbers)
+            or any(e.bbox[3] > below + .5 and e.bbox[1] < 715
+                   for e in (*page.edges, *page.image_boxes, *page.table_candidates))):
+        return ()
+
+    next_box = candidates[0].bbox
+    rest = tuple(c for c in candidates[0].cells if c)
+    here = sorted(c for c in cells if c[1] == box[1])
+    there = sorted(c for c in rest if c[1] == next_box[1])
+
+    if (len(here) != 4 or len(there) != 4 or len(rest) != 40 or len(candidates[0].cells) != 40
+            or any(abs(c[3] - c[1] - 32.25) > .01 + eps for c in here + there)
+            or any(abs(a[k] - b[k]) > 1 + eps for a, b in zip(here, there) for k in (0, 2))
+            or any(r.text.strip() and r.bbox[1] < next_box[1] for r in following.lines)
+            or any(e.bbox[3] > 70 and e.bbox[1] < next_box[1] - .5
+                   for e in (*following.edges, *following.image_boxes, *following.table_candidates))):
+        return ()
+
+    return _spdm_columns(following, None, next_box, rest, 2)
+
+
+def _capability_caption(
+    page: LayoutPage, label: Line, box: Box, cells: tuple[Box, ...], following: LayoutPage | None,
+) -> bool:
+    """SPDM 기능 조회 표의 버전 설명과 코드 표 참조로 요청·응답의 무번호 표제를 확인한다."""
+
+    request = label.text == "GET_CAPABILITIES request message format"
+
+    if (not request and label.text != "Successful CAPABILITIES response message format"
+            or not _wide_table(page, label, box, cells)):
+        return False
+
+    header = ("Byteoffset", "Field", "Size(bytes)", "Description")
+    version = ("0", "SPDMVersion", "1", "Shall be theSPDMVersionas described inSPDM version.")
+    value = ("0xE1=GET_CAPABILITIES. SeeTable 4 — SPDM request codes." if request
+             else "0x61=CAPABILITIES. SeeTable 5 — SPDM response codes.")
+    code = ("1", "RequestResponseCode", "1", value)
+
+    if len(cells) == 44:
+        return _spdm_columns(page, label, box, cells, 3) == (header, version, code)
+
+    return (not request and following is not None and len(cells) == 8
+            and _spdm_columns(page, label, box, cells, 2) == (header, version)
+            and _capability_break(page, following, box, cells) == (header, code))
+
+
 def _spdm_label(page: LayoutPage, label: Line, box: Box) -> bool:
     """크게 떨어진 SPDM 표제의 인쇄 서식과 표제 직전 여백 번호의 실제 문자 순서를 확인한다."""
 
@@ -8369,16 +8428,16 @@ def _field_letters(page: LayoutPage, band: Box) -> tuple[Char, ...]:
 
 
 def _spdm_columns(
-    page: LayoutPage, label: Line, box: Box, cells: tuple[Box, ...], count: int,
+    page: LayoutPage, label: Line | None, box: Box, cells: tuple[Box, ...], count: int,
 ) -> tuple[tuple[str, ...], ...]:
-    """완전한 첫 행들에서 표제 직후의 연속된 글자를 칸 순서로 대조해 인쇄 문자열을 구한다."""
+    """완전한 첫 행들에서 표제 직후 또는 쪽 맨 앞부터 연속된 글자를 칸 순서로 대조해 인쇄 문자열을 구한다."""
 
-    if not label.chars or not 1 <= count <= 3 or not cells:
+    if label is not None and not label.chars or not 1 <= count <= 3 or not cells:
         return ()
 
     x, top, z, limit = box
     words = []
-    marks = label.chars
+    marks = label.chars if label is not None else ()
     bounds = ()
 
     for i in range(count):
@@ -8404,6 +8463,9 @@ def _spdm_columns(
         marks += tuple(c for group in groups for c in group)
         words.append(tuple("".join(c.text for c in group) for group in groups))
         top = bottom
+
+    if label is None and marks[0].id != f"p{page.number}:c0":
+        return ()
 
     return tuple(words) if _source_sequence(marks) else ()
 
@@ -13900,9 +13962,16 @@ def compose_document(
 
                     label = caption["lines"][0]
                     cells = tuple(c["bbox"] for c in region["grid"])
+                    following = None
+
+                    if (len(cells) == 8 and label.text == "Successful CAPABILITIES response message format"
+                            and page.number + 1 not in table_failures
+                            and not any(s.id not in kept_ids and s.anchor.page == page.number + 1 for s in section_records)):
+                        following = pages_by_number.get(page.number + 1)
 
                     if (region["columns"] == 4 and (_code_caption(page, sections, label, b, prior)
-                                                    or _format_caption(page, label, b, cells))
+                                                    or _format_caption(page, label, b, cells)
+                                                    or _capability_caption(page, label, b, cells, following))
                             or _wide_table(page, label, b, cells)
                             and _attribute_title(label.text, _spdm_columns(page, label, b, cells, 2))):
                         distance_limit = 1.65
@@ -16016,6 +16085,25 @@ def compose_document(
                     and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))):
                 if left.id in early_bound and right.id in early_bound or _distinct_errors(left, right, page_number):
                     continue
+
+                # 두 표의 크기와 머리가 같아도 서로 다른 요청·응답 코드로 다시 시작하면 분리한다.
+                if (spec.kind == "spdm" and rules.allow_unnumbered_caption and merge_allowed and header_count == 1
+                        and normalized_captions == ["GET_CAPABILITIES request message format",
+                                                    "Successful CAPABILITIES response message format"]
+                        and not any(e.uncertain or e.merge or e.content.header_rows != (0,)
+                                    or e.content.rows != 11 or e.content.columns != 4 for e in (left, right))):
+                    expected = ("0xE1 = GET_CAPABILITIES. See Table 4 — SPDM request codes.",
+                                "0x61 = CAPABILITIES. See Table 5 — SPDM response codes.")
+                    capability_fields = ("Byte offset", "Field", "Size (bytes)", "Description",
+                              "0", "SPDMVersion", "1", "Shall be the SPDMVersion as described in SPDM version.",
+                              "1", "RequestResponseCode", "1")
+
+                    if all(tuple((c.row, c.column, c.text) for c in sorted(t.cells, key=lambda c: (c.row, c.column))
+                                 if c.row <= 2 and c.rowspan == c.colspan == 1 and c.value_state == "present"
+                                 and not c.nested_table_ids) == tuple((i // 4, i % 4, word)
+                                                                      for i, word in enumerate((*capability_fields, code)))
+                           for t, code in zip((left_table, right_table), expected)):
+                        continue
 
                 # 다음 표의 제목을 옮긴 뒤에도 앞 표 아래에 따로 인쇄된 시작 위치를 구별한다.
                 if (right.id in turn_bound and not left.uncertain and not right.uncertain
