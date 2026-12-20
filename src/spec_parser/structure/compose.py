@@ -7954,6 +7954,100 @@ def _siis_bands(
     return result
 
 
+def _date_parts(page: LayoutPage, line: Line, space: Line, day: Line, number: str) -> Fragment | None:
+    """같은 줄의 서체가 달라져 분리된 절 번호 뒤 공백과 날짜의 일 두 자리를 인쇄 순서로 넣는다."""
+
+    n = len(number)
+    body = line.chars
+    tol = .01 + 1e-9
+
+    marks = [m for m in page.margin_numbers if abs(m.bbox[1] - line.bbox[1]) <= 4 + tol]
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", body[0].id) if body else None
+
+    if len(marks) != 1 or start is None or int(start[1]) < 4:
+        return None
+
+    mark = marks[0]
+    area = (35.25, line.bbox[1] - 1.39, 54.2235, line.bbox[1] + 9.969)
+
+    if (len(body) < n + 3 or len(space.chars) != 1 or len(day.chars) != 2 or line.caption or space.caption
+            or len({line.id, space.id, day.id}) != 3 or space.fragment.raw_text != " "
+            or day.fragment.raw_text != day.text or not re.fullmatch(r"[0-9]{2}", day.text)
+            or abs(line.bbox[0] - 72.75) > tol or line.bbox[2] >= 539.25
+            or not re.fullmatch(r"[1-9][0-9]{2} ", mark.raw_text) or mark.rotation != 0
+            or mark.page != page.number or mark.role != "content" or any(abs(a - b) > tol for a, b in zip(mark.bbox, area))
+            or mark.char_ids != tuple(f"p{page.number}:c{int(start[1]) - i}" for i in (4, 3, 2, 1))):
+        return None
+
+    for row in (line, space, day):
+        part = row.fragment
+        top = line.bbox[1] + (0 if row is line else 2.4435)
+        font = r"SegoeUI-Bold" if row is line else r"[A-Z]{6}\+SegoeUI,Bold"
+
+        bounds = (min(c.bbox[0] for c in row.chars), min(c.bbox[1] for c in row.chars),
+                  max(c.bbox[2] for c in row.chars), max(c.bbox[3] for c in row.chars))
+
+        if (row.rotation != 0 or not row.bold or part.rotation != 0 or part.page != page.number or part.role != "content"
+                or abs(row.size - 13.5) > tol or part.bbox != row.bbox or bounds != row.bbox or abs(part.bbox[1] - top) > tol
+                or tuple(c.id for c in row.chars) != part.char_ids or "".join(c.text for c in row.chars) != part.raw_text
+                or any(c.rotation != 0 or len(c.text) != 1 or not re.fullmatch(font, c.font)
+                       or max(abs(c.size - 13.5), abs(c.bbox[1] - top), abs(c.bbox[3] - top - 13.5)) > tol
+                       for c in row.chars)):
+            return None
+
+    chars = body[:n] + space.chars + body[n:-1] + day.chars + body[-1:]
+    joins = (n, n + 1, len(chars) - 3, len(chars) - 2, len(chars) - 1)
+
+    if (not _source_sequence(chars) or any(a.bbox[0] >= b.bbox[0] for a, b in zip(chars, chars[1:]))
+            or any(abs(chars[i].bbox[0] - chars[i - 1].bbox[2]) > .15 + 1e-9 for i in joins)
+            or any(c.font != space.chars[0].font for c in day.chars)):
+        return None
+
+    box = (line.bbox[0], line.bbox[1], line.bbox[2], max(space.bbox[3], day.bbox[3]))
+
+    return Fragment(page.number, box, tuple(c.id for c in chars), "".join(c.text for c in chars), "content", 0)
+
+
+def _dated_heading(
+    layout: Layout, page: LayoutPage, line: Line, number: str, title: str,
+) -> tuple[Fragment, str, Box] | None:
+    """표지와 원문에서 확인한 변경 이력의 판본 제목을 목차 날짜로 덮어쓰지 않고 복원한다."""
+
+    label = re.fullmatch(r"Version ([0-9]+\.[0-9]+\.[0-9]+) \(([0-9]{4}-[0-9]{2}-) \)", title)
+    rows = [r for r in page.lines if abs(r.bbox[1] - line.bbox[1] - 2.4435) <= .01 + 1e-9]
+    ids = {line.id} | {r.id for r in rows}
+    hints = [h for h in page.heading_hints if h.line_id in ids or h.number == number]
+
+    if (not label or len(rows) != 2 or not re.fullmatch(r"[1-9][0-9]?\.[1-9][0-9]?", number)
+            or line.text != number + " " + title or line.fragment.raw_text != number + title[:-2] + ")"
+            or hints != [Hint(number, title, line.id, page.number, "body")] or page.number <= 1
+            or not layout.pages or layout.pages[0].number != 1 or layout.pages[0].failed
+            or any(issue.code == "TABLE_CANDIDATE_FAILED" and any(t.get("page") == page.number for t in issue.targets)
+                   for issue in layout.issues)):
+        return None
+
+    space, day = sorted(rows, key=lambda r: r.bbox[0])
+    anchor = _date_parts(page, line, space, day, number)
+    cover = [r.text.strip() for r in layout.pages[0].lines if r.text.strip().startswith(("Date:", "Version:"))]
+    printed = label[2] + day.text
+
+    if (anchor is None or sorted(cover) != ["Date: " + printed, "Version: " + label[1]]
+            or anchor.raw_text != number + " " + title[:-2] + day.text + ")"):
+        return None
+
+    try:
+        date.fromisoformat(printed)
+    except ValueError:
+        return None
+
+    rule = _heading_rule(replace(page, lines=tuple(r for r in page.lines if r.id not in (space.id, day.id))), line)
+
+    if rule is None or anchor.bbox[3] >= rule[1]:
+        return None
+
+    return anchor, anchor.raw_text[len(number) + 1:], rule
+
+
 def _footer_rules(
     pages: tuple[LayoutPage, ...], threshold: int, failures: set[int],
     bands: dict[int, Box] | None = None,
@@ -11281,7 +11375,7 @@ def compose_document(
 
     section_records = []
     heading_char_ids = set()
-    message_rules = {}
+    restored_rules = {}
 
     for key, hints in sorted(heading_groups.items(), key=lambda item: line_positions[item[0][2]]):
         number, page_number, line_id = key
@@ -11305,6 +11399,7 @@ def compose_document(
                 title += anchor.raw_text[len(line.text):]
 
         message = None
+        dated = None
 
         if (not uncertain and spec.kind == "spdm" and rules.detect_margin_numbers and len(hints) == 1
                 and hints[0].source == "body" and title.endswith((" request and", " response"))):
@@ -11312,6 +11407,12 @@ def compose_document(
 
             if message is not None:
                 anchor, title, _ = message
+        elif (not uncertain and spec.kind == "spdm" and rules.detect_margin_numbers and len(hints) == 1
+              and hints[0].source == "body" and title.startswith("Version ") and title.endswith("- )")):
+            dated = _dated_heading(layout, pages_by_number[page_number], line, number, title)
+
+            if dated is not None:
+                anchor, title, _ = dated
 
         identifier = "section:" + hashlib.sha256(json.dumps(
             {"doc_id": layout.doc_id, "number": number, "page": page_number,
@@ -11325,7 +11426,9 @@ def compose_document(
 
         if message is not None:
             support = tuple(asdict(Hint(number, title, line.id, page_number, source)) for source in ("outline", "toc"))
-            message_rules[identifier] = (page_number, message[2])
+            restored_rules[identifier] = (page_number, message[2])
+        elif dated is not None:
+            restored_rules[identifier] = (page_number, dated[2])
 
         section = Section(identifier, number, title, None, (identifier,), anchor, support, "ancestor", uncertain)
         section_records.append(section)
@@ -11479,9 +11582,9 @@ def compose_document(
     heading_rules = (_heading_rules(layout.pages, sections, table_failures)
                      if spec.kind == "spdm" and rules.detect_margin_numbers else set())
 
-    if heading_rules and message_rules:
-        heading_rules.update(message_rules[s.id] for s in sections
-                             if s.id in message_rules and s.scope == "target" and not s.uncertain)
+    if heading_rules and restored_rules:
+        heading_rules.update(restored_rules[s.id] for s in sections
+                             if s.id in restored_rules and s.scope == "target" and not s.uncertain)
 
     # 앞쪽 배경 아래의 나머지 네 변은 실제로 반복된 꼬리말이어야 한다.
     footer_pages = {number for number, _ in footer_rules}

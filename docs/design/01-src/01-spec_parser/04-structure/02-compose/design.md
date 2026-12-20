@@ -360,6 +360,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 290 `spec_parser.structure.compose._message_contents` | 함수 | 메시지 제목과 일치하는 SPDM 목차 한두 줄의 원문과 인쇄 번호를 대조한다. | [290-_message_contents/design.md](290-_message_contents/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 291 `spec_parser.structure.compose._message_lines` | 함수 | 두 줄 SPDM 메시지 제목의 실제 서체·간격·원문 순서 및 간섭을 대조한다. | [291-_message_lines/design.md](291-_message_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 292 `spec_parser.structure.compose._message_heading` | 함수 | SPDM 요청·응답의 두 줄 제목과 아래 구분선을 책갈피·목차·실제 원문으로 확인한다. | [292-_message_heading/design.md](292-_message_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 293 `spec_parser.structure.compose._date_parts` | 함수 | 판본 제목과 별도 서체로 뽑힌 공백·일자를 원문의 문자 순서대로 연결한다. | [293-_date_parts/design.md](293-_date_parts/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 294 `spec_parser.structure.compose._dated_heading` | 함수 | 표지의 판본과 날짜가 확인하는 SPDM 변경 이력 제목의 원문과 아래 선을 찾는다. | [294-_dated_heading/design.md](294-_dated_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
