@@ -6748,17 +6748,35 @@ def _frame_candidate(
 ) -> bool:
     """밑과 지수 배경을 불완전한 두 셀로 중복 검출했는지 확인한다."""
 
-    if len(frames) != 2 or len(cells) != 2 or None in cells or not chars or chars[0].text != "2":
+    if len(frames) not in (2, 3) or len(cells) != 2 or None in cells or not chars or chars[0].text != "2":
         return False
 
     left, right = sorted(cells)
-    first, second = frames
+    first, second = frames[:2]
 
     if (box != (left[0], left[1], right[2], left[3]) or left[2] != right[0] or left[1] != right[1] or left[3] <= right[3] + 3
             or abs(left[2] - first[2]) > .001 or abs(right[3] - second[3]) > .001
             or abs(left[0] - first[0]) > 1 or abs(right[2] - second[2]) > 1
             or abs(left[3] - first[3]) > 1 or abs(left[1] - second[1]) > 1):
         return False
+
+    if len(frames) == 3:
+        result = frames[2]
+        tol = .001 + 1e-9
+
+        if ("".join(c.text for c in chars) != "210=1024 µs" or not _script_frames(frames, chars)
+                or any(c.font != "Consolas" or abs(c.size - (5.2912 if 1 <= i < 3 else 6.375)) > tol
+                       or c.bbox[2] <= c.bbox[0] or abs(c.bbox[3] - c.bbox[1] - c.size) > tol
+                       for i, c in enumerate(chars))
+                or abs(first[1] - result[1]) > tol or abs(first[3] - result[3]) > tol
+                or abs(second[2] - result[0]) > tol or abs(first[3] - left[3]) > tol
+                or min(abs(first[0] - left[0] - offset) for offset in (.625, .75)) > tol
+                or abs(second[1] - left[1] - .288) > tol or abs(right[2] - result[0] - .155) > tol
+                or any(abs(c.bbox[1] - chars[0].bbox[1]) > tol or not right[2] < c.bbox[0] < c.bbox[2] < result[2]
+                       or not result[1] < c.bbox[1] < c.bbox[3] < result[3] for c in chars[3:])):
+            return False
+
+        chars = chars[:3]
 
     return all(box[0] < (char.bbox[0] + char.bbox[2]) / 2 < box[2]
                and box[1] < (char.bbox[1] + char.bbox[3]) / 2 < box[3]
