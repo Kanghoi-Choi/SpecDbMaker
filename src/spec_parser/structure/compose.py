@@ -794,6 +794,46 @@ def _revision_bar(
     return _bar_text(page, box, confirmed)
 
 
+def _marks_before_title(
+    lines: tuple[Line, ...], title: tuple[Line, ...], edges: tuple[Edge, ...], excluded_ids: set[str],
+) -> tuple[tuple[Box, set[str]], ...]:
+    """실제 그림 표제에 맞닿은 앞 문장의 변경 표시와 줄 사이 원문 순서를 대조한다."""
+
+    if not 1 <= len(title) <= 2 or title[0] not in lines or not title[0].chars:
+        return ()
+
+    i = lines.index(title[0])
+
+    if not i or lines[i:i + len(title)] != title:
+        return ()
+
+    head = title[0]
+    previous = lines[i - 1]
+    eps = 1e-9
+
+    if (not re.match(r"Figure [1-9][0-9]{0,4}: +\S", head.text)
+            or any(line.rotation != 0 or line.fragment.rotation != 0 or not line.bold or not line.caption
+                   or line.fragment.page != previous.fragment.page or not line.chars or line.text != line.fragment.raw_text
+                   or tuple(c.id for c in line.chars) != line.fragment.char_ids
+                   or not excluded_ids.isdisjoint(line.fragment.char_ids)
+                   or "".join(c.text for c in line.chars) != line.text for line in title)
+            or any(c.rotation != 0 or c.font != "Arial-BoldMT" or min(abs(c.size - s) for s in (9, 9.96)) > .01 + eps
+                   for line in title for c in line.chars)
+            or abs(head.size - 9.96) > .01 + eps or previous.fragment.rotation != 0
+            or not previous.chars or previous.chars[-1].text != " "
+            or abs(previous.bbox[3] - previous.chars[-1].bbox[3]) > .06 + eps
+            or not 13.4 - eps <= head.bbox[1] - previous.chars[-1].bbox[3] <= 13.6 + eps
+            or not _source_sequence((previous.chars[-1],) + tuple(c for line in title for c in line.chars))):
+        return ()
+
+    marks = _revision_marks(edges, lines, excluded_ids)
+
+    if not marks or not all(ids.issubset(previous.fragment.char_ids) for _, ids in marks):
+        return ()
+
+    return marks
+
+
 def _revision_marks(
     edges: tuple[Edge, ...], lines: tuple[Line, ...], excluded_ids: set[str],
 ) -> tuple[tuple[Box, set[str]], ...]:
@@ -13463,6 +13503,7 @@ def compose_document(
         text_decorations = []
         revision_positions = []
         wrapped_candidates = {}
+        titled_marks = {}
         wrapped_tails = {}
         crossing_marks = {}
         revision_ids = set()
@@ -13534,12 +13575,16 @@ def compose_document(
                     continue
 
             # 같은 본문에 남길 변경 표시와 독립 밑줄은 담당 문자의 위치도 대조한다.
-            if can_recover and not near_caption:
+            if can_recover:
                 marks = ()
 
-                if len(strokes) == 8:
+                if not near_caption and len(strokes) == 8:
                     marks = _revision_marks(tuple(strokes), page_lines, excluded_ids)
-                elif box[3] - box[1] <= 1 + 1e-9:
+                elif (len(strokes) == 8 and len(nearby_captions) == 1 and spec.kind == "nvme_base"
+                      and scope.target_prefixes is None and nearby_captions[0]["key"]
+                      and nearby_captions[0]["key"][0] == "figure"):
+                    marks = _marks_before_title(page_lines, tuple(nearby_captions[0]["lines"]), tuple(strokes), excluded_ids)
+                elif not near_caption and box[3] - box[1] <= 1 + 1e-9:
                     underline = _text_underline(tuple(strokes), page_lines, excluded_ids)
 
                     if underline:
@@ -13551,13 +13596,16 @@ def compose_document(
                     for _, ids in marks for char_id in ids for char in (page_chars[char_id],)
                     for other in regions + figures if other is not figure for area in (other["bbox"],)
                 ):
-                    text_decorations.extend(marks)
+                    if near_caption:
+                        titled_marks[box] = (nearby_captions[0], marks)
+                    else:
+                        text_decorations.extend(marks)
 
-                    if len(marks) == 2:
-                        revision_positions.append((box[1], box[0]))
-                        revision_ids.update(marks[0][1], marks[1][1])
+                        if len(marks) == 2:
+                            revision_positions.append((box[1], box[0]))
+                            revision_ids.update(marks[0][1], marks[1][1])
 
-                    continue
+                        continue
 
             # 넓은 배경의 문자는 명시적인 설명 표식이나 한 줄 주석과 대조한다.
             background_lines = [line for line in original_lines if any(
@@ -14769,10 +14817,8 @@ def compose_document(
                 ):
                     region["bbox"] = enlarged
 
-        for region in regions:
-            if region["unknown"]:
-                fragment = Fragment(page.number, region["bbox"], (), "", "evidence", None)
-                draft_issues.append(("ELEMENT_KIND_CONFIRM", (fragment,), copy.deepcopy(tuple(region["candidates"])), ()))
+        kind_position = len(draft_issues)
+        unknown_regions = [r for r in regions if r["unknown"]]
 
         if unbound_without_region and page.width > 0 and page.height > 0:
             figures = [row for row in unbound_without_region if not re.fullmatch(r"Table [1-9][0-9]* — .+", row.text)]
@@ -14893,6 +14939,65 @@ def compose_document(
             region["owner"] = ownership[box]
             region["skip"] = region.get("legend_only", False)
 
+        # 실제 표제의 단일 연결과 소속까지 확인한 뒤에만 근접 도형의 변경 표시를 채택한다.
+        confirmed_marks = set()
+
+        if titled_marks and not unbound_without_region:
+            for i, candidate in enumerate(regions):
+                box = candidate["bbox"]
+
+                if (box not in titled_marks or i in proposal_owners or candidate["kind"] != "figure"
+                        or candidate["parent"] is not None or candidate["chars"] or candidate["skip"]):
+                    continue
+
+                label, marks = titled_marks[box]
+
+                if label["bound"] is None:
+                    continue
+
+                target = regions[label["bound"]]
+                previous = original_lines[original_lines.index(label["lines"][0]) - 1]
+                owner = candidate["owner"]
+
+                if (target["caption"] is not label or target["parent"] is not None or target["skip"]
+                        or not 0 < target["bbox"][1] - label["bbox"][3] <= 1.5 * label["lines"][0].size
+                        or owner[1] != "section" or owner[3] or target["owner"] != owner
+                        or any(ownership[line.bbox] != owner for line in (previous, *label["lines"]))
+                        or any(not revision_ids.isdisjoint(ids) for _, ids in marks)):
+                    continue
+
+                confirmed_marks.add(box)
+                text_decorations.extend(marks)
+                revision_positions.append((box[1], box[0]))
+                revision_ids.update(marks[0][1], marks[1][1])
+
+            if confirmed_marks:
+                headings = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                for candidate, strokes in bar_candidates:
+                    if not any(r is candidate and i not in proposal_owners and r["kind"] == "figure"
+                               and r["parent"] is None and not r["skip"] and not r["chars"]
+                               for i, r in enumerate(regions)):
+                        continue
+
+                    others = tuple(r["bbox"] for r in regions if r is not candidate and r["bbox"] not in confirmed_marks)
+                    ids = _revision_bar(page, strokes, revision_ids, others + headings)
+
+                    if ids:
+                        box = candidate["bbox"]
+                        confirmed_marks.add(box)
+                        revision_bars.append((box, ids))
+                        revision_positions.append((box[1], box[0]))
+
+        kind_issues = []
+
+        for region in unknown_regions:
+            if region["bbox"] not in confirmed_marks:
+                fragment = Fragment(page.number, region["bbox"], (), "", "evidence", None)
+                kind_issues.append(("ELEMENT_KIND_CONFIRM", (fragment,), copy.deepcopy(tuple(region["candidates"])), ()))
+
+        draft_issues[kind_position:kind_position] = kind_issues
+
         for region_index, region in enumerate(regions):
             parent_index = region["parent"]
 
@@ -14916,7 +15021,7 @@ def compose_document(
         page_elements = []
 
         for region_index, region in enumerate(regions):
-            if region["skip"]:
+            if region["skip"] or region["bbox"] in confirmed_marks:
                 continue
 
             box = region["bbox"]
@@ -15191,6 +15296,9 @@ def compose_document(
 
             if ownership_uncertain:
                 draft_issues.append(("SECTION_OWNERSHIP", all_fragments, (copy.deepcopy(snapshot),) + owner_hints, ()))
+
+        if confirmed_marks:
+            regions = [r for r in regions if r["bbox"] not in confirmed_marks]
 
         remaining_lines = []
         consumed_ids = excluded_ids | consumed_caption_ids | consumed_region_ids

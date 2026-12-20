@@ -390,6 +390,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 320 `spec_parser.structure.compose._reference_marks` | 함수 | 인쇄된 두 참조 조각을 모두 대조한 뒤 각 표시의 외곽과 담당 원문 ID를 대응시킨다. | [320-_reference_marks/design.md](320-_reference_marks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 321 `spec_parser.structure.compose._broken_reference` | 함수 | NVMe 본문 두 줄의 끝과 시작에서 줄바꿈으로 끊긴 그림 참조 후보를 찾는다. | [321-_broken_reference/design.md](321-_broken_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 322 `spec_parser.structure.compose._change_blocks` | 함수 | 한 묶음 안의 모든 표시가 확인한 직사각형들로만 구성됐는지 선 단위로 확인한다. | [322-_change_blocks/design.md](322-_change_blocks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 323 `spec_parser.structure.compose._marks_before_title` | 함수 | 인쇄된 그림 표제 바로 앞줄의 변경 표시와 제목까지의 원문 순서를 확인한다. | [323-_marks_before_title/design.md](323-_marks_before_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
