@@ -639,26 +639,32 @@ def _folio_border(page: Page, line: Line) -> Box | None:
 
 def _copyright_folio(
     line: Line, page: Page, footer: tuple[Fragment, ...], previous: tuple[tuple[Fragment, ...], ...],
+    opal: str | None = None,
 ) -> str | None:
     """인쇄 쪽 번호와 저작권 표시가 한 줄에 있으면 두 쪽의 이전 꼬리말과 대조한다."""
 
     mark = re.fullmatch(r"Page ([1-9][0-9]{2})  © TCG (20[0-9]{2}) ", line.text)
     tol = .01 + 1e-9
+    bounds = (450.07, 768.97, 564.15, 777.01) if opal is None else (450, 769.26, 563.98, 777.24)
+    x, size, font = (13.44, 8.04, "Open Sans") if opal is None else (13.5, 7.98, "OpenSans-Regular")
 
     if (not mark or int(mark[1]) != page.number - 1 or len(footer) != 1 or len(previous) != 2
+            or opal is not None and not re.fullmatch(r"[1-9]\.[0-9]{2}", opal)
             or page.failed or line.bold or line.rotation != 0 or line.fragment.page != page.number
             or abs(page.width - 612) > tol or abs(page.height - 792) > tol
-            or any(abs(a - b) > tol for a, b in zip(line.bbox, (450.07, 768.97, 564.15, 777.01)))):
+            or any(abs(a - b) > tol for a, b in zip(line.bbox, bounds))):
         return None
 
     base = footer[0]
     prefix = " ".join(base.raw_text.split())
+    issued_on = rf"([0-9]{{1,2}})/([0-9]{{1,2}})/{mark[2]}"
 
-    issued = re.fullmatch(r"TCG Storage Interface Interactions Specification \(SIIS\) \| Version [1-9]\.[0-9]{2} "
-                          rf"\| \| ([0-9]{{1,2}})/([0-9]{{1,2}})/{mark[2]} \| Published", prefix)
+    notice = (r"TCG Storage Interface Interactions Specification \(SIIS\) \| Version [1-9]\.[0-9]{2} \| \| "
+              if opal is None else rf"TCG Storage Security Subsystem Class \(SSC\): Opal \| Version {re.escape(opal)} \| ")
+    issued = re.fullmatch(notice + issued_on + r" \| " + ("Published" if opal is None else "PUBLISHED"), prefix)
 
     if (not issued or not base.char_ids or base.rotation != 0 or base.page != page.number
-            or abs(base.bbox[1] - line.bbox[1]) > tol or abs(base.bbox[0] - 13.44) > tol or base.bbox[2] >= line.bbox[0]):
+            or abs(base.bbox[1] - line.bbox[1]) > tol or abs(base.bbox[0] - x) > tol or base.bbox[2] >= line.bbox[0]):
         return None
 
     try:
@@ -670,8 +676,8 @@ def _copyright_folio(
 
     if (not end or line.fragment.raw_text != line.text or len(line.text) != len(line.chars)
             or line.fragment.char_ids != tuple(c.id for c in line.chars) or "".join(c.text for c in line.chars) != line.text
-            or any(c.id != f"p{page.number}:c{int(end[1]) + i}" or c.rotation != 0 or abs(c.size - 8.04) > tol
-                   or abs(c.bbox[1] - line.bbox[1]) > tol or not re.fullmatch(r"(?:[A-Z]{6}\+)?Open Sans", c.font)
+            or any(c.id != f"p{page.number}:c{int(end[1]) + i}" or c.rotation != 0 or abs(c.size - size) > tol
+                   or abs(c.bbox[1] - line.bbox[1]) > tol or not re.fullmatch(r"(?:[A-Z]{6}\+)?" + font, c.font)
                    for i, c in enumerate(line.chars, 1))):
         return None
 
@@ -3019,7 +3025,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                 page_match = re.fullmatch(r"Page\s+(\d+|[ivxlcdmIVXLCDM]+)", normalized, re.IGNORECASE)
                 label = None if page_match is None else page_match[1]
 
-            if (label is None and spec.kind == "tcg_siis" and normalized.startswith("Page ") and "© TCG" in normalized
+            if (label is None and spec.kind in ("tcg_siis", "tcg_opal")
+                    and normalized.startswith("Page ") and "© TCG" in normalized
                     and len(stages) >= 2 and page.number not in diagram_failures
                     and all(not s["page"].failed and s["page"].number not in diagram_failures
                             and s["printed_label"] == str(s["page"].number - 1) for s in stages[-2:])
@@ -3029,7 +3036,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                 previous = tuple(tuple(sorted((f.fragment for f in s["excluded"].values()
                                                if f.reason == "footer" and f.fragment.raw_text.strip()),
                                               key=lambda f: f.bbox[0])) for s in stages[-2:])
-                label = _copyright_folio(line, page, footer, previous)
+                opal = spec.version if spec.kind == "tcg_opal" else None
+                label = _copyright_folio(line, page, footer, previous, opal)
 
             if label is not None and not any(
                 area[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= area[2]
