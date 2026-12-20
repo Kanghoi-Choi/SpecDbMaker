@@ -5817,6 +5817,87 @@ def _scale_frame(box: Box, edges: tuple[Edge, ...]) -> Box:
     return (x, y, right, w)
 
 
+def _discovery_paths(box: Box, edges: tuple[Edge, ...], labels: tuple[Line, ...]) -> bool:
+    """두 세로축 사이의 요청·응답 세 쌍과 종료선이 각 이름의 높이에 있는지 확인한다."""
+
+    x, y, z, w = box
+    span = z - x
+    inside = tuple(e for e in edges if x <= e.bbox[0] and e.bbox[2] <= z and y <= e.bbox[1] and e.bbox[3] <= w)
+
+    if len(inside) != 55 or len(labels) != 7 or not 150 < span < 175 or not 240 < w - y < 265:
+        return False
+
+    stems = sorted(e.bbox for e in inside if e.orientation == "v" and e.bbox[3] - e.bbox[1] > .95 * (w - y))
+    bars = sorted((b, a, c) for e in inside for a, b, c, d in (e.bbox,)
+                  if e.orientation == "v" and abs(d - b) <= .01 + 1e-9 and c - a > .94 * span)
+
+    if (len(stems) != 2 or len(bars) != 7 or stems[0][0] != x or stems[1][2] != z
+            or any(abs(top - y) > 1 + 1e-9 or abs(end - w) > 1 + 1e-9 or c - a > 1.2 + 1e-9
+                   for a, top, c, end in stems)):
+        return False
+
+    replies, requests = _exchange_arrows(box, inside, x, z, False)
+
+    if len(requests) != 3 or len(replies) != 3:
+        return False
+
+    for i, (level, start, end) in enumerate(bars):
+        a, b, c, d = labels[i].bbox
+
+        if not x < a < c < z or abs((a + c - x - z) / 2) > 3 + 1e-9:
+            return False
+
+        if i == 6:
+            return b < level < d and abs(start - x) <= .001 + 1e-9 and abs(end - z) < 1
+
+        tip = (requests if i % 2 == 0 else replies)[i // 2]
+
+        if abs(level - tip) > .1 + 1e-9 or not 3 < level - d < 5 or (start - x < z - end) != (i % 2 == 0):
+            return False
+
+    return False
+
+
+def _discovery_frame(
+    box: Box, title: Line, page: LayoutPage, excluded_ids: set[str],
+) -> tuple[Box, set[str]] | None:
+    """장치 검색 순서도의 화살표·메시지와 위쪽 참여자 이름을 같은 그림으로 묶는다."""
+
+    x, y, z, w = box
+
+    if (page.failed or title.rotation != 0 or not title.caption or not title.bold
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,4}: Kickstart Discovery Request and Response Sequence *", title.text)
+            or not 3 * title.size < y - title.bbox[3] < 3.3 * title.size):
+        return None
+
+    rows = sorted((r for r in page.lines if r.text.strip() and r.bbox[1] < w and r.bbox[3] > title.bbox[3]
+                   and r.bbox[0] < z + 15 and x - 15 < r.bbox[2]), key=lambda r: (r.bbox[1], r.bbox[0]))
+    names = ("DDC", "CDC", "TCP SYN", "TCP SYN-ACK", "NVMe/TCP ICReq PDU", "NVMe/TCP ICResp PDU",
+             "NVMe/TCP KDReq PDU", "NVMe/TCP KDResp PDU", "NVMe/TCP connection tear down")
+
+    if (tuple(r.text for r in rows) != names or any(
+        not r.chars or r.rotation != 0 or r.fragment.rotation != 0 or r.fragment.page != page.number
+        or not r.chars[0].id.startswith(f"p{page.number}:c") or r.bold != (i < 8)
+        or not excluded_ids.isdisjoint(r.fragment.char_ids)
+        or r.text != r.fragment.raw_text or "".join(c.text for c in r.chars) != r.text
+        or tuple(c.id for c in r.chars) != r.fragment.char_ids or any(c.rotation != 0 for c in r.chars)
+        for i, r in enumerate(rows)
+    ) or not _source_sequence(tuple(c for r in rows[2:] + rows[:2] for c in r.chars))):
+        return None
+
+    left, right = rows[0].bbox, rows[1].bbox
+
+    if (abs(left[1] - right[1]) > .1 + 1e-9 or abs(left[3] - right[3]) > .1 + 1e-9
+            or not all(5 < y - name[3] < 7 for name in (left, right))
+            or abs((left[0] + left[2]) / 2 - x) > 1 + 1e-9 or abs((right[0] + right[2]) / 2 - z) > 1 + 1e-9
+            or not _discovery_paths(box, page.edges, tuple(rows[2:]))):
+        return None
+
+    area = left[0] - 2, min(left[1], right[1]) - 2, right[2] + 2, w
+
+    return area, {r.id for r in rows}
+
+
 def _flow_bounds(box: Box, lines: tuple[Line, ...], excluded: set[str]) -> Box:
     """흐름도 위쪽에 걸쳐 놓인 하나의 제목을 잘리지 않게 포함한다."""
 
@@ -14421,6 +14502,46 @@ def compose_document(
                 region["samples"] = (tick["bbox"],)
                 region["candidates"].extend(tick["candidates"])
                 regions.remove(tick)
+
+        # 장치 이름이 세로축보다 위에 따로 인쇄된 순서도는 실제 참여자까지 그림에 포함한다.
+        if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
+            for title in tuple(captions):
+                if (not title["key"] or title["key"][0] != "figure" or len(title["lines"]) != 1
+                        or "Kickstart Discovery" not in title["run"].text):
+                    continue
+
+                matches = []
+                line = title["lines"][0]
+
+                for region in regions:
+                    if (region["kind"] != "figure" or not region["unknown"] or len(region["candidates"]) != 1
+                            or region["candidates"][0].get("image_ids") or len(region["candidates"][0].get("edges", ())) != 55):
+                        continue
+
+                    result = _discovery_frame(region["bbox"], line, page, excluded_ids)
+
+                    if not result:
+                        continue
+
+                    area, internal = result
+                    labels = [q for q in captions if q["key"] is None and all(r.id in internal for r in q["lines"])]
+                    others = tuple(q["bbox"] for q in regions if q is not region)
+                    obstacles = others + tuple(q["bbox"] for q in captions if q is not title and q not in labels)
+                    obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                    obstacles += tuple(item.bbox for item in page.image_boxes)
+
+                    if (area[1] - line.bbox[3] <= 1.5 * line.size
+                            and not any(min(a[2], line.bbox[2]) > max(a[0], line.bbox[0])
+                                        and max(a[1], line.bbox[1]) - min(a[3], line.bbox[3]) <= 1.5 * line.size
+                                        for a in others)
+                            and _drawing_space(area, line.bbox, page, tuple(page_chars.values()), obstacles)):
+                        matches.append((region, area, labels))
+
+                if len(matches) == 1:
+                    region, area, labels = matches[0]
+                    region["bbox"] = area
+                    captions = [q for q in captions if q not in labels]
+                    caption_blocks = [q["lines"] for q in captions]
 
         regions.sort(key=lambda region: (region["bbox"][1], region["bbox"][0], region["bbox"][3], region["bbox"][2]))
 
