@@ -1857,6 +1857,50 @@ def _contents_match(
     return matches[0], image
 
 
+def _appendix_contents(
+    before: Page, previous: tuple[Line, ...], page: Page, lines: tuple[Line, ...],
+    outline: tuple[HeadingHint, ...], labels: dict[str, list[int]],
+) -> bool:
+    """앞쪽 목차의 끝에서 이어진 부록 제목만 한 쪽에 남은 경우를 확인한다."""
+
+    if (page.number != before.number + 1 or page.width != before.width or page.height != before.height
+            or page.images or len(before.images) < 2 or labels.get(str(before.number)) != [before.number]
+            or labels.get(str(page.number)) != [page.number]):
+        return False
+
+    rows = _contents_rows(page, lines)
+
+    if not rows or len(rows) > 24:
+        return False
+
+    prior = _contents_rows(before, previous)
+
+    if not prior:
+        return False
+
+    destination = page.number
+    order = -1
+
+    for i, row in enumerate((*prior[-2:], *rows)):
+        text = "".join(c.text for c in row)
+        mark = re.fullmatch(r"APPENDIX ([A-Z]) .+? *\.{3,} +([1-9][0-9]*) *", text)
+
+        if (not mark or mark[1] != chr(65 + i) or abs(row[0].bbox[0] - rows[0][0].bbox[0]) > .5 + 1e-9
+                or abs(row[-1].bbox[2] - rows[0][-1].bbox[2]) > .5 + 1e-9):
+            return False
+
+        targets = [item for item in outline if item.number == mark[1]]
+
+        if (len(targets) != 1 or targets[0].page is None or targets[0].page <= destination
+                or targets[0].order <= order or labels.get(mark[2]) != [targets[0].page]
+                or _contents_match(row, (), tuple(targets)) != (targets[0], None)):
+            return False
+
+        destination, order = targets[0].page, targets[0].order
+
+    return True
+
+
 def _mixed_contents(
     page: Page, lines: tuple[Line, ...], outline: tuple[HeadingHint, ...], labels: dict[str, list[int]],
 ) -> bool:
@@ -3014,6 +3058,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             printed_pages.setdefault(record["printed_label"], []).append(record["page"].number)
 
     previous_toc = None
+    previous_sections = ()
     toc_entries = []
     article_titles = set()
     toc_pattern = re.compile(r"^(\d+(?:\.\d+)*)\s+(.+?)\s*(?:\.\s*){2,}(\d+|[ivxlcdm]+)\s*$", re.I)
@@ -3056,11 +3101,14 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                    for line in lines if line.rotation == 0) >= 3:
                 category = previous_toc
             elif (previous_toc == "sections" and page.number not in diagram_failures
-                  and _mixed_contents(page, tuple(lines), source.outline, printed_pages)):
+                  and (_mixed_contents(page, tuple(lines), source.outline, printed_pages)
+                       or page.number - 1 not in diagram_failures and _appendix_contents(
+                           source.pages[page.number - 2], previous_sections, page, tuple(lines), source.outline, printed_pages))):
                 category = "sections"
 
         stage["toc"] = category
         previous_toc = category
+        previous_sections = tuple(lines) if category == "sections" else ()
 
         if category is None:
             continue

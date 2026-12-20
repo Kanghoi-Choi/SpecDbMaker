@@ -127,6 +127,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 62 `spec_parser.structure.layout._raised_folios` | 함수 | 일반 꼬리말보다 조금 높은 중앙에서 구분선과 함께 반복되는 인쇄 쪽 번호를 확인한다. | [62-_raised_folios/design.md](62-_raised_folios/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 63 `spec_parser.structure.layout._closing_line` | 함수 | 개정 판본 제목 또는 참고문헌 첫 두 줄과 같은 높이의 여백 번호를 대조한다. | [63-_closing_line/design.md](63-_closing_line/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 64 `spec_parser.structure.layout._closing_numbers` | 함수 | 개정 이력의 세 확정 번호에서 마지막 참고문헌에 이르는 줄 번호의 연속성을 확인한다. | [64-_closing_numbers/design.md](64-_closing_numbers/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 65 `spec_parser.structure.layout._appendix_contents` | 함수 | 앞쪽 목차 맨 끝 두 부록에서 다음 쪽의 독립된 부록 제목 전체가 이어지는지 대조한다. | [65-_appendix_contents/design.md](65-_appendix_contents/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 
