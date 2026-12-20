@@ -9884,6 +9884,76 @@ def _registry_intro(parts: tuple[Element, ...], label: Fragment) -> bool:
     return len(lines) == 2 and " ".join(line.raw_text for line in lines) == text
 
 
+def _distinct_error_rows(
+    previous: str, following: str, left: TableContent, right: TableContent,
+) -> bool:
+    """별개 오류 표의 두 이름이 서로 다른 실제 필드·오프셋 및 설명과 맞는지 확인한다."""
+
+    a, b = _error_rows(left), _error_rows(right)
+
+    if not a or not b or any(
+        not any(f.char_ids for f in cell.fragments) or any(f.rotation != 0 for f in cell.fragments if f.char_ids)
+        for table in (left, right) for cell in table.cells
+    ):
+        return False
+
+    if previous == "Error code and error data":
+        return (following == "ResponseNotReady extended error data" and _error_fields(previous, a)
+                and _error_tables(following, left, right))
+
+    if previous == "Registry or standards body ID":
+        return (following == "ExtendedErrorData format for vendor or other standards-defined ERROR response message"
+                and _error_fields(previous, a) and _error_fields(following, b))
+
+    prefix = "ExtendedErrorData format for "
+
+    if (previous != prefix + "ResponseTooLarge" or following != prefix + "LargeResponse"
+            or len(a) != 2 or len(b) != 2):
+        return False
+
+    fields = ("Byte offset", "Field", "Size (bytes)", "Description")
+
+    return (a[0] in (fields, ("Byte offset", "Field", "size (bytes)", "Description")) and b[0] == fields
+            and a[1][:3] == ("0", "ActualSize", "4") and b[1][:3] == ("0", "Handle", "1")
+            and a[1][3] in ("The size of the actual response.", "Shall be the size of the actual response.")
+            and b[1][3].startswith("Shall be a unique value that identifies the Large SPDM Response ")
+            and b[1][3].endswith("See CHUNK_GET request and CHUNK_RESPONSE response message."))
+
+
+def _distinct_errors(left: Element, right: Element, page: int) -> bool:
+    """확정 절에 따로 놓인 오류 표의 표제 원문·순번과 필드 전환을 대조한다."""
+
+    if (not left.section_id or left.section_id != right.section_id or right.merge
+            or any(e.kind != "table" or e.ownership != "section" or e.role != "target"
+                   or e.uncertain or e.related_ids or not e.caption or e.caption.marker for e in (left, right))):
+        return False
+
+    names = []
+
+    for table in (left, right):
+        labels = [f for f in table.fragments if f.role == "caption"]
+        match = re.fullmatch(r"(?:Table ([1-9][0-9]{0,3}) — )?(.+)", table.caption.text)
+
+        if (len(labels) != 1 or not match or labels[0].rotation != 0 or not labels[0].char_ids
+                or labels[0].raw_text != table.caption.text or len(labels[0].char_ids) != len(table.caption.text)):
+            return False
+
+        names.append((match[1], match[2], labels[0].page))
+
+    (a, first, start), (b, second, end) = names
+
+    if start > page or end not in (page, page + 1) or start > end:
+        return False
+
+    if a is None or b is None:
+        if a != b or first.startswith("ExtendedErrorData "):
+            return False
+    elif int(b) != int(a) + 1:
+        return False
+
+    return _distinct_error_rows(first, second, left.content, right.content)
+
+
 def _error_pair(
     source: Element, target: Element, between: tuple[Element, ...], first: LayoutPage, last: LayoutPage,
 ) -> bool:
@@ -14093,6 +14163,13 @@ def compose_document(
 
             if (merge_allowed and repeated and all(closed) and not left.uncertain and not right.uncertain
                     and _distinct_algorithms(left_table, right_table, *normalized_captions)):
+                continue
+
+            if (rules.detect_margin_numbers and all(closed) and left.caption and right.caption
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and left_page.width == right_page.width and left_page.height == right_page.height
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
+                    and _distinct_errors(left, right, page_number)):
                 continue
 
             if left.caption is not None and right.caption is not None:

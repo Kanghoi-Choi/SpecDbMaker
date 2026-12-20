@@ -330,6 +330,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 260 `spec_parser.structure.compose._error_continues` | 함수 | 오류 응답 표의 다음 쪽 첫 행이 앞쪽 남은 영역에 들어가지 않고 실제 필드가 이어지는지 확인한다. | [260-_error_continues/design.md](260-_error_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 261 `spec_parser.structure.compose._bar_text` | 함수 | 변경 막대의 높이에 들어가는 각 줄에 원문으로 확인한 그림 참조 표시가 있는지 확인한다. | [261-_bar_text/design.md](261-_bar_text/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 262 `spec_parser.structure.compose._revision_bar` | 함수 | 여러 그림 참조의 변경 표시와 함께 인쇄된 여백 막대를 원문 행에 연결한다. | [262-_revision_bar/design.md](262-_revision_bar/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 263 `spec_parser.structure.compose._distinct_error_rows` | 함수 | 이어질 수 없는 오류 응답 표의 제목 쌍과 실제 필드·값·설명을 대조한다. | [263-_distinct_error_rows/design.md](263-_distinct_error_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 264 `spec_parser.structure.compose._distinct_errors` | 함수 | 확정 절의 두 오류 응답 표가 서로 다른 표임을 표제와 실제 필드로 확인한다. | [264-_distinct_errors/design.md](264-_distinct_errors/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
