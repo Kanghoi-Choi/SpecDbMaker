@@ -134,6 +134,9 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 68 `spec_parser.structure.layout._table_top` | 함수 | 표제와 표 사이의 간섭을 제외하고 표 윗변의 두 획과 첫 행의 칸을 대조한다. | [68-_table_top/design.md](68-_table_top/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 69 `spec_parser.structure.layout._copyright_folio` | 함수 | 쪽 번호와 저작권이 한 줄로 합쳐진 SIIS·Opal 꼬리말을 이전 두 쪽 원문과 대조한다. | [69-_copyright_folio/design.md](69-_copyright_folio/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 70 `spec_parser.structure.layout._code_columns` | 함수 | SPDM 요청·응답 코드 표의 작은 표제와 네 열의 실제 머리글을 대조한다. | [70-_code_columns/design.md](70-_code_columns/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 71 `spec_parser.structure.layout._wrapped_words` | 함수 | NVMe의 문장이 줄을 넘기며 절처럼 보이는 숫자 양쪽의 문구를 대조한다. | [71-_wrapped_words/design.md](71-_wrapped_words/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 72 `spec_parser.structure.layout._running_type` | 함수 | NVMe 두 줄 본문의 서체와 행간, 원문 문자 번호의 연속성을 대조한다. | [72-_running_type/design.md](72-_running_type/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 73 `spec_parser.structure.layout._number_in_prose` | 함수 | 절 단서로 오인한 NVMe 보통체 줄에서 앞줄과 문구·인쇄가 이어진 숫자를 구분한다. | [73-_number_in_prose/design.md](73-_number_in_prose/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

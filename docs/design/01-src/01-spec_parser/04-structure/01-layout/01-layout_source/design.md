@@ -41,6 +41,7 @@
 - [../03-_shifted_margins/design.md](../03-_shifted_margins/design.md)에서 본문과 가로 위치가 다른 반복 여백을 찾는다.
 - [../04-_margin_chain/design.md](../04-_margin_chain/design.md)에서 앞뒤 쪽의 기존 번호와 이어지는 여백 숫자를 대조한다.
 - [../69-_copyright_folio/design.md](../69-_copyright_folio/design.md)에서 저작권과 한 줄로 묶인 인쇄 번호를 확인한다.
+- [../73-_number_in_prose/design.md](../73-_number_in_prose/design.md)에서 NVMe 줄 앞의 숫자가 윗줄 문장의 일부인지 확인한다.
 - [../67-_sparse_numbers/design.md](../67-_sparse_numbers/design.md)에서 두 확정 쪽 사이에 인쇄된 표제 옆 번호를 대조한다.
 - [../06-_article_clause/design.md](../06-_article_clause/design.md)에서 크기만으로 제목처럼 보이는 영문 요청자·응답자 문장과 용어 정의를 식별한다.
 - [../07-_inset_number/design.md](../07-_inset_number/design.md)에서 목록과 함께 들여쓴 세 자리 숫자의 본문 위치를 대조한다.
@@ -184,6 +185,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 | [../52-_wrapped_reference/design.md](../52-_wrapped_reference/design.md) | 윗줄에서 시작한 표·그림 참조를 독립된 번호 제목과 구분한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../55-_procedure_item/design.md](../55-_procedure_item/design.md) | 번호를 붙인 절차와 서명 목록의 항목을 절 제목과 구별한다. | 계약·선언 | 호출부 작성 전 |
 | [../55-_procedure_item/design.md](../55-_procedure_item/design.md) | 번호를 붙인 절차와 서명 목록의 항목을 절 제목과 구별한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../73-_number_in_prose/design.md](../73-_number_in_prose/design.md) | 절 단서로 오인한 NVMe 보통체 줄에서 앞줄과 문구·인쇄가 이어진 숫자를 구분한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../73-_number_in_prose/design.md](../73-_number_in_prose/design.md) | 앞줄·숫자·현재 단서 및 문서 책갈피 관계 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../57-_offset_number/design.md](../57-_offset_number/design.md) | 목록의 세 자리 숫자와 본문 서체별 간격을 대조해 추가 여백 번호 후보를 찾는다. | 계약·선언 | 호출부 작성 전 |
 | [../57-_offset_number/design.md](../57-_offset_number/design.md) | 목록의 세 자리 숫자와 본문 서체별 간격을 대조해 추가 여백 번호 후보를 찾는다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 
@@ -232,6 +235,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
    - 영문 대문자 하나 또는 아라비아 숫자들에 한 칸이 따르는 섹션 목차 항목도 위와 같이 보호한다. 수평 보통체에서 글자 크기로만 얻은 제목 후보는 [../13-_axis_ticks/design.md](../13-_axis_ticks/design.md)의 눈금 또는 [../14-_boxed_indices/design.md](../14-_boxed_indices/design.md)의 도해 기호이면 body 단서 생성을 보류한다. 해당 쪽 표 추출이 실패하거나 그 줄에 목차나 북마크 근거가 있으면 적용하지 않는다. 원래 줄과 문자는 그대로 둔다.
    - 대문자와 점, 한 칸이 이어지는 목차 제목도 위와 같이 보호한다. C 후보는 본문에서 처음 나오는 C와 점·공백을 C와 공백으로 바꾼 표시도 보호 대상인지 확인한다. 본문 단서만 있는 C 후보가 표를 읽지 못한 쪽이나 관사·도해 예시에 해당하지 않으면 [../51-_event_list/design.md](../51-_event_list/design.md)에 후보와 수평 줄, 원문 쪽을 전달한다. 참이면 사건 목록 첫 줄의 ID를 해당 쪽에 기록하고 body 단서를 만들지 않는다. 이 ID는 번호 없는 캡션 후보에서도 제외한다. 명시된 캡션 패턴은 그대로 확인한다.
    - 여백 번호를 판독하는 규격에서 위처럼 목차·북마크의 근거가 없고 쪽의 표 추출 실패가 없을 때, 관사·도해·사건 목록에 해당하지 않는 보통체 숫자 제목에 [../52-_wrapped_reference/design.md](../52-_wrapped_reference/design.md)를 적용한다. 후보와 수평 줄 전체, 원문 쪽을 전달하고 참이면 참조의 뒷줄에서 body 단서를 만들지 않는다.
+   - NVMe Base와 NVMe-MI의 경우 목차나 같은 쪽의 북마크가 지지하지 않고 표 추출에 실패하지 않은 보통체 후보를 확인한다. 관사·도해·사건·참조·목록 제외 조건의 대상이 아니며 번호가 십진수로 시작해야 한다. 번호 뒤의 구두점과 끝 마침표를 뺀 제목도 목차에 있으면 보호한다. [../73-_number_in_prose/design.md](../73-_number_in_prose/design.md)에 후보·번호·쪽·모든 방향의 남은 줄·전체 북마크·MI 여부를 넘긴다. 참인 경우 별도 절을 만들지 않고 본문과 여백 등 나머지 판정을 그대로 진행한다.
    - 목차의 한 글자 대문자와 마찬가지로 정수 번호와 점·한 칸이 이어지는 제목도 보호한다. 앞과 같은 조건에서 참조문이 아닌 1~4번 후보를 확인한다. 목차의 채움 점에 끝 마침표까지 포함될 수 있어 번호 뒤 점을 남기거나 뺀 두 표시와 각각에서 끝 마침표 하나를 뺀 경우까지 모두 목차의 보호 대상이 아니면 [../55-_procedure_item/design.md](../55-_procedure_item/design.md)에 후보와 수평 줄, 원문 쪽을 전달한다. 참이면 목록 항목으로 남겨 body 단서를 만들지 않는다.
    - 같은 보호 조건으로 [../48-_byte_example/design.md](../48-_byte_example/design.md)에 제목 후보, 수평 줄 전체와 원문 쪽을 전달한다. 참이면 예시 위쪽의 A가 새 절을 만들지 않도록 body 단서만 보류한다. 비트 격자와 실제 표제는 그대로 둔다.
    - 8단계에서 들여쓴 번호를 분리한 뒤 남은 목록 표식 줄의 크기나 굵기로 body 단서를 생성하지 않는다. 목차와 명시적 북마크는 기존대로 대응한다.
@@ -284,6 +288,7 @@ rotation=0 문자가 없는 페이지는 본문 제목·페이지 번호·여백
 | layout-raised-folio | 독립 구분선 아래의 중앙 쪽 번호와 바로 주변에 다른 숫자가 있는 경우 | 반복한 실제 번호만 꼬리말로 분리하고 표·그림과 본문 숫자, 일반 번호 판정을 보존한다. | MI 2.0~2.2의 원문과 목차·인쇄 번호·제외 근거를 대조하고 기존 위치, 회전, 판독 실패와 간섭을 확인한다. |
 | layout-copyright-folio | SIIS와 Opal 저작권 앞에 인쇄된 세 자리 번호, 판본·이전 쪽·번호·표 추출 실패 반례 | 직전 두 쪽을 그대로 잇는 꼬리말만 번호로 인정한다. | SIIS 1.20 물리 101~105쪽의 100~104 및 Opal 2.30 물리 101쪽의 100과 목차·절·영역·원문을 비교하고 타 판본과 이전 번호 및 겹침·복수 후보를 대조한다. |
 | layout-code-columns | 동명인 SPDM 요청·응답 코드 절과 표 | 절 제목과 책갈피는 본문에, 작은 제목은 캡션 후보에 남긴다. | 실제 코드 표 네 곳의 제목·원문·표·이웃 절과 기존 판본을 대조한다. 다른 규격·표 판독 실패·머리글 변형·캡션 설정을 바꾼다. |
+| layout-number-in-prose | 줄 바꿈 직후 절 번호와 같은 NVMe 숫자 | 본문·열거 항목이 절로 추가되지 않고 기존 절과 근거를 보존한다. | MI 1.2a 및 Base 1.4c·2.0a·2.3에서 문자와 절·소속을 대조하고 동일 쪽 책갈피, 목차, 표·도형·단절 반례와 다른 규격을 확인한다. |
 | layout_source-07 8단계 여백 번호 | SPDM 여백 21·22·23과 본문 | margin_numbers 3개, 본문 줄·섹션 번호와 분리 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-08 11단계 이미지 번호 | 본문 "Read command" + 33쪽 북마크 3.2.4 | 번호 3.2.4의 outline Hint, 그림 문자 추출 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-09 11단계 다중 대응 | 북마크 한 개에 같은 제목 줄 2개가 대응하지만 유일한 번호 제목은 없음 | HEADING_AMBIGUOUS, 단일 위치로 임의 확정하지 않음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |

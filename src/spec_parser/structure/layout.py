@@ -2577,6 +2577,104 @@ def _event_list(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
     return all(1e-9 < b.bbox[1] - a.bbox[3] < .25 * size - 1e-9 for a, b in zip(block, block[1:]))
 
 
+def _wrapped_words(head: str, tail: str, number: str, mi: bool) -> bool:
+    """NVMe의 줄 바꿈 양쪽에서 절 참조·수량·필드 표기와 이어지는 문장을 대조한다."""
+
+    if (not head.endswith(" ") or not re.fullmatch(r"0|[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}){0,5}", number)
+            or not tail.startswith(number)):
+        return False
+
+    after = tail[len(number):]
+
+    if mi:
+        return (number == "1" and head.endswith("NVMe Management Dwords 0 and ")
+                and bool(re.match(r" are shown in Figure [1-9][0-9]* and Figure [1-9][0-9]* respectively\. ", after)))
+
+    if number == "0":
+        return (head.endswith("definition of Dword ") and after.startswith(" of the completion queue entry ")
+                or head.endswith("Write Counter for RPMB target ") and after.startswith(". Authenticated Device "))
+
+    if "." in number:
+        return (bool(re.search(r"\(refer to (?:Figure [1-9][0-9]* and )?section $", head))
+                and bool(re.match(r"\) (?:and|for|has|is) ", after))
+                or head.endswith("refer to section ") and after.startswith(". The ")
+                or head.endswith(". Section ") and after.startswith(" describes ")
+                or head.endswith("Refer to the PCI Bridge ") and after.startswith(" specification "))
+
+    return (bool(re.search(r"[0-9]+ KiB, [0-9]+ KiB, and $", head)) and after.startswith(" KiB respectively. ")
+            or number == "4" and head.startswith("• ") and head.endswith("Extended Telemetry Data Area ")
+            and bool(re.match(r" Supported \(ETDAS\) field is (?:set to 1h|cleared to 0h) ", after)))
+
+
+def _running_type(first: Line, last: Line, page: Page, mi: bool) -> bool:
+    """줄이 바뀐 NVMe 본문 두 줄의 글꼴·위치와 문자 근거의 연속성을 확인한다."""
+
+    size = 10.2 if mi else 10.02
+    eps = 1e-9
+    bullet = first.text.startswith("• ")
+    x = first.bbox[0]
+    gap = last.bbox[1] - first.bbox[3]
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", first.chars[0].id) if first.chars else None
+
+    if (not start or not last.chars or page.failed or (page.width, page.height) != (612, 792)
+            or not 542.4 <= first.bbox[2] <= 543 or last.bbox[2] > 543 or first.id == last.id
+            or abs(last.bbox[0] - x - (18 if bullet else 0)) > .05 + eps
+            or (not 93 - eps <= x <= 95.4 + eps if bullet else abs(x - 72) > .1 + eps)
+            or (abs(gap - 3.03) > .03 + eps if mi else not 1.35 - eps <= gap <= 1.55 + eps)):
+        return False
+
+    for row in (first, last):
+        part = row.fragment
+
+        if (row.rotation != 0 or row.bold or row.caption or part.rotation != 0 or part.page != page.number
+                or part.bbox != row.bbox or part.role != "content" or abs(row.size - size) > .01 + eps
+                or row.text != part.raw_text or row.text != "".join(c.text for c in row.chars)
+                or part.char_ids != tuple(c.id for c in row.chars) or len(row.text) != len(row.chars)
+                or any(a.bbox[0] >= b.bbox[0] for a, b in zip(row.chars, row.chars[1:]))
+                or any(abs(c.bbox[1] - row.bbox[1]) > .1 + eps for c in row.chars)):
+            return False
+
+    return all(c.id == f"p{page.number}:c{int(start[1]) + i}" and c.rotation == 0 and len(c.text) == 1
+               and abs(c.size - size) <= .01 + eps and c.font == ("SymbolMT" if i == 0 and bullet else "ArialMT")
+               for i, c in enumerate(first.chars + last.chars))
+
+
+def _number_in_prose(
+    line: Line, number: str, page: Page, lines: tuple[Line, ...], outline: tuple[HeadingHint, ...], mi: bool,
+) -> bool:
+    """앞줄의 문장이 확실히 이어지고 다른 쪽에 절 번호가 있을 때 본문의 숫자를 제목에서 제외한다."""
+
+    if not line.chars or line.bold or page.failed or line not in lines:
+        return False
+
+    marks = [h for h in outline if h.number == number]
+
+    if number == "0":
+        if marks:
+            return False
+    elif (len(marks) != 1 or marks[0].page is None or marks[0].page == page.number or not marks[0].title.strip()
+          or marks[0].title.strip() in (line.text.strip(), line.text[len(number):].strip(" .)"))):
+        return False
+
+    x, y, z, bottom = line.bbox
+    above = [r for r in lines if r.text.strip() and 0 < y - r.bbox[3] <= 3.1 and r.bbox[0] < z and x < r.bbox[2]]
+
+    if len(above) != 1:
+        return False
+
+    head = above[0]
+    left, right = min(x, head.bbox[0]), max(z, head.bbox[2])
+    top = head.bbox[1]
+
+    if (not _wrapped_words(head.text, line.text, number, mi) or not _running_type(head, line, page, mi)
+            or any(a <= right and left <= c and b <= bottom and top <= d
+                   for obj in (*page.edges, *page.images, *page.tables) for a, b, c, d in (obj.bbox,))):
+        return False
+
+    return not any(r.id not in (head.id, line.id) and r.text.strip() and r.bbox[0] < right and left < r.bbox[2]
+                   and r.bbox[1] < bottom and top < r.bbox[3] for r in lines)
+
+
 def _wrapped_reference(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
     """앞줄 끝에서 시작한 표·그림 참조의 나머지가 독립 절 번호인지 대조한다."""
     title = re.match(r"([1-9][0-9]{0,3} — .+?) (shows|illustrates|describes|defines)(?:,? |$)", line.text)
@@ -3447,7 +3545,14 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                     and f"{match[1]} {match[2]}".removesuffix(".") not in article_titles
                     and _procedure_item(line, tuple(horizontal), page))
 
-            if body and not article and not diagram and not event and not reference and not item:
+            wrapped = (implicit and not diagram and not event and not reference and not item
+                       and spec.kind in ("nvme_base", "nvme_mi") and not line.bold and match[1][0].isdigit()
+                       and f"{match[1]} {match[2]}" not in article_titles
+                       and normalized.removesuffix(".") not in article_titles
+                       and f"{match[1]} {match[2]}".removesuffix(".") not in article_titles
+                       and _number_in_prose(line, match[1], page, tuple(lines), source.outline, spec.kind == "nvme_mi"))
+
+            if body and not article and not diagram and not event and not reference and not item and not wrapped:
                 hints.append(Hint(match[1], match[2], line.id, page.number, "body"))
 
         remaining_edges = list(outline_edges)
