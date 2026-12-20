@@ -5246,6 +5246,68 @@ def _paired_borders(
     return True
 
 
+def _clipped_column(
+    box: Box, cells: tuple[Box, ...], centers: dict[float, float], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> bool:
+    """열을 바꾸지 않는 경미한 잘림도 머리글과 본문이 같은 위치에서 잘리면 원래 선을 대조한다."""
+    heading = min(cell[3] for cell in cells)
+    labels = set()
+    body = set()
+    eps = 1e-9
+
+    for char in chars:
+        a, b, c, d = char.bbox
+
+        if char.rotation != 0 or b < box[1] or d > box[3]:
+            continue
+
+        if not char.text.isalpha() and not re.fullmatch(r"[0-9]", char.text):
+            continue
+
+        for old, new in centers.items():
+            if not (new < a - eps and a + eps < old < (a + c) / 2 - eps and old - new <= 3):
+                continue
+
+            if d <= heading and char.text.isalpha() and "bold" in char.font.casefold():
+                labels.add((old, a))
+            elif heading <= b:
+                body.add((old, a))
+
+    if not any(x == y and abs(a - b) <= .01 + eps for x, a in labels for y, b in body):
+        return False
+
+    return _monospace_cells(box, cells, chars) and bool(_code_boxes(box, edges, chars))
+
+
+def _nested_columns(
+    box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> tuple[Box, ...]:
+    """중첩 후보 대조에 쓸 임시 열 경계를 구하되 기존 문자의 셀 소속은 바꾸지 않는다."""
+
+    if _monospace_cells(box, cells, chars):
+        return cells
+
+    restored = _ruled_columns(box, cells, edges, chars)
+
+    if restored == cells or not _monospace_cells(box, restored, chars):
+        return ()
+
+    shifts = {(a, b) for before, after in zip(cells, restored)
+              for a, b in zip(before[::2], after[::2]) if a != b}
+
+    if any(abs(a - b) > 3 for a, b in shifts):
+        return ()
+
+    for char in chars:
+        x, y, z, w = char.bbox
+        u, v = (x + z) / 2, (y + w) / 2
+
+        if box[1] <= v <= box[3] and any(min(a, b) <= u <= max(a, b) for a, b in shifts):
+            return ()
+
+    return restored
+
+
 def _ruled_columns(
     box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
 ) -> tuple[Box | None, ...]:
@@ -5294,15 +5356,17 @@ def _ruled_columns(
             drift = any(a + 1e-9 < x < c - 1e-9 and not mid - 1e-9 <= x <= mid + 1e-9
                         and (x - mid) * (centers[x] - mid) < 0 for x in xs[1:-1])
 
-    if not drift:
-        return cells
-
     centers[xs[0]], centers[xs[-1]] = xs[0], xs[-1]
 
     if any(centers[b] - centers[a] < 6 for a, b in zip(xs, xs[1:])):
         return cells
 
-    return tuple((centers[a], b, centers[c], d) for a, b, c, d in cells)
+    restored = tuple((centers[a], b, centers[c], d) for a, b, c, d in cells)
+
+    if drift or _clipped_column(box, restored, centers, edges, chars):
+        return restored
+
+    return cells
 
 
 def _rounded_frames(edges: tuple[Edge, ...]) -> tuple[Box, ...]:
@@ -9706,7 +9770,14 @@ def compose_document(
                         or any(a < g and e < c and b < h and f < d
                                for i, child in enumerate(nested) for a, b, c, d in (child["bbox"],)
                                for other in nested[i + 1:] for e, f, g, h in (other["bbox"],))
-                        or not _monospace_cells(owner["bbox"], owner["cells"], source_chars)):
+                        or not nested and not _monospace_cells(owner["bbox"], owner["cells"], source_chars)):
+                    continue
+
+                # 다른 후보가 실제 표이면 임시 열과 함께 중복 제거도 전부 보류한다.
+                checked = (_nested_columns(owner["bbox"], owner["cells"], page.edges, source_chars)
+                           if nested else owner["cells"])
+
+                if not checked:
                     continue
 
                 frames = _code_boxes(owner["bbox"], page.edges, source_chars)
@@ -9719,7 +9790,7 @@ def compose_document(
                                           for (a, b, r, s), group in frames.items()):
                         frames.update(folded)
 
-                if not frames or not all(_stacked_boxes(r["bbox"], r["cells"], owner["cells"],
+                if not frames or not all(_stacked_boxes(r["bbox"], r["cells"], checked,
                                                         frames, page.edges, source_chars) for r in nested):
                     continue
 
@@ -9728,6 +9799,8 @@ def compose_document(
                 if any(e.orientation == "other" and e.bbox not in corner_edges and e.bbox not in corners
                        and x <= e.bbox[0] and y <= e.bbox[1] and e.bbox[2] <= z and e.bbox[3] <= w for e in page.edges):
                     continue
+
+                owner["cells"] = checked
 
                 for child in nested:
                     owner.setdefault("script_evidence", []).append(child["bbox"])

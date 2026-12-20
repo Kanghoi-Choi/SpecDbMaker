@@ -293,6 +293,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 223 `spec_parser.structure.compose._transfer_cells` | 함수 | 분할 수신 요청 또는 응답 표에서 실제 바이트 배열과 설명을 확인한다. | [223-_transfer_cells/design.md](223-_transfer_cells/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 224 `spec_parser.structure.compose._transfer_table` | 함수 | 분할 수신 메시지의 인용문과 단독 표제를 바로 뒤의 바이트 표와 대조한다. | [224-_transfer_table/design.md](224-_transfer_table/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 225 `spec_parser.structure.compose._printed_time` | 함수 | 첨자 배경이 없는 셀에서 원문 글자의 위치와 계산 결과가 맞는 시간식을 확인한다. | [225-_printed_time/design.md](225-_printed_time/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 226 `spec_parser.structure.compose._clipped_column` | 함수 | 높은 코드 배경이 있는 표에서 추정한 열 경계가 머리글과 본문을 함께 자르는지 확인한다. | [226-_clipped_column/design.md](226-_clipped_column/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 227 `spec_parser.structure.compose._nested_columns` | 함수 | 중첩 후보를 검토할 때 셀 소속을 유지하는 내부 열 보정안만 준비한다. | [227-_nested_columns/design.md](227-_nested_columns/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
