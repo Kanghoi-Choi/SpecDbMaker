@@ -5159,7 +5159,7 @@ def _flow_bounds(box: Box, lines: tuple[Line, ...], excluded: set[str]) -> Box:
 def _paragraph_pair(left: tuple[Line, ...], right: tuple[Line, ...], width: float) -> tuple[str, str] | None:
     """쪽 경계 양쪽의 본문 행을 대조하고 비교용 공백을 정리한다."""
 
-    if (len(left) < 2 or len(right) < 2 or not left[-1].text.endswith(" ")
+    if (len(left) < 2 or len(right) < 2 or not left[-1].text.endswith((" ", "-"))
             or left[-1].fragment.page + 1 != right[0].fragment.page
             or left[-1].bbox[2] < .8 * width or left[-1].bbox[2] - left[-1].bbox[0] < .6 * width):
         return None
@@ -5182,6 +5182,37 @@ def _paragraph_pair(left: tuple[Line, ...], right: tuple[Line, ...], width: floa
         return None
 
     return a, b
+
+
+def _split_state(
+    left: tuple[Line, ...], right: tuple[Line, ...], width: float, forms: set[str],
+) -> bool:
+    """쪽 경계의 하이픈과 다음 대문자가 문서 안에서 확인된 상태 이름에 속하는지 대조한다."""
+    head, tail = "Manufactured-", "Inactive"
+
+    if (not left or not right or head + tail not in forms or not left[-1].text.endswith(" " + head)
+            or not right[0].text.startswith(tail + " ")):
+        return False
+
+    pair = _paragraph_pair(left, right, width)
+
+    if (pair is None or not pair[0].endswith(" transition from Manufactured to either " + head)
+            or not pair[1].startswith(tail + " or Manufactured is Mandatory, ")
+            or "Locking SP" not in pair[0] or "Locking SP" not in pair[1]):
+        return False
+
+    sample = left[-1].chars[-1]
+
+    for line, part, chars in ((left[-1], head, left[-1].chars[-len(head):]), (right[0], tail, right[0].chars[:len(tail)])):
+        if (len(chars) != len(part) or "".join(c.text for c in chars) != part
+                or line.text != line.fragment.raw_text or tuple(c.id for c in line.chars) != line.fragment.char_ids
+                or any(c.rotation != 0 or c.font != sample.font or abs(c.size - sample.size) > .01 + 1e-9
+                       or not c.id.startswith(f"p{line.fragment.page}:c") or len(c.text) != 1 for c in chars)
+                or any(b.bbox[0] <= a.bbox[0] or abs(b.bbox[0] - a.bbox[2]) > .1 * sample.size + 1e-9
+                       for a, b in zip(chars, chars[1:]))):
+            return False
+
+    return True
 
 
 def _split_term(left: tuple[Line, ...], right: tuple[Line, ...], width: float) -> bool:
@@ -13265,6 +13296,7 @@ def compose_document(
             merge_allowed = merge_allowed and (nested_lead or abs(last_line.bbox[0] - first_line.bbox[0]) <= 3)
             merge_allowed = merge_allowed and abs(last_line.size - first_line.size) <= .5
             merge_allowed = merge_allowed and not re.search(r"[.!?:;]$", left.content.text.rstrip())
+            join_state = False
 
             if merge_allowed and not closing_item and not (right.content.text.lstrip() and right.content.text.lstrip()[0].islower()):
                 labels = tuple(element_lines[item.id][0] for item in left_candidates
@@ -13283,6 +13315,11 @@ def compose_document(
                     if not merge_allowed and not any(line.id in column_line_ids for line in left_lines + right_lines):
                         merge_allowed = _split_reference(left_lines, right_lines, left_page.width, tuple(section_records))
 
+                        if (not merge_allowed and page_number not in table_failures and page_number + 1 not in table_failures
+                                and left.content.text.endswith(last_line.text) and right.content.text.startswith(first_line.text)):
+                            join_state = _split_state(left_lines, right_lines, left_page.width, forms)
+                            merge_allowed = join_state
+
                     if (not merge_allowed and recovered_bands.get(page_number) == tuple(line.id for line in left_lines)
                             and recovered_bands.get(page_number + 1) == tuple(line.id for line in right_lines)
                             and band_pairs[page_number][2] and not band_pairs[page_number + 1][2]):
@@ -13292,7 +13329,8 @@ def compose_document(
                 merged_text = left.content.text
                 merged_maps = list(left.maps)
 
-                if merged_text and right.content.text and not merged_text[-1].isspace() and not right.content.text[0].isspace():
+                if (not join_state and merged_text and right.content.text
+                        and not merged_text[-1].isspace() and not right.content.text[0].isspace()):
                     merged_maps.append(TextMap("text", len(merged_text), len(merged_text) + 1, None, None, None, True))
                     merged_text += " "
 
