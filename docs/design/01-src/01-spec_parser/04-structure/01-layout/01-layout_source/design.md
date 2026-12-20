@@ -184,6 +184,8 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 | [../49-_byte_reference/design.md](../49-_byte_reference/design.md) | 실제 비트 지도 캡션이 별도로 있는 쪽에서 같은 번호로 시작한 참조문을 본문에 둔다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../50-_caption_sentence/design.md](../50-_caption_sentence/design.md) | 거듭 인용한 번호 제목과 설명 동사가 한 문장을 이룰 때 본문을 구분한다. | 계약·선언 | 호출부 작성 전 |
 | [../50-_caption_sentence/design.md](../50-_caption_sentence/design.md) | 거듭 인용한 번호 제목과 설명 동사가 한 문장을 이룰 때 본문을 구분한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../82-_cited_label/design.md](../82-_cited_label/design.md) | 다른 위치의 같은 번호 제목을 그대로 인용한 SPDM 설명문을 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../82-_cited_label/design.md](../82-_cited_label/design.md) | 다른 쪽까지 포함한 제목의 유일성과 본문 원문·매핑 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../51-_event_list/design.md](../51-_event_list/design.md) | 동일 들여쓰기의 사건 목록에서 긴 C 항목을 부록 제목과 구별한다. | 계약·선언 | 호출부 작성 전 |
 | [../51-_event_list/design.md](../51-_event_list/design.md) | 동일 들여쓰기의 사건 목록에서 긴 C 항목을 부록 제목과 구별한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../52-_wrapped_reference/design.md](../52-_wrapped_reference/design.md) | 윗줄에서 시작한 표·그림 참조를 독립된 번호 제목과 구분한다. | 계약·선언 | 호출부 작성 전 |
@@ -263,6 +265,7 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 12. 남은 줄 중 heading_hints가 참조하거나 문자 중심이 표 후보·image_box 안에 하나라도 있는 줄은 캡션 후보에서 제외한다. 나머지는 (a) 번호 표기식에 맞고 구분자가 있거나 bold=true, 또는 (b) rules.allow_unnumbered_caption=true이고 번호 표기식에 맞지 않고 bold=true이며 N(text)에 공백도 Unicode 일반 범주 P(구두점)도 아닌 문자가 하나 이상 있으면 caption=true다. 번호 없는 제목도 (b)에 포함되지만 `...`·`…`·괄호·대시처럼 구두점과 공백만 있는 줄은 포함되지 않는다. 문자·숫자·수학 기호가 포함된 기존 후보에는 이 제한을 확대하지 않는다. 후보 여부와 무관하게 원문 조각·줄을 소비하지 않으며 연결되지 않으면 본문으로 남는다.
    - 위에서 제목 후보와 아래 비트 격자가 같은 예시로 판정된 줄이 있을 때만 예시 설명을 따로 모은다. 모든 줄의 기본 캡션 판정을 마친 뒤 [../49-_byte_reference/design.md](../49-_byte_reference/design.md)에 각 후보와 모든 줄, 확인된 예시 설명을 전달한다. 참인 소개 문장은 본문에서 다음 그림을 참조하므로 caption을 거짓으로 바꾼다. 원문 위치와 매핑은 그대로 둔다.
    - 여백 번호를 판독하는 규격에서 추출에 실패하지 않은 쪽은 앞 검사를 마친 뒤 남은 후보·현재 줄 전체·여백 번호를 [../50-_caption_sentence/design.md](../50-_caption_sentence/design.md)에 전달한다. 참인 줄은 바로 앞의 표에 연결하지 않고 본문으로 남긴다. 실제 캡션과 다른 참조는 그대로 둔다.
+   - 여백 번호를 판독하는 SPDM은 전 쪽의 앞 검사가 끝나면 목차 밖에서 본문과 표 후보 추출이 성공한 쪽의 굵은 번호 캡션을 종류·번호 문자열별로 모은다. 같은 쪽 범위의 후보마다 [../82-_cited_label/design.md](../82-_cited_label/design.md)에 해당 줄과 모은 목록을 준다. 참이면 그 줄의 캡션 표시만 내린다. 줄 ID·매핑·절 힌트·실제 표제는 유지한다.
 13. lines는 (top,left,id), heading_hints는 (line 위치,source,number 또는 빈 문자열), excluded는 (page,top,left,reason)순으로 반환한다. 목차·목록 페이지 이외의 표 후보·이미지·도형은 원래 정규 좌표로 전달한다. 실패 페이지는 lines=()이며 실패 지적을 유지한다.
 
 ### 공통 오류 처리·자원 정리
@@ -323,6 +326,7 @@ rotation=0 문자가 없는 페이지는 본문 제목·페이지 번호·여백
 | layout-procedure-toc | 끝 마침표가 있는 동작과 같은 목차에 채움 점 또는 말줄임표와 쪽 번호 | 명시된 제목에 관한 단서를 그대로 둔다. | 번호 뒤 마침표의 유무와 본문 끝 마침표, 십진수와 로마 숫자 쪽 번호를 조합해 확인한다. |
 | layout-byte-ref | 한·두 바이트 표와 두 번째 그림을 소개하는 보통체 문장 | 본문 참조가 앞 표의 캡션으로 붙지 않는다. | SPDM 1.2.3·1.3.1·1.3.2·1.4.0·1.4.1의 두 표 및 실제 굵은 캡션과 본문 참조를 확인한다. |
 | layout-caption-sentence | 번호·명칭과 설명 동사의 한 줄 참조, 실제 굵은 제목과 앞 표 | 참조문만 캡션 후보에서 제외 | SPDM 그림 25·표 114의 앞뒤 제목과 이전 판본의 원문 문자·매핑·표를 대조한다. |
+| layout-cited-label | 앞뒤 쪽에 있는 같은 이름의 굵은 표제와 설명 동사로 이어지는 본문 | 본문만 캡션 후보에서 제외한다. | SPDM 전 판본의 원문 글자·줄·소속·표제·지적을 확인하고 중복·추출 실패·타 규격은 유지되는지 대조한다. |
 | layout-series | 문서 내내 증가하는 번호에 목록 들여쓰기와 마지막 제목 및 첫 문단이 섞인 경우 | 확인한 번호만 분리한다. 목록 표식과 문장 순서·위치 및 명시적 제목 단서를 보존한다. | SPDM의 646개 번호와 27개 표식, 73쪽 첫 항목, 7종 원문·소속·표·그림·지적과 단계별 반례를 대조한다. |
 | layout_source-10 12단계 번호 캡션 | 굵은 "Figure 2: Acronym definitions"·"Table 01 Global Terminology" | caption=true, K=(figure,2)·(table,01), 원문 표기 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | layout_source-11 12단계 본문 참조 | 보통 글씨 "Table 31 specifies the interactions ..." | K는 있어도 caption=false, 본문 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |

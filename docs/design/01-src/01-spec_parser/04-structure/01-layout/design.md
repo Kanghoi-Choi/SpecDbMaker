@@ -145,6 +145,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 79 `spec_parser.structure.layout._twin_alignment` | 함수 | 동명 절 두 개와 사이에 놓인 상위 절의 번호 위치가 같은 여백을 따르는지 확인한다. | [79-_twin_alignment/design.md](79-_twin_alignment/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 80 `spec_parser.structure.layout._type_cells` | 함수 | 다음 쪽 첫 표의 원문 머리·자료형·해설을 두 열 네 행의 배치와 대조한다. | [80-_type_cells/design.md](80-_type_cells/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 81 `spec_parser.structure.layout._type_label` | 함수 | 자료형 절 다음 두 줄의 표 참조와 여백 번호로 쪽 끝의 동명 표제를 확인한다. | [81-_type_label/design.md](81-_type_label/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 82 `spec_parser.structure.layout._cited_label` | 함수 | 다른 위치의 같은 번호 제목을 그대로 인용한 SPDM 설명문을 확인한다. | [82-_cited_label/design.md](82-_cited_label/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

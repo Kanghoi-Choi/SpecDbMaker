@@ -3013,6 +3013,54 @@ def _type_label(
     return bool(start) and all(k == f"p{page.number}:c{int(start[1]) + i}" for i, k in enumerate(ids))
 
 
+def _cited_label(line: Line, titles: dict[str, list[Line]]) -> bool:
+    """같은 규격의 굵은 번호 제목 전체를 인용하고 설명을 시작한 줄인지 확인한다."""
+
+    if not line.caption or line.bold or line.rotation != 0 or abs(line.size - 9) > .01 + 1e-9:
+        return False
+
+    key = re.match(r"((?:Figure|Table) [1-9][0-9]{0,3}) — \S", line.text)
+    matches = titles.get(key[1], []) if key else []
+
+    if not key or len(matches) != 1:
+        return False
+
+    title = matches[0]
+    text = title.text
+    n = len(text)
+    verb = re.match(r" (shows|illustrates|describes|defines|lists|gives|accompanies|demonstrates|depicts|is),?(?: |$)",
+                    line.text[n:])
+
+    spaces = [m for m in line.maps if m.start <= n < m.end]
+
+    if (not verb or not line.text.startswith(text) or not title.bold or not title.caption or title.rotation != 0
+            or not text.startswith(key[1] + " — ") or text != text.strip() or text[-1] in ".:;"
+            or abs(title.size - line.size) > .01 + 1e-9 or title.fragment.raw_text != text or len(title.chars) != n
+            or not line.fragment.raw_text.startswith(text + verb[1])
+            or len(title.fragment.char_ids) != n or len(spaces) != 1 or not spaces[0].inserted
+            or spaces[0].field != "text" or spaces[0].start != n or spaces[0].end != n + 1
+            or any(x is not None for x in (spaces[0].fragment, spaces[0].raw_start, spaces[0].raw_end))):
+        return False
+
+    for row, raw in ((title, text), (line, text + verb[1])):
+        chars = row.chars[:len(raw)]
+        fragment = row.fragment
+        first = re.fullmatch(rf"p{fragment.page}:c([0-9]{{1,19}})", chars[0].id) if chars else None
+
+        if (fragment.rotation != 0 or not first or "".join(c.text for c in chars) != raw
+                or len(chars) != len(raw) or tuple(c.id for c in chars) != fragment.char_ids[:len(raw)]
+                or any(c.rotation != 0 or len(c.text) != 1 or abs(c.size - 9) > .01 + 1e-9
+                       or c.id != f"p{fragment.page}:c{int(first[1]) + i}" for i, c in enumerate(chars))):
+            return False
+
+    fonts = {"ArialMT": "Arial-BoldMT", "Helvetica": "Helvetica-Bold", "SegoeUI": "SegoeUI-Bold"}
+    gap = line.chars[n].bbox[0] - line.chars[n - 1].bbox[2]
+
+    return (.25 * line.size + 1e-9 < gap < .31 * line.size - 1e-9
+            and all(fonts.get(a.font) == b.font for a, b in zip(line.chars, title.chars[:n]))
+            and all(c.font in fonts for c in line.chars[n:n + len(verb[1])]))
+
+
 def _wrapped_reference(line: Line, lines: tuple[Line, ...], page: Page) -> bool:
     """앞줄 끝에서 시작한 표·그림 참조의 나머지가 독립 절 번호인지 대조한다."""
     title = re.match(r"([1-9][0-9]{0,3} — .+?) (shows|illustrates|describes|defines)(?:,? |$)", line.text)
@@ -4040,6 +4088,24 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
         stage["lines"] = updated_lines
         stage["hints"] = sorted(set(hints), key=lambda hint: (positions[hint.line_id], hint.source, hint.number or ""))
+
+    # 본문 인용보다 뒤쪽에 실제 번호 제목이 있을 수 있어 전체 쪽에서 제목을 먼저 모은다.
+    if spec.kind == "spdm" and rules.detect_margin_numbers:
+        readable = [stage for stage in stages if stage["toc"] is None and not stage["page"].failed
+                    and stage["page"].number not in diagram_failures]
+        titles = {}
+
+        for stage in readable:
+            for line in stage["lines"]:
+                if line.caption and line.bold:
+                    number = re.match(r"((?:Figure|Table) [1-9][0-9]{0,3})\b", line.text)
+
+                    if number:
+                        titles.setdefault(number[1], []).append(line)
+
+        for stage in readable:
+            stage["lines"] = [replace(line, caption=False) if _cited_label(line, titles) else line
+                              for line in stage["lines"]]
 
     messages = {
         "PAGE_LABEL_AMBIGUOUS": "인쇄 페이지 번호 후보를 하나로 정할 수 없습니다.",
