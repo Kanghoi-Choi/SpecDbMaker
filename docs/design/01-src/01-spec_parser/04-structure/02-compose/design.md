@@ -434,6 +434,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 364 `spec_parser.structure.compose._nsid_scope` | 함수 | 표 후보로 겹친 두 NSID 적용 범위 예시의 표제·이미지·문자·도해를 확인한다. | [364-_nsid_scope/design.md](364-_nsid_scope/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 365 `spec_parser.structure.compose._capability_rows` | 함수 | 무번호 기능 조회 요청·응답의 필드 순서와 코드 및 크기 설명을 확인한다. | [365-_capability_rows/design.md](365-_capability_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 366 `spec_parser.structure.compose._separate_capabilities` | 함수 | 이전 쪽에서 이어진 기능 조회 요청과 바로 다음 쪽의 무번호 응답이 서로 다른 표인지 판정한다. | [366-_separate_capabilities/design.md](366-_separate_capabilities/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 367 `spec_parser.structure.compose._version_border` | 함수 | 버전 한 행만 남은 요청 표의 설명 열 첫 글자 세 개가 잘린 경우를 확인한다. | [367-_version_border/design.md](367-_version_border/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

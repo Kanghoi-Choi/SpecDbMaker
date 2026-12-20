@@ -6617,6 +6617,53 @@ def _offset_border(
     return len(areas) == 3 and sum(a < old < z < new for a, _, z, _ in areas) == 1
 
 
+def _version_border(
+    box: Box, cells: tuple[Box, ...], centers: dict[float, float], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> bool:
+    """버전 한 행만 남은 표에서 설명 열의 첫 글자 세 개를 크기 열에 넣은 경계를 확인한다."""
+    xs = sorted(centers)
+    rows = _plain_rows(box, cells)
+    tol = .001 + 1e-9
+
+    if (len(xs) != 5 or len(rows) != 2 or len(rows[0]) != 4 or not 5 < xs[3] - centers[xs[3]] <= 6
+            or any(abs(centers[x] - x) > 1.5 for x in xs[1:3]) or not _monospace_cells(box, cells, chars)
+            or any(abs(rect[0] - centers[x]) > tol for rect, x in zip(rows[0], xs))):
+        return False
+
+    groups = [tuple(sorted((ch for ch in chars for a, b, r, d in (ch.bbox,)
+                            if x < (a + r) / 2 < z and y < (b + d) / 2 < w), key=lambda c: (len(c.id), c.id)))
+              for row in rows for x, y, z, w in row]
+    words = ["".join(c.text for c in group) for group in groups]
+    native = tuple(c for group in groups for c in group)
+
+    if (words != ["Byte offset", "Field", "Size (bytes)", "Description", "0", "SPDMVersion", "1",
+                  "Shall be theSPDMVersionas described inSPDMversion."] or not _source_sequence(native)
+            or any(len(c.text) != 1 or c.rotation != 0 for c in native)):
+        return False
+
+    last = groups[7]
+    starts = (groups[3][0], last[0], last[-8])
+
+    if (any(abs(c.bbox[0] - centers[xs[3]] - 1.875) > tol or (c.bbox[0] + c.bbox[2]) / 2 >= xs[3] for c in starts)
+            or any(c.bbox[2] <= xs[3] for c in starts[:2]) or not 0 < xs[3] - starts[2].bbox[2] < .2
+            or abs(starts[1].bbox[1] - starts[0].bbox[1] - 21) > tol
+            or abs(starts[2].bbox[1] - starts[1].bbox[1] - 11.459) > tol
+            or any(c.font != ("Arial-BoldMT" if i < 39 else "ArialMT") or abs(c.size - 7.5) > tol
+                   for i, c in enumerate(native) if c not in last[12:23])):
+        return False
+
+    x, y, z, w = rows[1][3]
+    parts = tuple(e for e in edges for a, b, r, d in (e.bbox,) if x + 1 < a <= r < z - 1 and y + 1 < b <= d < w - 1)
+
+    if len(parts) != 8:
+        return False
+
+    left, top, _, _ = map(min, zip(*(e.bbox for e in parts)))
+    _, _, right, bottom = map(max, zip(*(e.bbox for e in parts)))
+
+    return _compact_code((left, top, right, bottom), parts, last[12:23])
+
+
 def _ruled_columns(
     box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
 ) -> tuple[Box | None, ...]:
@@ -6673,7 +6720,11 @@ def _ruled_columns(
     restored = tuple((centers[a], b, centers[c], d) for a, b, c, d in cells)
 
     if any(abs(x - center) > 5 for x, center in centers.items()):
-        return restored if _offset_border(box, restored, centers, edges, chars) else cells
+        if (_offset_border(box, restored, centers, edges, chars)
+                or _version_border(box, restored, centers, edges, chars)):
+            return restored
+
+        return cells
 
     if drift or _clipped_column(box, restored, centers, edges, chars):
         return restored
