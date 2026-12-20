@@ -8566,9 +8566,16 @@ def _power_candidate(
             or len(ordered) == 3 and ordered[2][3] != bottom):
         return False
 
+    # 세 배경 중 결과만 빠진 중복 후보는 지수의 윗변을 두 칸의 윗변으로 쓴 경우가 있다.
+    aligned = (len(ordered) == 2 and len(frames) == 3
+               and abs(frames[0][2] - frames[1][0]) <= eps and abs(frames[1][2] - frames[2][0]) <= eps
+               and abs(frames[0][1] - frames[2][1]) <= eps and abs(frames[0][3] - frames[2][3]) <= eps
+               and 0 <= top - frames[1][1] <= .5 + 1e-9 and 1.5 < frames[0][1] - top <= 3 + 1e-9
+               and any(ch.text == "=" and ch.bbox[0] >= max(right, frames[2][0]) for ch in chars))
+
     for (x, y, z, w), (a, b, c, d) in zip(ordered, frames):
         if (y != top or min(z - x, w - y) <= 3 or abs(x - a) > 1 + 1e-9 or abs(z - c) > 1 + 1e-9
-                or abs(w - d) > eps or abs(y - b) > 1.5 + 1e-9):
+                or abs(w - d) > eps or abs(y - b) > 1.5 + 1e-9 and not (aligned and x == left)):
             return False
 
         group = [ch for ch in chars if a < (ch.bbox[0] + ch.bbox[2]) / 2 < c]
