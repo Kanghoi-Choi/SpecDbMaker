@@ -8674,7 +8674,40 @@ def _dated_heading(
     return anchor, anchor.raw_text[len(number) + 1:], rule
 
 
-def _turn_fields(table: TableContent, page: LayoutPage, count: int) -> tuple[tuple[str, ...], ...]:
+def _byte_heading(table: TableContent, ink: dict[str, Char], number: int) -> bool:
+    """바이트 표의 네 열에 원문 39자와 같은 굵은 서체 배열이 인쇄됐는지 확인한다."""
+
+    cells = sorted((c for c in table.cells if c.row == 0), key=lambda c: c.column)
+    names = ("Byte offset", "Field", "Size (bytes)", "Description")
+
+    if table.columns != 4 or tuple(c.column for c in cells) != (0, 1, 2, 3):
+        return False
+
+    letters = []
+
+    for cell, name in zip(cells, names):
+        parts = tuple(f for f in cell.fragments if f.role == "content")
+        keys = tuple(k for f in parts for k in f.char_ids)
+
+        if (cell.text != name or "".join(f.raw_text for f in parts) != name or len(keys) != len(name)
+                or any(f.page != number or f.rotation != 0 or not f.char_ids
+                       or len(f.char_ids) != len(f.raw_text) for f in parts)):
+            return False
+
+        for k, value in zip(keys, name):
+            c = ink.get(k)
+
+            if (not c or c.id != k or k != f"p{number}:c{len(letters)}" or c.text != value or c.rotation != 0
+                    or abs(c.size - 7.5) > .01 + 1e-9):
+                return False
+
+            letters.append(c)
+
+    return (all(c.font == "Arial-BoldMT" for c in letters)
+            or all(c.font == ("Arial-BoldMT" if c.text in "()" else "SegoeUI-Bold") for c in letters))
+
+
+def _turn_fields(table: TableContent, page: LayoutPage, count: int, byte_header: bool = False) -> tuple[tuple[str, ...], ...]:
     """쪽 맨 위 표의 인쇄 글자와 셀의 원문 조각을 첫 문자부터 같은 순서로 대조한다."""
 
     full = table.columns == 2 and table.rows == count == 4
@@ -8688,6 +8721,7 @@ def _turn_fields(table: TableContent, page: LayoutPage, count: int) -> tuple[tup
     if len(ink) != sum(len(r.chars) for r in page.lines):
         return ()
 
+    extra = byte_header and count == 2 and _byte_heading(table, ink, page.number)
     values = []
     index = 0
 
@@ -8710,8 +8744,8 @@ def _turn_fields(table: TableContent, page: LayoutPage, count: int) -> tuple[tup
                     or any(key != f"p{page.number}:c{index + j}" or key not in ink or ink[key].rotation != 0
                            for j, key in enumerate(ids))
                     or any(f.raw_text != "".join(ink[k].text for k in f.char_ids) for f in parts)
-                    or row == 0 and any(ink[k].font != "Helvetica-Bold" or abs(ink[k].size - 7.5) > .01 + 1e-9
-                                        for k in ids)):
+                    or row == 0 and not extra and any(
+                        ink[k].font != "Helvetica-Bold" or abs(ink[k].size - 7.5) > .01 + 1e-9 for k in ids)):
                 return ()
 
             words.append(word)
@@ -10775,7 +10809,7 @@ def _message_continues(
     if not _message_series(title, first, last):
         return False
 
-    printed = _turn_fields(right, page, 2)
+    printed = _turn_fields(right, page, 2, byte_header=True)
 
     return (len(printed) == 2 and all("".join(raw.split()) == "".join(value.split())
                                       for group, row in zip(printed, last) for raw, value in zip(group, row)))
