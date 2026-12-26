@@ -10922,6 +10922,265 @@ def _status_inset(
     return tuple(c for row in rows for c in row), child, tuple(c for row in bits for c in row)
 
 
+def _continued_axes(
+    table: TableCandidate, config: bool, first: bool,
+) -> tuple[tuple[float, ...], tuple[float, ...]] | None:
+    """앞쪽 끝과 다음 쪽 첫 표가 가진 셀 전체를 열과 행 경계에 대응시킨다."""
+    cells = tuple(c for c in table.cells if c is not None)
+    xs = tuple(sorted({v for c in cells for v in c[::2]}))
+    ys = tuple(sorted({v for c in cells for v in c[1::2]}))
+
+    if not cells or len(cells) != len(table.cells) or (xs[0], ys[0], xs[-1], ys[-1]) != table.bbox:
+        return None
+
+    if not config:
+        if len(xs) != 3 or len(ys) != (7 if first else 5) or not _plain_rows(table.bbox, cells):
+            return None
+
+        return xs, ys
+
+    if (len(xs) != 5 or len(ys) != (3 if first else 7)
+            or min(b - a for a, b in zip(xs, xs[1:])) < 50
+            or any(not 10.7 + 1e-9 < b - a < 12.4 - 1e-9 for a, b in zip(ys, ys[1:]))):
+        return None
+
+    spans = [(0, 0, 2, 1), (2, 0, 3, 1), (3, 0, 4, 1)]
+
+    if first:
+        spans.append((0, 1, 1, 2))
+    else:
+        spans.extend(((0, 1, 1, 3), (0, 3, 1, 6)))
+
+    spans.extend((j, i, j + 1, i + 1) for j in range(1, 4) for i in range(1, len(ys) - 1))
+    expected = {(xs[a], ys[b], xs[c], ys[d]) for a, b, c, d in spans}
+
+    if len(cells) != len(expected) or set(cells) != expected:
+        return None
+
+    return xs, ys
+
+
+def _continued_frame(
+    xs: tuple[float, ...], ys: tuple[float, ...], half: float,
+) -> tuple[Box, ...]:
+    """양쪽의 두 열 또는 네 열 표의 각 교점과 그 사이를 채우는 실제 인쇄 순서를 만든다."""
+
+    if ((len(xs), len(ys), half) not in ((3, 7, .36), (3, 5, .36), (5, 3, .24), (5, 7, .24))
+            or any(b - a < 10 for axis in (xs, ys) for a, b in zip(axis, axis[1:]))):
+        return ()
+
+    parts = []
+    t = half
+
+    for i, y in enumerate(ys):
+        columns = (xs[0], *xs[2:]) if not i and len(xs) == 5 else xs
+        last = i == len(ys) - 1
+
+        for j, x in enumerate(columns):
+            corner = (x - t, y - t, x + t, y + t)
+            right = j == len(columns) - 1
+
+            if last:
+                parts.append((x - t, ys[i - 1] + t, x + t, y - t))
+
+            parts.append(corner)
+
+            if (not j and (not i or last)) or (right and last):
+                parts.append(corner)
+
+            if not right and not (len(xs) == 5 and not j and i in (2, 4, 5) and not last):
+                start = x + t
+
+                if not i and not j:
+                    parts.append((x + t, y - t, x + 3 * t, y + t))
+                    start = x + 3 * t
+
+                parts.append((start, y - t, columns[j + 1] - t, y + t))
+
+        if i < len(ys) - 2:
+            parts.extend((x - t, y + t, x + t, ys[i + 1] - t) for x in columns)
+
+    return tuple(parts)
+
+
+def _continued_ink(
+    xs: tuple[float, ...], ys: tuple[float, ...], half: float, edges: tuple[Edge, ...],
+) -> bool:
+    """칸 경계를 넘는 선까지 모두 모아 머리글 배경과 가로·세로 테두리별로 확인한다."""
+    borders = _continued_frame(xs, ys, half)
+
+    if not borders:
+        return False
+
+    head = (xs[0], *xs[2:]) if half == .24 else xs
+    fills = []
+    y, w = ys[:2]
+
+    for i, (x, z) in enumerate(zip(head, head[1:])):
+        if half == .24:
+            a = x + half
+            c = z - half - (.126 if i == 1 else 0.)
+            left, right = a + (5.04 if i == 2 else 5.16), c - (5.04 if i == 1 else 5.16)
+            start, stop = (.96, 1.08) if len(ys) == 3 else (1.08, .96)
+            fills.extend(((a, y + half, c, w - half), (left, y + start, right, w - stop)))
+        else:
+            a, c = x + half + (.12 if i else 0.), z - half + .12
+            start = .48 if len(ys) == 7 else .36
+            fills.extend(((a, y + start, c, w - half), (a + 5.04, y + start, c - 5.04, w - half)))
+
+    expected = tuple(fills) + borders
+
+    if len(edges) != 4 * len(expected):
+        return False
+
+    for i, target in enumerate(expected):
+        group = edges[4 * i:4 * i + 4]
+        rect = _revision_frame(group)
+
+        if (rect is None or tuple(e.orientation for e in group) != ("h", "h", "v", "v")
+                or group[0].bbox[1] != rect[1] or group[2].bbox[0] != rect[0]
+                or any(abs(p - q) > .012 + 1e-9 for p, q in zip(rect, target))):
+            return False
+
+    return True
+
+
+def _continued_words(
+    page: LayoutPage, title: Line, cells: tuple[Box, ...], config: bool, first: bool,
+) -> bool:
+    """원래 표제부터 마지막 칸까지 원문 순서와 머리, 첫 열의 인쇄 위치를 확인한다."""
+
+    if not cells:
+        return False
+
+    top, bottom = min(b[1] for b in cells), max(b[3] for b in cells)
+    letters = tuple(sorted((t for line in page.lines for t in line.chars
+                            if title.bbox[1] <= (t.bbox[1] + t.bbox[3]) / 2 <= bottom + .5),
+                           key=lambda t: (len(t.id), t.id)))
+    body = letters[len(title.chars):]
+    positions = {c.id: c for c in letters}
+    eps = 1e-9
+
+    if (letters[:len(title.chars)] != title.chars or not _source_sequence(letters)
+            or not _aligned_title(page, title, positions) or not 6.3 + eps < top - title.bbox[3] < 8.1 - eps
+            or any(t.font != "Arial-BoldMT" or abs(t.size - 9.96) > .001 + eps for t in title.chars)
+            or len({t.bbox for t in letters}) != len(letters)
+            or any(t.font not in ("ArialMT", "Arial-BoldMT") or abs(t.size - 9) > .001 + eps
+                   or t.rotation != 0 or len(t.text) != 1 for t in body)):
+        return False
+
+    first_x = min(b[0] for b in cells)
+    labels = []
+    left = []
+    count = 0
+
+    for x, y, z, w in sorted(cells, key=lambda b: (b[1], b[0])):
+        group = tuple(t for t in body for a, b, c, d in (t.bbox,) if x < (a + c) / 2 < z and y < (b + d) / 2 < w)
+
+        if (not group or not _source_sequence(group)
+                or any(not (x < a < c < z and y < b < d < w) for t in group for a, b, c, d in (t.bbox,))):
+            return False
+
+        count += len(group)
+
+        if y == top:
+            if any(c.font != "Arial-BoldMT" for c in group):
+                return False
+
+            labels.append("".join(c.text for c in group))
+        elif x == first_x:
+            left.append("".join(c.text for c in group))
+
+    if config:
+        values = ["Authentication Disabled "] if first else ["Authentication Permitted ", "Authentication Required "]
+        expected = ["Configuration ", "ASCR ", "ATR "]
+    else:
+        values = ["03:00 ", "04 ", "07:05 ", "11:08 ", "15:12 "] if first else ["19:16 ", "N-1:20 ", "N+3:N "]
+        expected = ["Bytes ", "Description "]
+
+    return labels == expected and left == values and count == len(body)
+
+
+def _continued_cells(
+    table: TableCandidate, later: TableCandidate, config: bool, edges: tuple[Edge, ...], tail: tuple[Edge, ...],
+) -> tuple[Box, ...]:
+    """다음 쪽의 열 좌표가 앞쪽 셀과 테두리까지 일치할 때만 첫 표의 열 너비를 바로잡는다."""
+    first = _continued_axes(table, config, True)
+    last = _continued_axes(later, config, False)
+
+    if not first or not last:
+        return ()
+
+    old, ys = first
+    xs = last[0]
+    eps = 1e-9
+    half = .24 if config else .36
+
+    if config:
+        if (not 3.6 + eps < old[0] - xs[0] < 3.8 - eps or not 3.5 + eps < xs[-1] - old[-1] < 3.7 - eps
+                or not 1.6 + eps < xs[1] - old[1] < 1.7 - eps or any(
+                    abs(a - b) > .001 + eps for a, b in zip(old[2:4], xs[2:4]))):
+            return ()
+    elif (not 2.6 + eps < old[0] - xs[0] < 2.8 - eps or not .1 + eps < xs[1] - old[1] < .2 - eps
+          or abs(xs[2] - old[2]) > .001 + eps):
+        return ()
+
+    if not _continued_ink(xs, ys, half, edges) or not _continued_ink(xs, last[1], half, tail):
+        return ()
+
+    positions = dict(zip(old, xs))
+
+    return tuple((positions[a], b, positions[c], d) for a, b, c, d in table.cells)
+
+
+def _continued_columns(
+    page: LayoutPage, following: LayoutPage, title: Line, table: TableCandidate, footer: Box, config: bool,
+) -> tuple[Box, ...]:
+    """인접한 두 쪽의 표제·칸과 반복 꼬리선까지 확인해 앞쪽 표의 열을 대조한다."""
+    name = ("NVM Subsystem AUTHREQ Settings for DH-HMAC-CHAP with TLS Concatenation" if config
+            else "NVMe Admin Command Response Description")
+    repeated = [line for line in following.lines if line.text == title.text]
+
+    if (page.failed or following.failed or following.number != page.number + 1
+            or (page.width, page.height) != (612, 792) or (following.width, following.height) != (612, 792)
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: " + name + " ", title.text)
+            or len(repeated) != 1 or sum(line.text == title.text for line in page.lines) != 1
+            or not following.table_candidates):
+        return ()
+
+    later = min(following.table_candidates, key=lambda t: t.bbox[1])
+    top, bottom = title.bbox[3], footer[1]
+    eps = 1e-9
+
+    if (not 4.4 + eps < bottom - table.bbox[3] < 5.7 - eps
+            or not 6.3 + eps < table.bbox[1] - top < 8.1 - eps
+            or abs(title.bbox[0] - repeated[0].bbox[0]) > .001 + eps
+            or abs(title.bbox[2] - repeated[0].bbox[2]) > .001 + eps):
+        return ()
+
+    for here, item, low, high in ((page, table, title.bbox[1], footer[3]), (following, later, 0., later.bbox[3])):
+        if (item not in here.table_candidates or here.table_candidates.count(item) != 1
+                or any(low <= t.bbox[3] and t.bbox[1] <= high for t in (*here.table_candidates, *here.image_boxes)
+                       if t != item)
+                or any(c.text.strip() and c.bbox[1] < low < c.bbox[3] for line in here.lines for c in line.chars)):
+            return ()
+
+    ink = tuple(t for t in page.edges if top < t.bbox[3] and t.bbox[1] < bottom)
+    tail = tuple(t for t in following.edges if repeated[0].bbox[3] < t.bbox[3] and t.bbox[1] < later.bbox[3] + 1)
+
+    if (any(c.text.strip() and c.bbox[3] > table.bbox[3] for line in page.lines for c in line.chars)
+            or any(c.text.strip() and c.bbox[1] < repeated[0].bbox[1] for line in following.lines for c in line.chars)):
+        return ()
+
+    cells = _continued_cells(table, later, config, ink, tail)
+
+    if (not cells or not _continued_words(page, title, cells, config, True)
+            or not _continued_words(following, repeated[0], later.cells, config, False)):
+        return ()
+
+    return cells
+
+
 def _nested_bits(
     box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
 ) -> dict[Box, tuple[Box, ...]]:
@@ -18747,6 +19006,39 @@ def compose_document(
                            and area[0] <= (c.bbox[0] + c.bbox[2]) / 2 <= area[2]
                            and area[1] <= (c.bbox[1] + c.bbox[3]) / 2 <= area[3]}
                     cell_backgrounds.append((area, ids))
+
+        # 끝 표의 열이 안으로 좁혀지면 남은 가장자리와 꼬리선이 같은 도형으로 붙을 수 있다.
+        if (spec.kind in ("nvme_base", "nvme_mi") and scope.target_prefixes is None and not table_failed
+                and not note_areas and page.number + 1 not in table_failures and page.number in footer_pages):
+            following = pages_by_number.get(page.number + 1)
+            config = spec.kind == "nvme_base"
+            token = "NVM Subsystem AUTHREQ Settings" if config else "NVMe Admin Command Response Description"
+            end_titles = [q for q in captions if len(q["lines"]) == 1 and q["key"] and q["key"][0] == "figure"
+                          and token in q["run"].text]
+
+            if following and len(end_titles) == 1:
+                label = end_titles[0]
+                title = label["lines"][0]
+                ends = [r for r in regions if r["bbox"][3] >= title.bbox[1]]
+                rules_below = [b for n, b in footer_rules if n == page.number]
+                heads = [s.anchor.bbox for s in section_records if s.anchor.page == page.number]
+
+                if (len(ends) == len(rules_below) == 1 and label["bbox"] == title.bbox
+                        and _aligned_title(page, title, page_chars)
+                        and sum(q["key"] == label["key"] for q in captions) == 1
+                        and not any(b[3] >= title.bbox[1] for b in heads)
+                        and not any(q is not label and q["bbox"][3] >= title.bbox[1] for q in captions)):
+                    end = ends[0]
+                    raw = [t for t in page.table_candidates if t.bbox == end["bbox"] and t.cells == end["cells"]]
+
+                    if (len(raw) == 1 and end["kind"] == "table" and not end["unknown"] and not end["uncertain"]
+                            and end["parent"] is None and len(end["candidates"]) == 1 and not end.get("samples")):
+                        fixed = _continued_columns(page, following, title, raw[0], rules_below[0], config)
+
+                        if fixed:
+                            end["cells"] = fixed
+                            end["bbox"] = (min(c[0] for c in fixed), raw[0].bbox[1],
+                                           max(c[2] for c in fixed), raw[0].bbox[3])
 
         drawing_edges = []
 
