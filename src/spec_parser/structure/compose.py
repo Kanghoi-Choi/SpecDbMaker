@@ -7227,13 +7227,15 @@ def _raised_digit(before: Char, digit: Char, after: Char) -> bool:
     height = left[3] - left[1]
     aligned = abs(before.size - after.size) <= .01 + size_tol and abs(left[1] - right[1]) <= .01 + eps
 
-    # 앞뒤 공백 사이의 번호 또는 짧은 대문자 머리글의 번호 뒤에 더 작은 공백이 따르는 경우다.
+    # 앞뒤 공백 사이의 번호 또는 열 이름의 번호 뒤에 더 작은 공백이 따르는 경우다.
     if not aligned:
         spaces = (before.text == " " and before.font == digit.font == after.font
                   and abs(before.size - digit.size) <= .01 + eps
                   and abs(after.size - 2 * before.size / 3) <= .01 + eps
                   and abs(left[1] - mid[1] - .56 * height) <= .01 + eps)
-        letter = (re.fullmatch(r"[A-Z]", before.text) and before.font == digit.font
+        field = (before.text in ("d", "n") and digit.text == "2" and before.font == after.font
+                 and abs(digit.size - height) <= .01 + eps)
+        letter = ((re.fullmatch(r"[A-Z]", before.text) or field) and before.font == digit.font
                   and re.fullmatch(r"(?:[A-Z]{6}\+)?Arial-BoldMT", before.font)
                   and .64 * height - eps <= after.size <= .68 * height + eps
                   and .5 * height - eps <= digit.matrix[5] - before.matrix[5] <= .57 * height + eps
@@ -7312,8 +7314,11 @@ def _header_cell(cell: Cell, lines: tuple[Line, ...]) -> Cell:
             if after.text != " " or not _raised_digit(before, digit, after):
                 continue
 
+            field = (host.text in ("Reported ", "Common ") and cell.row == 0 and cell.column == 3
+                     and cell.rowspan == cell.colspan == 1 and digit.text == "2")
+
             if (abs(before.size - after.size) > .01 + 1e-6 and (host is not body[-1] or i + 1 != len(host.chars)
-                    or before.text != " " and (len(body) != 1 or not re.fullmatch(r"[A-Z]{1,4} ", host.text)))):
+                    or before.text != " " and (len(body) != 1 or not (field or re.fullmatch(r"[A-Z]{1,4} ", host.text))))):
                 return cell
 
             if not re.search(r"[A-Za-z)]$", host.text[:i].rstrip()):
@@ -8746,6 +8751,310 @@ def _word_tables(
 
     return {(*box[:2], end, box[3]): tuple(c for row in outer for c in row),
             area: tuple(c for row in inner for c in row)}
+
+
+def _identify_grids(box: Box, cells: tuple[Box | None, ...]) -> dict[Box, tuple[Box, ...]]:
+    """이름공간 식별 표의 네 열과 설명 칸 안에서 오른쪽 경계를 공유하는 비트 표를 분리한다."""
+
+    if len(cells) < 20 or None in cells:
+        return {}
+
+    heads = sorted(c for c in cells if c[1] == box[1])
+
+    if len(heads) != 4:
+        return {}
+
+    spans = {c[::2] for c in heads}
+    outer = tuple(c for c in cells if c[::2] in spans)
+    inside = tuple(c for c in cells if c[::2] not in spans)
+    main = _plain_rows(box, outer)
+
+    if not 3 <= len(main) <= 6 or len(inside) not in (8, 10, 14, 16):
+        return {}
+
+    child = (min(c[0] for c in inside), min(c[1] for c in inside),
+             max(c[2] for c in inside), max(c[3] for c in inside))
+    nested = _plain_rows(child, inside)
+    hosts = [r[2] for r in main[1:] if r[2][1] + 3 < child[1] and r[2][3] == child[3]]
+
+    if (not nested or len(nested[0]) != 2 or len(hosts) != 1
+            or not 5 < child[0] - hosts[0][0] < 6 or child[2] != hosts[0][2]):
+        return {}
+
+    return {box: tuple(c for row in main for c in row), child: tuple(c for row in nested for c in row)}
+
+
+def _identify_fields(cells: tuple[Box, ...], chars: tuple[Char, ...]) -> tuple[tuple[str, ...], ...]:
+    """식별 표의 모든 문자가 네 열의 각 칸에 원문 순서로 한 번씩 들어가는지 대조한다."""
+
+    if len(cells) < 12 or len(cells) % 4 or not _source_sequence(chars):
+        return ()
+
+    fields = []
+    used = []
+
+    for i, (x, y, z, w) in enumerate(cells):
+        part = [c for c in chars if x < (c.bbox[0] + c.bbox[2]) / 2 < z and y < (c.bbox[1] + c.bbox[3]) / 2 < w]
+
+        if (not part or any(len(c.text) != 1 or c.rotation != 0 for c in part)
+                or i < 4 and any("bold" not in c.font.lower() for c in part if c.text.strip())
+                or i < 4 and any(a.bbox[0] >= b.bbox[0] or abs(a.bbox[2] - b.bbox[0]) > 1
+                                 for a, b in zip(part, part[1:]))):
+            return ()
+
+        used.extend(part)
+        fields.append("".join(c.text for c in part).strip())
+
+    if (tuple(used) != chars or fields[:3] != ["Bytes", "O/M1", "Description"]
+            or fields[3] not in ("Reported2", "Common2")):
+        return ()
+
+    rows = tuple(tuple(fields[i:i + 4]) for i in range(4, len(fields), 4))
+    end = None
+
+    for span, flag, text, shared in rows:
+        match = re.fullmatch(r"([0-9]{1,3})(?::([0-9]{1,3}))?", span)
+
+        if not match or flag not in ("M", "O") or shared not in ("Yes", "No") or not text:
+            return ()
+
+        high = int(match[1])
+        low = int(match[2] or match[1])
+
+        if high < low or end is not None and low != end + 1:
+            return ()
+
+        end = high
+
+    return rows
+
+
+def _identify_separator(outer: tuple[Box, ...], edges: tuple[Edge, ...]) -> float | None:
+    """네 열 중 세 번째 열을 닫는 겹선이 본문 매 행과 머리행에 실제로 이어지는지 대조한다."""
+
+    if len(outer) < 12 or len(outer) % 4:
+        return None
+
+    common = ()
+    eps = 1e-9
+
+    for x, y, z, w in outer[7::4]:
+        sides = tuple(sorted(a for e in edges for a, b, c, d in (e.bbox,)
+                             if e.orientation == "v" and a == c and abs(a - x) <= 3 + eps
+                             and abs(b - y) <= 1 + eps and abs(d - w) <= 1 + eps))
+
+        if (len(sides) != 2 or abs(sides[1] - sides[0] - .72) > .001 + eps
+                or common and any(abs(a - b) > .001 + eps for a, b in zip(common, sides))):
+            return None
+
+        common = sides
+
+        for level in (y, w):
+            if not any(e.orientation == "h" and b == d and abs(a - sides[1]) <= .02 + eps
+                       and abs(b - level) <= 1 + eps and abs(c - z) <= 1 + eps
+                       for e in edges for a, b, c, d in (e.bbox,)):
+                return None
+
+    center = sum(common) / 2
+    axis = (outer[0][0], outer[1][0], outer[2][0], center, outer[3][2])
+
+    for _, top, _, bottom in outer[3::4]:
+        vertical = [a for e in edges for a, b, c, d in (e.bbox,) if e.orientation == "v" and a == c
+                    and abs(b - top) <= 1 + eps and abs(d - bottom) <= 1 + eps]
+
+        if any(not any(abs(a - side) <= .001 + eps for a in vertical)
+               for mid in axis for side in (mid - .36, mid + .36)):
+            return None
+
+        for left, right in zip(axis, axis[1:]):
+            if any(not any(e.orientation == "h" and b == d and abs(b - level) <= 1 + eps
+                           and abs(a - left) <= 1.1 + eps and abs(c - right) <= 1 + eps
+                           for e in edges for a, b, c, d in (e.bbox,)) for level in (top, bottom)):
+                return None
+
+    return center
+
+
+def _identify_edges(
+    host: Box, head: Box, divider: float, edges: tuple[Edge, ...],
+) -> tuple[Edge, ...]:
+    """비트 표 경계를 대조할 때 바깥 설명 칸 겹선과 안쪽 머리행의 닫힌 음영 끝만 가려 낸다."""
+
+    x, y, z, w = head
+    keep = []
+    eps = 1e-9
+    horizontal = {(a, b, c) for e in edges for a, b, c, d in (e.bbox,)
+                  if e.orientation == "h" and abs(b - d) <= eps and abs(a - x) <= 1 + eps}
+    vertical = {a for e in edges for a, b, c, d in (e.bbox,)
+                if e.orientation == "v" and a == c and abs(b - y) <= 1 + eps and abs(d - w) <= 1 + eps}
+    sides = {e.bbox for e in edges if e.orientation == "v"}
+
+    for edge in edges:
+        a, b, c, d = edge.bbox
+
+        if edge.orientation == "v" and a == c:
+            if (abs(abs(a - divider) - .36) <= .001 + eps
+                    and abs(b - host[1]) <= 1 + eps and abs(d - host[3]) <= 1 + eps):
+                continue
+
+            # 음영이 머리 칸 오른쪽 선보다 0.06포인트 먼저 끝나는 판본이 있다.
+            if (abs(a - z) <= 3 and abs(b - y) <= 1 + eps and abs(d - w) <= 1 + eps
+                    and any(abs(v - a - .06) <= eps for v in vertical)
+                    and any(abs(v - a - .54) <= .001 + eps for v in vertical)
+                    and any(abs(h - b) <= eps and v == a and (u, b, u, d) in sides
+                            and any(t == u and abs(k - d) <= eps and r == a for t, k, r in horizontal)
+                            for u, h, v in horizontal)):
+                continue
+
+        # 음영 밑변 양끝의 미세한 계산 차이만 세로선의 끝 높이에 맞춰 대조한다.
+        if (edge.orientation == "h" and host[0] < a < c <= z + 3
+                and 0 < abs(b - d) <= eps and abs(d - w) <= 1 + eps):
+            edge = replace(edge, bbox=(a, d, c, d))
+
+        keep.append(edge)
+
+    return tuple(keep)
+
+
+def _identify_bits(
+    outer: tuple[Box, ...], inside: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """바깥 표의 바이트와 안쪽 표의 7~0번 비트가 같은 한 필드를 가리키는지 대조한다."""
+
+    fields = _identify_fields(outer, chars)
+    divider = _identify_separator(outer, edges)
+
+    if not fields or divider is None or not inside or len(inside) % 2:
+        return False
+
+    x, y = inside[0][:2]
+    z, w = inside[-1][2:]
+    hosts = [(cell, row) for cell, row in zip(outer[6::4], fields) if cell[2:] == (z, w) and cell[1] < y]
+
+    if len(hosts) != 1:
+        return False
+
+    host, (byte, _, text, _) = hosts[0]
+    edges = _identify_edges(host, inside[1], divider, edges)
+    rows = tuple(zip(inside[::2], inside[1::2]))
+    end = _framed_end(rows, edges, z - 3, z + 3)
+
+    if end is None or not 1 < abs(divider - end) < 4:
+        return False
+
+    # 두 경계를 따로 확인해도 글자의 실제 셀 소속은 변하지 않아야 한다.
+    if any(min(divider, end, z) <= (a + c) / 2 <= max(divider, end, z)
+           and y <= (b + d) / 2 <= w for ch in chars for a, b, c, d in (ch.bbox,)):
+        return False
+
+    aligned = tuple((a, (u, v, end, t)) for a, (u, v, _, t) in rows)
+    native = tuple(c for c in chars if x <= (c.bbox[0] + c.bbox[2]) / 2 <= z
+                   and y <= (c.bbox[1] + c.bbox[3]) / 2 <= w)
+    labels = _byte_cells(aligned, native, edges)
+    patterns = {
+        "24": ("Namespace Features (NSFEAT): ", ("07", "06", "05:04", "03", "02", "01", "00")),
+        "28": ("End-to-end Data Protection Capabilities (DPC): ", ("7:5", "4", "3", "2", "1", "0")),
+        "33": ("Deallocate Logical Block Features (DLFEAT): ", ("7:5", "4", "3", "2:0")),
+        "81": ("Key Per I/O Status (KPIOS): ", ("7:2", "1", "0")),
+    }
+
+    return (bool(labels) and labels[0] == ("Bits", "Description") and byte in patterns
+            and text.startswith(patterns[byte][0]) and tuple(t[0] for t in labels[1:]) == patterns[byte][1])
+
+
+def _identify_values(
+    outer: tuple[Box, ...], inside: tuple[Box, ...], others: tuple[TableCandidate, ...],
+    chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """따로 검출한 형제 비트 표와 세 비트 값 표가 각각 대응하는 설명 칸 하나에 속하는지 확인한다."""
+
+    if len(inside) in (8, 16):
+        return not others
+
+    sibling = len(inside) == 14
+
+    if len(inside) not in (10, 14) or len(others) != 1 + sibling or any(None in t.cells for t in others):
+        return False
+
+    tables = sorted(others, key=lambda t: t.bbox[1])
+    host = inside[-1]
+
+    for i, table in enumerate(tables):
+        first = sibling and i == 0
+        x, y, z, w = table.bbox
+        rows = _plain_rows(table.bbox, table.cells)
+        native = tuple(c for c in chars if x <= (c.bbox[0] + c.bbox[2]) / 2 <= z
+                       and y <= (c.bbox[1] + c.bbox[3]) / 2 <= w)
+        labels = _byte_cells(rows, native, edges)
+
+        if first:
+            hosts = [cell for cell in outer[6::4] if cell[1] == host[3] and cell[3] == w]
+
+            if len(hosts) != 1 or not labels or labels[0] != ("Bits", "Description"):
+                return False
+
+            host = hosts[0]
+            expected = ("7:4", "3", "2:0")
+        else:
+            if not labels or labels[0] != ("Value", "Definition"):
+                return False
+
+            expected = (("000b", "001b", "010b", "011b", "100b to 111b") if sibling
+                        else ("000b", "001b", "010b", "011b to 111b"))
+
+        if (tuple(t[0] for t in labels[1:]) != expected or not host[0] < x < z < host[2]
+                or not host[1] < y < w == host[3]):
+            return False
+
+        host = rows[-1][-1]
+
+    return True
+
+
+def _identify_tables(
+    page: LayoutPage, title: Line, candidate: TableCandidate, excluded: set[str],
+) -> dict[Box, tuple[Box, ...]]:
+    """이름공간 식별 표와 안쪽 비트 표가 한 후보로 잡혔을 때 원래의 칸과 문자만 분리한다."""
+
+    box = candidate.bbox
+    x, y, z, w = box
+
+    if (page.failed or not title.caption or not title.bold or title.rotation != 0 or title not in page.lines
+            or title.fragment.page != page.number or title.fragment.bbox != title.bbox
+            or title.fragment.rotation != 0 or not title.chars
+            or title.fragment.char_ids != tuple(c.id for c in title.chars)
+            or title.text != "".join(c.text for c in title.chars) or title.text != title.fragment.raw_text
+            or any(c.rotation != 0 or "bold" not in c.font.lower() for c in title.chars)
+            or not re.fullmatch(
+                r"Figure [1-9][0-9]{0,3}: Identify – Identify Namespace Data Structure, NVM Command Set  ", title.text)
+            or not 6 <= y - title.bbox[3] <= 9 or not x < title.bbox[0] < title.bbox[2] < z
+            or page.table_candidates.count(candidate) != 1):
+        return {}
+
+    grids = _identify_grids(box, candidate.cells)
+
+    if not grids:
+        return {}
+
+    outer, inside = grids.values()
+    gap = tuple(c for line in page.lines if line != title for c in line.chars
+                if title.bbox[1] <= (c.bbox[1] + c.bbox[3]) / 2 <= title.bbox[3])
+    chars = [c for line in page.lines for c in line.chars
+             if title.bbox[3] < (c.bbox[1] + c.bbox[3]) / 2 <= w]
+    native = tuple(sorted(chars, key=lambda c: (len(c.id), c.id)))
+
+    if (not native or not native[0].id.startswith(f"p{page.number}:c")
+            or len(gap) != 1 or gap[0].text != " " or gap[0].rotation != 0
+            or not title.bbox[2] < gap[0].bbox[0] < gap[0].bbox[2] < z
+            or not _source_sequence(title.chars + gap + native)
+            or any(c.id in excluded for c in title.chars + gap + native)
+            or not _identify_bits(outer, inside, native, page.edges)):
+        return {}
+
+    others = tuple(t for t in page.table_candidates if t != candidate and t.bbox[0] < z
+                   and x < t.bbox[2] and t.bbox[1] < w and y < t.bbox[3])
+
+    return grids if _identify_values(outer, inside, others, native, page.edges) else {}
 
 
 def _nested_bits(
@@ -16638,6 +16947,48 @@ def compose_document(
             for child, subset in parts.items():
                 regions.append({"bbox": child, "cells": subset, "kind": "table", "parent": None,
                                 "unknown": False, "uncertain": False, "candidates": region["candidates"]})
+
+        # 이름공간 식별 표는 마지막 열 앞에 끼어 든 비트 표와 같은 열 경계로 검출될 수 있다.
+        if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:
+            for region in tuple(regions):
+                if (region["kind"] != "table" or region["unknown"] or region["uncertain"]
+                        or len(region["cells"]) < 20 or len(region["candidates"]) != 1 or region.get("samples")):
+                    continue
+
+                box = region["bbox"]
+                x, y, z, w = box
+                labels = [q for q in captions if q["key"] and q["key"][0] == "figure" and len(q["lines"]) == 1
+                          and 6 <= y - q["bbox"][3] <= 9 and "Identify Namespace Data Structure" in q["lines"][0].text]
+                originals = [t for t in page.table_candidates if t.bbox == box and t.cells == region["cells"]]
+
+                if len(labels) != 1 or len(originals) != 1:
+                    continue
+
+                label = labels[0]
+                prior = [s for s in section_records if (s.anchor.page, s.anchor.bbox[1]) < (page.number, label["bbox"][1])]
+                nearby = [r for r in regions if r is not region for a, b, c, d in (r["bbox"],)
+                          if x < c and a < z and label["bbox"][3] < d and b < w]
+                original = {(t.bbox, t.cells) for t in page.table_candidates if t.bbox != box
+                            and x < t.bbox[2] and t.bbox[0] < z and y < t.bbox[3] and t.bbox[1] < w}
+                blocked = ([i.bbox for i in page.image_boxes] + [q["bbox"] for q in captions if q is not label]
+                           + [e.bbox for e in page.edges if e.orientation == "other"])
+
+                if (not prior or prior[-1].uncertain or direct_scopes[prior[-1].id] != "target"
+                        or any(h.page is None or prior[-1].anchor.page < h.page <= page.number for h in unlocated)
+                        or any(s.anchor.page == page.number and label["bbox"][1] <= s.anchor.bbox[1] <= w
+                               for s in section_records)
+                        or any(x <= c and a <= z and label["bbox"][1] <= d and b <= w for a, b, c, d in blocked)
+                        or len(nearby) != len(original) or any(r["kind"] != "table" or r["unknown"] or r["uncertain"]
+                            or (r["bbox"], r["cells"]) not in original for r in nearby)):
+                    continue
+
+                grids = _identify_tables(page, label["lines"][0], originals[0], excluded_ids)
+
+                if grids:
+                    _, child = grids
+                    region["cells"] = grids[box]
+                    regions.append({"bbox": child, "cells": grids[child], "kind": "table", "parent": None,
+                                    "unknown": False, "uncertain": False, "candidates": region["candidates"]})
 
         # 표제가 테두리 안에 있고 아래 주석이 별도 후보인 텔레메트리 그림을 먼저 확인한다.
         for region in tuple(regions):
