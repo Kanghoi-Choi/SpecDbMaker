@@ -8471,6 +8471,190 @@ def _uid_text(page: int, cells: tuple[Box, ...], chars: tuple[Char, ...]) -> boo
                 and re.search(r"\b0 = [a-z-]+, 1 = [a-z-]+,", description))
 
 
+def _prp_fields(title: str) -> tuple[str, ...]:
+    """PRP 항목과 두 종류의 목록에서 표제와 대조할 본문 칸 값을 행 순서로 정한다."""
+
+    name = re.fullmatch(r"Figure [1-9][0-9]{0,3}: PRP (.+) ", title)
+
+    if not name:
+        return ()
+
+    if name[1] == "Entry Layout":
+        return "Page Base Address ", "Offset "
+
+    if name[1] == "List Layout":
+        names = ("k", "k+1", "k+m", "k+m+1")
+    elif name[1] == "List Layout for Physically Contiguous Memory Pages":
+        names = ("p", "p+1", "p+q", "p+q+1")
+    elif name[1] == "List Layout for Physically Non-Contiguous Memory Pages":
+        names = ("p", "q", "r", "s")
+    else:
+        return ()
+
+    fields = [field for value in names for field in (f"Page Base Address {value} ", "0h ")]
+    fields.insert(4, "… ")
+
+    return tuple(fields)
+
+
+def _prp_ticks(title: Line, box: Box, middle: float, edges: tuple[Edge, ...]) -> tuple[Box, ...]:
+    """표제 아래, 표 본체 위의 세 눈금이 두 열의 양끝과 경계에 정렬되는지 대조한다."""
+
+    x, y, z, _ = box
+    eps = 1e-9
+    indices = [i for i, e in enumerate(edges) if title.bbox[3] < e.bbox[3] and e.bbox[1] < y - .51]
+
+    if len(indices) != 9:
+        return ()
+
+    ticks = []
+
+    for target, offset in zip((x, middle, z), (0, 3, 6)):
+        i = indices[offset]
+        sides = edges[i:i + 4]
+        tick = _revision_frame(sides)
+
+        if (not tick or tuple(s.orientation for s in sides) != ("h", "h", "v", "v")
+                or indices[offset:offset + 3] != [i, i + 2, i + 3]):
+            return ()
+
+        a, b, c, d = tick
+        width = .48 if c - a < .6 else .72
+
+        if (abs((a + c) / 2 - target) > 1.21 + eps or abs(c - a - width) > .001 + eps
+                or abs(b - sides[0].bbox[1]) > eps or not 4 - eps <= b - title.bbox[3] <= 8 + eps
+                or not .23 - eps <= y - d <= .5 + eps
+                or not (10.31 - eps <= d - b <= 10.45 + eps or 17.39 - eps <= d - b <= 17.53 + eps)
+                or ticks and (ticks[0][1::2] != tick[1::2] or abs(ticks[0][2] - ticks[0][0] - c + a) > .001 + eps)):
+            return ()
+
+        # 눈금 아래와 같은 원문 획은 표 본체의 모서리가 그 자리에서 시작할 때만 한 번 더 나올 수 있다.
+        copies = [j for j, edge in enumerate(edges) if j != i + 1 and edge == sides[1]]
+
+        if copies:
+            corner = _revision_frame(edges[copies[0]:copies[0] + 4])
+
+            if (len(copies) != 1 or not corner or corner[:3] != (a, d, c)
+                    or not d < y < corner[3] or min(abs(corner[3] - d - h) for h in (.48, .72, .78)) > .001 + eps):
+                return ()
+
+        ticks.append(tick)
+
+    return tuple(ticks)
+
+
+def _prp_rows(box: Box, cells: tuple[Box | None, ...]) -> tuple[Box, ...]:
+    """PRP 항목 한 행 또는 가운데 행의 두 칸을 합친 다섯 행이 빠짐없이 닫히는지 확인한다."""
+
+    if len(cells) not in (2, 9) or None in cells:
+        return ()
+
+    xs = sorted({x for c in cells for x in c[::2]})
+    ys = sorted({y for c in cells for y in c[1::2]})
+
+    if (len(xs) != 3 or len(ys) != (2 if len(cells) == 2 else 6)
+            or (xs[0], ys[0], xs[-1], ys[-1]) != box
+            or any(b - a <= 3 for axis in (xs, ys) for a, b in zip(axis, axis[1:]))):
+        return ()
+
+    rows = []
+
+    for i, (top, bottom) in enumerate(zip(ys, ys[1:])):
+        if i == 2:
+            rows.append((xs[0], top, xs[2], bottom))
+        else:
+            rows.extend((x, top, z, bottom) for x, z in zip(xs, xs[1:]))
+
+    return tuple(rows) if set(rows) == set(cells) else ()
+
+
+def _prp_labels(chars: tuple[Char, ...], middle: float, listing: bool) -> bool:
+    """두 열의 양끝에 인쇄된 비트 범위와 원래의 가로 순서·기울임꼴을 확인한다."""
+
+    if not chars:
+        return False
+
+    first = chars[0]
+    base = "Arial-BoldMT" if listing else "ArialMT"
+    index = "Arial-BoldItalicMT" if listing else "Arial-ItalicMT"
+    eps = 1e-9
+    left = "".join(c.text for c in chars if c.bbox[2] < middle)
+    right = "".join(c.text for c in chars if c.bbox[0] > middle)
+
+    if ((left, right) not in (("63 n+1 ", "n 0 "), ("63      n+1 ", "n  0 "))
+            or left + right != "".join(c.text for c in chars) or not 9 - eps <= first.size <= 10.1 + eps
+            or any(not (-.09 - eps <= b.bbox[0] - a.bbox[2] <= .12 + eps if a.text != " "
+                        else b.bbox[0] - a.bbox[2] >= 7.9 - eps) for a, b in zip(chars, chars[1:]))):
+        return False
+
+    for char in chars:
+        x, y, z, w = char.bbox
+        fonts = (base, index) if char.text == " " else (index if char.text == "n" else base,)
+        width = {" ": .278, "+": .584, "n": .611 if listing else .556}.get(char.text, .556)
+
+        if (char.font not in fonts or char.rotation != 0 or abs(z - x - width * char.size) > .001 + eps
+                or abs(char.size - first.size) > .001 + eps
+                or abs(y - first.bbox[1]) > .03 + eps or abs(w - y - first.size) > .001 + eps):
+            return False
+
+    return True
+
+
+def _prp_header(
+    page: LayoutPage, title: Line, box: Box, cells: tuple[Box | None, ...], excluded: set[str],
+) -> tuple[Box, ...]:
+    """한 표제에서 시작한 PRP 원문 전체가 눈금과 두 열에 일치할 때만 세 눈금을 반환한다."""
+
+    fields = _prp_fields(title.fragment.raw_text)
+    rows = _prp_rows(box, cells)
+    x, y, z, w = box
+
+    if (page.failed or not fields or len(rows) != len(fields) or not title.caption or not title.bold
+            or not title.chars or title.text != title.fragment.raw_text or title.rotation != 0
+            or title.fragment.rotation != 0 or title.fragment.bbox != title.bbox or title not in page.lines
+            or title.fragment.page != page.number or not title.chars[0].id.startswith(f"p{page.number}:c")
+            or abs(x + z - title.bbox[0] - title.bbox[2]) > 4 or not 0 < x < z < page.width
+            or not 0 < title.bbox[1] < title.bbox[3] < y < w < page.height):
+        return ()
+
+    middle = rows[0][2]
+    ticks = _prp_ticks(title, box, middle, page.edges)
+
+    if not ticks:
+        return ()
+
+    chars = [c for line in page.lines for c in line.chars
+             if title.bbox[3] < (c.bbox[1] + c.bbox[3]) / 2 <= w]
+    ordered = tuple(sorted(chars, key=lambda c: (len(c.id), c.id)))
+    source = title.chars + ordered
+    labels = tuple(c for c in ordered if ticks[0][1] < (c.bbox[1] + c.bbox[3]) / 2 < y)
+
+    if (not _source_sequence(source) or any(c.id in excluded or c.rotation != 0 or len(c.text) != 1 for c in source)
+            or tuple(c.id for c in title.chars) != title.fragment.char_ids
+            or "".join(c.text for c in title.chars) != title.text
+            or not _prp_labels(labels, middle, len(rows) == 9) or not 4 <= labels[0].bbox[0] - x <= 17
+            or any(not (x < a < b < z and ticks[0][1] < top and d <= y + 1.11)
+                   for c in labels for a, top, b, d in (c.bbox,))):
+        return ()
+
+    offset = len(labels)
+
+    if ordered[:offset] != labels:
+        return ()
+
+    for (left, top, right, bottom), field in zip(rows, fields):
+        part = ordered[offset:offset + len(field)]
+
+        if ("".join(c.text for c in part) != field or any(
+                not (left < (a + b) / 2 < right and top < (v + d) / 2 < bottom)
+                for c in part for a, v, b, d in (c.bbox,))):
+            return ()
+
+        offset += len(field)
+
+    return ticks if offset == len(ordered) else ()
+
+
 def _uid_grid(
     page: int, box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
 ) -> tuple[Box, ...]:
@@ -14908,6 +15092,58 @@ def compose_document(
                 if changed:
                     break
 
+        # PRP 머리행은 윗변이 열려 있어 세 눈금과 양쪽 비트 위치가 따로 검출될 수 있다.
+        if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
+            titles = [q for q in captions if q["key"] and q["key"][0] == "figure" and len(q["lines"]) == 1
+                      and ": PRP " in q["lines"][0].text and " Layout" in q["lines"][0].text]
+
+            for title in titles:
+                label = title["lines"][0]
+                matches = [r for r in regions if label.bbox[3] < r["bbox"][1] < label.bbox[3] + 30]
+
+                if len(matches) != 1 or sum(q["key"] == title["key"] for q in captions) != 1:
+                    continue
+
+                region = matches[0]
+                body = region["bbox"]
+
+                if (region["unknown"] or region["uncertain"] or region["kind"] != "table" or "samples" in region
+                        or len(region["candidates"]) != 1 or region["candidates"][0]["bbox"] != body
+                        or region["candidates"][0].get("cells") != region["cells"]):
+                    continue
+
+                ticks = _prp_header(page, label, body, region["cells"], excluded_ids)
+
+                if not ticks:
+                    continue
+
+                x, y, z, w = body
+                top = ticks[0][1]
+                middle = min(c[2] for c in region["cells"])
+                ids = {c.id for c in page_chars.values() if top < (c.bbox[1] + c.bbox[3]) / 2 < y}
+                headings = [q for q in captions if q["key"] is None and len(q["lines"]) == 1
+                            for row in q["lines"] if row.bold and row.fragment.char_ids
+                            and ids.issuperset(row.fragment.char_ids)]
+                obstacles = ([r["bbox"] for r in regions if r is not region] + [b.bbox for b in page.image_boxes]
+                             + [q["bbox"] for q in captions if q is not title and q not in headings]
+                             + [f.bbox for f in page.margin_numbers] + [q.fragment.bbox for q in page.excluded]
+                             + [e.bbox for e in page.edges if e.orientation == "other"])
+                prior = [s for s in section_records if (s.anchor.page, s.anchor.bbox[1]) < (page.number, label.bbox[1])]
+
+                if (not prior or prior[-1].uncertain or direct_scopes[prior[-1].id] != "target"
+                        or any(h.page is None or prior[-1].anchor.page < h.page <= page.number for h in unlocated)
+                        or any(s.anchor.page == page.number and label.bbox[1] <= s.anchor.bbox[1] <= w
+                               for s in section_records)
+                        or any(a <= z + 2 and x - 2 <= c and b <= w and label.bbox[1] <= d for a, b, c, d in obstacles)):
+                    continue
+
+                captions = [q for q in captions if q not in headings]
+                caption_blocks = [q["lines"] for q in captions]
+                region["samples"] = (body, *ticks)
+                region["bbox"] = (x, top, z, w)
+                region["cells"] = ((x, top, middle, y), (middle, top, z, y), *region["cells"])
+                region["prp"] = label.text.strip()
+
         # 한 행의 열거형 표는 UID와 설명의 바깥선이 본체와 따로 검출되기도 한다.
         for region in regions:
             if (table_failed or region["kind"] != "table" or region["unknown"] or region["uncertain"]
@@ -17418,6 +17654,9 @@ def compose_document(
                                            and area[2] <= bounds[2] + 3 and area[3] <= bounds[3] + 3]
                             cell_lines = tuple(_inline_spacing(line, backgrounds, in_cell=True) for line in cell_lines)
 
+                        if region.get("prp") and cell["row"] == 0:
+                            cell_lines = (_restore_row(cell_lines),)
+
                         run = formatted or _join_content(cell_lines, forms, wrapped_ids)
                         cell_fragments, cell_text, cell_maps = run.fragments, run.text, run.maps
 
@@ -17477,6 +17716,9 @@ def compose_document(
                             header_rows.append(row)
                         else:
                             break
+
+                if region.get("prp"):
+                    header_rows = [0]
 
                 if region.get("atom"):
                     header_rows = list(range(region["rows"] - 1))
@@ -17589,6 +17831,7 @@ def compose_document(
                                              "message_flow": region.get("message_flow", False),
                                              "transfer": region.get("transfer"),
                                              "uid_grid": region.get("uid_grid", False),
+                                             "prp": region.get("prp"),
                                              "reference": region.get("reference", False),
                                              "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
             snapshot = asdict(element)
@@ -18936,6 +19179,16 @@ def compose_document(
                 match = None if normalized is None else caption_pattern.fullmatch(normalized)
                 normalized_captions.append(normalized)
                 keys.append(None if match is None else (match[1].casefold(), match[2]))
+
+            # 연속 주소와 비연속 주소 예시는 두 열을 같은 모양으로 그려도 서로 다른 번호의 완결된 표다.
+            if (merge_allowed and header_count == 1 and all(closed) and not left.uncertain and not right.uncertain
+                    and left.merge is None and right.merge is None and left_geometry.get("prp") and right_geometry.get("prp")
+                    and normalized_captions == [left_geometry["prp"], right_geometry["prp"]]
+                    and keys[0] and keys[1] and keys[0][0] == keys[1][0] == "figure"
+                    and int(keys[0][1]) + 1 == int(keys[1][1])
+                    and normalized_captions[0].endswith(": PRP List Layout for Physically Contiguous Memory Pages")
+                    and normalized_captions[1].endswith(": PRP List Layout for Physically Non-Contiguous Memory Pages")):
+                continue
 
             if (merge_allowed and repeated and all(closed) and not left.uncertain and not right.uncertain
                     and _distinct_algorithms(left_table, right_table, *normalized_captions)):

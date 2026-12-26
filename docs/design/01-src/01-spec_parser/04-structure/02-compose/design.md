@@ -444,6 +444,11 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 372 `spec_parser.structure.compose._table_bar` | 함수 | 한 표의 변경 근거와 홀짝 쪽 바깥의 세로 표시가 일대일로 대응하는지 확인한다. | [372-_table_bar/design.md](372-_table_bar/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 373 `spec_parser.structure.compose._printed_rule` | 함수 | 셀의 검출 경계와 여백 표시 아래쪽을 실제 인쇄된 밑변과 대조한다. | [373-_printed_rule/design.md](373-_printed_rule/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 374 `spec_parser.structure.compose._border_changes` | 함수 | 인쇄 밑변과 일치하는 한 줄에서만 검출 셀 밖의 밑줄과 셀 안의 취소선을 다시 찾는다. | [374-_border_changes/design.md](374-_border_changes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 375 `spec_parser.structure.compose._prp_fields` | 함수 | PRP 배치 표제에 따라 원문 대조에 쓸 두 열의 본문 칸 값을 정한다. | [375-_prp_fields/design.md](375-_prp_fields/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 376 `spec_parser.structure.compose._prp_ticks` | 함수 | 표제와 PRP 표 본체 사이의 독립된 세 사각 눈금을 원문 획과 열 경계로 대조한다. | [376-_prp_ticks/design.md](376-_prp_ticks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 377 `spec_parser.structure.compose._prp_rows` | 함수 | PRP 표 본체의 두 열과 목록 가운데의 병합 행이 모두 있을 때 칸을 읽는 순서로 정렬한다. | [377-_prp_rows/design.md](377-_prp_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 378 `spec_parser.structure.compose._prp_labels` | 함수 | PRP 비트 위치 네 표기와 두 열·글꼴·가로 순서가 서로 맞는지 확인한다. | [378-_prp_labels/design.md](378-_prp_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 379 `spec_parser.structure.compose._prp_header` | 함수 | PRP 표제부터 본문 마지막 칸까지의 원문과 머리행 눈금이 한 표에 모두 대응하는지 확인한다. | [379-_prp_header/design.md](379-_prp_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
