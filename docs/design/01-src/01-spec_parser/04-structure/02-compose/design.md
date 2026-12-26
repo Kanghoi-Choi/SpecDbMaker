@@ -542,6 +542,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 466 `spec_parser.structure.compose._objective_frame` | 함수 | Objective 머리의 안팎 배경과 여섯 조각으로 나뉜 윗변 및 양옆·밑변 획의 상대 위치를 구한다. | [466-_objective_frame/design.md](466-_objective_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 467 `spec_parser.structure.compose._objective_ink` | 함수 | 세로로 합친 열의 Objective 머리에서 이중 음영과 테두리, 한 줄 글자를 대조한다. | [467-_objective_ink/design.md](467-_objective_ink/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 468 `spec_parser.structure.compose._objective_header` | 함수 | 다섯 열의 첫 칸과 마지막 칸 아래에 같은 세로 병합 두 개가 있을 때 끝 머리의 누락을 확인한다. | [468-_objective_header/design.md](468-_objective_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 469 `spec_parser.structure.compose._request_titles` | 함수 | 두 열에 반복된 Bytes와 Description의 글자 간격과 출처를 인쇄된 위치에서 대조한다. | [469-_request_titles/design.md](469-_request_titles/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 470 `spec_parser.structure.compose._request_header` | 함수 | PCIe 명령 요청 표의 일곱 행과 다음 쪽 네 행을 대조해 빠진 머리 한 칸을 확인한다. | [470-_request_header/design.md](470-_request_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

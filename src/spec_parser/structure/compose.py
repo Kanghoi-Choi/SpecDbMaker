@@ -10965,7 +10965,9 @@ def _continued_frame(
 ) -> tuple[Box, ...]:
     """양쪽의 두 열 또는 네 열 표의 각 교점과 그 사이를 채우는 실제 인쇄 순서를 만든다."""
 
-    if ((len(xs), len(ys), half) not in ((3, 7, .36), (3, 5, .36), (5, 3, .24), (5, 7, .24))
+    shapes = ((3, 7, .36), (3, 5, .36), (5, 3, .24), (5, 7, .24), (3, 8, .30), (3, 5, .30))
+
+    if ((len(xs), len(ys), half) not in shapes
             or any(b - a < 10 for axis in (xs, ys) for a, b in zip(axis, axis[1:]))):
         return ()
 
@@ -11023,6 +11025,11 @@ def _continued_ink(
             left, right = a + (5.04 if i == 2 else 5.16), c - (5.04 if i == 1 else 5.16)
             start, stop = (.96, 1.08) if len(ys) == 3 else (1.08, .96)
             fills.extend(((a, y + half, c, w - half), (left, y + start, right, w - stop)))
+        elif half == .30:
+            a, c = x + (.91 if i else .30), z - half
+            left, right = a + (4.79 if i else 5.40), c - (5.41 if i else 4.80)
+            start = .90 if len(ys) == 8 else half
+            fills.extend(((a, y + start, c, w - half), (left, y + start, right, w - half)))
         else:
             a, c = x + half + (.12 if i else 0.), z - half + .12
             start = .48 if len(ys) == 7 else .36
@@ -11033,13 +11040,15 @@ def _continued_ink(
     if len(edges) != 4 * len(expected):
         return False
 
+    tol = (.018 if half == .30 else .012) + 1e-9
+
     for i, target in enumerate(expected):
         group = edges[4 * i:4 * i + 4]
         rect = _revision_frame(group)
 
         if (rect is None or tuple(e.orientation for e in group) != ("h", "h", "v", "v")
                 or group[0].bbox[1] != rect[1] or group[2].bbox[0] != rect[0]
-                or any(abs(p - q) > .012 + 1e-9 for p, q in zip(rect, target))):
+                or any(abs(p - q) > tol for p, q in zip(rect, target))):
             return False
 
     return True
@@ -11059,11 +11068,13 @@ def _continued_words(
                            key=lambda t: (len(t.id), t.id)))
     body = letters[len(title.chars):]
     positions = {c.id: c for c in letters}
+    request = not config and title.text.endswith(": PCIe Command Request Description ")
+    gap, size = (5.9, 10.2) if request else (6.3, 9.96)
     eps = 1e-9
 
     if (letters[:len(title.chars)] != title.chars or not _source_sequence(letters)
-            or not _aligned_title(page, title, positions) or not 6.3 + eps < top - title.bbox[3] < 8.1 - eps
-            or any(t.font != "Arial-BoldMT" or abs(t.size - 9.96) > .001 + eps for t in title.chars)
+            or not _aligned_title(page, title, positions) or not gap + eps < top - title.bbox[3] < 8.1 - eps
+            or any(t.font != "Arial-BoldMT" or abs(t.size - size) > .001 + eps for t in title.chars)
             or len({t.bbox for t in letters}) != len(letters)
             or any(t.font not in ("ArialMT", "Arial-BoldMT") or abs(t.size - 9) > .001 + eps
                    or t.rotation != 0 or len(t.text) != 1 for t in body)):
@@ -11097,6 +11108,15 @@ def _continued_words(
     else:
         values = ["03:00 ", "04 ", "07:05 ", "11:08 ", "15:12 "] if first else ["19:16 ", "N-1:20 ", "N+3:N "]
         expected = ["Bytes ", "Description "]
+
+        if request:
+            ending = "command specific Dword 1. " if first else "Refer to section 3.1. "
+
+            if "".join(c.text for c in body[-len(ending):]) != ending:
+                return False
+
+        if request and first:
+            values = ["03:00 ", "04 ", "05 ", "07:06 ", "11:08 ", "15:12 "]
 
     return labels == expected and left == values and count == len(body)
 
@@ -11380,6 +11400,79 @@ def _objective_header(
             and native == tuple(t for g in groups for t in g)
             and tuple("".join(t.text for t in g) for g in groups) == words
             and _objective_ink(gap, groups[-1], page.edges))
+
+
+def _request_titles(
+    page: LayoutPage, title: Line, rows: tuple[tuple[Box, ...], ...], blocked: set[str],
+) -> tuple[Char, ...]:
+    """반복 머리의 두 단어가 해당 칸 안에 같은 높이로 인쇄되었는지 확인한다."""
+    x, y, z, w = rows[0][0]
+    right = rows[0][1][2]
+    group = tuple(sorted((t for line in page.lines for t in line.chars
+                          if title.bbox[3] < (t.bbox[1] + t.bbox[3]) / 2 < w), key=lambda t: (len(t.id), t.id)))
+    tol = .001 + 1e-9
+
+    if ("".join(t.text for t in group) != "Bytes Description " or not _source_sequence(title.chars + group)
+            or len(group) != 18 or not x < title.bbox[0] < title.bbox[2] < right
+            or any(t.id in blocked or t.font != "Arial-BoldMT" or t.rotation != 0 or abs(t.size - 9) > tol
+                   or len(t.text) != 1 or abs(b - group[0].bbox[1]) > tol or abs(d - b - 9) > tol
+                   or not y < b < d < w for t in group for a, b, c, d in (t.bbox,))):
+        return ()
+
+    for letters, start, stop in ((group[:6], x + 5.7, z - 5.1), (group[6:], z + 5.7, right - 5.71)):
+        if (any(not start < t.bbox[0] < t.bbox[2] < stop for t in letters)
+                or any(not -.21 - 1e-9 <= b.bbox[0] - a.bbox[2] <= .1 + 1e-9 for a, b in zip(letters, letters[1:]))):
+            return ()
+
+    return group
+
+
+def _request_header(
+    previous: LayoutPage | None, page: LayoutPage, box: Box, cells: tuple[Box | None, ...], gap: Box,
+    blocked: set[str],
+) -> bool:
+    """앞쪽의 같은 표제와 마지막 열 위치로 뒤쪽 첫 칸의 Bytes 원문을 확인한다."""
+    pattern = r"Figure [1-9][0-9]{0,3}: PCIe Command Request Description "
+
+    if (previous is None or previous.number + 1 != page.number or not previous.table_candidates
+            or gap[:2] != box[:2] or len(cells) != 7 or None in cells
+            or [t.cells for t in page.table_candidates if t.bbox[1] <= box[3]] != [cells]):
+        return False
+
+    last = max(previous.table_candidates, key=lambda t: t.bbox[3])
+    old = _plain_rows(last.bbox, last.cells) if len(last.cells) == 14 and None not in last.cells else ()
+    new = _plain_rows(box, (*cells, gap))
+    eps = 1e-9
+
+    if (len(old) != 7 or len(new) != 4 or new[0][0] != gap or old[0][0][2] != gap[2]
+            or not 2.2 + eps < last.bbox[0] - box[0] < 2.3 - eps
+            or not 1.6 + eps < box[2] - last.bbox[2] < 1.7 - eps):
+        return False
+
+    xs = (last.bbox[0], gap[2], last.bbox[2])
+    current = tuple(tuple((x, row[0][1], z, row[0][3]) for x, z in zip(xs, xs[1:])) for row in new)
+    proof = []
+
+    for here, rows, first in ((previous, old, True), (page, current, False)):
+        titles = [line for line in here.lines if re.fullmatch(pattern, line.text)]
+        ys = tuple(row[0][1] for row in rows) + (rows[-1][0][3],)
+
+        if (len(titles) != 1 or any(t.bbox[1] < ys[-1] and t.bbox[3] > titles[0].bbox[1] for t in here.image_boxes)
+                or first and sum(t.bbox[3] > titles[0].bbox[1] for t in here.table_candidates) != 1):
+            return False
+
+        title = titles[0]
+        ink = tuple(t for t in here.edges if title.bbox[3] < t.bbox[3] and t.bbox[1] < ys[-1] + 1)
+        letters = _request_titles(here, title, rows, set() if first else blocked)
+        grid = tuple(c for row in rows for c in row)
+
+        if (not letters or not _continued_ink(xs, ys, .30, ink)
+                or not _continued_words(here, title, grid, False, first)):
+            return False
+
+        proof.append((title.text, tuple((c.bbox[0], c.bbox[2]) for c in title.chars + letters)))
+
+    return proof[0] == proof[1]
 
 
 def _nested_bits(
@@ -20958,6 +21051,15 @@ def compose_document(
                                             and len(region["candidates"]) == 1 and len(units) == len(region["cells"])
                                             and not region["uncertain"] and region["parent"] is None):
                                         missing = not _base_corner(page, box, region["cells"], gap, excluded_ids)
+
+                                    if (missing and spec.kind == "nvme_mi" and scope.target_prefixes is None
+                                            and row == column == 0 and len(units) == len(region["cells"]) == 7
+                                            and len(xs) == 3 and len(ys) == 5 and len(region["candidates"]) == 1
+                                            and not region["uncertain"] and region["parent"] is None
+                                            and page.number - 1 not in table_failures):
+                                        prior = pages_by_number.get(page.number - 1)
+                                        missing = not _request_header(prior, page, box, region["cells"], gap,
+                                                                      caption_ids | excluded_ids)
 
                             # 마지막 열 아래가 모두 병합 칸이면 양쪽 두 묶음과 머리 전체를 함께 대조한다.
                             if (missing and isolated and spec.kind == "nvme_base" and scope.target_prefixes is None
