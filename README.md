@@ -49,6 +49,7 @@ else:
 - `ok`와 `partial`은 저장 결과를 확인한 경우다. 최초 파싱에서 열린 지적이 있으면 `partial`과 `needs_correction`, 없으면 `ok`와 `needs_review`를 반환한다. 두 경우 모두 검수와 최종 승인이 남아 있다.
 - `error`이면 반환된 버전·문서·상태는 비어 있다. 저장 실패 시 새 폴더가 남을 수 있다. `error.details.get("commit_state") == "unknown"`이면 게시 여부가 불확실하므로 해당 폴더의 `read_bundle` 결과를 먼저 확인한다.
 - `CURRENT`는 현재 세대의 `snapshots/` 아래 JSON을 가리킨다. `read_bundle`은 이 포인터와 `source.pdf`, 스냅숏, `assets/` 자료의 경로와 해시를 검사한다. 읽기 실패는 `StoreError`로 전달한다.
+- 아주 가는 선은 PDF 뷰어의 좌표 반올림으로 잘라낸 영역이 사라질 수 있다. 이런 영역 PDF는 잘라낸 위치의 왼쪽 아래를 원점으로 사용한다. JSON의 원문 위치와 PNG 자르기 기준은 그대로다.
 - 기존 묶음에 추가 저장할 때는 `commit_snapshot`에 읽어 둔 버전 ID를 전달한다. 쓰기 잠금 경합은 `STORE_BUSY`, 기준 버전 불일치는 `STALE_SNAPSHOT`으로 구분한다. 이전 세대는 보존한다.
 
 ## AI 검수와 이어서 실행하기

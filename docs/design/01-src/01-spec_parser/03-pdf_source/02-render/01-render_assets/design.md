@@ -22,6 +22,7 @@
 - [../../../01-types/13-assetresult/design.md](../../../01-types/13-assetresult/design.md): 영역 한 형식의 생성 결과
 - [../../01-read/01-sourceerror/design.md](../../01-read/01-sourceerror/design.md): code·details로 전달하는 SourceError 예외
 - [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md): 가시 페이지 위치의 네 좌표
+- [../02-_pdf_window/design.md](../02-_pdf_window/design.md)의 영역 PDF 경계와 가로·세로 이동량 계산
 - [../../../01-types/design.md](../../../01-types/design.md): 공통 자료형·예외 선언 및 직렬화 계산 계약
 
 ## 사용 조건과 보장
@@ -71,6 +72,8 @@ def render_assets(source_bytes: bytes, regions: tuple[RegionRequest, ...]) -> tu
 | `spec_parser.types.AssetResult`: [../../../01-types/13-assetresult/design.md](../../../01-types/13-assetresult/design.md) | 영역 한 형식의 생성 결과 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `SourceError`: [../../01-read/01-sourceerror/design.md](../../01-read/01-sourceerror/design.md) | code·details로 전달하는 SourceError 예외 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Box`: [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md) | 가시 페이지 위치의 네 좌표 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../02-_pdf_window/design.md](../02-_pdf_window/design.md) | 경계와 가로·세로 이동량 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../02-_pdf_window/design.md](../02-_pdf_window/design.md) | 경계와 가로·세로 이동량 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | `types.py`: [../../../01-types/design.md](../../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
@@ -82,7 +85,7 @@ def render_assets(source_bytes: bytes, regions: tuple[RegionRequest, ...]) -> tu
 3. 모든 요청을 순서대로 검증한다. 각 페이지를 사본으로 만들어 transfer_rotation_to_content()를 호출한다. 회전은 90의 배수여야 한다. MediaBox∩CropBox=(x0,y0,x1,y1), UserUnit=u>0으로 W=(x1-x0)u,H=(y1-y0)u를 계산한다.
 4. bbox의 모든 값이 유한하고 0≤left<right≤W,0≤top<bottom≤H인지 검사한다. 타입·ID·형식·페이지·영역 위반은 INVALID_INPUT이며 어떤 항목도 생성하지 않는다. 페이지 형상을 읽지 못하면 해당 요청의 모든 형식에 ASSET_FAILED를 예약하고 다음 요청을 검증한다.
 5. 요청별로 원문 페이지를 다시 사본으로 만든다. 회전을 내용으로 이전한 뒤 Transformation((u,0,0,u,-x0*u,-y0*u)), MediaBox=CropBox=(0,0,W,H),Rotate=0,UserUnit=1을 적용해 메모리의 한 페이지 PDF를 만든다.
-6. formats 순서로 처리한다. pdf는 정규화 페이지 사본의 CropBox와 MediaBox를 (left,H-bottom,right,H-top)로 설정하고 PdfWriter.write(BytesIO)에 저장한다. 원래 벡터·이미지·문자 명령을 보존하며 래스터 이미지로 바꾸지 않는다. 정규화·영역 바이트는 원본 파일의 대체물이 아니다.
+6. formats 순서로 처리한다. pdf는 [../02-_pdf_window/design.md](../02-_pdf_window/design.md)에 요청의 가시 영역과 정규화 쪽 높이를 전달한다. 가로·세로 중 하나라도 이동량이 있으면 해당 출력 Writer에 복제한 정규화 페이지에만 내용의 평행 이동을 적용한다. 반환한 경계를 CropBox와 MediaBox에 똑같이 설정하고 PdfWriter.write(BytesIO)에 저장한다. 단정밀도에서 위치 차이가 사라지는 가는 선의 크기와 방향을 유지하고, 이 단계의 예외는 해당 pdf 형식의 실패로만 기록한다. 원래 벡터·이미지·문자 명령을 보존하며 래스터 이미지로 바꾸지 않는다. 정규화·영역 바이트는 원본 파일의 대체물이 아니다.
 7. png는 프로세스 전역 threading.Lock 안에서 PdfDocument(정규화 바이트)→get_page(0)→render(scale=2.0,rotation=0)→bitmap.to_pil() 순서로 호출한다. 전체 미리보기에서 (floor(2left),floor(2top),ceil(2right),ceil(2bottom))를 잘라 RGB 이미지로 만든다. save(format="PNG",optimize=False,compress_level=9)로 BytesIO에 저장하고 메타데이터를 추가하지 않는다. 표준 반올림 오차로 경계를 벗어나는 픽셀은 이미지 크기로 제한한다.
 8. 형식 하나의 실패는 해당 AssetResult.issue로 기록한다. targets=({id:asset_id},{page,bbox}),evidence={format,reason:예외 클래스 이름},message="영역 자료 생성에 실패했습니다."로 고정한다. 다른 형식·요청을 계속 처리하고 자동 재시도하지 않는다. 메모리 부족은 현재 형식 실패이며 자원을 닫은 뒤 다음 요청을 처리한다.
 9. 요청·형식 순서의 결과 튜플을 반환한다. 파일 저장은 호출자가 수행한다.
@@ -104,6 +107,8 @@ def render_assets(source_bytes: bytes, regions: tuple[RegionRequest, ...]) -> tu
 | render_assets-01 1단계 빈 요청 | 빈 요청 | (), PDFium 호출 0회 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | render_assets-02 7단계 PNG | 100×200 페이지의 bbox=(10,20,30,50), png | 40×60픽셀, 원문에서 같은 영역을 잘라 픽셀 비교 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | render_assets-03 6단계 영역 PDF | 같은 영역 pdf | 가시 크기 20×30포인트, 원문 벡터·이미지 유지, 렌더링 내용 일치 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| render_assets-thin | 양 끝이 같은 단정밀도 값이 되는 가로·세로 선 및 일반 영역 | 다시 연 PDF가 요청한 크기이고 원문 위치와 PNG는 그대로이다. | 실제 두 방향의 선과 회전·원점·단위 변형 사례에서 PDFium과 pypdf로 경계, 움직인 내용, PNG 바이트, 원본과 다음 요청을 대조한다. |
+| render_assets-small | 단정밀도에서 양수로 표현하지 못하는 크기, 평행 이동 실패 | pdf 형식만 실패한다. | 형식의 순서를 바꾸고 뒤따르는 정상 요청과 자원 해제 및 실패 정보를 비교한다. |
 | render_assets-04 8~9단계 부분 실패·순서 | A(pdf,png), B(png), A/png 실패 | 결과 순서 A/pdf,A/png,B/png, 가운데 data=null·ASSET_FAILED | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | render_assets-05 3~4단계 사전 검사 | page=0·음수 좌표·NaN·중복 asset_id | INVALID_INPUT, 생성 결과 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | render_assets-06 7단계 전역 잠금 | 서로 다른 스레드의 두 호출 | PDFium 임계 구간 동시 진입 0, 각각 원래 요청 순서 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |

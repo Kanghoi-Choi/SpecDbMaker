@@ -20,6 +20,26 @@ from spec_parser.types import AssetResult, Box, Issue, RegionRequest
 _pdfium_lock: threading.Lock = threading.Lock()
 
 
+def _pdf_window(box: Box, height: float) -> tuple[Box, float, float]:
+    """단정밀도에서 양쪽 경계가 겹칠 수 있으면 잘라낼 영역의 왼쪽 아래로 원점을 옮긴다."""
+
+    left, top, right, bottom = box
+    width, extent = right - left, bottom - top
+    low, high = height - bottom, height - top
+
+    # 단정밀도의 최소 양수보다 작으면 십진수로 기록한 뒤에도 양의 길이를 보장할 수 없다.
+    smaller = min(width, extent)
+
+    if smaller < 2.0 ** -149:
+        raise ValueError("InvalidRegionGeometry")
+
+    # PDF 숫자의 십진 표기와 뷰어의 단정밀도 변환을 함께 고려한다.
+    if smaller < 2.0 ** -126 or width <= math.ldexp(right, -20) or extent <= math.ldexp(high, -20):
+        return (0, 0, width, extent), -left, -low
+
+    return (left, low, right, high), 0, 0
+
+
 def render_assets(
     source_bytes: bytes, regions: tuple[RegionRequest, ...]
 ) -> tuple[AssetResult, ...]:
@@ -181,8 +201,11 @@ def render_assets(
                                 writer = pypdf.PdfWriter()
                                 resources.append(writer)
                                 page = writer.add_page(copy.copy(normalized_page))
-                                left, top, right, bottom = request.bbox
-                                rectangle = (left, height - bottom, right, height - top)
+                                rectangle, dx, dy = _pdf_window(request.bbox, height)
+
+                                if dx or dy:
+                                    page.add_transformation(pypdf.Transformation((1, 0, 0, 1, dx, dy)))
+
                                 page.mediabox = pypdf.generic.RectangleObject(rectangle)
                                 page.cropbox = pypdf.generic.RectangleObject(rectangle)
                                 output = BytesIO()

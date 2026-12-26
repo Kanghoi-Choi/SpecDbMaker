@@ -55,6 +55,7 @@
 | 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
 | --- | --- | --- | --- | --- |
 | 01 `spec_parser.pdf_source.render.render_assets` | 함수 | 요청 순서의 영역 PDF·PNG를 메모리로 생성한다. | [01-render_assets/design.md](01-render_assets/design.md) | [../../../../../../src/spec_parser/pdf_source/render.py](../../../../../../src/spec_parser/pdf_source/render.py) |
+| 02 `spec_parser.pdf_source.render._pdf_window` | 함수 | 영역 PDF의 표시 범위를 계산하고 경계가 단정밀도에서 겹칠 수 있으면 좌표를 평행 이동한다. | [02-_pdf_window/design.md](02-_pdf_window/design.md) | [../../../../../../src/spec_parser/pdf_source/render.py](../../../../../../src/spec_parser/pdf_source/render.py) |
 
 ## 사용 대상과 선행 조건
 
