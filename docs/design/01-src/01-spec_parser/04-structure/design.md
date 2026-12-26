@@ -28,6 +28,7 @@
 - [10-spdm_figures/design.md](10-spdm_figures/design.md)는 SPDM 도해의 표제·외곽·상자와 선의 위치를 확인한다.
 - [11-nvm_figures/design.md](11-nvm_figures/design.md)는 NVM 명령 집합 도해의 실제 인쇄 범위와 표식의 관계를 확인한다.
 - [12-base_figures/design.md](12-base_figures/design.md)는 NVMe Base 도해 안에 겹친 선과 문자 및 표제의 일치를 확인한다.
+- [13-mi_figures/design.md](13-mi_figures/design.md)는 NVMe-MI 도해의 전원 표시와 범례·시간 구간을 대조한다.
 
 ## 사용 조건과 보장
 
@@ -51,7 +52,8 @@ structure/
 ├─ bus.py
 ├─ spdm_figures.py
 ├─ nvm_figures.py
-└─ base_figures.py
+├─ base_figures.py
+└─ mi_figures.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -84,6 +86,7 @@ structure/
 | 10 `spec_parser.structure.spdm_figures` | 소스 파일 | SPDM의 그림과 표제 및 내부 인쇄 근거 | [10-spdm_figures/design.md](10-spdm_figures/design.md) | [../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 11 `spec_parser.structure.nvm_figures` | 소스 파일 | NVM 명령 집합 그림의 경계와 표식 판정 | [11-nvm_figures/design.md](11-nvm_figures/design.md) | [../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 12 `spec_parser.structure.base_figures` | 소스 파일 | NVMe Base 도해 안의 표기와 선 판정 | [12-base_figures/design.md](12-base_figures/design.md) | [../../../../../src/spec_parser/structure/base_figures.py](../../../../../src/spec_parser/structure/base_figures.py) |
+| 13 `spec_parser.structure.mi_figures` | 소스 파일 | NVMe-MI 도해의 문자·획·표기 확인 | [13-mi_figures/design.md](13-mi_figures/design.md) | [../../../../../src/spec_parser/structure/mi_figures.py](../../../../../src/spec_parser/structure/mi_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -104,6 +107,7 @@ structure/
 | [10-spdm_figures/design.md](10-spdm_figures/design.md) | SPDM 그림의 인쇄 범위와 위치 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [11-nvm_figures/design.md](11-nvm_figures/design.md) | NVM 명령 집합 그림의 원문 범위 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [12-base_figures/design.md](12-base_figures/design.md) | NVMe Base 도해의 인쇄 근거 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [13-mi_figures/design.md](13-mi_figures/design.md) | NVMe-MI 도해의 원문 배치 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 검증
 

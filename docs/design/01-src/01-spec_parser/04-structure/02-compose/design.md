@@ -28,6 +28,7 @@
 - [../07-grid/design.md](../07-grid/design.md)의 독립된 원문 테두리 판정을 사용한다.
 - [../08-headings/design.md](../08-headings/design.md)의 이미지 형태인 절 번호 위치 판정을 사용한다.
 - [../12-base_figures/design.md](../12-base_figures/design.md)의 NVMe Base 도해 판정을 사용한다.
+- [../13-mi_figures/design.md](../13-mi_figures/design.md)의 NVMe-MI 도해 판정을 사용한다.
 - [../11-nvm_figures/design.md](../11-nvm_figures/design.md)의 NVM 명령 집합 그림 판정을 사용한다.
 - [../10-spdm_figures/design.md](../10-spdm_figures/design.md)의 SPDM 그림과 표제 판정을 사용한다.
 
@@ -66,6 +67,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | cell_frame | [../07-grid/design.md](../07-grid/design.md) | 항상·실행용 | `from spec_parser.structure.grid import cell_frame`으로 격자 칸에 대응하는 원문 선을 확인한다. |
 | number_image | [../08-headings/design.md](../08-headings/design.md) | 항상·실행용 | `from spec_parser.structure.headings import number_image`로 제목 바로 앞의 이미지 위치를 대조한다. |
 | admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write, migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation, placement_model | [../12-base_figures/design.md](../12-base_figures/design.md) | 항상·실행용 | `from spec_parser.structure.base_figures import admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write, migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation, placement_model`로 관리 컨트롤러·큐 정의·중재 예시·SGL 읽기·저장 계층·UTF-8 입력 처리·연속 쓰기·컨트롤러 이동·그림자가 있는 SGL·검색 서비스 순서도·내보낸 하위 시스템·설정 예시·큐 생성과 배치 모델 그림의 인쇄 위치를 확인한다. |
+| timing_example | [../13-mi_figures/design.md](../13-mi_figures/design.md) | 항상·실행용 | `from spec_parser.structure.mi_figures import timing_example`로 가동 시간 그림에 속한 전원 두 줄과 범례를 확인한다. |
 | atomic_region, namespace_region | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_figures import atomic_region, namespace_region`으로 쓰기 원자성과 이름공간 정렬 예시의 실제 인쇄 범위를 확인한다. |
 | Diagram, page_diagram | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_figures import Diagram, page_diagram`으로 그림의 인쇄 범위와 원문 근거를 참조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
@@ -588,6 +590,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | [../05-text/design.md](../05-text/design.md) | 방향별 공통 텍스트 처리 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../09-bus/design.md](../09-bus/design.md) | 버스 전송의 실제 그림 범위 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../12-base_figures/design.md](../12-base_figures/design.md) | NVMe Base 그림의 문자와 획 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../13-mi_figures/design.md](../13-mi_figures/design.md) | NVMe-MI 도해 문자와 원문 획 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | NVM 도해의 원문 외곽 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 도해와 표제 위치 및 원문 자료 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../07-grid/design.md](../07-grid/design.md) | 표 칸의 원문 테두리 | 계약 확정·선언 준비 | 구현 착수 전 |

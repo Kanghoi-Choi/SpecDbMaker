@@ -1,0 +1,71 @@
+# mi_figures.py 설계
+
+상위: [../design.md](../design.md)
+
+## 요약
+
+- 종류: 소스 파일
+- 이름: `mi_figures.py` (`spec_parser.structure.mi_figures`)
+- 구현 위치: [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py)
+- 역할: NVMe-MI 도해에 속하는 글자·선·표제의 관계를 확인한다.
+- 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
+- 하위가 담당하는 범위: 가동 시간 그림의 전원 표시와 범례·축 및 괄호와 시점 구분선 판정
+
+## 범위·전제·실행 환경
+
+[../design.md](../design.md)의 Python 3.12 가상환경과 가시 쪽의 포인트 좌표계를 적용한다.
+
+## 참조 계약
+
+- [../../01-types/design.md](../../01-types/design.md)의 원문 위치·문자·그림 선·원문 조각을 사용한다.
+
+## 사용 조건과 보장
+
+- 사용 전 조건: 해당 문서의 배치와 원래 그림 후보를 읽을 수 있어야 한다.
+- 정상 완료 시 보장: 원문 좌표와 표제에 맞는 그림의 문자를 구하는 함수를 제공한다.
+- 실패 시 보장: import 실패를 호출자에게 알린다. 입력 자료를 변경하지 않는다.
+- 호출자 책임: 규격 종류·대상 절과 이웃 후보를 점검하고 원래 근거 및 종류 확인을 보존한다.
+
+## 공개 인터페이스
+
+| 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
+| --- | --- | --- | --- |
+| `timing_example` | 전원과 범례가 떨어진 가동 시간 그림의 인쇄 위치 대조 | [06-timing_example/design.md](06-timing_example/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+
+## import·참조
+
+| 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
+| --- | --- | --- | --- |
+| annotations | Python 표준 `__future__` | 항상·컴파일 시 | 타입 표기 평가 연기 |
+| re | Python 표준 `re` | 항상·실행용 | 그림 번호 및 제목 비교 |
+| Box, Char, Edge, Fragment | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 도해의 인쇄 범위와 글자 및 선의 위치, 원문 줄 근거 |
+
+`from __future__ import annotations`, `import re`, `from spec_parser.types import Box, Char, Edge, Fragment` 순서로 가져온다.
+
+## 초기화·진입점
+
+모듈 함수만 정의한다. 단독 실행 시 별도 처리가 없고 반복 import에는 Python의 모듈 캐시를 사용한다.
+
+## 하위 설계
+
+| 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
+| --- | --- | --- | --- | --- |
+| 01 `spec_parser.structure.mi_figures._timing_braces` | 함수 | 가동 시간과 전원 상태를 표시한 괄호 여덟 개를 양쪽 끝과 가운데의 위치로 확인한다. | [01-_timing_braces/design.md](01-_timing_braces/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 02 `spec_parser.structure.mi_figures._timing_marks` | 함수 | 전원과 상태를 구분하는 여덟 시점에서 숫자 둘레를 두 번 그린 획을 확인한다. | [02-_timing_marks/design.md](02-_timing_marks/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 03 `spec_parser.structure.mi_figures._timing_axis` | 함수 | 가동 시간 그림의 전원 표시와 세로 구분선 및 가로축의 위치를 대조한다. | [03-_timing_axis/design.md](03-_timing_axis/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 04 `spec_parser.structure.mi_figures._timing_words` | 함수 | 전원을 켜고 끄는 양쪽의 글자, 여덟 시점, 시간 설명과 범례까지 27줄을 대조한다. | [04-_timing_words/design.md](04-_timing_words/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 05 `spec_parser.structure.mi_figures._power_cells` | 함수 | 전원 두 이름의 정렬에서 만들어진 네 칸의 출처와 위치를 확인한다. | [05-_power_cells/design.md](05-_power_cells/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 06 `spec_parser.structure.mi_figures.timing_example` | 함수 | 전원 표시 두 줄이 표로 검출된 가동 시간 예시에서 상태와 범례까지 원문 문자를 구한다. | [06-timing_example/design.md](06-timing_example/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+
+## 사용 대상과 선행 조건
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| [../../01-types/design.md](../../01-types/design.md) | 원문 문자·사각형·선·원문 조각 | 계약·선언 준비 | 구현 착수 전 |
+
+## 검증
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| mi-figures-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
+| mi-figures-timing | 전원 이름으로 격자가 잡힌 시간 예시 | 정렬을 만든 원문과 그림을 함께 확인한다. | 세 판본의 외곽과 시점 구분선, 그림 이름과 범례 및 이웃 절을 대조한다. |

@@ -22,6 +22,7 @@ from spec_parser.structure.base_figures import (
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
+from spec_parser.structure.mi_figures import timing_example
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
@@ -20174,6 +20175,59 @@ def compose_document(
                     continue
 
                 region["kind"] = "figure"
+                region["diagram_caption"] = title.id
+
+        # 전원을 켜고 끄는 글자가 정렬된 가동 시간 예시에서 범례의 Key도 같은 그림에 속한다.
+        if spec.kind == "nvme_mi" and scope.target_prefixes is None and not table_failed and not note_areas:
+            for caption in tuple(captions):
+                if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
+                        or "Operational Time Example Timing Diagram" not in caption["run"].text
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                found = [r for r in regions if 47 + 1e-9 < r["bbox"][1] - title.bbox[3] < 47.2 - 1e-9]
+
+                if len(found) != 1 or title.bbox != caption["bbox"] or not _aligned_title(page, title, page_chars):
+                    continue
+
+                region = found[0]
+
+                if (region["kind"] != "table" or not region["unknown"] or not region["uncertain"] or region["cells"]
+                        or len(region["candidates"]) != 2 or region["parent"] is not None):
+                    continue
+
+                grid, ink = region["candidates"]
+                box = region["bbox"]
+                proofs = [t for t in draft_issues if t[0] == "TABLE_LAYOUT_CONFIRM" and t[2] == (grid,)]
+
+                if (len(proofs) != 1 or len(grid.get("cells", ())) != 4 or len(ink.get("edges", ())) != 131
+                        or ink.get("image_ids") or box != ink["bbox"]):
+                    continue
+
+                native = tuple(page_chars.values())
+                group = timing_example(box, title.text, native, page.edges, proofs[0][1], grid["bbox"], grid["cells"])
+
+                if not group or not _source_sequence(title.chars + group):
+                    continue
+
+                keys = [q for q in captions if not q["key"] and len(q["lines"]) == 1
+                        and q["lines"][0].chars == group[89:93] and q["bbox"] == q["lines"][0].bbox]
+                area = _drawing_extent(box, group, native, page.edges, 1.25)
+                obstacles = tuple(r["bbox"] for r in regions if r is not region)
+                obstacles += tuple(q["bbox"] for q in captions if q is not caption and q not in keys)
+                obstacles += tuple(t.bbox for t in (*page.table_candidates, *page.image_boxes))
+                obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                if (area is None or len(keys) != 1 or not _aligned_title(page, keys[0]["lines"][0], page_chars)
+                        or not _drawing_space(area, title.bbox, page, native, obstacles)):
+                    continue
+
+                draft_issues.remove(proofs[0])
+                captions.remove(keys[0])
+                caption_blocks = [q["lines"] for q in captions]
+                region["kind"] = "figure"
+                region["bbox"] = area
                 region["diagram_caption"] = title.id
 
         # 원자성 도해에서 세 하위 구간의 이름만 정렬된 두 행으로 검출되기도 한다.
