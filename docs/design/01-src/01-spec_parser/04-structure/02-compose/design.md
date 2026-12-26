@@ -442,6 +442,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 370 `spec_parser.structure.compose._spdm_drawings` | 함수 | SPDM의 확정된 절 안에서만 표제와 그림을 원문 문자 번호로 함께 예약한다. | [370-_spdm_drawings/design.md](370-_spdm_drawings/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 371 `spec_parser.structure.compose._change_rows` | 함수 | 한 셀에서 확인한 줄별 변경 흔적과 세로 막대의 범위를 대조한다. | [371-_change_rows/design.md](371-_change_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 372 `spec_parser.structure.compose._table_bar` | 함수 | 한 표의 변경 근거와 홀짝 쪽 바깥의 세로 표시가 일대일로 대응하는지 확인한다. | [372-_table_bar/design.md](372-_table_bar/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 373 `spec_parser.structure.compose._printed_rule` | 함수 | 셀의 검출 경계와 여백 표시 아래쪽을 실제 인쇄된 밑변과 대조한다. | [373-_printed_rule/design.md](373-_printed_rule/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 374 `spec_parser.structure.compose._border_changes` | 함수 | 인쇄 밑변과 일치하는 한 줄에서만 검출 셀 밖의 밑줄과 셀 안의 취소선을 다시 찾는다. | [374-_border_changes/design.md](374-_border_changes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

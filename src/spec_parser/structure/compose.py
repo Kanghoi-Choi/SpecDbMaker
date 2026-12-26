@@ -947,6 +947,62 @@ def _table_bar(
                     for f in candidates[0]) and _change_rows(area, candidates[0]))
 
 
+def _printed_rule(cell: Box, bar: Box, edges: tuple[Edge, ...]) -> bool:
+    """검출된 셀 밑변 바로 아래에서 여백 표시의 끝과 일치하는 원문 가로선을 확인한다."""
+
+    x, y, z, w = cell
+    top, bottom = bar[1], bar[3]
+    eps = 1e-9
+
+    if (not .4 - eps <= bottom - w <= 1.5 + eps or not 10.3 - eps <= bottom - top <= 10.47 + eps
+            or not x < z or not y < top + 1 or top >= w):
+        return False
+
+    rows = [i for i, edge in enumerate(edges) if edge.orientation == "h"
+            and w - eps <= edge.bbox[1] <= bottom + 1 + eps
+            and edge.bbox[0] < x + 1 and edge.bbox[2] > z - 1]
+
+    if len(rows) != 2 or rows[0] + 1 != rows[1]:
+        return False
+
+    sides = edges[rows[0]:rows[0] + 4]
+    rule = _revision_frame(sides)
+
+    if not rule or tuple(s.orientation for s in sides) != ("h", "h", "v", "v"):
+        return False
+
+    left, upper, right, lower = rule
+
+    return (abs(left - x) <= .75 + eps and abs(right - z) <= .75 + eps
+            and -.001 - eps <= upper - bottom <= .13 + eps and sides[0].bbox[1] == upper
+            and min(abs(lower - upper - h) for h in (.48, .504)) <= .001 + eps)
+
+
+def _border_changes(
+    chars: tuple[Char, ...], run: TextRun, cell: Box, bar: Box, page: LayoutPage,
+) -> tuple[Fragment, ...]:
+    """실제 밑변을 확인한 마지막 줄에서만 검출 경계에 잘린 변경 흔적 한 쌍을 다시 찾는다."""
+
+    if run.text.count("Figure ") < 2 or not _printed_rule(cell, bar, page.edges):
+        return ()
+
+    x, y, z, w = cell
+    top, bottom = bar[1], bar[3]
+    last = [c for c in chars if c.text.strip() and top < (c.bbox[1] + c.bbox[3]) / 2 < bottom]
+
+    if not last or any(not (x < (a + c) / 2 < z and y < (b + d) / 2 < w) or d > bottom + 1e-9
+                       for char in last for a, b, c, d in (char.bbox,)):
+        return ()
+
+    marks = _cell_changes(chars, run, (x, y, z, bottom - .001), page)
+    group = tuple(f for f in marks if f.bbox[1] < bottom and top < f.bbox[3])
+
+    if len(group) != 2 or group[0].bbox[3] < w or group[1].bbox[3] >= w:
+        return ()
+
+    return group
+
+
 def _cell_changes(
     chars: tuple[Char, ...], run: TextRun, box: Box, page: LayoutPage,
 ) -> tuple[Fragment, ...]:
@@ -17302,6 +17358,7 @@ def compose_document(
                 }
                 row_bold = {}
                 cell_marks = []
+                border_marks = {}
 
                 for cell_index, cell in enumerate(region["grid"]):
                     chars = tuple(assignments[cell_index])
@@ -17376,6 +17433,13 @@ def compose_document(
                             if marks:
                                 cell_marks.append(marks)
 
+                            for _, item, _ in table_bars:
+                                area = item["bbox"]
+                                extra = _border_changes(chars, run, cell["bbox"], area, page)
+
+                                if extra:
+                                    border_marks.setdefault(area, []).append((cell_index, extra))
+
                         state = "present" if run.text else "empty"
 
                     cells.append(Cell(cell["row"], cell["column"], cell["rowspan"], cell["colspan"], state,
@@ -17386,18 +17450,26 @@ def compose_document(
 
                 header_rows = []
 
-                if (table_bars and cell_marks and not uncertain and owner == "section" and role == "target"
-                        and not child_regions and region["parent"] is None):
+                if (table_bars and (cell_marks or border_marks) and not uncertain and owner == "section"
+                        and role == "target" and not child_regions and region["parent"] is None):
                     for index, item, strokes in table_bars:
                         if (index <= region_index or item["owner"] != region["owner"]
                                 or item["bbox"] in confirmed_marks):
                             continue
 
                         obstacles = tuple(r["bbox"] for r in regions if r is not region and r is not item)
+                        area = item["bbox"]
+                        pending = border_marks.get(area, ())
+                        groups = tuple(cell_marks) + tuple(pair for _, pair in pending)
+                        bounds = (*box[:3], max(box[3], area[3])) if pending else box
 
-                        if _table_bar(page, strokes, box, tuple(cell_marks), obstacles + section_boxes):
-                            fragments.append(Fragment(page.number, item["bbox"], (), "", "evidence", None))
-                            confirmed_marks.add(item["bbox"])
+                        if _table_bar(page, strokes, bounds, groups, obstacles + section_boxes):
+                            if pending:
+                                i, pair = pending[0]
+                                cells[i] = replace(cells[i], fragments=cells[i].fragments + pair)
+
+                            fragments.append(Fragment(page.number, area, (), "", "evidence", None))
+                            confirmed_marks.add(area)
 
                 if not region["unknown"]:
                     for row in range(region["rows"]):
