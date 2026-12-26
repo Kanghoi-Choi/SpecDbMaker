@@ -38,9 +38,9 @@
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
-| io.BytesIO; math; copy; threading | Python 표준 라이브러리 | 항상·실행용 | 메모리·좌표·PDFium 잠금 |
+| io.BytesIO; decimal.Decimal; math; copy; threading | Python 표준 라이브러리 | 항상·실행용 | 메모리·좌표·PDFium 잠금 |
 | pypdf; pypdfium2; PIL.Image | 고정 PDF·Pillow 버전 | 항상·실행용 | 영역 생성 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
+| json; hashlib | Python 표준 라이브러리 | 항상·실행용 | 해당 함수의 정규 JSON·해시 계산 |
 | SourceError, page_transform | `spec_parser.pdf_source.read`: [../01-read/design.md](../01-read/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | RegionRequest, AssetResult, Box | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
@@ -56,6 +56,7 @@
 | --- | --- | --- | --- | --- |
 | 01 `spec_parser.pdf_source.render.render_assets` | 함수 | 요청 순서의 영역 PDF·PNG를 메모리로 생성한다. | [01-render_assets/design.md](01-render_assets/design.md) | [../../../../../../src/spec_parser/pdf_source/render.py](../../../../../../src/spec_parser/pdf_source/render.py) |
 | 02 `spec_parser.pdf_source.render._pdf_window` | 함수 | 영역 PDF의 표시 범위를 계산하고 경계가 단정밀도에서 겹칠 수 있으면 좌표를 평행 이동한다. | [02-_pdf_window/design.md](02-_pdf_window/design.md) | [../../../../../../src/spec_parser/pdf_source/render.py](../../../../../../src/spec_parser/pdf_source/render.py) |
+| 03 `spec_parser.pdf_source.render._transform_content` | 함수 | 변환 행렬을 원문 내용 앞에 놓고 끝에서 그래픽 상태를 복원해 명령 안 숫자의 정밀도를 유지한다. | [03-_transform_content/design.md](03-_transform_content/design.md) | [../../../../../../src/spec_parser/pdf_source/render.py](../../../../../../src/spec_parser/pdf_source/render.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import threading
+from decimal import Decimal
 from io import BytesIO
 
 import pypdf
@@ -38,6 +39,20 @@ def _pdf_window(box: Box, height: float) -> tuple[Box, float, float]:
         return (0, 0, width, extent), -left, -low
 
     return (left, low, right, high), 0, 0
+
+
+def _transform_content(page: pypdf.PageObject, transform: pypdf.Transformation) -> None:
+    """원래 명령의 숫자를 다시 쓰지 않고 내용 앞뒤에 변환과 그래픽 상태 복원을 붙인다."""
+    contents = page.get_contents()
+
+    if contents is None:
+        return
+
+    # PDF 숫자는 지수 표기를 사용하지 않는다. 원래 float의 유효 자릿수는 유지한다.
+    values = " ".join(format(Decimal(str(v)), "f") for v in transform.ctm)
+    prefix = b"q\n" + values.encode("ascii") + b" cm\n"
+    contents.set_data(prefix + contents.get_data() + b"\nQ\n")
+    page.replace_contents(contents)
 
 
 def render_assets(
@@ -154,7 +169,7 @@ def render_assets(
 
                         # 항등 변환도 원문 명령을 다시 쓰며 이미지 위치가 반올림될 수 있다.
                         if transform.ctm != (1, 0, 0, 1, 0, 0):
-                            normalized_page.add_transformation(transform)
+                            _transform_content(normalized_page, transform)
 
                         normalized_page.mediabox = pypdf.generic.RectangleObject(
                             (0, 0, width, height)
@@ -191,7 +206,8 @@ def render_assets(
                                 rectangle, dx, dy = _pdf_window(request.bbox, height)
 
                                 if dx or dy:
-                                    page.add_transformation(pypdf.Transformation((1, 0, 0, 1, dx, dy)))
+                                    offset = pypdf.Transformation((1, 0, 0, 1, dx, dy))
+                                    _transform_content(page, offset)
 
                                 page.mediabox = pypdf.generic.RectangleObject(rectangle)
                                 page.cropbox = pypdf.generic.RectangleObject(rectangle)
