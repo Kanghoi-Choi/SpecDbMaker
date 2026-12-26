@@ -3634,6 +3634,145 @@ def _item_continues(
             and _source_sequence((end.chars[-1], following.chars[0])))
 
 
+def _timing_fields(tables: tuple[TableContent, ...]) -> bool:
+    """시간 표 네 부분의 반복 머리와 매개변수·담당·값·단위를 첫 행부터 끝까지 대조한다."""
+
+    if len(tables) != 4 or tuple(t.rows for t in tables) != (5, 3, 2, 3):
+        return False
+
+    fields = []
+    header = ("Timing parameter", "Ownership", "Value", "Units", "Description")
+
+    for table in tables:
+        rows = _error_rows(table)
+
+        if not rows or rows[0] != header:
+            return False
+
+        fields.extend(row[:4] for row in rows[1:])
+
+    return (fields == [
+                ("RTT", "Requester", "See the description.", "µs"),
+                ("ST1", "Responder", "100,000", "µs"),
+                ("T1", "Requester", "RTT+ST1", "µs"),
+                ("CT", "Requester and Responder", "2 CTExponent", "µs"),
+                ("T2", "Requester", "RTT+CT", "µs"),
+                ("RDT", "Responder", "2 RDTExponent", "µs"),
+                ("WT", "Requester", "RDT", "µs"),
+                ("WTMax", "Requester", "(RDT*RDTM)-RTT", "µs"),
+                ("HeartbeatPeriod", "Requester and Responder", "Variable", "s")]
+            and all(_repeated_headers(a, b) == 1 for a, b in zip(tables, tables[1:])))
+
+
+def _timing_pages(tables: tuple[Element, ...], pages: tuple[LayoutPage, ...]) -> bool:
+    """네 쪽에 나뉜 시간 표의 모든 글자, 실제 열과 머리 위치 및 꼬리말 여백을 확인한다."""
+
+    if (len(pages) != 4 or len(tables) != 4 or any(p.failed or (p.width, p.height) != (612, 792)
+            or p.number != pages[0].number + i or p.printed_label != str(p.number) or p.margin_numbers
+            for i, p in enumerate(pages))):
+        return False
+
+    footer = _footer_box(pages[0])
+    columns = _page_columns(tables[0], pages[0])
+    remaining = []
+    heights = []
+    eps = 1e-9
+
+    if not footer or len(columns) != 6:
+        return False
+
+    for table, page in zip(tables, pages):
+        if (table.caption or table.maps or not _page_table(table, page, "SegoeUI-Bold")
+                or _page_columns(table, page) != columns or _footer_box(page) != footer):
+            return False
+
+        area = next(part.bbox for part in table.fragments if part.role == "evidence")
+        original = next(t for t in page.table_candidates if t.bbox == area)
+        rows = _plain_rows(area, original.cells)
+        top = rows[0][0][1]
+        bottom = rows[0][0][3]
+
+        if (abs(top - 91.125) > .01 + eps or abs(bottom - top - 21) > .01 + eps
+                or not .5 * page.height < area[3] < .8 * page.height or area[3] >= footer[1]):
+            return False
+
+        remaining.append(footer[1] - area[3])
+        heights.append(tuple(r[0][3] - r[0][1] for r in rows[1:]))
+
+    return (_timing_fields(tuple(e.content for e in tables))
+            and heights[1][0] < remaining[0] < sum(heights[1])
+            and remaining[1] + eps < heights[2][0] and remaining[2] + eps < heights[3][0])
+
+
+def _timing_numbers(title: Fragment, before: Fragment, after: Fragment, head: Line) -> bool:
+    """시간 표제 곁의 번호와 다음 절 첫 여백 번호가 실제 글자 순서대로 이어지는지 확인한다."""
+    eps = .01 + 1e-9
+
+    if (title.page != before.page or title.page + 5 != after.page or head.fragment.page != after.page
+            or any(f.rotation != 0 or f.role != "content" or not f.char_ids for f in (title, before, after))
+            or not re.fullmatch(r"[1-9][0-9]{2}", before.raw_text) or len(after.raw_text) != 3
+            or str(int(before.raw_text) + 1) != after.raw_text or len(before.char_ids) != 3
+            or any(abs(f.bbox[0] - 35.25) > eps or abs(f.bbox[2] - 51.513) > eps
+                   or abs(f.bbox[3] - f.bbox[1] - 9.75) > eps for f in (before, after))
+            or not title.bbox[1] < before.bbox[3] < title.bbox[3]
+            or not head.bbox[1] < after.bbox[3] < head.bbox[3]):
+        return False
+
+    start = re.fullmatch(rf"p{title.page}:c([0-9]{{1,19}})", title.char_ids[0])
+
+    return (bool(start) and int(start[1]) >= 3
+            and before.char_ids == tuple(f"p{title.page}:c{int(start[1]) - i}" for i in (3, 2, 1))
+            and after.char_ids == tuple(f"p{after.page}:c{i}" for i in range(3))
+            and head.text == "10 SPDM messages" and head.bold and head.rotation == 0
+            and _source_sequence(head.chars) and head.chars[0].id == f"p{after.page}:c3"
+            and "".join(c.text for c in head.chars) == head.fragment.raw_text == "10SPDM messages"
+            and tuple(c.id for c in head.chars) == head.fragment.char_ids
+            and all(c.font == "SegoeUI-Bold" and c.rotation == 0 and abs(c.size - 18) <= eps for c in head.chars))
+
+
+def _timing_title(
+    label: Element, tables: tuple[Element, ...], line: Line, pages: tuple[LayoutPage, ...],
+) -> Element | None:
+    """앞쪽 설명에 인용된 제목과 다음 네 쪽의 시간 표, 뒤 절의 여백 번호를 함께 확인한다."""
+
+    if (len(pages) != 6 or len(tables) != 4 or line.text != "Timing specification for SPDM messages"
+            or not label.section_id or label.role != "target" or label.ownership != "section"
+            or label.uncertain or label.related_ids or label.merge or label.fragments != (line.fragment,)
+            or len({t.id for t in tables}) != 4 or any(t.section_id != label.section_id for t in tables)):
+        return None
+
+    first, last = pages[0], pages[-1]
+    title = line.fragment
+
+    if (any(p.number != first.number + i or p.failed or p.printed_label != str(p.number)
+            or (p.width, p.height) != (612, 792) for i, p in enumerate(pages))
+            or not _printed_table_label(label, line, first) or not _error_margin(title, first)
+            or not all(c.font == "SegoeUI-Bold" for c in line.chars)
+            or not .6 * first.height < line.bbox[1] < line.bbox[3] < .8 * first.height
+            or not first.margin_numbers or not last.margin_numbers or not last.lines):
+        return None
+
+    before, after = first.margin_numbers[-1], last.margin_numbers[0]
+    head = last.lines[0]
+    intro = f"The Ownership column in the {line.text} table specifies whether the timing parameter"
+    footer = _footer_box(first)
+
+    if (not footer or _footer_box(last) != footer or len(first.lines) < 3 or line != first.lines[-1]
+            or first.lines[-3].text != intro
+            or first.lines[-2].text != "applies to the Responder or Requester."
+            or any(o.bbox[3] >= line.bbox[1] and o.bbox[1] < footer[1]
+                   for o in (*first.edges, *first.image_boxes, *first.table_candidates))
+            or not _timing_numbers(title, before, after, head)
+            or not _timing_pages(tables, pages[1:5])):
+        return None
+
+    table = tables[0]
+    maps = tuple(replace(m, field="caption.text", fragment=len(table.fragments)) for m in label.maps)
+    fragments = table.fragments + (replace(title, role="caption"),)
+
+    return replace(table, caption=label.content, fragments=fragments, maps=maps)
+
+
 def _timing_continues(
     left: TableContent, right: TableContent, box: Box, ys: list[float], footer: Box,
 ) -> bool:
@@ -20415,6 +20554,7 @@ def compose_document(
 
     early_bound = set()
     turn_bound = set()
+    timing_links = set()
 
     # 다섯 표의 필드와 인용을 한 절에서 모두 대조한 뒤, 바로 앞에 남은 무번호 표제만 연결한다.
     if spec.kind == "spdm" and rules.detect_margin_numbers and rules.allow_unnumbered_caption:
@@ -20485,6 +20625,22 @@ def compose_document(
                 continue
 
             paired = _turn_pair(label, target, rows[0], pages_by_number[first], pages_by_number[last])
+
+            if (paired is None and rows[0].text == "Timing specification for SPDM messages"
+                    and all(n in pages_by_number and n not in table_failures for n in range(first, first + 6))):
+                series = tuple(elements[j:j + 4])
+
+                if len(series) == 4 and all(
+                    t.kind == "table" and t.id not in changed_headers and t.id not in referenced
+                    and not element_geometry[t.id].get("unknown")
+                    and not element_geometry[t.id].get("caption_ambiguous")
+                    for t in series
+                ):
+                    timing_pages = tuple(pages_by_number[n] for n in range(first, first + 6))
+                    paired = _timing_title(label, series, rows[0], timing_pages)
+
+                    if paired is not None:
+                        timing_links.update((a.id, b.id) for a, b in zip(series, series[1:]))
 
             if paired is not None:
                 changed_headers[paired.id] = paired
@@ -20898,6 +21054,10 @@ def compose_document(
 
                 if not long_row and left.caption and left.caption.text == "NEGOTIATE_ALGORITHMS request message format":
                     long_row = _algorithm_continues(left, right, left_page, right_page, left_box[3], right_geometry["ys"])
+
+            if (timing_links and header_count == 1 and all(closed)
+                    and (left.merge.source_ids[-1] if left.merge else left.id, right.id) in timing_links):
+                long_row = True
 
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
 

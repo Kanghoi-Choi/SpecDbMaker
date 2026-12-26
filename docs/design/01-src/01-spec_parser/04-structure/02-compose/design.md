@@ -487,6 +487,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 413 `spec_parser.structure.compose._page_table` | 함수 | 쪽 끝까지 이어진 표의 첫 머리부터 모든 칸의 글자와 원문 번호, 앞 표제가 있으면 해당 문구를 대조한다. | [413-_page_table/design.md](413-_page_table/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 414 `spec_parser.structure.compose._page_columns` | 함수 | 한 표의 근거가 쪽의 모든 격자 후보와 일치하는지 확인하고 이중선의 실제 열 좌표를 구한다. | [414-_page_columns/design.md](414-_page_columns/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 415 `spec_parser.structure.compose._algorithm_continues` | 함수 | SPDM 협상 요청의 앞쪽 마지막 필드와 뒤쪽 첫 행의 바이트 위치, 두 표의 실제 여백을 대조한다. | [415-_algorithm_continues/design.md](415-_algorithm_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 416 `spec_parser.structure.compose._timing_fields` | 함수 | 네 쪽의 시간 표에서 반복 머리와 아홉 행의 매개변수·담당·값·단위를 대조한다. | [416-_timing_fields/design.md](416-_timing_fields/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 417 `spec_parser.structure.compose._timing_pages` | 함수 | 머리행 위치와 열 경계가 같은 네 쪽 시간 표에서 모든 원문 인용과 실제 남은 높이를 대조한다. | [417-_timing_pages/design.md](417-_timing_pages/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 418 `spec_parser.structure.compose._timing_numbers` | 함수 | 시간 표의 표제 앞과 다음 절의 첫 여백 번호가 끊김 없이 이어지는지 확인한다. | [418-_timing_numbers/design.md](418-_timing_numbers/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 419 `spec_parser.structure.compose._timing_title` | 함수 | 시간 표의 앞뒤 여백 번호와 원문 네 쪽을 확인한 뒤 한 줄 표제를 첫 표에 연결한다. | [419-_timing_title/design.md](419-_timing_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
