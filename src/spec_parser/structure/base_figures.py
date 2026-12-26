@@ -1662,3 +1662,208 @@ def discovery_sequence(
         return ()
 
     return group
+
+
+def _export_frames(message: bool) -> tuple[Box, ...]:
+    """두 형태의 내보내기 그림에 인쇄된 외곽과 각 역할 상자의 상대 위치를 돌려준다."""
+
+    if message:
+        return (
+            (0.000, 46.300, 399.616, 232.620),
+            (71.898, 58.873, 237.059, 220.198),
+            (0.000, 0.000, 68.773, 30.498),
+            (96.907, 0.000, 165.680, 30.499),
+            (6.252, 108.814, 62.521, 133.768),
+            (103.159, 67.707, 159.428, 92.660),
+            (243.311, 67.651, 299.580, 92.605),
+            (103.159, 111.126, 159.428, 136.080),
+            (103.159, 142.288, 159.428, 167.241),
+            (103.159, 187.514, 159.428, 212.468),
+            (243.311, 187.514, 299.580, 212.468),
+            (337.093, 187.514, 393.362, 212.468),
+            (337.093, 67.651, 393.362, 92.605),
+            (208.869, 150.818, 233.989, 216.085),
+            (174.537, 111.126, 230.807, 136.080),
+            (5.731, 65.340, 62.000, 90.293),
+        )
+
+    return (
+        (0.000, 54.712, 371.157, 238.909),
+        (70.647, 58.205, 205.799, 220.489),
+        (0.000, 0.000, 67.576, 30.151),
+        (95.220, 0.000, 162.796, 30.151),
+        (6.143, 68.525, 61.433, 93.194),
+        (101.363, 66.935, 156.653, 91.605),
+        (216.857, 66.881, 272.147, 91.550),
+        (101.363, 109.860, 156.653, 134.529),
+        (101.363, 140.668, 156.653, 165.338),
+        (101.363, 185.382, 156.653, 210.051),
+        (216.857, 185.382, 272.147, 210.051),
+        (309.006, 185.382, 364.296, 210.051),
+        (309.006, 66.881, 364.296, 91.550),
+        (175.028, 122.251, 199.711, 186.774),
+    )
+
+
+def _export_paths(message: bool) -> tuple[Box, ...]:
+    """내보낸 장치와 원래 장치 사이 직선과 꺾인 선의 상대 좌표를 원문 순서대로 구한다."""
+
+    if message:
+        return (
+            (131.294, 30.499, 131.294, 67.707),
+            (131.294, 92.660, 131.294, 111.127),
+            (131.294, 167.241, 131.294, 187.515),
+            (33.866, 30.498, 33.866, 65.340),
+            (159.428, 123.603, 174.537, 123.603),
+            (34.126, 90.293, 34.126, 108.815),
+            (191.703, 136.080, 191.703, 146.555),
+            (159.428, 146.555, 191.703, 146.555),
+        )
+
+    return (
+        (129.008, 30.151, 129.008, 66.936),
+        (129.008, 91.605, 129.008, 109.860),
+        (129.008, 165.338, 129.008, 185.382),
+        (33.788, 30.151, 33.788, 68.525),
+        (85.390, 79.270, 101.363, 79.270),
+        (85.390, 79.270, 85.390, 153.003),
+        (85.390, 153.003, 101.363, 153.003),
+    )
+
+
+def _export_ink(box: Box, edges: tuple[Edge, ...], frames: tuple[Box, ...], message: bool) -> bool:
+    """내보내기 그림의 바깥 상자부터 설정 상자까지 중복 획과 두 종류의 연결을 확인한다."""
+    x, y, z, w = box
+    eps = 1e-9
+
+    if (len(frames) != (16 if message else 14) or len(edges) != (132 if message else 115)
+            or abs(z - x - frames[0][2]) > .002 + eps or abs(w - y - frames[0][3]) > .002 + eps):
+        return False
+
+    paths = _export_paths(message)
+    n = 6 if message else 4
+    expected = list(paths[:n])
+    kinds = ["v"] * n
+
+    for index, frame in enumerate(frames):
+        if index == 13:
+            expected.extend(paths[n:])
+            kinds.extend(("other", "other") if message else ("h", "other", "h"))
+
+        count = 1 if index == 1 else 2
+        expected.extend(_sequence_panel(frame) * count)
+        side = "other" if message else "h"
+        kinds.extend([side, "other", side, "other"] * count)
+
+    for edge, bounds, kind in zip(edges, expected, kinds):
+        a, b, c, d = edge.bbox
+        local = (a - x, b - y, c - x, d - y)
+
+        if edge.orientation != kind or any(abs(p - q) > .002 + eps for p, q in zip(local, bounds)):
+            return False
+
+    return True
+
+
+def _export_line(
+    chars: tuple[Char, ...], name: str, frame: Box, dy: float, turned: bool,
+) -> bool:
+    """가로 표기와 세로로 선 설정 이름을 각 상자의 중앙 및 줄 간격과 대조한다."""
+
+    if not name or len(chars) != len(name) or "".join(t.text for t in chars) != name:
+        return False
+
+    x, y, z, w = frame
+    left, top = chars[0].bbox[:2]
+    right, bottom = chars[-1].bbox[2:]
+    eps = 1e-9
+    low, high = (20.49, 20.76) if name == "..." else (8.19, 8.34)
+    off = 1.07 if name.endswith(" ") else 0.
+
+    if abs((left + right - x - z) / 2 - off) > .45 + eps or abs((top + bottom - y - w) / 2 - dy) > .36 + eps:
+        return False
+
+    for t in chars:
+        a, b, c, d = t.bbox
+        shift = a - left if turned else b - top
+        width = c - a if turned else d - b
+
+        if (not x < a < c < z or not y < b < d < w or abs(shift) > .001 + eps
+                or t.rotation != (270 if turned else 0) or len(t.text) != 1 or t.font != "ArialMT"
+                or not low - eps <= t.size <= high + eps or abs(width - t.size) > .001 + eps):
+            return False
+
+    k = int(turned)
+
+    return all(abs(u.bbox[k + 2] - v.bbox[k]) <= .49 + eps for u, v in zip(chars, chars[1:]))
+
+
+def _export_names(
+    box: Box, frames: tuple[Box, ...], chars: tuple[Char, ...], labels: tuple[Fragment, ...], message: bool,
+) -> bool:
+    """세 이름공간의 두 줄씩과 설정 위치, 양쪽 호스트부터 관리 포트까지의 표기를 대조한다."""
+
+    if len(frames) != (16 if message else 14) or len(labels) != 6:
+        return False
+
+    item = "Port" if message else "Controller"
+    extra = ((1., 219., 108.6, 231.5), (307., 62., 329.9, 86.2), (307., 182., 329.9, 206.4),
+             (184., 68., 227.4, 100.2)) if message else (
+                 (1., 225., 106.7, 238.2), (280., 61., 301.4, 85.6), (280., 180., 301.4, 204.),
+                 (163., 60., 205.6, 92.4))
+    regions = frames + extra
+    lines = [
+        ("Underlying NVM Subsystem", -4, 0), ("Administrating", 2, -5), ("Host", 2, 5), ("Host", 3, 0),
+        ("Controller", 4, 0), ("Exported", 5, -5), (item, 5, 5), ("Underlying", 6, -5), (item, 6, 5),
+        ("Underlying", 7, -5), (item, 7, 5), ("Exported ", 8, -5), ("Namespace", 8, 5),
+    ]
+
+    for pos in (9, 10, 11):
+        lines.extend((("Underlying", pos, -5), ("Namespace", pos, 5)))
+
+    lines.extend((("Underlying", 12, -5), (item, 12, 5), ("...", -3, 0), ("...", -2, 0),
+                  ("Export", -1, -10), ("NVM", -1, 0), ("Subsystem", -1, 10), ("Configuration", 13, 0)))
+
+    if message:
+        lines.extend((("Controller", 14, 0), ("Port", 15, 0)))
+
+    offset = 0
+
+    for index, (text, pos, dy) in enumerate(lines):
+        group = chars[offset:offset + len(text)]
+        offset += len(text)
+        a, b, c, d = regions[pos]
+        area = (a + box[0], b + box[1], c + box[0], d + box[1])
+
+        if (not _export_line(group, text, area, dy, pos == 13)
+                or 13 <= index < 19 and not any(_printed_label(f, group) for f in labels)):
+            return False
+
+    return offset == len(chars)
+
+
+def exported_subsystem(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...], labels: tuple[Fragment, ...],
+) -> tuple[Char, ...]:
+    """내보낸 하위 시스템 그림이 이름공간 세 개의 표로 잡힌 경우 장치와 연결선을 대조한다."""
+
+    match = re.fullmatch(
+        r"Figure [1-9][0-9]{0,3}: Exported NVM Subsystem that utilizes (memory|message)-based controllers ", title,
+    )
+
+    if not match:
+        return ()
+
+    message = match[1] == "message"
+    x, y, z, w = box
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x <= (a + c) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
+    ink = tuple(e for e in edges for a, b, c, d in (e.bbox,)
+                if x - 1.25 < c and a < z + 1.25 and y - 1.25 < d and b < w + 1.25)
+    frames = _export_frames(message)
+
+    if (len(group) != (236 if message else 246) or not _export_ink(box, ink, frames, message)
+            or not _export_names(box, frames, group, labels, message)):
+        return ()
+
+    return group

@@ -16,7 +16,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
-    migration_naming, shadow_read, discovery_sequence,
+    migration_naming, shadow_read, discovery_sequence, exported_subsystem,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -19066,7 +19066,7 @@ def compose_document(
                 if changed:
                     break
 
-        # 저장 계층·UTF-8 처리·연속 쓰기·컨트롤러 이동·검색 순서도 안에서 나란히 놓인 두 줄이 표로 검출되기도 한다.
+        # 저장 계층·UTF-8 처리·연속 쓰기·컨트롤러 이동·검색·내보내기 그림의 일부가 표로 검출되기도 한다.
         if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
             for caption in captions:
                 if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
@@ -19074,6 +19074,7 @@ def compose_document(
                             "Simple NVM Storage Hierarchy with Multiple Reclaim Groups", "UTF-8 Input Processing",
                             "Write after Write", "Host Managed Live Migration Host and Controller Naming",
                             "Unique Discovery Service NQN retrieval for bidirectional authentication",
+                            "Exported NVM Subsystem that utilizes",
                         ))
                         or sum(q["key"] == caption["key"] for q in captions) != 1):
                     continue
@@ -19090,7 +19091,13 @@ def compose_document(
                 writing = "Write after Write" in title.text
                 migrating = "Host Managed Live Migration Host and Controller Naming" in title.text
 
-                if discovery:
+                exporting = "Exported NVM Subsystem that utilizes" in title.text
+
+                if exporting:
+                    message = "message-based controllers" in title.text
+                    expected, strokes = (6,), ((132,) if message else (113,))
+                    low, high = (15.3 - 1e-9, 15.4 + 1e-9) if message else (9.2 - 1e-9, 9.3 + 1e-9)
+                elif discovery:
                     expected, strokes, low, high = (4,), (343, 347), 7.7 - 1e-9, 7.8 + 1e-9
                 elif migrating:
                     expected, strokes, low, high = (4,), (762,), 40, 41
@@ -19115,7 +19122,11 @@ def compose_document(
                     if (tuple(len(q.get("cells", ())) for q in grids) != expected
                             or len(ink.get("edges", ())) not in strokes or len(image_ids) != (17 if writing else 0)
                             or box != ink["bbox"] or not low <= box[1] - title.bbox[3] <= high
-                            or not box[0] < title.bbox[0] < title.bbox[2] < box[2]):
+                            or not box[0] < title.bbox[0] < title.bbox[2]
+                            or not exporting and title.bbox[2] >= box[2]):
+                        continue
+
+                    if exporting and not -1.1 + 1e-9 < box[2] - title.bbox[2] < 12 - 1e-9:
                         continue
 
                     matches = [item for q in grids for item in draft_issues
@@ -19132,6 +19143,8 @@ def compose_document(
                             continue
 
                         printed = discovery_sequence(box, title.text, native, page.edges, labels)
+                    elif exporting:
+                        printed = exported_subsystem(box, title.text, native, page.edges, labels)
                     elif writing:
                         covers = tuple(t for t in page.image_boxes if t.id in image_ids)
 

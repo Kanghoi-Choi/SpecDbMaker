@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py)
 - 역할: NVMe Base 도해에 속하는 글자·선·표제의 관계를 확인한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조, 저장 계층의 겹선과 두 줄로 배열된 그룹 이름 대조, UTF-8 입력 처리 도해의 정렬된 설명과 네 번호·화살표 대조, 연속 쓰기 통신 순서 및 진행 구간과 배경·문장의 관계, 이동 전후의 두 서브시스템과 관리 호스트·컨트롤러의 이름 확인, SGL 읽기 그림의 배경 35개와 같은 위치의 테두리, 설명의 관계, 검색 서비스 이름 조회 그림의 왼쪽 순번과 가운데 두 열 및 오른쪽 설명을 대조하는 처리
+- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조, 저장 계층의 겹선과 두 줄로 배열된 그룹 이름 대조, UTF-8 입력 처리 도해의 정렬된 설명과 네 번호·화살표 대조, 연속 쓰기 통신 순서 및 진행 구간과 배경·문장의 관계, 이동 전후의 두 서브시스템과 관리 호스트·컨트롤러의 이름 확인, SGL 읽기 그림의 배경 35개와 같은 위치의 테두리, 설명의 관계, 검색 서비스 이름 조회 그림의 왼쪽 순번과 가운데 두 열 및 오른쪽 설명을 대조하는 처리, 내보낸 하위 시스템의 두 방식과 구성 상자·연결·세로 표기 확인
 
 ## 범위·전제·실행 환경
 
@@ -40,6 +40,7 @@
 | `migration_naming` | 컨트롤러 이동 그림의 역할과 이름 및 두 서브시스템 설명을 확인하는 함수 | [38-migration_naming/design.md](38-migration_naming/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `shadow_read` | SGL 읽기 예시의 배경 이미지와 상자·연결선·설명을 대조하는 함수 | [44-shadow_read/design.md](44-shadow_read/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `discovery_sequence` | 검색 서비스 이름 조회 순서도와 네 줄의 표 근거를 대조하는 함수 | [54-discovery_sequence/design.md](54-discovery_sequence/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `exported_subsystem` | 내보낸 하위 시스템의 두 컨트롤러 방식과 하단 이름공간 여섯 줄 대조 | [60-exported_subsystem/design.md](60-exported_subsystem/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -113,6 +114,12 @@
 | 52 `spec_parser.structure.base_figures._sequence_messages` | 함수 | 검색 흐름도 메시지 스무 줄의 원래 인쇄 문자열을 판면별로 구한다. | [52-_sequence_messages/design.md](52-_sequence_messages/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 53 `spec_parser.structure.base_figures._sequence_letters` | 함수 | 검색 순서도 두 열의 이름과 설명, 스무 메시지의 인쇄 위치와 표 근거를 대조한다. | [53-_sequence_letters/design.md](53-_sequence_letters/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 54 `spec_parser.structure.base_figures.discovery_sequence` | 함수 | 검색 서비스 이름 조회 그림의 표제와 두 열, 순번 및 오른쪽 설명을 대조해 그림 문자를 얻는다. | [54-discovery_sequence/design.md](54-discovery_sequence/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 55 `spec_parser.structure.base_figures._export_frames` | 함수 | 내보낸 하위 시스템의 메모리 방식과 메시지 방식별로 바깥 경계와 각 역할의 상자를 구분한다. | [55-_export_frames/design.md](55-_export_frames/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 56 `spec_parser.structure.base_figures._export_paths` | 함수 | 호스트부터 원래 장치까지의 직선과 이름공간 쪽으로 꺾인 연결을 방식별로 구분한다. | [56-_export_paths/design.md](56-_export_paths/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 57 `spec_parser.structure.base_figures._export_ink` | 함수 | 내보내기 그림의 겹친 상자와 연결선을 원문에서 누락과 추가 없이 대조한다. | [57-_export_ink/design.md](57-_export_ink/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 58 `spec_parser.structure.base_figures._export_line` | 함수 | 내보내기 그림에서 한 줄의 방향과 글꼴, 크기 및 상자 안의 위치를 확인한다. | [58-_export_line/design.md](58-_export_line/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 59 `spec_parser.structure.base_figures._export_names` | 함수 | 하위 시스템의 모든 표기 위치와 문자를 대조하고 표에서 온 여섯 줄을 세 이름공간에 연결한다. | [59-_export_names/design.md](59-_export_names/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 60 `spec_parser.structure.base_figures.exported_subsystem` | 함수 | 내보낸 하위 시스템의 컨트롤러 방식과 이름공간, 세로 설정 이름과 선이 맞는 경우 그림 문자를 반환한다. | [60-exported_subsystem/design.md](60-exported_subsystem/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -135,3 +142,4 @@
 | base-figures-migration | 두 서브시스템 이름이 네 칸처럼 잡힌 컨트롤러 이동 그림 | 곡선과 호스트 위의 설명도 같은 그림으로 판독 | 양쪽의 타원·화살표와 이름, 인쇄 크기 및 각 배경의 불일치를 확인한다. |
 | base-figures-shadows | 메모리와 구간마다 이미지가 뒤에 깔린 SGL 읽기 도해 | 세 구간과 왼쪽 설명, 양끝 주소 대응 | 구간 수와 필드, 화살대와 전후 좌표, 모서리 인쇄와 원문 순서를 대조한다. |
 | base-figures-discovery | 두 표시와 설명 끝 두 줄이 표처럼 정렬된 도해 | 두 인쇄본의 원문 철자, 순번과 상자 전체를 한 그림으로 유지 | 가로선·화살촉 방향과 설명 및 화면 끝 이중선의 배치를 바꿔 대조한다. |
+| base-figures-exported | 세로 설정과 가로 이름공간이 함께 놓인 두 그림 | 장치·상자·연결·원문이 모두 맞을 때만 여섯 줄을 그림에 포함 | 메시지 방식 포트와 컨트롤러, 메모리 방식 컨트롤러와 직선 모양 및 세로 표시의 위치를 바꿔 확인한다. |
