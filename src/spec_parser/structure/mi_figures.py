@@ -1,4 +1,4 @@
-"""NVMe-MI 도해의 전원 표시·시간 구간 및 안쪽 이름의 위치를 확인한다."""
+"""NVMe-MI 도해의 전원 표시·시간 구간·사건 및 안쪽 이름의 위치를 확인한다."""
 
 from __future__ import annotations
 
@@ -192,3 +192,298 @@ def timing_example(
         return group
 
     return ()
+
+
+def _event_braces(edges: tuple[Edge, ...], retry: bool) -> bool:
+    """각 사건의 상태와 전송 간격, 재시도 지연에 대응하는 괄호를 확인한다."""
+
+    if len(edges) != (139 if retry else 165):
+        return False
+
+    if retry:
+        spans = ((24, 7.541, 165.065, 0.), (30, 165.047, 393.922, .018), (43, 165.181, 343.148, 51.884),
+                 (105, 183.280, 222.490, 251.854), (111, 7.820, 110.376, 251.854), (125, 303.545, 342.754, 252.259))
+    else:
+        spans = ((28, 7.702, 106.278, 0.), (34, 106.278, 295.221, 0.), (40, 295.221, 389.692, 0.),
+                 (53, 295.221, 393.800, 71.421), (131, 311.651, 360.812, 282.360),
+                 (137, 106.278, 295.221, 282.360), (143, 377.498, 426.659, 283.661))
+
+    height = 25.933 if retry else 26.575
+    directions = ("other", "h", "other", "other", "h", "other")
+
+    for start, left, right, top in spans:
+        step = (right - left) / 10
+        x, y = (left + right) / 2, top + height / 2
+        w, p = (top, top + height) if start > 100 else (top + height, top)
+        points = ((left, w), (left + step, y), (x, y), (x, p), (x, y), (right - step, y), (right, w))
+
+        if start > 100:
+            points = points[::-1]
+
+        for i, ((a, b), (c, d)) in enumerate(zip(points, points[1:])):
+            edge = edges[start + i]
+            box = min(a, c), min(b, d), max(a, c), max(b, d)
+
+            if edge.orientation != directions[i] or any(abs(u - v) > .008 + 1e-9 for u, v in zip(box, edge.bbox)):
+                return False
+
+    return True
+
+
+def _event_marks(edges: tuple[Edge, ...], retry: bool) -> bool:
+    """알림 사건의 번호를 감싼 겹선이 시간축을 따라 늘어서는지 확인한다."""
+
+    if len(edges) != (139 if retry else 165):
+        return False
+
+    if retry:
+        marks = ((97, 7.792), (131, 164.422), (117, 183.164), (49, 222.740), (57, 240.839),
+                 (65, 303.429), (73, 343.907), (81, 371.551), (89, 393.922))
+        y, width, height = 216.378, 7.793, 7.852
+    else:
+        marks = ((123, 7.958), (59, 106.278), (67, 155.823), (75, 201.005), (83, 295.221),
+                 (91, 311.395), (99, 338.094), (107, 361.716), (115, 377.626), (157, 393.544))
+        y, width, height = 226.100, 7.959, 8.047
+
+    for i, x in marks:
+        parts = ((x - width, y - height, x, y), (x, y - height, x + width, y),
+                 (x, y, x + width, y + height), (x - width, y, x, y + height))
+
+        if edges[i:i + 4] != edges[i + 4:i + 8]:
+            return False
+
+        for edge, box in zip(edges[i:i + 4], parts):
+            if edge.orientation != "other" or any(abs(a - b) > .010 + 1e-9 for a, b in zip(edge.bbox, box)):
+                return False
+
+    return True
+
+
+def _event_lines(edges: tuple[Edge, ...], retry: bool) -> bool:
+    """사건이 일어나는 위치에서 설명과 세로 구분선까지 연결되는지 확인한다."""
+
+    if retry:
+        lines = (
+            (7.541, 28.967, 7.627, 331.881), (110.376, 32.029, 110.376, 331.881),
+            (343.148, 78.627, 343.148, 331.881), (393.922, 25.951, 393.922, 332.331),
+            (7.792, 178.892, 23.88, 208.526), (136.518, 179.523, 164.422, 208.526),
+            (183.164, 224.23, 183.164, 250.841), (165.065, 25.933, 165.181, 331.881),
+            (222.74, 224.23, 222.74, 250.841), (303.429, 224.635, 303.429, 251.246),
+            (343.014, 224.635, 343.014, 251.246), (393.922, 177.902, 410.01, 208.526),
+            (371.551, 121.174, 398.454, 208.526), (289.289, 137.382, 303.429, 208.526),
+            (212.873, 117.122, 240.839, 208.526), (152.606, 139.408, 222.74, 208.526),
+        )
+    else:
+        lines = (
+            (7.702, 34.049, 7.702, 387.002), (106.278, 34.049, 106.278, 387.002),
+            (295.221, 104.639, 295.221, 387.002), (393.8, 104.639, 393.8, 387.002),
+            (7.958, 187.687, 24.388, 218.054), (89.594, 137.858, 106.278, 218.054),
+            (145.299, 145.905, 155.823, 218.054), (188.427, 173.882, 201.005, 218.054),
+            (254.147, 117.927, 338.094, 218.054), (393.544, 146.163, 410.357, 218.054),
+            (249.911, 154.468, 311.395, 218.054), (311.395, 234.147, 311.651, 279.038),
+            (361.716, 234.147, 361.716, 279.038), (377.242, 235.439, 377.498, 280.339),
+            (426.659, 229.21, 427.563, 280.339), (295.221, 258.277, 311.532, 258.277),
+            (297.147, 258.277, 303.436, 395.307), (361.716, 258.969, 377.379, 258.969),
+            (370.187, 258.969, 373.263, 395.307), (360.283, 145.148, 377.626, 218.054),
+        )
+
+    if len(edges) != (139 if retry else 165):
+        return False
+
+    for i, box in enumerate(lines):
+        direction = "h" if not retry and i in (15, 17) else "v"
+        edge = edges[i]
+
+        if edge.orientation != direction or any(abs(a - b) > .001 + 1e-9 for a, b in zip(edge.bbox, box)):
+            return False
+
+    return True
+
+
+def _event_arrows(edges: tuple[Edge, ...], retry: bool) -> bool:
+    """마지막 상태 옆의 오른쪽 화살표와 지연 구간의 양방향 화살촉을 대조한다."""
+
+    if len(edges) != (139 if retry else 165):
+        return False
+
+    if retry:
+        x, y, z, w = 403.307, 10.058, 437.702, 23.565
+        left, top, right, bottom = 434.571, 1.036, 450.229, 32.587
+        actual = edges[36:43]
+    else:
+        x, y, z, w = 395.169, 14.672, 430.296, 28.513
+        left, top, right, bottom = 427.098, 5.426, 443.089, 37.759
+        actual = edges[46:53] + edges[149:157]
+
+    center = (top + bottom) / 2
+    parts = [(x, w, z, w), (z, y, z, w), (x, y, z, y), (x, y, x, w),
+             (left, top, right, center), (left, center, right, bottom), (left, top, left, bottom)]
+
+    if not retry:
+        for i in (15, 17):
+            a, b, c, _ = edges[i].bbox
+            parts.extend(((a, b - 3.248, a + 3.213, b), (a, b, a + 3.213, b + 3.248),
+                          (c - 3.213, b, c, b + 3.248), (c - 3.213, b - 3.248, c, b)))
+
+    for i, (edge, part) in enumerate(zip(actual, parts)):
+        if edge.orientation != ("h" if i in (0, 2) else "other") or any(
+            abs(a - b) > .001 + 1e-9 for a, b in zip(edge.bbox, part)
+        ):
+            return False
+
+    return True
+
+
+def _event_bar(
+    edges: tuple[Edge, ...], retry: bool, cells: tuple[Box | None, ...],
+) -> bool:
+    """시간축의 가는 띠와 세로선 사이에 잡힌 한 행의 모든 칸이 겹선에 맞는지 확인한다."""
+
+    if (len(edges) != (139 if retry else 165) or len(cells) != (4 if retry else 3) or None in cells):
+        return False
+
+    if retry:
+        start = 16
+        x, y, z, w = 7.541, 213.335, 433.866, 219.413
+        xs = (7.667, 110.376, 165.065, 343.081, 393.922)
+    else:
+        start = 20
+        x, y, z, w = 7.702, 222.982, 443.091, 229.210
+        xs = (7.830, 106.278, 296.184, 393.672)
+
+    sides = ((x, w, z, w), (z, y, z, w), (x, y, z, y), (x, y, x, w))
+    tol = .001 + 1e-9
+
+    for i, (edge, side) in enumerate(zip(edges[start:start + 8], sides * 2)):
+        if edge.orientation != ("other" if i % 2 else "h") or any(
+            abs(a - b) > tol for a, b in zip(edge.bbox, side)
+        ):
+            return False
+
+    for i, cell in enumerate(cells):
+        if any(abs(a - b) > tol for a, b in zip(cell, (xs[i], y, xs[i + 1], w))):
+            return False
+
+    return True
+
+
+def _event_acknowledgement() -> tuple[tuple[str, float, float, float, float], ...]:
+    """세 사건의 수신 확인 예시의 표기와 시간축의 번호를 인쇄 순서와 위치로 나타낸다."""
+
+    return (
+        ("AE Disarmed ", 19.082, -32.404, 98.185, 13.172), ("State", 41.833, -16.884, 71.736, 13.172),
+        ("AE Armed State", 151.451, -23.408, 242.842, 13.172), ("AE Disarmed ", 302.934, -31.574, 381.803, 13.172),
+        ("State", 325.68, -16.053, 355.492, 13.172), ("AE Armed ", 383.44, -18.526, 445.34, 13.149),
+        ("State", 397.652, -2.997, 427.503, 13.149), ("AEM", 336.679, 37.448, 364.68, 13.172),
+        ("Transmission Interval", 289.744, 52.968, 411.364, 13.172), ("2", 103.851, 222.105, 108.431, 8.328),
+        ("3", 153.468, 222.105, 158.049, 8.328), ("4", 198.714, 222.105, 203.294, 8.328),
+        ("5", 293.076, 222.105, 297.656, 8.328), ("6", 309.278, 222.105, 313.858, 8.328),
+        ("7", 336.022, 222.105, 340.602, 8.328), ("8", 359.662, 222.105, 364.243, 8.328),
+        ("9", 375.608, 222.105, 380.189, 8.328), ("1", 5.39, 222.105, 9.971, 8.328),
+        ("End of ", 27.776, 166.581, 57.046, 8.997), ("Management ", 27.776, 177.682, 83.825, 8.997),
+        ("Endpoint Reset", 27.776, 188.736, 90.063, 9.02), ("AEs Enabled via ", 18.694, 127.946, 88.315, 8.997),
+        ("Configuration Set", 15.134, 139.037, 85.547, 8.997), ("AE #1 Occurs", 114.694, 128.241, 171.117, 8.997),
+        ("AE #2 Occurs", 159.128, 156.228, 215.784, 9.02), ("AE #3 Occurs", 221.652, 100.199, 278.086, 9.02),
+        ("Transmit ", 210.79, 122.409, 248.8, 8.997), ("AEM for AEs ", 194.014, 133.464, 248.466, 9.02),
+        ("#1, #2", 220.922, 144.555, 246.395, 9.02), ("Minimize this time", 221.013, 393.377, 293.632, 9.02),
+        ("Minimize this time", 379.232, 392.132, 451.931, 9.02), ("AEM Ack", 414.337, 89.098, 451.623, 9.02),
+        ("for AEs ", 414.337, 100.199, 446.903, 9.02), ("#1, #2", 414.337, 111.309, 439.79, 8.997),
+        ("Return ", 414.337, 133.464, 444.173, 9.02), ("AE #3 in ", 414.337, 144.555, 451.008, 9.02),
+        ("AEM Ack ", 414.337, 155.674, 454.394, 8.997), ("Response ", 414.337, 166.729, 457.851, 9.02),
+        ("Message", 414.337, 177.82, 451.436, 9.02), ("AEM Delay ", 168.757, 318.187, 236.016, 13.149),
+        ("Interval", 179.774, 333.712, 221.644, 13.149), ("AEM ", 322.577, 310.395, 353.561, 13.172),
+        ("Retry ", 321.144, 325.92, 355.659, 13.172), ("Delay", 320.067, 341.445, 352.68, 13.172),
+        ("AEM ", 398.656, 311.687, 429.719, 13.172), ("Retry ", 397.241, 327.212, 431.718, 13.172),
+        ("Delay", 396.164, 342.737, 428.751, 13.172), ("Retransmit ", 312.673, 123.166, 358.897, 8.997),
+        ("AEM for AEs ", 304.55, 134.221, 359.002, 9.02), ("#1, #2", 331.449, 145.321, 356.922, 9.02),
+        ("10", 389.254, 222.105, 398.626, 8.328),
+    )
+
+
+def _event_attempts() -> tuple[tuple[str, float, float, float, float], ...]:
+    """재전송 시도 예시의 표기와 시간축의 번호를 인쇄 순서와 위치로 나타낸다."""
+
+    return (
+        ("AE Armed State", 54.971, -18.367, 144.664, 12.854), ("AE Disarmed State", 232.16, -19.159, 338.617, 12.854),
+        ("AE Armed ", 389.793, -22.689, 450.268, 12.854), ("State", 403.718, -7.543, 432.909, 12.854),
+        ("AEM", 241.321, 22.757, 268.688, 12.854), ("Transmission Interval", 195.364, 37.929, 314.094, 12.854),
+        ("4", 220.523, 212.524, 225.008, 8.127), ("5", 238.64, 212.524, 243.125, 8.127),
+        ("6", 301.311, 212.524, 305.795, 8.127), ("7", 341.852, 212.524, 346.337, 8.127),
+        ("8", 369.532, 212.524, 374.016, 8.127), ("9", 391.938, 212.524, 396.423, 8.127),
+        ("1", 5.278, 212.524, 9.763, 8.127), ("AEs Enabled via ", 27.198, 163.727, 95.509, 8.802),
+        ("Configuration Set", 27.198, 174.577, 96.214, 8.779), ("AE #1 ", 120.556, 156.973, 147.073, 8.779),
+        ("Occurs", 116.579, 167.797, 145.135, 8.779), ("AEM Delay ", 27.555, 289.046, 93.568, 12.854),
+        ("Interval", 38.347, 304.219, 79.353, 12.854), ("AEM ", 189.304, 283.103, 219.644, 12.854),
+        ("Retry ", 187.892, 298.253, 221.689, 12.854), ("Delay", 186.846, 313.403, 218.781, 12.854),
+        ("3", 180.885, 212.524, 185.37, 8.127), ("...", 235.378, 233.309, 245.629, 12.854),
+        ("...", 235.914, 172.412, 246.165, 12.854), ("AEM ", 309.721, 284.364, 340.137, 12.854),
+        ("Retry ", 308.327, 299.514, 342.086, 12.854), ("Delay", 307.281, 314.664, 339.19, 12.854),
+        ("AE #2 ", 402.288, 110.267, 428.83, 8.802), ("Occurs", 402.288, 121.09, 430.76, 8.802),
+        ("Management ", 413.862, 161.052, 468.527, 8.802), ("Controller ", 413.862, 171.876, 455.116, 8.802),
+        ("Resyncs", 413.862, 182.708, 447.69, 8.802), ("Transmit ", 126.607, 96.193, 164.025, 8.802),
+        ("AEM ", 142.024, 107.025, 163.935, 8.802), ("Attempt ", 130.584, 117.867, 163.794, 8.779),
+        ("#1", 151.471, 128.699, 161.008, 8.779), ("Transmit ", 174.486, 95.788, 211.721, 8.802),
+        ("AEM ", 189.903, 106.62, 211.753, 8.802), ("Attempt ", 178.463, 117.461, 211.673, 8.779),
+        ("#2", 199.341, 128.294, 208.901, 8.779), ("Transmit ", 251.018, 115.445, 288.254, 8.802),
+        ("AEM ", 266.418, 126.268, 288.329, 8.802), ("Attempt ", 254.978, 137.1, 288.29, 8.802),
+        ("#8", 275.865, 147.924, 285.415, 8.802), ("2", 162.116, 212.524, 166.601, 8.127),
+    )
+
+
+def _event_words(chars: tuple[Char, ...], box: Box, retry: bool) -> bool:
+    """시간축 위아래의 상태, 번호, 사건 설명과 오른쪽 끝 글자를 모두 대조한다."""
+
+    if len(chars) != (287 if retry else 399):
+        return False
+
+    x, y = box[:2]
+    labels = _event_attempts() if retry else _event_acknowledgement()
+    tol = .001 + 1e-9
+    offset = 0
+
+    for text, left, top, right, size in labels:
+        line = chars[offset:offset + len(text)]
+        offset += len(text)
+
+        if ("".join(t.text for t in line) != text or abs(line[0].bbox[0] - x - left) > tol
+                or abs(line[-1].bbox[2] - x - right) > tol or any(
+                    c.rotation != 0 or c.font.split("+")[-1] != "ArialMT" or len(c.text) != 1
+                    or not 1.93 - 1e-9 <= r - a <= 10.86 + 1e-9 or abs(c.size - size) > tol
+                    or abs(b - y - top) > tol or abs(d - b - size) > tol for c in line for a, b, r, d in (c.bbox,))
+                or any(abs(b.bbox[0] - a.bbox[2]) > .8 + 1e-9 for a, b in zip(line, line[1:]))):
+            return False
+
+    return offset == len(chars)
+
+
+def event_example(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...], cells: tuple[Box | None, ...],
+) -> tuple[Char, ...]:
+    """AEM 예시의 상태 전환과 가로축, 사건 간격과 바깥 설명까지 원문을 확인한다."""
+    match = re.fullmatch(r"Figure [1-9][0-9]{0,3}: AEM Example ([12]) ", title)
+
+    if match is None:
+        return ()
+
+    retry = match[1] == "2"
+    x, y, z, w = box
+    width, height = (450.229, 332.331) if retry else (443.091, 395.307)
+    tol = .001 + 1e-9
+
+    if abs(z - x - width) > tol or abs(w - y - height) > tol:
+        return ()
+
+    ink = tuple(Edge((a - x, b - y, c - x, d - y), t.orientation)
+                for t in edges for a, b, c, d in (t.bbox,)
+                if x - 2 < c and a < z + 21 and y - 35 < d and b < w + 10)
+    grid = tuple((a - x, b - y, c - x, d - y) for cell in cells if cell for a, b, c, d in (cell,))
+
+    if (len(grid) != len(cells) or not _event_bar(ink, retry, grid) or not _event_lines(ink, retry)
+            or not _event_braces(ink, retry) or not _event_marks(ink, retry) or not _event_arrows(ink, retry)):
+        return ()
+
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x - 2 < (a + c) / 2 < z + 21 and y - 35 < (b + d) / 2 < w + 10),
+                         key=lambda t: (len(t.id), t.id)))
+
+    return group if _event_words(group, box, retry) else ()

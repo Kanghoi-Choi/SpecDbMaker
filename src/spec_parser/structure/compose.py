@@ -22,7 +22,7 @@ from spec_parser.structure.base_figures import (
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
-from spec_parser.structure.mi_figures import timing_example
+from spec_parser.structure.mi_figures import timing_example, event_example
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
@@ -20226,6 +20226,54 @@ def compose_document(
                 draft_issues.remove(proofs[0])
                 captions.remove(keys[0])
                 caption_blocks = [q["lines"] for q in captions]
+                region["kind"] = "figure"
+                region["bbox"] = area
+                region["diagram_caption"] = title.id
+
+            # 알림 예시의 가로축을 한 줄 표로 읽은 경우에만 사건 번호와 설명을 함께 대조한다.
+            for caption in captions:
+                if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
+                        or "AEM Example " not in caption["run"].text
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                low, high = (46.7, 46.9) if title.text.endswith("Example 1 ") else (38.2, 38.4)
+                found = [r for r in regions if low + 1e-9 < r["bbox"][1] - title.bbox[3] < high - 1e-9]
+
+                if len(found) != 1 or title.bbox != caption["bbox"] or not _aligned_title(page, title, page_chars):
+                    continue
+
+                region = found[0]
+
+                if (region["kind"] != "table" or not region["unknown"] or not region["uncertain"] or region["cells"]
+                        or len(region["candidates"]) != 2 or region["parent"] is not None):
+                    continue
+
+                grid, ink = region["candidates"]
+                box = region["bbox"]
+                originals = [t for t in page.table_candidates
+                             if t.bbox == grid["bbox"] and t.cells == grid.get("cells")]
+
+                if (len(originals) != 1 or len(ink.get("edges", ())) not in (139, 165)
+                        or box != ink["bbox"] or ink.get("image_ids")):
+                    continue
+
+                native = tuple(page_chars.values())
+                original = originals[0]
+                group = event_example(box, title.text, native, page.edges, original.cells)
+                area = _drawing_extent(box, group, native, page.edges, 1.25)
+                obstacles = tuple(r["bbox"] for r in regions if r is not region)
+                obstacles += tuple(q["bbox"] for q in captions if q is not caption)
+                obstacles += tuple(t.bbox for t in page.table_candidates if t is not original)
+                obstacles += tuple(i.bbox for i in page.image_boxes)
+                obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                if (area is None or not _source_sequence(title.chars + group)
+                        or original.bbox != original.cells[0][:2] + original.cells[-1][2:]
+                        or not _drawing_space(area, title.bbox, page, native, obstacles)):
+                    continue
+
                 region["kind"] = "figure"
                 region["bbox"] = area
                 region["diagram_caption"] = title.id

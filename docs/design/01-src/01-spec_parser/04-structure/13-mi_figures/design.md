@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py)
 - 역할: NVMe-MI 도해에 속하는 글자·선·표제의 관계를 확인한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 가동 시간 그림의 전원 표시와 범례·축 및 괄호와 시점 구분선 판정
+- 하위가 담당하는 범위: 가동 시간 그림의 전원 표시와 범례·축 및 괄호와 시점 구분선 판정, 알림 시간축의 사건 번호와 상태 및 재시도 구간 확인
 
 ## 범위·전제·실행 환경
 
@@ -31,6 +31,7 @@
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
 | `timing_example` | 전원과 범례가 떨어진 가동 시간 그림의 인쇄 위치 대조 | [06-timing_example/design.md](06-timing_example/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `event_example` | 알림 시간축의 표 후보와 사건 번호·설명 대조 | [15-event_example/design.md](15-event_example/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -56,6 +57,15 @@
 | 04 `spec_parser.structure.mi_figures._timing_words` | 함수 | 전원을 켜고 끄는 양쪽의 글자, 여덟 시점, 시간 설명과 범례까지 27줄을 대조한다. | [04-_timing_words/design.md](04-_timing_words/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
 | 05 `spec_parser.structure.mi_figures._power_cells` | 함수 | 전원 두 이름의 정렬에서 만들어진 네 칸의 출처와 위치를 확인한다. | [05-_power_cells/design.md](05-_power_cells/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
 | 06 `spec_parser.structure.mi_figures.timing_example` | 함수 | 전원 표시 두 줄이 표로 검출된 가동 시간 예시에서 상태와 범례까지 원문 문자를 구한다. | [06-timing_example/design.md](06-timing_example/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 07 `spec_parser.structure.mi_figures._event_braces` | 함수 | 사건 알림 예시 두 형식에서 위아래 구간의 괄호를 확인한다. | [07-_event_braces/design.md](07-_event_braces/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 08 `spec_parser.structure.mi_figures._event_marks` | 함수 | 시간축 위에 사건 번호를 감싸는 표시가 열 개나 아홉 개 있는지 확인한다. | [08-_event_marks/design.md](08-_event_marks/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 09 `spec_parser.structure.mi_figures._event_lines` | 함수 | 각 사건의 시간축과 설명, 상태의 세로 경계를 잇는 원래 선을 확인한다. | [09-_event_lines/design.md](09-_event_lines/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 10 `spec_parser.structure.mi_figures._event_arrows` | 함수 | 오른쪽 상태 표시와 시간축 아래의 지연 구간에 인쇄한 화살촉의 방향과 위치를 대조한다. | [10-_event_arrows/design.md](10-_event_arrows/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 11 `spec_parser.structure.mi_figures._event_bar` | 함수 | 시간축의 두 겹 가로선과 교차한 위치의 세 칸 또는 네 칸을 대조한다. | [11-_event_bar/design.md](11-_event_bar/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 12 `spec_parser.structure.mi_figures._event_acknowledgement` | 함수 | 세 사건의 수신 확인 예시에서 상태·번호·사건 설명의 원문과 위치를 구한다. | [12-_event_acknowledgement/design.md](12-_event_acknowledgement/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 13 `spec_parser.structure.mi_figures._event_attempts` | 함수 | 재전송 시도 예시에서 상태·번호·사건 설명의 원문과 위치를 구한다. | [13-_event_attempts/design.md](13-_event_attempts/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 14 `spec_parser.structure.mi_figures._event_words` | 함수 | 알림 예시의 실제 문자와 상태·번호·설명의 인쇄 위치를 확인한다. | [14-_event_words/design.md](14-_event_words/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 15 `spec_parser.structure.mi_figures.event_example` | 함수 | 두 알림 시간축에서 사건 번호를 잇는 한 줄의 표 후보와 실제 구간·설명의 관계를 확인한다. | [15-event_example/design.md](15-event_example/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -69,3 +79,4 @@
 | --- | --- | --- | --- |
 | mi-figures-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
 | mi-figures-timing | 전원 이름으로 격자가 잡힌 시간 예시 | 정렬을 만든 원문과 그림을 함께 확인한다. | 세 판본의 외곽과 시점 구분선, 그림 이름과 범례 및 이웃 절을 대조한다. |
+| mi-figures-event | 가로축이 한 줄의 표로 검출된 두 AEM 예시 | 상단 상태와 오른쪽 설명까지 확인한 문자 | 세 판본의 사건 번호 및 띠와 화살표, 지연 구간의 위치와 마지막 공백을 비교한다. |
