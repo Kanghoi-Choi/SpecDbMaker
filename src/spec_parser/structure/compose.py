@@ -9769,6 +9769,257 @@ def _identify_values(
     return True
 
 
+def _dword_lines(ys: tuple[float, ...], edges: tuple[Edge, ...]) -> tuple[float, ...]:
+    """명령 첫 더블워드 안쪽 표의 여섯 가로 경계와 세 쌍의 세로선을 확인한다."""
+    eps = 1e-9
+    tol = .01 + eps
+
+    if len(ys) != 6 or any(d - b < 10 - eps for b, d in zip(ys, ys[1:])):
+        return ()
+
+    vertical = [(a, b, d) for e in edges for a, b, c, d in (e.bbox,)
+                if e.orientation == "v" and abs(a - c) <= eps and d - b > 9 + eps and ys[0] < b < d < ys[-1]]
+    sides = sorted(a for a, b, d in vertical if abs(b - ys[1] - .24) <= tol and abs(d - ys[2] + .24) <= tol)
+
+    if (len(sides) != 6 or any(abs(b - a - .48) > tol for a, b in zip(sides[::2], sides[1::2]))
+            or not 34 + eps < sides[2] - sides[1] < 72 - eps
+            or not 351 + eps < sides[4] - sides[3] < 389 - eps):
+        return ()
+
+    for b, d in zip(ys, ys[1:]):
+        for x in sides:
+            if not any(abs(a - x) <= tol and abs(t - b - .24) <= tol and abs(h - d + .24) <= tol
+                       for a, t, h in vertical):
+                return ()
+
+    bars = [(a, b, c) for e in edges for a, b, c, d in (e.bbox,)
+            if e.orientation == "h" and abs(b - d) <= eps and ys[0] - .25 - eps <= b <= ys[-1] + .25 + eps]
+
+    for y in ys:
+        for x, z in ((sides[1], sides[2]), (sides[3], sides[4])):
+            for level in (y - .24, y + .24):
+                if not any(abs(a - x) <= tol and abs(b - level) <= tol and abs(c - z) <= tol for a, b, c in bars):
+                    return ()
+
+    return tuple(sides)
+
+
+def _dword_inset(
+    host: Box, cells: tuple[Box, ...], edges: tuple[Edge, ...], fuse: bool,
+) -> tuple[Box, ...]:
+    """설명 칸의 행 경계와 안쪽 표의 원래 두 겹 세로선을 대조해 값 열을 분리한다."""
+    x, y, z, w = host
+    eps = 1e-9
+    low, high = (37, 38) if fuse else (58, 59)
+    xs = sorted({q for c in cells for q in c[::2]})
+    ys = sorted({q for c in cells for q in c[1::2]})
+
+    if (len(ys) != 6 or len(xs) not in (2, 3) or len(xs) == 2 and not fuse
+            or len(cells) != (len(xs) - 1) * 5 or len(xs) == 3 and xs[0] != x
+            or not x <= xs[0] < xs[-1] <= z or not y < ys[0] < ys[-1] <= w
+            or (ys[-1] == w) != fuse or not low + eps < ys[0] - y < high - eps
+            or set(cells) != {(a, b, c, d) for a, c in zip(xs, xs[1:]) for b, d in zip(ys, ys[1:])}):
+        return ()
+
+    # 마지막 행 아래 선은 설명 칸 아래의 더 굵은 테두리와 맞닿는다.
+    printed = (*ys[:-1], ys[-1] - .3 if fuse else ys[-1])
+    sides = _dword_lines(printed, edges)
+
+    if not sides:
+        return ()
+
+    left = max(x, sides[0])
+    middle = (sides[2] + sides[3]) / 2
+    right = (sides[4] + sides[5]) / 2
+
+    if (abs(sides[0] - x) > 3.2 + eps or abs(xs[-2] - middle) > 1.7 + eps
+            or abs(xs[-1] - right) > 1 + eps
+            or not left < middle < right <= z or fuse and not 70 + eps < middle - left < 72 - eps):
+        return ()
+
+    return tuple((a, b, c, d) for b, d in zip(ys, ys[1:]) for a, c in ((left, middle), (middle, right)))
+
+
+def _dword_grid(
+    table: TableCandidate, inner: TableCandidate, edges: tuple[Edge, ...],
+) -> tuple[tuple[Box, ...], tuple[Box, ...], tuple[Box, ...]] | None:
+    """비트 열이 지시하는 여섯 행과 설명 두 곳에 섞인 값 표를 원래 후보에서 구분한다."""
+    x, y, z, w = table.bbox
+    eps = 1e-9
+    main = table.cells
+    other = inner.cells
+
+    if ((len(main), len(other)) not in ((23, 5), (22, 10)) or None in main or None in other
+            or len(set(main)) != len(main)
+            or inner.bbox != (min(c[0] for c in other), min(c[1] for c in other),
+                              max(c[2] for c in other), max(c[3] for c in other))):
+        return None
+
+    left = sorted(c for c in main if c[0] == x)
+
+    if (len(left) != 6 or len({c[2] for c in left}) != 1 or left[0][1] != y or left[-1][3] != w
+            or not 35 + eps < left[0][2] - x < 37 - eps or not 431 + eps < z - left[0][2] < 433 - eps
+            or any(b[1] != a[3] for a, b in zip(left, left[1:])) or any(c[3] - c[1] < 10 - eps for c in left)):
+        return None
+
+    rows = tuple(item for c in left for item in (c, (c[2], c[1], z, c[3])))
+    extra = set(main) - set(rows)
+
+    if len(main) == 23:
+        values = tuple(c for c in extra if c[0] >= rows[5][0] and rows[5][1] < c[1] and c[3] < rows[5][3])
+
+        if len(values) != 10:
+            return None
+
+        upper = (rows[5][0], rows[5][1], z, min(c[1] for c in values))
+        lower = (rows[5][0], max(c[3] for c in values), z, rows[5][3])
+
+        if set(main) != (set(rows) - {rows[5]}) | {upper, lower, *values}:
+            return None
+
+        ranges, commands = values, other
+    else:
+        ranges, commands = other, tuple(extra)
+
+    psdt = _dword_inset(rows[5], ranges, edges, False)
+    fuse = _dword_inset(rows[9], commands, edges, True)
+
+    return (rows, psdt, fuse) if psdt and fuse else None
+
+
+def _dword_fields(values: tuple[str, ...]) -> bool:
+    """명령 첫 더블워드의 비트 범위와 안쪽 두 열의 코드 및 설명 순서를 대조한다."""
+
+    if len(values) != 33 or any(not s.strip() for s in values):
+        return False
+
+    outer = tuple(values[i] for i in (0, 1, 2, 4, 17, 18, 19, 31))
+    keys = ("Value ", "00b ", "01b ", "10b ", "11b ")
+    commands = ("Definition ", "Normal operation ", "Fused operation, first command ",
+                "Fused operation, second command ", "Reserved ")
+
+    if (outer != ("Bits ", "Description ", "31:16 ", "15:14 ", "13:10 ", "Reserved ", "09:08 ", "07:00 ")
+            or values[6:16:2] != keys or values[21:31:2] != keys or values[22:31:2] != commands
+            or values[7] != "Definition " or values[9] != "PRPs are used for this transfer.  "
+            or values[15] != "Reserved "):
+        return False
+
+    return (values[3].startswith("Command Identifier (CID): ") and values[3].endswith("particular command. ")
+            and values[5].startswith("PRP or SGL for Data Transfer (PSDT): ")
+            and values[5].endswith("binding specification for details). ")
+            and all(values[i].startswith("SGLs are used for this transfer. ") for i in (11, 13))
+            and values[11].endswith("for alignment requirements. ") and values[13].endswith("qword aligned. ")
+            and values[16].startswith("If there is metadata that is not interleaved with the user data, ")
+            and re.search(r"Refer to Figure [1-9][0-9]{0,3}\. \Z", values[16]) is not None
+            and values[20].startswith("Fused Operation (FUSE): ") and values[20].endswith("in the sequence. ")
+            and values[32].startswith("Opcode (OPC): ") and values[32].endswith("command to be executed. "))
+
+
+def _dword_print(
+    rows: tuple[Box, ...], psdt: tuple[Box, ...], fuse: tuple[Box, ...], chars: tuple[Char, ...],
+) -> Char | None:
+    """설명 앞뒤와 내부 표의 글자가 원문과 같은 순서인지 확인하고 끝의 작은 공백을 구한다."""
+
+    if len(rows) != 12 or len(psdt) != 10 or len(fuse) != 10:
+        return None
+
+    small = [c for c in chars if c.size < 1]
+
+    if len(small) != 1:
+        return None
+
+    space = small[0]
+    x, y, z, w = space.bbox
+    tol = .01 + 1e-9
+
+    if (space.text != " " or space.font != "ArialMT" or abs(space.size - .48) > tol
+            or abs(z - x - .13344) > tol or abs(w - y - .48) > tol
+            or abs(x - fuse[-2][0]) > tol or abs(fuse[-2][3] - y - .4392) > tol):
+        return None
+
+    first = (*rows[5][:3], psdt[0][1])
+    last = (rows[5][0], psdt[-1][3], *rows[5][2:])
+    note = (*rows[9][:3], fuse[0][1])
+    ranges = (*rows[:5], first, *psdt, last, *rows[6:9], note, *fuse, *rows[10:])
+    groups = [tuple(c for c in chars if c is not space for l, t, r, h in (c.bbox,)
+                    if a < (l + r) / 2 < b and u < (t + h) / 2 < v) for a, u, b, v in ranges]
+    ordered = tuple(c for group in (*groups[:31], (space,), *groups[31:]) for c in group)
+
+    if (ordered != chars or any(abs(c.size - 9) > tol or c.font not in ("ArialMT", "Arial-BoldMT")
+                                for c in chars if c is not space)
+            or any(c.font != "Arial-BoldMT" for i in (0, 1, 6, 7, 21, 22) for c in groups[i])):
+        return None
+
+    values = tuple("".join(c.text for c in group) for group in groups)
+
+    return space if _dword_fields(values) else None
+
+
+def _dword_table(
+    page: LayoutPage, title: Line, table: TableCandidate, inner: TableCandidate, excluded: set[str],
+) -> tuple[tuple[Box, ...], tuple[Box, ...], tuple[Box, ...], Char] | None:
+    """명령 첫 더블워드의 한 줄 표제부터 마지막 글자까지 모두 맞을 때만 두 표를 분리한다."""
+    x, y, z, w = table.bbox
+    frag = title.fragment
+
+    if (page.failed or title not in page.lines or not title.caption or not title.bold or title.rotation != 0
+            or not title.chars or not title.chars[0].id.startswith(f"p{page.number}:c")
+            or frag.page != page.number or frag.role != "content" or frag.bbox != title.bbox or frag.rotation != 0
+            or frag.char_ids != tuple(c.id for c in title.chars) or title.text != frag.raw_text
+            or title.text != "".join(c.text for c in title.chars) or any(c.font != "Arial-BoldMT" for c in title.chars)
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Command Dword 0 ", title.text)
+            or not 6 <= y - title.bbox[3] <= 9 or not x < title.bbox[0] < title.bbox[2] < z):
+        return None
+
+    bounds = (min(c.bbox[0] for c in title.chars), min(c.bbox[1] for c in title.chars),
+              max(c.bbox[2] for c in title.chars), max(c.bbox[3] for c in title.chars))
+    candidates = [t for t in page.table_candidates for a, b, c, d in (t.bbox,)
+                  if a < z and x < c and b < w and title.bbox[3] < d]
+
+    if (bounds != title.bbox or len(candidates) != 2 or table not in candidates
+            or inner not in candidates or table == inner):
+        return None
+
+    grids = _dword_grid(table, inner, page.edges)
+
+    if not grids:
+        return None
+
+    native = (c for line in page.lines if line != title for c in line.chars
+              if title.bbox[1] <= (c.bbox[1] + c.bbox[3]) / 2 <= w)
+    chars = tuple(sorted(native, key=lambda c: (len(c.id), c.id)))
+    source = title.chars + chars
+
+    if not _source_sequence(source) or any(c.id in excluded or c.rotation != 0 or len(c.text) != 1 for c in source):
+        return None
+
+    space = _dword_print(*grids, chars)
+
+    return (*grids, space) if space else None
+
+
+def _dword_range(run: TextRun) -> TextRun:
+    """같은 비트 칸의 두 줄 사이에 합성한 공백 한 자만 원문과 대조해 제외한다."""
+
+    if len(run.fragments) != 2 or len(run.maps) != 7 or not run.maps[4].inserted or run.maps[4].start != 4:
+        return run
+
+    first, second = run.fragments
+    value = first.raw_text + second.raw_text
+
+    if (value not in ("31:16 ", "15:14 ", "13:10 ", "09:08 ", "07:00 ")
+            or len(first.raw_text) != 4 or run.text != first.raw_text + " " + second.raw_text
+            or any(m.inserted for i, m in enumerate(run.maps) if i != 4)
+            or first.page != second.page or first.rotation != 0 or second.rotation != 0
+            or not first.bbox[0] < second.bbox[0] < second.bbox[2] < first.bbox[2]
+            or not 1 + 1e-9 < second.bbox[1] - first.bbox[3] < 2 - 1e-9):
+        return run
+
+    text, maps = _cut_spaces(run.text, run.maps, {4})
+
+    return TextRun(text, run.fragments, maps)
+
+
 def _identify_tables(
     page: LayoutPage, title: Line, candidate: TableCandidate, excluded: set[str],
 ) -> dict[Box, tuple[Box, ...]]:
@@ -18606,8 +18857,10 @@ def compose_document(
                 regions.append({"bbox": child, "cells": subset, "kind": "table", "parent": None,
                                 "unknown": False, "uncertain": False, "candidates": region["candidates"]})
 
-        # 이름공간 식별 표는 마지막 열 앞에 끼어 든 비트 표와 같은 열 경계로 검출될 수 있다.
-        if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:
+        # 이름공간 식별과 명령 첫 더블워드에서 바깥 설명과 한 격자로 잡힌 값 표를 대조한다.
+        if spec.kind in ("nvme_base", "nvm_command") and scope.target_prefixes is None and not table_failed:
+            pattern = "Command Dword 0" if spec.kind == "nvme_base" else "Identify Namespace Data Structure"
+
             for region in tuple(regions):
                 if (region["kind"] != "table" or region["unknown"] or region["uncertain"]
                         or len(region["cells"]) < 20 or len(region["candidates"]) != 1 or region.get("samples")):
@@ -18616,7 +18869,7 @@ def compose_document(
                 box = region["bbox"]
                 x, y, z, w = box
                 labels = [q for q in captions if q["key"] and q["key"][0] == "figure" and len(q["lines"]) == 1
-                          and 6 <= y - q["bbox"][3] <= 9 and "Identify Namespace Data Structure" in q["lines"][0].text]
+                          and 6 <= y - q["bbox"][3] <= 9 and pattern in q["lines"][0].text]
                 originals = [t for t in page.table_candidates if t.bbox == box and t.cells == region["cells"]]
 
                 if len(labels) != 1 or len(originals) != 1:
@@ -18638,6 +18891,39 @@ def compose_document(
                         or any(x <= c and a <= z and label["bbox"][1] <= d and b <= w for a, b, c, d in blocked)
                         or len(nearby) != len(original) or any(r["kind"] != "table" or r["unknown"] or r["uncertain"]
                             or (r["bbox"], r["cells"]) not in original for r in nearby)):
+                    continue
+
+                if spec.kind == "nvme_base":
+                    if (len(nearby) != 1 or len(nearby[0]["candidates"]) != 1 or nearby[0].get("samples")
+                            or sum(q["key"] == label["key"] for q in captions) != 1):
+                        continue
+
+                    inner = next(t for t in page.table_candidates if (t.bbox, t.cells) in original)
+                    command = _dword_table(page, label["lines"][0], originals[0], inner, excluded_ids)
+
+                    if command is None:
+                        continue
+
+                    outer, psdt, fuse, space = command
+                    original_child = nearby[0]
+                    regions.remove(original_child)
+                    region["cells"] = outer
+                    region["dword"] = True
+
+                    for subset in (psdt, fuse):
+                        area = (*subset[0][:2], *subset[-1][2:])
+                        source = original_child if inner.bbox[1] == area[1] else region
+                        child = {"bbox": area, "cells": subset, "kind": "table", "parent": None,
+                                 "unknown": False, "uncertain": False, "candidates": source["candidates"]}
+
+                        if source is original_child:
+                            child["samples"] = (inner.bbox,)
+
+                        if subset is fuse:
+                            child["trailing_space"] = space
+
+                        regions.append(child)
+
                     continue
 
                 grids = _identify_tables(page, label["lines"][0], originals[0], excluded_ids)
@@ -19804,6 +20090,10 @@ def compose_document(
                                   and not child_ids and region["parent"] is None and rotations == {0})
                         mark = _cell_note(cell_lines, headings.get(cell["column"], ""), page, box) if simple else None
 
+                        if (region.get("trailing_space") and cell["row"] == 4 and cell["column"] == 0
+                                and region["trailing_space"] in chars):
+                            mark = region["trailing_space"]
+
                         if mark is not None:
                             cell_lines = build_lines(page.number, tuple(char for char in chars if char.id != mark.id))
 
@@ -19838,6 +20128,10 @@ def compose_document(
                             cell_lines = (_restore_row(cell_lines),)
 
                         run = formatted or _join_content(cell_lines, forms, wrapped_ids)
+
+                        if simple and region.get("dword") and cell["column"] == 0:
+                            run = _dword_range(run)
+
                         cell_fragments, cell_text, cell_maps = run.fragments, run.text, run.maps
 
                         if mark is not None:
