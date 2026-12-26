@@ -117,7 +117,10 @@ def render_assets(
                 page_copy.pop("/Annots", None)
                 writer = pypdf.PdfWriter()
                 page = writer.add_page(page_copy)
-                page.transfer_rotation_to_content()
+
+                if rotation:
+                    page.transfer_rotation_to_content()
+
                 media = tuple(float(value) for value in page.mediabox)
                 crop = tuple(float(value) for value in page.cropbox)
                 unit = float(page.user_unit)
@@ -165,10 +168,16 @@ def render_assets(
                         page_copy.pop("/Annots", None)
                         normalized_writer = pypdf.PdfWriter()
                         normalized_page = normalized_writer.add_page(page_copy)
-                        normalized_page.transfer_rotation_to_content()
-                        normalized_page.add_transformation(pypdf.Transformation(
-                            (unit, 0, 0, unit, -x0 * unit, -y0 * unit)
-                        ))
+
+                        # 항등 변환도 원문 명령을 다시 쓰며 이미지 위치가 반올림될 수 있다.
+                        if normalized_page.rotation:
+                            normalized_page.transfer_rotation_to_content()
+
+                        if unit != 1 or x0 or y0:
+                            normalized_page.add_transformation(pypdf.Transformation(
+                                (unit, 0, 0, unit, -x0 * unit, -y0 * unit)
+                            ))
+
                         normalized_page.mediabox = pypdf.generic.RectangleObject(
                             (0, 0, width, height)
                         )
