@@ -14124,6 +14124,9 @@ def _wrapped_label(first: Box, second: Box, chars: tuple[Char, ...]) -> bool:
     if re.fullmatch(r"[A-Z]+(?:_[A-Z]+)+/", lead):
         return end == lead[:-1] + "_RSP"
 
+    if lead == "Pre-Shared":
+        return end == "Key"
+
     word = r"[A-Z][A-Za-z0-9]*"
 
     return bool(re.fullmatch(rf"{word}(?: {word})?(?:-| =)?", lead) and re.fullmatch(rf"{word}(?: {word})?", end))
