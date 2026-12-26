@@ -10547,6 +10547,174 @@ def _firmware_inset(
     return box, outer, child, tuple(c for row in bits for c in row)
 
 
+def _touching_grid(rows: tuple[tuple[Box, ...], ...], edges: tuple[Edge, ...], half: float) -> bool:
+    """안팎 표가 맞닿은 위치까지 두 열의 각 행과 양쪽 겹선 전체를 대조한다."""
+
+    if len(rows) < 3 or any(len(row) != 2 for row in rows) or half not in (.24, .36, .48):
+        return False
+
+    xs = (rows[0][0][0], rows[0][0][2], rows[0][1][2])
+    ys = [row[0][1] for row in rows] + [rows[-1][0][3]]
+    tol = .012 + 1e-9
+    strokes = {"h": [], "v": []}
+
+    for edge in edges:
+        if edge.orientation in strokes:
+            strokes[edge.orientation].append(edge.bbox)
+
+    for a, c in zip(xs, xs[1:]):
+        for b in ys:
+            start = a + half
+
+            if half != .24 and a == xs[0] and b == ys[0]:
+                start += 2 * half
+
+            for y in (b - half, b + half):
+                if not any(abs(x - start) <= tol and abs(z - c + half) <= tol and abs(t - y) <= tol and t == w
+                           for x, t, z, w in strokes["h"]):
+                    return False
+
+    for x in xs:
+        for b, d in zip(ys, ys[1:]):
+            for side in (x - half, x + half):
+                if not any(abs(a - side) <= tol and a == c and abs(y - b - half) <= tol and abs(w - d + half) <= tol
+                           for a, y, c, w in strokes["v"]):
+                    return False
+
+    return True
+
+
+def _touching_rows(
+    rows: tuple[tuple[Box, ...], ...], edges: tuple[Edge, ...], inside: bool, outer_half: float,
+) -> tuple[tuple[Box, ...], ...]:
+    """공유한 열 경계와 밑변을 실제 세로 겹선과 마지막 행의 끝점으로 복원한다."""
+
+    if outer_half not in (.36, .48) or len(rows) < 3 or any(len(pair) != 2 for pair in rows):
+        return ()
+
+    half = .24 if inside else outer_half
+    merged = rows[0][0][0] if inside else rows[0][1][0]
+    y, w = rows[1][0][1::2]
+    tol = .012 + 1e-9
+    middle = sorted(a for e in edges for a, b, c, d in (e.bbox,)
+                    if e.orientation == "v" and a == c and abs(b - y - half) <= tol and abs(d - w + half) <= tol
+                    and 1.5 + 1e-9 < (a - merged if inside else merged - a) < 4.5 - 1e-9)
+
+    if len(middle) != 2 or abs(middle[1] - middle[0] - 2 * half) > tol:
+        return ()
+
+    boundary = sum(middle) / 2
+    x, _, mid, _ = rows[0][0]
+    z = rows[0][1][2]
+    x, mid = (boundary, mid) if inside else (x, boundary)
+    offset = (.24 + outer_half) / 2
+    floor = rows[-1][0][3] + (-offset if inside else offset)
+
+    if not x + 3 < mid < z - 3 or floor <= rows[-1][0][1] + 3:
+        return ()
+
+    result = []
+
+    for first, _ in rows:
+        y = first[1]
+        bottom = floor if first[3] == rows[-1][0][3] else first[3]
+        result.append(((x, y, mid, bottom), (mid, y, z, bottom)))
+
+    grid = tuple(result)
+
+    return grid if _touching_grid(grid, edges, half) else ()
+
+
+def _touching_labels(
+    rows: tuple[tuple[Box, ...], ...], inner: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...],
+    edges: tuple[Edge, ...],
+) -> bool:
+    """완료 사건과 상태 설정의 바깥 필드, 안쪽 값 및 접점의 작은 공백 순서를 대조한다."""
+
+    if not chars or (len(rows), len(inner)) not in ((4, 4), (3, 5)) or any(len(r) != 2 for r in rows + inner):
+        return False
+
+    x, y = inner[0][0][:2]
+    z, w = inner[-1][1][2:]
+    nested = tuple(t for t in chars if x < (t.bbox[0] + t.bbox[2]) / 2 < z and y < (t.bbox[1] + t.bbox[3]) / 2 < w)
+    tail = chars[-1]
+    a, b, c, d = tail.bbox
+    first = chars[:-len(nested) - 1]
+
+    if (not nested or first + nested + (tail,) != chars or tail.text != " " or tail.font != "ArialMT"
+            or abs(tail.size - .48) > .001 + 1e-9 or not rows[-1][1][0] < a < c < x
+            or not y < b < d < rows[-1][1][3] or abs((b + d) / 2 - w - .1) > .002 + 1e-9
+            or any(t.bbox[0] >= rows[-1][1][0] and (t.bbox[1] + t.bbox[3]) / 2 >= y for t in first)):
+        return False
+
+    fields = _byte_cells(rows, first, edges)
+    values = _byte_cells(inner, nested, edges)
+
+    if len(rows) == 4:
+        return (tuple(key for key, _ in fields) == ("Bytes", "03:00", "04", "05") and fields[0][1] == "Description"
+                and fields[1][1].startswith("Namespace Identifier (NSID): ")
+                and fields[2][1].startswith("Smallest Format Progress Indicator (SFPI): ")
+                and fields[3][1] == "Format NVM Status (FNVMS): Contains the status of the format operation."
+                and values[:2] == (("Bits", "Description"), ("7:2", "Reserved")) and len(values) == 4
+                and values[2][0] == "1" and values[2][1].startswith("Incomplete Format (INCPLTF): ")
+                and values[3][0] == "0" and values[3][1].startswith("Format NVM Error (FNVME): "))
+
+    return (fields[:2] == (("Bits", "Description"), ("15:02", "Reserved")) and len(fields) == 3
+            and fields[2][0] == "01:00" and fields[2][1].startswith("Sequence Indicator (SEQIND): ")
+            and tuple(key for key, _ in values) == ("Value", "00b", "01b", "10b", "11b")
+            and values[0][1] == "Definition" and all(text.startswith(start) and text.endswith("to the controller.")
+            for (_, text), start in zip(values[1:], (
+                "This command is not the first or last ", "This command is the first ",
+                "This Migration Send command is the last ", "This Migration Send command is the only "))))
+
+
+def _touching_inset(
+    page: LayoutPage, title: Line, table: TableCandidate, chars: dict[str, Char], excluded: set[str],
+) -> tuple[Box, tuple[Box, ...], Box, tuple[Box, ...]] | None:
+    """완료 사건과 상태 설정에서 열과 밑변을 공유한 것으로 보이는 16칸을 안팎으로 나눈다."""
+
+    box = table.bbox
+    cells = tuple(c for c in table.cells if c is not None)
+    prefix = r"Figure [1-9][0-9]{0,3}: "
+    event = re.fullmatch(prefix + r"Format NVM Completion Event Data Format \(Event Type 08h\) ", title.text)
+    state = re.fullmatch(prefix + "Set Controller State – Management Operation Specific Field ", title.text)
+
+    if (not (event or state) or len(table.cells) != 16 or len(cells) != 16 or table not in page.table_candidates
+            or not 7 < box[1] - title.bbox[3] < 9 or not box[0] < title.bbox[0] < title.bbox[2] < box[2]
+            or not _aligned_title(page, title, chars)):
+        return None
+
+    n, half, gap = (8, .36, 5.64) if event else (6, .48, 6.)
+    outer = _plain_rows(box, cells[:n])
+
+    if len(outer) != n // 2 or len(outer[0]) != 2:
+        return None
+
+    group = cells[n:]
+    border = (outer[0][1][0], min(c[1] for c in group), max(c[2] for c in group), box[3])
+    raw = _plain_rows(border, group)
+    # 두 격자와 머리 음영을 대조할 때에만 수평선의 계산 오차를 정리한다.
+    edges = tuple(replace(e, bbox=(a, b, c, b)) if e.orientation == "h" and 0 < abs(b - d) <= 1e-9 else e
+                  for e in page.edges for a, b, c, d in (e.bbox,))
+    rows = _touching_rows(outer, edges, False, half)
+    inner = _touching_rows(raw, edges, True, half)
+
+    if not rows or not inner:
+        return None
+
+    child = (*inner[0][0][:2], *inner[-1][1][2:])
+    x, y, z, w = rows[-1][1]
+    native = _inset_source(page, box, excluded)
+
+    if (abs(child[0] - x - gap) > .012 + 1e-9 or abs(z - child[2] - gap) > .012 + 1e-9
+            or not 16 < child[1] - y < 28 or not native or not _source_sequence(title.chars + native)
+            or any(t.id in excluded or chars.get(t.id) != t for t in title.chars + native)
+            or not _touching_labels(rows, inner, native, edges)):
+        return None
+
+    return (*box[:3], w), tuple(c for row in rows for c in row), child, tuple(c for row in inner for c in row)
+
+
 def _nested_bits(
     box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
 ) -> dict[Box, tuple[Box, ...]]:
@@ -19424,10 +19592,12 @@ def compose_document(
                 inset = _noted_inset(page, box, region["cells"], areas, excluded_ids)
 
             if (not parts and spec.kind == "nvme_base" and scope.target_prefixes is None
-                    and not note_areas and len(region["cells"]) == 22 and len(region["candidates"]) == 1
+                    and not note_areas and len(region["cells"]) in (16, 22) and len(region["candidates"]) == 1
                     and not region.get("samples") and region["parent"] is None):
                 labels = [q for q in captions if q["key"] and q["key"][0] == "figure" and len(q["lines"]) == 1
-                          and 7 < box[1] - q["bbox"][3] < 9 and "Identify Controller Data Structure" in q["run"].text]
+                          and 7 < box[1] - q["bbox"][3] < 9 and any(
+                              name in q["run"].text for name in ("Identify Controller Data Structure",
+                              "Format NVM Completion Event Data Format", "Set Controller State – Management Operation"))]
                 originals = [t for t in page.table_candidates if t.bbox == box and t.cells == region["cells"]]
 
                 if (len(labels) == len(originals) == 1 and labels[0]["bbox"] == labels[0]["lines"][0].bbox
@@ -19440,7 +19610,8 @@ def compose_document(
 
                     if not any(box[0] <= c and a <= box[2] and title.bbox[1] <= d and b <= box[3]
                                for a, b, c, d in others):
-                        inset = _firmware_inset(page, title, originals[0], page_chars, excluded_ids)
+                        restore = _touching_inset if len(region["cells"]) == 16 else _firmware_inset
+                        inset = restore(page, title, originals[0], page_chars, excluded_ids)
 
             if inset is not None:
                 box, outer, child, subset = inset
