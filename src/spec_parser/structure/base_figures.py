@@ -874,3 +874,157 @@ def utf_processing(
                           if x <= (a + c) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
 
     return group if _utf_names(units, group, labels) else ()
+
+
+def _write_images(box: Box, images: tuple[Box, ...]) -> bool:
+    """두 컨트롤러의 쓰기 순서를 나타내는 그림에서 글자 배경 열일곱 장을 원문 순서로 대조한다."""
+
+    if len(images) != 17:
+        return False
+
+    x, y, z, w = box
+    positions = ((0, 31.2, 92.28, 63.96), (64.32, 0, 114.6, 24),
+                 (206.28, 52.44, 256.56, 76.8), (359.28, 52.44, 409.56, 76.8),
+                 (88.8, 9.48, 208.56, 33.84), (229.32, 0, 291.96, 27.12), (400.2, 1.08, 462.84, 19.8),
+                 (88.92, 34.92, 221.64, 59.16), (88.92, 106.32, 208.56, 136.8),
+                 (286.8, 175.44, 406.44, 205.32), (278.4, 215.16, 441.24, 234.96),
+                 (100.44, 229.8, 201, 254.88), (306.6, 66.36, 359.28, 89.76), (306.72, 137.88, 359.28, 156.48),
+                 (0, 107.16, 90, 168.24), (3.72, 195.12, 88.8, 254.88), (116.88, 177.12, 257.64, 222.24))
+
+    return (min(t[0] for t in images) == x and min(t[1] for t in images) == y
+            and max(t[2] for t in images) == z and max(t[3] for t in images) == w
+            and all(abs(a - b - base) <= .12 + 1e-9 for image, target in zip(images, positions)
+                    for a, b, base in zip(image, target, (x, y, x, y))))
+
+
+def _write_paths(box: Box, edges: tuple[Edge, ...]) -> bool:
+    """연속 쓰기 그림에서 명령, 응답과 처리 시점의 꺾인 테두리와 화살촉을 대조한다."""
+
+    if len(edges) != 64:
+        return False
+
+    x, y, _, _ = box
+    paths = (((90.37, 14.38), (90.4, 231.36), (89.65, 231.36), (89.62, 14.38)),
+             ((93.02, 230.36), (90.02, 236.36), (87.02, 230.36)),
+             ((264.37, 233.36), (261.37, 239.36), (258.37, 233.36)),
+             ((435.22, 234.11), (432.22, 240.11), (429.22, 234.11)),
+             ((90.04, 23.01), (256.44, 40.48), (256.36, 41.23), (89.96, 23.75)),
+             ((255.72, 37.77), (261.37, 41.38), (255.09, 43.73)),
+             ((90.02, 50), (427.25, 67.74), (427.21, 68.49), (89.98, 50.75)),
+             ((426.39, 65.06), (432.22, 68.38), (426.08, 71.06)),
+             ((432.21, 77), (94.97, 94.74), (95.01, 95.49), (432.24, 77.75)),
+             ((95.83, 92.06), (90, 95.37), (96.15, 98.05)),
+             ((90.04, 122), (427.25, 139.73), (427.21, 140.48), (90.01, 122.75)),
+             ((426.39, 137.06), (432.22, 140.37), (426.08, 143.05)),
+             ((432.21, 148.99), (94.99, 166.73), (95.03, 167.48), (432.24, 149.74)),
+             ((95.86, 164.06), (90.02, 167.37), (96.17, 170.05)),
+             ((84.02, 28.55), (90.02, 31.55), (84.02, 34.55)),
+             ((291.82, 183.01), (266.53, 171.63), (266.84, 170.95), (292.13, 182.32)),
+             ((266.37, 174.44), (262.13, 169.24), (268.83, 168.97)),
+             ((18.425, 99.7), (12.425, 102.7), (18.425, 105.7)),
+             ((17.25, 187.09), (11.25, 190.09), (17.25, 193.09)))
+    index = 0
+
+    for points in paths:
+        for (a, b), (c, d) in zip(points, points[1:] + points[:1]):
+            bounds = (min(a, c), min(b, d), max(a, c), max(b, d))
+            orientation = "h" if b == d else "v" if a == c else "other"
+            edge = edges[index]
+            index += 1
+
+            if edge.orientation != orientation or any(
+                abs(t - p - q) > limit + 1e-9
+                for t, p, q, limit in zip(edge.bbox, (x, y, x, y), bounds, (.01, .06) * 2)
+            ):
+                return False
+
+    return True
+
+
+def _write_strokes(box: Box, edges: tuple[Edge, ...]) -> bool:
+    """명령의 진행 구간과 처리 표시 열한 개, 뒤쪽 통신 경로의 순서와 중복을 확인한다."""
+
+    if len(edges) != 108:
+        return False
+
+    x, y, _, _ = box
+    frames = ((85.5, 30.8, 95.25, 190.59), (426.67, 140.371, 437.92, 149.37),
+              (426.67, 68.371, 437.92, 77.37), (256.5, 41.67, 267.75, 169.24),
+              (261, 15.05, 261.75, 234.36), (431.85, 16.16, 432.6, 235.11),
+              (273.36, 221.736, 284.61, 228.86), (12.375, 31.18, 85.02, 31.93),
+              (17.425, 102.32, 90.02, 103.07), (16.25, 189.71, 88.85, 190.46),
+              (110.1, 183.491, 121.35, 190.59))
+    expected = tuple(e for r in frames for e in _outlines(r))
+
+    for edge, item in zip(edges, expected):
+        if edge.orientation != item.orientation or any(
+            abs(a - b - p) > limit + 1e-9
+            for a, b, p, limit in zip(edge.bbox, item.bbox, (x, y, x, y), (.01, .06) * 2)
+        ):
+            return False
+
+    return _write_paths(box, edges[44:])
+
+
+def _write_notes(images: tuple[Box, ...], chars: tuple[Char, ...], labels: tuple[Fragment, ...]) -> bool:
+    """쓰기 순서와 설명, 표의 네 칸처럼 정렬된 두 쌍의 문장을 각 배경과 대조한다."""
+
+    if len(images) != 17 or len(chars) != 458 or len(labels) != 4:
+        return False
+
+    result = ("higher-level ", "software for ", "completion of ", "Write A.  ")
+    notes = (("Host detects a loss ", "of communication.  "), ("Host ",), (" ",), (" ",),
+             ("Write A at Location X ",), ("Controller 1 ",), ("Controller 2 ",),
+             ("Retry: Write A at Location X ",), ("Write B at Location X ",),
+             ("Write A on Controller 1 ", "takes effect. "), ("Controller processing command. ",),
+             ("Location X is A not B! ",), ("Success  ",), ("Success  ",),
+             ("Unsafe report to ", *result), ("Safe report to ", *result),
+             ("Host determines that Controller ", "1 has stopped processing that ", "command. "))
+    offset = 0
+    eps = 1e-9
+
+    for i, (lines, (x, y, z, w)) in enumerate(zip(notes, images)):
+        top = y
+
+        for j, value in enumerate(lines):
+            group = chars[offset:offset + len(value)]
+            offset += len(value)
+            justified = i == 9 and j == 0
+
+            if ("".join(t.text for t in group) != value or not top < group[0].bbox[1] < w
+                    or any(not x < a < c < z or not y < b < d < w or t.font != "ArialMT" or len(t.text) != 1
+                           or t.rotation != 0 or abs(d - b - t.size) > .001 + eps
+                           or not (9.96 - eps <= t.size <= 10.04 + eps if t.text == " " and i in (1, 2, 3, 4)
+                                   and t == group[-1] else 9 - eps <= t.size <= 9.02 + eps)
+                           or abs(b - group[0].bbox[1]) > .81 + eps for t in group for a, b, c, d in (t.bbox,))
+                    or any(not 3.45 - eps <= gap <= 3.7 + eps if justified and a.text == " " else abs(gap) > .55 + eps
+                           for a, b in zip(group, group[1:]) for gap in (b.bbox[0] - a.bbox[2],))):
+                return False
+
+            if i in (9, 16) and j < 2 and not _printed_label(labels[2 * j + (i == 9)], group):
+                return False
+
+            top = max(t.bbox[3] for t in group)
+
+    return offset == len(chars)
+
+
+def write_after_write(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...],
+    labels: tuple[Fragment, ...], images: tuple[Box, ...],
+) -> tuple[Char, ...]:
+    """연속 쓰기 그림에서 앞뒤 표기와 같은 선 위에 정렬된 두 문장의 텍스트 표 근거를 확인한다."""
+
+    if not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Write after Write ", title) or not _write_images(box, images):
+        return ()
+
+    x, y, z, w = box
+    ink = tuple(e for e in edges for a, b, c, d in (e.bbox,) if x <= a <= c <= z and y <= b <= d <= w)
+
+    if not _write_strokes(box, ink):
+        return ()
+
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x <= (a + c) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
+
+    return group if _write_notes(images, group, labels) else ()

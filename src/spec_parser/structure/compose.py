@@ -15,7 +15,7 @@ from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
 from spec_parser.structure.base_figures import (
-    admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing,
+    admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -18435,12 +18435,13 @@ def compose_document(
                 if changed:
                     break
 
-        # 저장 계층의 이름과 UTF-8 입력 처리의 두 문단은 도해 안에서 텍스트 표처럼 정렬된다.
+        # 저장 계층·UTF-8 처리·연속 쓰기 그림 안에서 나란히 놓인 두 줄이 표로 검출되기도 한다.
         if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
             for caption in captions:
                 if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
                         or not any(text in caption["run"].text for text in (
                             "Simple NVM Storage Hierarchy with Multiple Reclaim Groups", "UTF-8 Input Processing",
+                            "Write after Write",
                         ))
                         or sum(q["key"] == caption["key"] for q in captions) != 1):
                     continue
@@ -18452,8 +18453,10 @@ def compose_document(
                     continue
 
                 utf = "UTF-8 Input Processing" in title.text
-                expected = (4, 4) if utf else (8,)
-                low, high = (13, 14) if utf else (15, 16)
+                writing = "Write after Write" in title.text
+                expected = (4,) if writing else (4, 4) if utf else (8,)
+                strokes = (107,) if writing else (257, 258) if utf else (64,)
+                low, high = (17, 18) if writing else (13, 14) if utf else (15, 16)
 
                 for region in regions:
                     if (region["kind"] != "table" or region["cells"] or not region["unknown"]
@@ -18464,8 +18467,10 @@ def compose_document(
                     grids = (grid, *rest)
                     box = region["bbox"]
 
-                    if (tuple(len(q.get("cells", ())) for q in grids) != expected or ink.get("image_ids")
-                            or len(ink.get("edges", ())) not in ((257, 258) if utf else (64,))
+                    image_ids = tuple(ink.get("image_ids", ()))
+
+                    if (tuple(len(q.get("cells", ())) for q in grids) != expected
+                            or len(ink.get("edges", ())) not in strokes or len(image_ids) != (17 if writing else 0)
                             or box != ink["bbox"] or not low <= box[1] - title.bbox[3] <= high
                             or not box[0] < title.bbox[0] < title.bbox[2] < box[2]):
                         continue
@@ -18478,8 +18483,20 @@ def compose_document(
 
                     native = tuple(page_chars.values())
                     labels = tuple(f for item in matches for f in item[1])
-                    read_labels = utf_processing if utf else storage_hierarchy
-                    printed = read_labels(box, title.text, native, page.edges, labels)
+
+                    if writing:
+                        covers = tuple(t for t in page.image_boxes if t.id in image_ids)
+
+                        if len({t.id for t in covers}) != 17 or any(
+                            not t.id.startswith(f"p{page.number}:i") for t in covers
+                        ):
+                            continue
+
+                        images = tuple(t.bbox for t in covers)
+                        printed = write_after_write(box, title.text, native, page.edges, labels, images)
+                    else:
+                        read_labels = utf_processing if utf else storage_hierarchy
+                        printed = read_labels(box, title.text, native, page.edges, labels)
 
                     if not _source_sequence(printed) or not printed[0].id.startswith(f"p{page.number}:c"):
                         continue
@@ -18488,7 +18505,7 @@ def compose_document(
                     obstacles = tuple(q["bbox"] for q in regions if q is not region)
                     obstacles += tuple(q["bbox"] for q in captions if q is not caption)
                     obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
-                    obstacles += tuple(q.bbox for q in page.image_boxes)
+                    obstacles += tuple(q.bbox for q in page.image_boxes if q.id not in image_ids)
 
                     if area is None or not _drawing_space(area, caption["bbox"], page, native, obstacles):
                         continue
