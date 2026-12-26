@@ -13552,6 +13552,127 @@ def _message_series(
                           ("2", "Param1", "1"), ("3", "Param2", "1")))
 
 
+def _page_table(element: Element, page: LayoutPage, font: str) -> bool:
+    """표의 첫 머리글부터 쪽의 마지막 글자까지 원문과 칸별 인용이 순서대로 일치하는지 확인한다."""
+
+    if (element.kind != "table" or element.uncertain or element.merge or element.related_ids
+            or element.ownership != "section" or not element.section_id or element.role != "target"
+            or font not in ("Helvetica-Bold", "SegoeUI-Bold")):
+        return False
+
+    table = element.content
+    letters = [c for line in page.lines for c in line.chars]
+    ink = {c.id: c for c in letters}
+    source = []
+
+    if not _error_rows(table) or len(ink) != len(letters):
+        return False
+
+    for cell in sorted(table.cells, key=lambda c: (c.row, c.column)):
+        parts = tuple(f for f in cell.fragments if f.role == "content")
+        word = "".join(f.raw_text for f in parts)
+
+        if (not parts or "".join(word.split()) != "".join(cell.text.split())
+                or any(f.page != page.number or f.rotation != 0 or not f.char_ids for f in parts)):
+            return False
+
+        group = [ink[key] for f in parts for key in f.char_ids if key in ink]
+
+        if (len(group) != sum(len(f.char_ids) for f in parts) or "".join(c.text for c in group) != word
+                or any(c.rotation != 0 or len(c.text) != 1 for c in group)
+                or not cell.row and any(c.font != font or abs(c.size - 7.5) > .01 + 1e-9 for c in group)):
+            return False
+
+        source.extend(group)
+
+    if (not _source_sequence(tuple(source)) or not source[0].id.startswith(f"p{page.number}:c")
+            or max(ink, key=lambda k: (len(k), k)) != source[-1].id):
+        return False
+
+    if not element.caption:
+        return source[0].id == f"p{page.number}:c0" and len(source) == len(letters)
+
+    title = [f for f in element.fragments if f.role == "caption"]
+
+    return (len(title) == 1 and title[0].raw_text == element.caption.text and bool(title[0].char_ids)
+            and title[0].page == page.number and title[0].rotation == 0
+            and _error_margin(title[0], page) and all(k in ink for k in title[0].char_ids)
+            and "".join(ink[k].text for k in title[0].char_ids) == title[0].raw_text
+            and _source_sequence(tuple(ink[k] for k in title[0].char_ids) + tuple(source[:1])))
+
+
+def _page_columns(element: Element, page: LayoutPage) -> tuple[float, ...]:
+    """한 쪽의 표와 근거가 같은 격자를 가리킬 때 이중선으로 확인한 실제 열 경계를 구한다."""
+
+    if element.kind != "table" or page.failed or page.image_boxes:
+        return ()
+
+    parts = [part for part in element.fragments if part.role == "evidence"]
+    areas = {p.bbox for p in parts}
+    candidates = page.table_candidates
+
+    if (not parts or any(p.page != page.number or p.char_ids for p in parts)
+            or len(areas) != len(parts) or len(areas) != len(candidates) or areas != {t.bbox for t in candidates}):
+        return ()
+
+    box = parts[0].bbox
+    x, y, z, w = box
+    table = next(t for t in candidates if t.bbox == box)
+
+    if (None in table.cells or any(not x <= a < c <= z or not y <= b < d <= w for a, b, c, d in areas)
+            or not _monospace_cells(box, table.cells, tuple(c for line in page.lines for c in line.chars))):
+        return ()
+
+    rows = _plain_rows(box, table.cells)
+
+    if not rows or len(rows) != element.content.rows or len(rows[0]) != element.content.columns:
+        return ()
+
+    xs = tuple(c[0] for c in rows[0]) + (z,)
+    ys = tuple(row[0][1] for row in rows) + (w,)
+
+    return _printed_grid(xs, ys, page.edges)
+
+
+def _algorithm_continues(
+    left: Element, right: Element, previous: LayoutPage, page: LayoutPage, bottom: float, ys: list[float],
+) -> bool:
+    """열거된 요청 필드 뒤의 긴 행이 다음 쪽으로 넘어갈 때 두 표의 위치와 길이를 확인한다."""
+
+    if (not left.caption or left.caption.marker or left.caption.text != "NEGOTIATE_ALGORITHMS request message format"
+            or right.caption or page.margin_numbers or previous.number + 1 != page.number or len(ys) != 5
+            or any(p.failed or p.printed_label != str(p.number) or (p.width, p.height) != (612, 792)
+                   for p in (previous, page)) or not _page_table(left, previous, "Helvetica-Bold")
+            or not _page_table(right, page, "Helvetica-Bold")):
+        return False
+
+    positions = _page_columns(left, previous)
+
+    if not positions or positions != _page_columns(right, page):
+        return False
+
+    first = _error_rows(left.content)
+    last = _error_rows(right.content)
+    footer = _footer_box(previous)
+    eps = 1e-9
+
+    if (not footer or _footer_box(page) != footer or not .6 * previous.height <= bottom < .8 * previous.height
+            or abs(ys[0] - 91.125) > .01 + eps or abs(ys[1] - ys[0] - 21) > .01 + eps
+            or any(b <= a for a, b in zip(ys, ys[1:])) or ys[-1] >= footer[1]
+            or bottom + ys[2] - ys[1] <= footer[1] + eps or len(first) != 8 or len(last) != 4
+            or first[0] != last[0] or first[0] != ("Offset", "Field", "Size (bytes)", "Value")):
+        return False
+
+    fields = first[1:] + last[1:]
+
+    return (tuple(row[1] for row in fields) == (
+                "SPDMVersion", "RequestResponseCode", "Param1", "Param2", "Length", "MeasurementSpecification",
+                "Reserved", "BaseAsymAlgo", "BaseHashAlgo", "Reserved")
+            and tuple(row[2] for row in fields) == ("1", "1", "1", "1", "2", "1", "1", "4", "4", "12")
+            and fields[0][0] == "0" and "".join(fields[1][3].split()) == "0xE3=NEGOTIATE_ALGORITHMS"
+            and all(_byte_stride(a, b) for a, b in zip(fields, fields[1:])))
+
+
 def _entry_print(element: Element, page: LayoutPage, first: bool) -> bool:
     """로그 항목 표의 첫 쪽은 표제에서, 다음 쪽은 첫 글자에서 시작해 모든 인쇄 문자를 대조한다."""
 
@@ -20774,6 +20895,9 @@ def compose_document(
 
                 if not long_row:
                     long_row = _entry_continues(left, right, left_page, right_page, left_box[3], right_geometry["ys"])
+
+                if not long_row and left.caption and left.caption.text == "NEGOTIATE_ALGORITHMS request message format":
+                    long_row = _algorithm_continues(left, right, left_page, right_page, left_box[3], right_geometry["ys"])
 
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
 

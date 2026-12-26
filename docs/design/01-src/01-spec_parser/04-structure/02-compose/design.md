@@ -484,6 +484,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 410 `spec_parser.structure.compose._telemetry_space` | 함수 | 텔레메트리 그림에서 별표 다음 공백 하나가 양옆 글자보다 작게 인쇄된 경우를 확인한다. | [410-_telemetry_space/design.md](410-_telemetry_space/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 411 `spec_parser.structure.compose._reservation_titles` | 함수 | 예약별 명령 처리 표의 다섯 머리글이 인쇄한 순서와 일치하는지 대조한다. | [411-_reservation_titles/design.md](411-_reservation_titles/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 412 `spec_parser.structure.compose._reservation_group` | 함수 | 분할한 예약 표의 표제·격자·머리와 분류 행이 명령 내용까지 일치할 때 시작 분류를 구한다. | [412-_reservation_group/design.md](412-_reservation_group/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 413 `spec_parser.structure.compose._page_table` | 함수 | 쪽 끝까지 이어진 표의 첫 머리부터 모든 칸의 글자와 원문 번호, 앞 표제가 있으면 해당 문구를 대조한다. | [413-_page_table/design.md](413-_page_table/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 414 `spec_parser.structure.compose._page_columns` | 함수 | 한 표의 근거가 쪽의 모든 격자 후보와 일치하는지 확인하고 이중선의 실제 열 좌표를 구한다. | [414-_page_columns/design.md](414-_page_columns/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 415 `spec_parser.structure.compose._algorithm_continues` | 함수 | SPDM 협상 요청의 앞쪽 마지막 필드와 뒤쪽 첫 행의 바이트 위치, 두 표의 실제 여백을 대조한다. | [415-_algorithm_continues/design.md](415-_algorithm_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
