@@ -11269,6 +11269,119 @@ def _namespace_inset(
     return group
 
 
+def _objective_frame(thin: bool) -> tuple[Edge, ...]:
+    """오른쪽 머리의 위쪽에 아주 가는 띠가 더 있는 두 가지 테두리의 상대 좌표를 구한다."""
+    x, a, b = -.36, .36, 70.82 if thin else 70.80
+    z, l = b + .72, x if thin else -.37
+    top, start, y = (-.555, .165, .225) if thin else (-.36, .36, .36)
+    w = 20.925 if thin else 21.12
+    end = w + (.78 if thin else .72)
+    sep = 66.80 if thin else 66.72
+    columns = (x, a, sep, sep + .72, sep + 1.44, b, z)
+    inner = (5.40, 5.385, 65.78, 15.765) if thin else (5.40, 5.64, 65.76, 15.96)
+    parts = [(l, y, l, w), (a, y, b, w), inner, (l, top, l, start)]
+
+    if thin:
+        parts.append((l, start, l, y))
+
+    for i, (left, right) in enumerate(zip(columns, columns[1:])):
+        base = (left, top, right, start)
+        band = (left, start, right, y)
+
+        if i == 5:
+            parts.extend(((left, top, right, y), base))
+        elif thin:
+            parts.extend((band, base) if i in (0, 2, 3) else (base, band))
+        else:
+            parts.append(base)
+
+    parts.extend(((x, y, a, w), (b, y, z, w), (l, w, l, w + .72),
+                  (x, w, a, end), (a, w, b, w + .72), (b, w, z, end), (x, end, a, end), (b, end, z, end)))
+    result = []
+
+    for u, v, r, s in parts:
+        if u == r or v == s:
+            result.append(Edge((u, v, r, s), "v" if u == r else "h"))
+        else:
+            result.extend((Edge((u, v, r, v), "h"), Edge((u, s, r, s), "h"),
+                           Edge((u, v, u, s), "v"), Edge((r, v, r, s), "v")))
+
+    return tuple(result)
+
+
+def _objective_ink(gap: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """맨 끝 제목의 음영과 윗변 교점이 인쇄 글자, 좌우와 아래 테두리에 맞는지 확인한다."""
+    x, y, z, w = gap
+    ink = tuple(t for t in edges for a, b, c, d in (t.bbox,)
+                if x - .4 < a and c < z + .4 and y - .6 < b and d < w + .5)
+    thin = len(ink) == 82
+    width, height = (71.18, 21.285) if thin else (71.16, 21.48)
+    tol = .001 + 1e-9
+
+    if (len(ink) not in (61, 82) or abs(z - x - width) > tol or abs(w - y - height) > tol
+            or any(t not in ink and a < z - .5 and x + .5 < c and b < w - 1 and y + 1 < d
+                   for t in edges for a, b, c, d in (t.bbox,))):
+        return False
+
+    for edge, wanted in zip(ink, _objective_frame(thin)):
+        a, b, c, d = edge.bbox
+
+        if edge.orientation != wanted.orientation or any(
+            abs(p - q) > tol for p, q in zip((a - x, b - y, c - x, d - y), wanted.bbox)
+        ):
+            return False
+
+    left, top, right, _ = ink[5].bbox
+    bottom = ink[6].bbox[1]
+
+    return ("".join(c.text for c in chars) == "Objective " and _source_sequence(chars)
+            and abs(chars[0].bbox[0] - left) <= tol
+            and all(t.font == "Arial-BoldMT" and not t.rotation and abs(t.size - 9) <= tol
+                    and left - tol <= a < c < right and top < b < d < bottom and abs(d - b - 9) <= tol
+                    and abs(b - chars[0].bbox[1]) <= tol for t in chars for a, b, c, d in (t.bbox,))
+            and all(abs(a.bbox[2] - b.bbox[0]) <= .07 + 1e-9 for a, b in zip(chars, chars[1:])))
+
+
+def _objective_header(
+    page: LayoutPage, box: Box, cells: tuple[Box | None, ...], gap: Box, blocked: set[str],
+) -> bool:
+    """첫 열과 마지막 열이 같은 두 묶음으로 합쳐진 표의 끝 머리 한 칸을 확인한다."""
+    x, y, z, w = box
+    a, b, c, d = gap
+    titles = [line for line in page.lines if line.caption and 8 < y - line.bbox[3] < 8.4]
+
+    if (page.failed or len(cells) != 57 or None in cells or len(titles) != 1 or (b, c) != (y, z)
+            or [t.cells for t in page.table_candidates if t.bbox == box] != [cells]
+            or any(t.bbox[1] < w and titles[0].bbox[1] < t.bbox[3] for t in page.image_boxes)):
+        return False
+
+    title = titles[0]
+    first = sorted(t for t in cells if t[0] == x and t[1] >= d)
+    last = sorted(t for t in cells if t[0] == a)
+    heads = sorted(t for t in cells if t[1] == y) + [gap]
+    words = ("Command ", "Bytes in Command ", "Field Name ", "Value ", "Objective ")
+
+    if (not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Derived HMAC Key Programming Flow ", title.text)
+            or len(heads) != 5 or len(first) != 2 or len(last) != 2 or not d < last[0][3] < w
+            or last != [(a, d, z, last[0][3]), (a, last[0][3], z, w)]
+            or first != [(x, l, heads[0][2], r) for _, l, _, r in last]
+            or any(t[3] != d for t in heads) or any(u[2] != v[0] for u, v in zip(heads, heads[1:]))):
+        return False
+
+    native = tuple(sorted((t for line in page.lines for t in line.chars
+                           if title.bbox[3] < (t.bbox[1] + t.bbox[3]) / 2 < d), key=lambda t: (len(t.id), t.id)))
+    positions = {t.id: t for t in (*title.chars, *native)}
+    groups = [tuple(t for t in native if l < t.bbox[0] < t.bbox[2] < r and y < t.bbox[1] < t.bbox[3] < d)
+              for l, _, r, _ in heads]
+
+    return (_aligned_title(page, title, positions) and _source_sequence(title.chars + native)
+            and all(t.id not in blocked and t.font == "Arial-BoldMT" and not t.rotation and len(t.text) == 1
+                    and abs(t.size - 9) <= .001 + 1e-9 for t in native)
+            and native == tuple(t for g in groups for t in g)
+            and tuple("".join(t.text for t in g) for g in groups) == words
+            and _objective_ink(gap, groups[-1], page.edges))
+
+
 def _nested_bits(
     box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
 ) -> dict[Box, tuple[Box, ...]]:
@@ -20845,6 +20958,14 @@ def compose_document(
                                             and len(region["candidates"]) == 1 and len(units) == len(region["cells"])
                                             and not region["uncertain"] and region["parent"] is None):
                                         missing = not _base_corner(page, box, region["cells"], gap, excluded_ids)
+
+                            # 마지막 열 아래가 모두 병합 칸이면 양쪽 두 묶음과 머리 전체를 함께 대조한다.
+                            if (missing and isolated and spec.kind == "nvme_base" and scope.target_prefixes is None
+                                    and row == 0 and column == 4 and len(xs) == 6 and len(ys) == 23
+                                    and len(occupied) == 109 and len(region["candidates"]) == 1
+                                    and region["parent"] is None and not region["uncertain"]):
+                                blocked = caption_ids | excluded_ids
+                                missing = not _objective_header(page, box, region["cells"], gap, blocked)
 
                             # 기록 동작은 마지막 설명에 온전한 값 표 하나가 따로 들어 있다.
                             if (missing and not isolated and spec.kind == "nvme_base" and scope.target_prefixes is None

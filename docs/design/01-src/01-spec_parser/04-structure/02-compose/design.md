@@ -539,6 +539,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 463 `spec_parser.structure.compose._continued_columns` | 함수 | 다음 쪽에 같은 표제와 머리가 반복되며 꼬리선과 분리할 수 있는 마지막 표의 칸을 돌려준다. | [463-_continued_columns/design.md](463-_continued_columns/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 464 `spec_parser.structure.compose._framed_namespace` | 함수 | NSID 그림의 겹선과 거짓 두 칸을 대조해 막대와 괄호, 두 상태도의 외곽을 구한다. | [464-_framed_namespace/design.md](464-_framed_namespace/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 465 `spec_parser.structure.compose._namespace_inset` | 함수 | NSID 유형 그림에서 안쪽 막대와 상태도를 대조하고 원래 겹선 안 표기를 확인한다. | [465-_namespace_inset/design.md](465-_namespace_inset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 466 `spec_parser.structure.compose._objective_frame` | 함수 | Objective 머리의 안팎 배경과 여섯 조각으로 나뉜 윗변 및 양옆·밑변 획의 상대 위치를 구한다. | [466-_objective_frame/design.md](466-_objective_frame/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 467 `spec_parser.structure.compose._objective_ink` | 함수 | 세로로 합친 열의 Objective 머리에서 이중 음영과 테두리, 한 줄 글자를 대조한다. | [467-_objective_ink/design.md](467-_objective_ink/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 468 `spec_parser.structure.compose._objective_header` | 함수 | 다섯 열의 첫 칸과 마지막 칸 아래에 같은 세로 병합 두 개가 있을 때 끝 머리의 누락을 확인한다. | [468-_objective_header/design.md](468-_objective_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
