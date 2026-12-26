@@ -1,0 +1,70 @@
+# base_figures.py 설계
+
+상위: [../design.md](../design.md)
+
+## 요약
+
+- 종류: 소스 파일
+- 이름: `base_figures.py` (`spec_parser.structure.base_figures`)
+- 구현 위치: [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py)
+- 역할: NVMe Base 도해에 속하는 글자·선·표제의 관계를 확인한다.
+- 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
+- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조
+
+## 범위·전제·실행 환경
+
+[../design.md](../design.md)의 Python 3.12 가상환경과 가시 쪽의 포인트 좌표계를 적용한다.
+
+## 참조 계약
+
+- [../../01-types/design.md](../../01-types/design.md)의 원문 위치·문자·그림 선를 사용한다.
+
+## 사용 조건과 보장
+
+- 사용 전 조건: 해당 문서의 배치와 원래 그림 후보를 읽을 수 있어야 한다.
+- 정상 완료 시 보장: 원문 좌표와 표제에 맞는 그림의 문자를 구하는 함수를 제공한다.
+- 실패 시 보장: import 실패를 호출자에게 알린다. 입력 자료를 변경하지 않는다.
+- 호출자 책임: 규격 종류·대상 절과 이웃 후보를 점검하고 원래 근거 및 종류 확인을 보존한다.
+
+## 공개 인터페이스
+
+| 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
+| --- | --- | --- | --- |
+| `queue_definition` | 빈 큐와 가득 찬 큐의 인쇄 범위를 확인하는 함수 | [05-queue_definition/design.md](05-queue_definition/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+
+## import·참조
+
+| 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
+| --- | --- | --- | --- |
+| annotations | Python 표준 `__future__` | 항상·컴파일 시 | 타입 표기 평가 연기 |
+| re | Python 표준 `re` | 항상·실행용 | 그림 번호 및 제목 비교 |
+| Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 도해의 인쇄 범위와 글자 및 선의 위치 |
+
+`from __future__ import annotations`, `import re`, `from spec_parser.types import Box, Char, Edge` 순서로 가져온다.
+
+## 초기화·진입점
+
+모듈 함수만 정의한다. 단독 실행 시 별도 처리가 없고 반복 import에는 Python의 모듈 캐시를 사용한다.
+
+## 하위 설계
+
+| 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
+| --- | --- | --- | --- | --- |
+| 01 `spec_parser.structure.base_figures._outlines` | 함수 | 원문과 대조할 직사각형의 네 변을 계산한다. | [01-_outlines/design.md](01-_outlines/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 02 `spec_parser.structure.base_figures._same_ink` | 함수 | 원문 선의 방향·끝점·중복 수를 예상한 선과 대조한다. | [02-_same_ink/design.md](02-_same_ink/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 03 `spec_parser.structure.base_figures._queue_ink` | 함수 | 빈 큐와 가득 찬 큐의 겹친 상자, 세 화살표와 인쇄 횟수를 대조한다. | [03-_queue_ink/design.md](03-_queue_ink/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 04 `spec_parser.structure.base_figures._queue_print` | 함수 | 큐의 두 인쇄본에 동일한 글자가 놓이고 이름과 각 칸의 상태가 표제와 맞는지 확인한다. | [04-_queue_print/design.md](04-_queue_print/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 05 `spec_parser.structure.base_figures.queue_definition` | 함수 | 두 가지 큐 정의의 표제와 상태·선이 일치할 때 그림 안의 원문 문자를 정렬해 제공한다. | [05-queue_definition/design.md](05-queue_definition/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+
+## 사용 대상과 선행 조건
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| [../../01-types/design.md](../../01-types/design.md) | 원문 문자·사각형·선 | 계약·선언 준비 | 구현 착수 전 |
+
+## 검증
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| base-figures-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
+| base-figures-queue | 큐 상태가 서로 다른 두 표제와 겹친 사각형 | 상태·선·두 인쇄본이 맞을 때만 원문 문자 전체를 얻는다. | 두 원문과 서로 바꾼 표제, 한 획 및 한 글자가 부족한 경우를 대조한다. |

@@ -14,6 +14,7 @@ from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
+from spec_parser.structure.base_figures import queue_definition
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -18773,6 +18774,16 @@ def compose_document(
 
                 if area is None:
                     area = _placement_diagram(region["bbox"], title, native, page.edges)
+
+                if (area is None and spec.kind == "nvme_base" and scope.target_prefixes is None
+                        and not standalone and len(caption["lines"]) == 1 and len(region["candidates"]) == 2
+                        and any(len(q.get("cells", ())) == 34 for q in region["candidates"])
+                        and any(len(q.get("edges", ())) == 52 and q["bbox"] == region["bbox"]
+                                for q in region["candidates"])):
+                    printed = queue_definition(region["bbox"], title, native, page.edges)
+
+                    if _source_sequence(printed):
+                        area = _drawing_extent(region["bbox"], printed, native, page.edges, 1)
 
                 if area is None:
                     continue
