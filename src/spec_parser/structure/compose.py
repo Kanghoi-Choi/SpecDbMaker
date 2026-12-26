@@ -17,6 +17,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
     migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation,
+    placement_model,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -20127,6 +20128,51 @@ def compose_document(
 
                 captions = [q for q in captions if q not in labels]
                 caption_blocks = [q["lines"] for q in captions]
+                region["kind"] = "figure"
+                region["diagram_caption"] = title.id
+
+
+            # 가로 막대와 회수 단위 사이의 연결선이 열일곱 칸처럼 보이는 배치 그림이다.
+            for caption in captions:
+                if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
+                        or "Flexible Data Placement Model" not in caption["run"].text or note_areas
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                found = [r for r in regions if 8.9 + 1e-9 < r["bbox"][1] - title.bbox[3] < 9 - 1e-9]
+
+                if len(found) != 1 or title.bbox != caption["bbox"] or not _aligned_title(page, title, page_chars):
+                    continue
+
+                region = found[0]
+                parts = region["candidates"]
+                box = region["bbox"]
+                ink = [q for q in parts if len(q.get("edges", ())) == 310 and not q.get("image_ids")]
+                grids = [t for q in parts for t in page.table_candidates
+                         if q.get("cells") == t.cells and q["bbox"] == t.bbox and len(t.cells) == 17]
+
+                if (region["kind"] != "table" or region["cells"] or not region["unknown"] or not region["uncertain"]
+                        or region["parent"] is not None or len(ink) != 1 or ink[0]["bbox"] != box
+                        or len(parts) != 2 or len(grids) != 1):
+                    continue
+
+                native = tuple(page_chars.values())
+                original = grids[0]
+                group = placement_model(box, title.text, native, page.edges, original.cells)
+                obstacles = tuple(r["bbox"] for r in regions if r is not region)
+                obstacles += tuple(q["bbox"] for q in captions if q is not caption)
+                obstacles += tuple(t.bbox for t in page.table_candidates if t is not original)
+                obstacles += tuple(i.bbox for i in page.image_boxes)
+                obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                if (not group or not _source_sequence(group) or not group[0].id.startswith(f"p{page.number}:c")
+                        or None in original.cells
+                        or original.bbox != original.cells[0][:2] + (original.cells[-1][2], original.cells[13][3])
+                        or _drawing_extent(box, group, native, page.edges, 1.) is None
+                        or not _drawing_space(box, title.bbox, page, native, obstacles)):
+                    continue
+
                 region["kind"] = "figure"
                 region["diagram_caption"] = title.id
 

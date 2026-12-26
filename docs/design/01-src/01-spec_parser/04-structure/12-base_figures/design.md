@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py)
 - 역할: NVMe Base 도해에 속하는 글자·선·표제의 관계를 확인한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조, 저장 계층의 겹선과 두 줄로 배열된 그룹 이름 대조, UTF-8 입력 처리 도해의 정렬된 설명과 네 번호·화살표 대조, 연속 쓰기 통신 순서 및 진행 구간과 배경·문장의 관계, 이동 전후의 두 서브시스템과 관리 호스트·컨트롤러의 이름 확인, SGL 읽기 그림의 배경 35개와 같은 위치의 테두리, 설명의 관계, 검색 서비스 이름 조회 그림의 왼쪽 순번과 가운데 두 열 및 오른쪽 설명을 대조하는 처리, 내보낸 하위 시스템의 두 방식과 구성 상자·연결·세로 표기 확인, 세 설정 사례에서 글자 상자와 타원 및 범례 확인, 큐 생성 순서도의 두 축·화살표 및 축 양쪽의 설명 확인
+- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조, 저장 계층의 겹선과 두 줄로 배열된 그룹 이름 대조, UTF-8 입력 처리 도해의 정렬된 설명과 네 번호·화살표 대조, 연속 쓰기 통신 순서 및 진행 구간과 배경·문장의 관계, 이동 전후의 두 서브시스템과 관리 호스트·컨트롤러의 이름 확인, SGL 읽기 그림의 배경 35개와 같은 위치의 테두리, 설명의 관계, 검색 서비스 이름 조회 그림의 왼쪽 순번과 가운데 두 열 및 오른쪽 설명을 대조하는 처리, 내보낸 하위 시스템의 두 방식과 구성 상자·연결·세로 표기 확인, 세 설정 사례에서 글자 상자와 타원 및 범례 확인, 큐 생성 순서도의 두 축·화살표 및 축 양쪽의 설명 확인, 배치 그림의 세 가로 막대에서 이어지는 열두 화살표와 격자의 관계 확인
 
 ## 범위·전제·실행 환경
 
@@ -43,6 +43,7 @@
 | `exported_subsystem` | 내보낸 하위 시스템의 두 컨트롤러 방식과 하단 이름공간 여섯 줄 대조 | [60-exported_subsystem/design.md](60-exported_subsystem/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `personality_example` | 단일·복수 설정과 제조 기본값의 범례를 포함한 설정 예시 판별 | [65-personality_example/design.md](65-personality_example/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `queue_creation` | 큐 생성 그림 양쪽의 표기와 완료 상자 및 화살표 판별 | [70-queue_creation/design.md](70-queue_creation/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `placement_model` | 배치 그림에서 핸들 연결선이 만든 격자와 원문 대조 | [77-placement_model/design.md](77-placement_model/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -132,6 +133,13 @@
 | 68 `spec_parser.structure.base_figures._creation_messages` | 함수 | 큐 생성 그림의 여덟 빗선과 화살촉 및 그 위의 윤곽선 묶음을 대조한다. | [68-_creation_messages/design.md](68-_creation_messages/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 69 `spec_parser.structure.base_figures._creation_labels` | 함수 | 큐 생성 그림의 왼쪽 두 줄과 오른쪽 조건, 두 축 이름 및 중앙 표기를 확인한다. | [69-_creation_labels/design.md](69-_creation_labels/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 70 `spec_parser.structure.base_figures.queue_creation` | 함수 | 큐 생성 순서도의 양쪽 이름과 설명이 여덟 연결선과 함께 인쇄된 경우 전체 그림 문자를 반환한다. | [70-queue_creation/design.md](70-queue_creation/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 71 `spec_parser.structure.base_figures._placement_frames` | 함수 | 쓰기 명령에서 내구성 그룹과 개별 회수 단위까지 같은 외곽이 반복되는 위치를 확인한다. | [71-_placement_frames/design.md](71-_placement_frames/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 72 `spec_parser.structure.base_figures._placement_links` | 함수 | 명령과 이름공간, 세 핸들에서 회수 단위로 이어지는 연결선과 아래의 설명 괄호를 확인한다. | [72-_placement_links/design.md](72-_placement_links/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 73 `spec_parser.structure.base_figures._placement_heads` | 함수 | 세 핸들과 회수 단위 사이, 명령과 이름공간 사이에서 각 화살촉의 세 변을 대조한다. | [73-_placement_heads/design.md](73-_placement_heads/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 74 `spec_parser.structure.base_figures._placement_grid` | 함수 | 도형 안에서 검출한 열일곱 칸이 핸들 및 화살표의 교차점과 일치하는지 확인한다. | [74-_placement_grid/design.md](74-_placement_grid/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 75 `spec_parser.structure.base_figures._placement_labels` | 함수 | 각 회수 단위와 그룹 이름, 쓰기 명령, 세 핸들의 표기와 상대 위치를 구한다. | [75-_placement_labels/design.md](75-_placement_labels/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 76 `spec_parser.structure.base_figures._placement_names` | 함수 | 원문 663자의 위치와 글꼴, 69개 표기 및 아래쪽 네 줄의 독립 설명 배치를 대조한다. | [76-_placement_names/design.md](76-_placement_names/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 77 `spec_parser.structure.base_figures.placement_model` | 함수 | 배치 그림에서 명령과 세 핸들, 네 회수 그룹 및 17개 격자 후보의 대응을 확인한다. | [77-placement_model/design.md](77-placement_model/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -157,3 +165,4 @@
 | base-figures-exported | 세로 설정과 가로 이름공간이 함께 놓인 두 그림 | 장치·상자·연결·원문이 모두 맞을 때만 여섯 줄을 그림에 포함 | 메시지 방식 포트와 컨트롤러, 메모리 방식 컨트롤러와 직선 모양 및 세로 표시의 위치를 바꿔 확인한다. |
 | base-figures-personality | 나란한 상자 두 곳이 별도 표로 잡힌 설정 예시 | 설정과 성격 표기와 세 사례의 범례를 한 그림으로 보존 | 실제 외곽, 상자와 이미지, 다섯 타원 및 범례와 표기 순서를 대조한다. |
 | base-figures-creation | 양쪽 이름과 설명이 두 세로선 밖에 놓인 큐 생성 순서도 | 원래 표제에 맞는 두 축의 표기와 일곱 줄 확인 | 바깥 이중선과 기호 유무, 그림자 위치, 빗선과 윤곽 획, 글자 순서와 공백을 대조한다. |
+| base-figures-placement | 화살표와 세 핸들 사이에 검출된 17칸 | 네 그룹에 들어가는 선·상자·문구가 맞을 때만 그림 문자 확인 | 격자와 화살촉의 위치, 그룹 및 단위의 글자와 생략 기호, 이름공간 설명의 간섭을 확인한다. |

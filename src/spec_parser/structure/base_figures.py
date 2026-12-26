@@ -2221,3 +2221,242 @@ def queue_creation(
         return group
 
     return ()
+
+
+def _placement_frames(edges: tuple[Edge, ...]) -> bool:
+    """배치 그림의 내구성 그룹 안팎에 반복되는 상자와 마지막 설명의 테두리를 대조한다."""
+    boxes = [
+        (28, (0, 94.515, 465.568, 348.045)), (36, (259.164, 209.712, 302.243, 344.816)),
+        (60, (183.506, 209.712, 226.584, 344.816)), (87, (327.556, 209.712, 370.635, 344.816)),
+        (119, (411.783, 209.712, 462.777, 344.816)), (208, (172.037, 172.913, 419.696, 189.807)),
+        (240, (0.089, 0, 127.176, 81.174)), (248, (3.347, 14.641, 123.74, 29.467)),
+        (256, (3.347, 36.969, 123.74, 71.997)), (264, (7.557, 50.498, 58.552, 68.846)),
+        (272, (56.805, 50.498, 117.046, 68.846)), (280, (5.109, 132.214, 112.205, 240.298)),
+        (288, (46.943, 175.581, 107.184, 188.924)), (296, (46.943, 193.194, 107.184, 206.538)),
+        (304, (46.943, 220.816, 107.184, 234.16)), (321, (162.235, 147.997, 409.894, 164.891)),
+        (332, (151.637, 112.866, 399.296, 129.76)), (346, (2.789, 268.882, 129.876, 317.123)),
+    ]
+    rows = (216.212, 241.402, 268.090, 303.118)
+    groups = ((189.723, 188.615, (162, 68, 76, 170)), (265.382, 264.266, (44, 154, 52, 178)),
+              (333.774, 332.658, (95, 103, 111, 197)), (420.789, 419.673, (127, 135, 143, 186)))
+
+    for start, end, positions in groups:
+        for i, (y, index) in enumerate(zip(rows, positions)):
+            x = start if i < 3 else end
+            boxes.append((index, (x, y, x + 32.866, y + 18.348)))
+
+    for i, (x, y, z, w) in boxes:
+        sides = (Edge((x, w, z, w), "h"), Edge((z, y, z, w), "other"),
+                 Edge((x, y, z, y), "h"), Edge((x, y, x, w), "other"))
+        actual = edges[i:i + 4]
+
+        if len(actual) != 4 or i != 346 and actual != edges[i + 4:i + 8]:
+            return False
+
+        for edge, wanted in zip(actual, sides):
+            if edge.orientation != wanted.orientation or any(
+                abs(a - b) > .002 + 1e-9 for a, b in zip(edge.bbox, wanted.bbox)
+            ):
+                return False
+
+    return True
+
+
+def _placement_links(edges: tuple[Edge, ...]) -> bool:
+    """세 핸들에서 각 회수 단위로 이어지는 꺾은선과 이름공간 아래의 괄호를 확인한다."""
+    drawing = edges[:28] + edges[340:346]
+    bounds = (
+        (177.087, 181.356, 177.132, 225.56), (177.132, 225.412, 187.782, 225.56),
+        (252.277, 188.027, 252.329, 250.58), (252.329, 250.58, 263.433, 250.58),
+        (322.321, 183.439, 322.321, 312.291), (322.321, 312.291, 330.717, 312.291),
+        (408.495, 181.356, 408.495, 277.264), (408.495, 277.264, 418.841, 277.264),
+        (168.371, 312.291, 186.666, 312.291), (245.264, 158.004, 245.264, 224.515),
+        (245.264, 224.515, 263.56, 224.515), (315.627, 154.668, 315.627, 250.58),
+        (315.627, 250.58, 331.825, 250.58), (402.568, 154.668, 402.642, 225.382),
+        (402.642, 225.382, 418.841, 225.382), (158.249, 277.105, 187.782, 277.254),
+        (238.474, 312.295, 262.325, 312.346), (309.425, 225.405, 331.825, 225.612),
+        (397.161, 312.304, 417.732, 312.438), (107.185, 158.649, 157.535, 182.253),
+        (107.185, 134.134, 148.863, 199.866), (107.185, 184.365, 167.806, 227.488),
+        (158.249, 124.067, 158.249, 277.105), (168.371, 159.257, 168.371, 312.291),
+        (28.614, 68.846, 86.926, 143.993), (238.474, 125.231, 238.474, 312.346),
+        (397.161, 125.327, 397.161, 312.438), (308.629, 127.981, 309.425, 225.612),
+        (18.965, 245.524, 28.335, 256.199), (28.335, 256.199, 65.819, 256.199),
+        (65.819, 256.199, 65.819, 266.874), (65.819, 256.199, 65.819, 266.874),
+        (65.819, 256.199, 103.303, 256.199), (103.303, 245.524, 112.674, 256.199),
+    )
+    directions = ("v",) * 3 + ("h",) + ("v", "h") * 2 + ("h",) + ("v", "h") * 3
+    directions += ("v",) * 13 + ("other", "h", "other", "other", "h", "other")
+
+    return (len(drawing) == len(bounds) and all(
+        edge.orientation == direction and all(abs(a - b) <= .001 + 1e-9 for a, b in zip(edge.bbox, box))
+        for edge, direction, box in zip(drawing, directions, bounds)
+    ))
+
+
+def _placement_heads(edges: tuple[Edge, ...]) -> bool:
+    """네 그룹으로 들어가는 열두 화살촉과 위쪽의 비스듬한 네 화살촉을 확인한다."""
+
+    if len(edges) != 350:
+        return False
+
+    ends = ((84, 162), (151, 154), (194, 197), (205, 143), (216, 170), (219, 44),
+            (222, 103), (225, 127), (228, 76), (231, 178), (234, 95), (237, 186))
+    triangles = [
+        (312, (162.235, 156.447), (155.601, 156.284), (158.130, 161.637)),
+        (315, (151.637, 129.760), (145.955, 133.177), (150.975, 136.335)),
+        (318, (172.037, 181.356), (165.478, 182.386), (168.929, 187.197)),
+        (329, (25.658, 147.804), (30.558, 145.454), (26.710, 142.488)),
+    ]
+
+    for i, target in ends:
+        x, w = edges[target].bbox[:2]
+        y = (w + edges[target + 2].bbox[1]) / 2
+
+        if i == 219:
+            x += .126
+            y -= .871
+
+        triangles.append((i, (x, y), (x - 2.432, y - 2.424), (x - 2.432, y + 2.424)))
+
+    for i, tip, upper, lower in triangles:
+        tol = (.001 if i >= 312 else .04) + 1e-9
+        links = ((tip, upper), (tip, lower), (upper, lower))
+
+        for edge, ((x, y), (u, v)) in zip(edges[i:i + 3], links):
+            bounds = min(x, u), min(y, v), max(x, u), max(y, v)
+
+            if edge.orientation != "other" or any(abs(a - b) > tol for a, b in zip(edge.bbox, bounds)):
+                return False
+
+    return True
+
+
+def _placement_grid(edges: tuple[Edge, ...], cells: tuple[Box | None, ...]) -> bool:
+    """세로 연결선과 핸들 사이에서만 격자처럼 검출되는 열일곱 영역을 대조한다."""
+
+    if len(edges) != 350 or len(cells) != 17 or None in cells:
+        return False
+
+    lefts = [edges[i].bbox[0] for i in (25, 27, 26)]
+    top = 130.987
+    middle, lower = edges[323].bbox[1], edges[321].bbox[1]
+    split, bottom = 174.247, 189.366
+    shallow = (edges[10].bbox[1] + edges[14].bbox[1]) / 2
+    parts = []
+
+    for i, left in enumerate(lefts):
+        inner = edges[9 + 2 * i].bbox[0]
+        last = edges[2 + 2 * i].bbox[0]
+        end = edges[3].bbox[1] if i == 1 else shallow
+
+        if i < 2:
+            right = lefts[i + 1]
+            parts.extend(((left, top, right, middle), (left, middle, right, lower)))
+
+        parts.extend(((left, lower, inner, split), (left, split, inner, bottom)))
+
+        if i < 2:
+            parts.extend(((inner, lower, right, split), (inner, split, right, bottom)))
+
+        parts.append((inner, bottom, last, end))
+
+    return all(abs(a - b) <= .001 + 1e-9 for actual, box in zip(cells, parts) for a, b in zip(actual, box))
+
+
+def _placement_labels() -> tuple[tuple[int, str, float, float], ...]:
+    """명령과 그룹, 회수 단위에 인쇄된 표기를 원문 순서의 시작 번호와 위치로 나타낸다."""
+    labels = [
+        (0, "Endurance Group", 399.244, 98.707), (15, "Reclaim ", 268.87, 325.579),
+        (23, "Group 1", 268.535, 334.507), (54, "...", 277.408, 290.987), (57, "Reclaim ", 193.122, 325.579),
+        (65, "Group 0", 192.787, 334.507), (96, "...", 201.652, 290.987), (99, "Reclaim ", 337.351, 325.579),
+        (107, "Group 2", 337.017, 334.507), (150, "...", 345.859, 290.987),
+        (153, "Reclaim Group ", 415.271, 325.579), (167, "NRG-1", 427.75, 334.507), (208, "...", 432.993, 290.987),
+        (211, "...", 382.435, 261.774), (286, "Reclaim Unit Handle 0", 262.474, 178.189),
+        (307, "...", 288.913, 132.385), (310, "I/O write command", 33.836, 3.958),
+        (327, "NSID: Namespace A", 6.077, 18.621), (344, "DSPEC (i.e, Placement Identifer)", 6.077, 40.986),
+        (376, "Reclaim Group ", 10.558, 51.847), (390, "Identifier", 18.887, 60.765),
+        (400, "Placement ", 70.762, 51.847), (410, "Handle", 76.038, 60.765), (416, "Namespace A", 67.843, 136.408),
+        (427, "Placement ", 10.334, 154.217), (437, "Handle", 15.094, 162.252), (443, "1", 75.019, 179.82),
+        (444, "0", 24.149, 177.531), (445, "NRUH-1", 64.738, 197.464), (451, "1", 24.149, 195.175),
+        (452, "0", 75.019, 225.129), (453, "X", 24.316, 222.841), (454, "...", 75.183, 207.236),
+        (457, "Reclaim Unit Handle 1", 252.657, 153.258), (478, "Reclaim Unit ", 58.974, 154.217),
+        (491, "Handle Identifier", 53.284, 162.252), (508, "Reclaim Unit Handle NRUH-1", 231.78, 118.06),
+    ]
+    units = ((194.237, (226, 72, 84, 238)), (269.985, (30, 214, 42, 250)),
+             (338.467, (114, 126, 138, 274)), (425.571, (172, 184, 196, 262)))
+    positions = ((217.827, 226.746), (243.083, 252.001), (269.795, 278.709), (304.877, 313.792))
+
+    for start, indexes in units:
+        for row, (index, (top, bottom)) in enumerate(zip(indexes, positions)):
+            x = start if row < 3 else start - 1.115
+            labels.extend(((index, "Reclaim ", x, top), (index + 8, "Unit", x + 5.466, bottom)))
+
+    return tuple(sorted(labels))
+
+
+def _placement_names(box: Box, chars: tuple[Char, ...]) -> bool:
+    """모든 배치 표기와 독립 설명 네 줄이 같은 도해의 안쪽에 있는지 확인한다."""
+    x, y, z, w = box
+
+    if len(chars) != 663:
+        return False
+
+    italic = set(range(167, 172)) | set(range(445, 451)) | {453} | set(range(528, 534))
+
+    for i, t in enumerate(chars):
+        a, b, c, d = t.bbox
+        font = "Calibri-Italic" if i in italic else "Calibri"
+
+        if (t.rotation != 0 or t.font.split("+")[-1] != font or len(t.text) != 1 or not t.text.isprintable()
+                or not x < a < c < z or not y < b < d < w or abs(d - b - t.size) > .001 + 1e-9
+                or not 1.5 - 1e-9 <= c - a <= 6.2 + 1e-9):
+            return False
+
+    labels = _placement_labels()
+    paragraph = ((534, 574, 6.467, 276.652), (574, 606, 7.229, 285.580),
+                 (606, 637, 19.743, 294.494), (637, 663, 24.075, 303.376))
+    parts = [(i, i + len(label), left, top) for i, label, left, top in labels]
+    parts.extend(paragraph)
+    fine = (427, 437, 478, 491)
+    large = (0, 54, 96, 150, 208, 211, 307, 444, 451, 453, 454)
+    tol = .01 + 1e-9
+
+    for i, end, left, top in parts:
+        group = chars[i:end]
+        size = 6.681 if i in fine else 8.905 if i in large else 7.237
+
+        if (abs(group[0].bbox[0] - x - left) > tol or any(abs(t.bbox[1] - y - top) > tol
+                                                        or abs(t.size - size) > tol for t in group)
+                or any(abs(b.bbox[0] - a.bbox[2]) > .64 + 1e-9 for a, b in zip(group, group[1:]))
+                or i >= 534 and group[-1].bbox[2] > x + 129.876):
+            return False
+
+    text = "".join(t.text for t in chars)
+
+    return (all(text.startswith(label, i) for i, label, _, _ in labels)
+            and text[534:].startswith("The number of entries ") and text.endswith("specification."))
+
+
+def placement_model(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...], cells: tuple[Box | None, ...],
+) -> tuple[Char, ...]:
+    """한 배치 그림의 연결선이 표로도 잡힌 경우 해당 도해 안의 실제 문자만 반환한다."""
+    x, y, z, w = box
+    tol = .001 + 1e-9
+
+    if (not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Flexible Data Placement Model ", title)
+            or abs(z - x - 465.568) > tol or abs(w - y - 348.045) > tol):
+        return ()
+
+    ink = tuple(Edge((a - x, b - y, c - x, d - y), t.orientation) for t in edges for a, b, c, d in (t.bbox,)
+                if x - 1.25 < c and a < z + 1.25 and y - 1.25 < d and b < w + 1.25)
+    grid = tuple((a - x, b - y, c - x, d - y) for cell in cells if cell for a, b, c, d in (cell,))
+
+    if (len(ink) != 350 or len(grid) != len(cells) or not _placement_frames(ink)
+            or not _placement_links(ink) or not _placement_heads(ink) or not _placement_grid(ink, grid)):
+        return ()
+
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x < (a + c) / 2 < z and y < (b + d) / 2 < w), key=lambda t: (len(t.id), t.id)))
+
+    return group if _placement_names(box, group) else ()
