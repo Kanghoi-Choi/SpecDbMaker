@@ -1,0 +1,74 @@
+# spdm_figures.py 설계
+
+상위: [../design.md](../design.md)
+
+## 요약
+
+- 종류: 소스 파일
+- 이름: `spdm_figures.py` (`spec_parser.structure.spdm_figures`)
+- 구현 위치: [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py)
+- 역할: SPDM의 도형과 표 후보가 겹치는 영역에서 표제와 시각적 연결의 근거를 모은다.
+- 직접 구현하는 범위: 표준 라이브러리·원문 자료형 import와 자료형·함수 선언
+- 하위가 담당하는 범위: 닫힌 외곽, 표제의 위치, 내부 선과 상자·문자의 판정
+
+## 범위·전제·실행 환경
+
+[../design.md](../design.md)의 Python 3.12 가상환경과 가시 쪽의 포인트 좌표계를 사용한다.
+
+## 참조 계약
+
+- [../../01-types/design.md](../../01-types/design.md)의 영역·원문 줄·선·표 후보와 쪽 배치를 사용한다.
+
+## 사용 조건과 보장
+
+- 사용 전 조건: 자료형 모듈과 같은 프로젝트의 배치를 읽을 수 있어야 한다.
+- 정상 완료 시 보장: 그림 후보와 판독 함수를 제공한다. import 시 원문을 읽거나 처리하지 않는다.
+- 실패 시 보장: import 실패를 호출자에게 알린다. 외부 상태를 변경하지 않는다.
+- 호출자 책임: 규격 종류·절 범위와 문자 귀속을 확인한다. 원래 도형과 확인이 필요한 상태는 유지한다.
+
+## 공개 인터페이스
+
+| 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
+| --- | --- | --- | --- |
+| `Diagram` | 한 도해의 원문 구성 요소 | [01-diagram/design.md](01-diagram/design.md) | 모듈에서 직접 정의하며 패키지에서 재공개하지 않는다. |
+| `page_diagram` | 현재 쪽의 그림과 대응 표제를 확인하는 함수 | [07-page_diagram/design.md](07-page_diagram/design.md) | 모듈에서 직접 정의하며 패키지에서 재공개하지 않는다. |
+
+## import·참조
+
+| 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
+| --- | --- | --- | --- |
+| annotations | Python 표준 `__future__` | 항상·컴파일 시 | 타입 표기 평가 연기 |
+| re | Python 표준 `re` | 항상·실행용 | 표제와 연속 번호 확인 |
+| dataclass | Python 표준 `dataclasses` | 항상·실행용 | 확인한 원문 자료의 불변 선언 |
+| Box, Edge, LayoutPage, Line, TableCandidate | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 배치, 글자와 선, 셀 후보의 좌표 |
+
+`from __future__ import annotations`, `import re`, `from dataclasses import dataclass`와 `from spec_parser.types import Box, Edge, LayoutPage, Line, TableCandidate` 순서로 가져온다.
+
+## 초기화·진입점
+
+자료형과 함수를 정의한다. 단독 실행 시 추가 동작은 없고 반복 import에는 Python의 모듈 캐시를 사용한다.
+
+## 하위 설계
+
+| 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
+| --- | --- | --- | --- | --- |
+| 01 `spec_parser.structure.spdm_figures.Diagram` | 자료형(dataclass) | 한 그림과 대응하는 표제·선·줄·표 후보의 묶음 | [01-diagram/design.md](01-diagram/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 02 `spec_parser.structure.spdm_figures._rectangles` | 함수 | 수평·수직 원문 선의 끝점 네 개가 일치하는 닫힌 사각형을 찾는다. | [02-_rectangles/design.md](02-_rectangles/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 03 `spec_parser.structure.spdm_figures._chain_arrows` | 함수 | 한 열의 상자 사이에서 구분선과 아래로 향하는 화살표를 확인한다. | [03-_chain_arrows/design.md](03-_chain_arrows/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 04 `spec_parser.structure.spdm_figures._certificate_models` | 함수 | 서로 다른 세 인증서 모델의 상자와 이름, 화살표의 순서를 확인한다. | [04-_certificate_models/design.md](04-_certificate_models/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 05 `spec_parser.structure.spdm_figures._caption_position` | 함수 | 그림 바로 아래 또는 앞 쪽 마지막 줄에 있는 표제를 여백 번호와 함께 확인한다. | [05-_caption_position/design.md](05-_caption_position/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 06 `spec_parser.structure.spdm_figures._panel` | 함수 | 닫힌 도해 외곽에 속한 문자·선·표 후보를 한 그림의 근거로 모은다. | [06-_panel/design.md](06-_panel/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 07 `spec_parser.structure.spdm_figures.page_diagram` | 함수 | SPDM의 한 도해와 대응하는 표제·영역 및 원본 자료를 확인한다. | [07-page_diagram/design.md](07-page_diagram/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+
+## 사용 대상과 선행 조건
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| [../../01-types/design.md](../../01-types/design.md) | 배치와 원문 자료 | 계약·선언 준비 | 구현 착수 전 |
+
+## 검증
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| spdm-import | 첫 실행과 반복 import | 같은 자료형과 함수를 제공한다. | 공개 경로와 사용 모듈, 소유 관계 및 import와 선행 조건의 순환을 확인한다. |
+| spdm-page | 한 쪽과 앞 쪽을 함께 제공 | 근거가 모두 일치하는 도해 한 개만 반환한다. | 인쇄 표제 위치가 다른 판본과 래스터·표·해당 없음의 결과를 대조한다. |

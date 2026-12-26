@@ -17,6 +17,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
+from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
     Box, Cell, Char, DocumentData, DocumentSpec, Edge, Element, Excluded, FigureContent, Fragment,
@@ -13891,6 +13892,52 @@ def _transfer_table(
     return adjacent and _transfer_cells(target.content, title[1] == "CHUNK_GET request")
 
 
+def _spdm_drawings(
+    pages: dict[int, LayoutPage], sections: list[Section], unlocated: list[HeadingHint],
+    failures: set[int], heading_ids: set[str],
+) -> dict[int, Diagram]:
+    """소속 절과 원래 문자 번호가 일치할 때만 쪽을 넘는 그림 표제와 도형을 함께 예약한다."""
+
+    proposed = {}
+
+    for number, page in pages.items():
+        if number in failures:
+            continue
+
+        previous = None if number - 1 in failures else pages.get(number - 1)
+        item = page_diagram(page, previous)
+
+        if item is None:
+            continue
+
+        label = item.title
+        first = label.fragment.page
+        start = min((number, item.box[1]), (first, label.bbox[1]))
+        end = max((number, item.box[3]), (first, label.bbox[3]))
+        topic = next((s for s in reversed(sections) if (s.anchor.page, s.anchor.bbox[3]) < start), None)
+
+        if (not topic or topic.uncertain or topic.scope != "target"
+                or any(h.page is None or topic.anchor.page < h.page <= number for h in unlocated)
+                or any((s.anchor.page, s.anchor.bbox[1]) <= end and start <= (s.anchor.page, s.anchor.bbox[3])
+                       for s in sections)):
+            continue
+
+        chars = tuple(sorted((c for line in item.lines for c in line.chars), key=lambda c: (len(c.id), c.id)))
+        ids = {c.id for c in chars + label.chars}
+
+        if (not _source_sequence(chars) or not _source_sequence(label.chars)
+                or not chars[0].id.startswith(f"p{number}:c") or not label.chars[0].id.startswith(f"p{first}:c")
+                or len(ids) != len(chars) + len(label.chars) or not ids.isdisjoint(heading_ids)
+                or any(not ids.isdisjoint(f.char_ids) for n in {first, number} for f in pages[n].margin_numbers)
+                or any(not ids.isdisjoint(e.fragment.char_ids) for n in {first, number} for e in pages[n].excluded)):
+            continue
+
+        proposed[number] = item
+
+    return {n: item for n, item in proposed.items()
+            if sum(t.title.id == item.title.id for t in proposed.values()) == 1}
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -14316,6 +14363,9 @@ def compose_document(
     table_failures = {t["page"] for issue in layout.issues if issue.code == "TABLE_CANDIDATE_FAILED"
                       for t in issue.targets if "page" in t}
     band_pairs = _band_pairs(layout.pages, table_failures)
+    diagrams = (_spdm_drawings(pages_by_number, sections, unlocated, table_failures, heading_char_ids)
+                if spec.kind == "spdm" and rules.detect_margin_numbers else {})
+    diagram_titles = {item.title.id for item in diagrams.values()}
 
     # 두 묶음 사이 또는 안에 제목이 있으면 한 쪽만 복원하지 않는다.
     for number, (box, _, bottom) in tuple(band_pairs.items()):
@@ -14366,6 +14416,19 @@ def compose_document(
     for page in layout.pages:
         if page.number in code_edges:
             page = replace(page, edges=tuple(e for e in page.edges if e not in code_edges[page.number]))
+
+        # 표제를 앞 쪽 본문에서 이중으로 소비하지 않도록 확인된 쪽 자료만 분리한다.
+        diagram = diagrams.get(page.number)
+
+        if diagram:
+            inside = {line.id for line in diagram.lines}
+            strokes = set(diagram.edges)
+            page = replace(page, lines=tuple(line for line in page.lines if line.id not in inside),
+                           edges=tuple(edge for edge in page.edges if edge not in strokes),
+                           table_candidates=tuple(q for q in page.table_candidates if q not in diagram.tables))
+
+        if diagram_titles and any(line.id in diagram_titles for line in page.lines):
+            page = replace(page, lines=tuple(line for line in page.lines if line.id not in diagram_titles))
 
         original_lines = sorted(page.lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))
         excluded_ids = {char_id for excluded in page.excluded for char_id in excluded.fragment.char_ids}
@@ -16848,6 +16911,17 @@ def compose_document(
                     for other in regions if other is not region
                 ):
                     region["bbox"] = enlarged
+
+        if diagram:
+            page_chars.update((c.id, c) for line in diagram.lines for c in line.chars)
+            label = diagram.title
+            run = join_lines((label,), "caption", "caption.text")
+            caption = {"lines": [label], "run": run, "bbox": label.bbox, "key": ("figure", label.text.split()[1])}
+            sources = [{"page": page.number, "bbox": q.bbox, "cells": q.cells} for q in diagram.tables]
+            sources.append({"page": page.number, "bbox": diagram.box, "image_ids": [],
+                            "edges": [asdict(e) for e in diagram.edges]})
+            regions.append({"bbox": diagram.box, "cells": (), "kind": "figure", "unknown": True, "parent": None,
+                            "uncertain": True, "caption": caption, "candidates": sources})
 
         kind_position = len(draft_issues)
         unknown_regions = [r for r in regions if r["unknown"]]

@@ -27,6 +27,7 @@
 - [../09-bus/design.md](../09-bus/design.md)의 전송 그림 범위 판정을 사용한다.
 - [../07-grid/design.md](../07-grid/design.md)의 독립된 원문 테두리 판정을 사용한다.
 - [../08-headings/design.md](../08-headings/design.md)의 이미지 형태인 절 번호 위치 판정을 사용한다.
+- [../10-spdm_figures/design.md](../10-spdm_figures/design.md)의 SPDM 그림과 표제 판정을 사용한다.
 
 ## 사용 조건과 보장
 
@@ -62,6 +63,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | example_region, mux_region | [../09-bus/design.md](../09-bus/design.md) | 항상·실행용 | `from spec_parser.structure.bus import example_region, mux_region`으로 전송 예제 및 다중화기의 쓰기와 읽기 그림을 확인한다. |
 | cell_frame | [../07-grid/design.md](../07-grid/design.md) | 항상·실행용 | `from spec_parser.structure.grid import cell_frame`으로 격자 칸에 대응하는 원문 선을 확인한다. |
 | number_image | [../08-headings/design.md](../08-headings/design.md) | 항상·실행용 | `from spec_parser.structure.headings import number_image`로 제목 바로 앞의 이미지 위치를 대조한다. |
+| Diagram, page_diagram | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_figures import Diagram, page_diagram`으로 그림의 인쇄 범위와 원문 근거를 참조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
@@ -437,6 +439,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 367 `spec_parser.structure.compose._version_border` | 함수 | 버전 한 행만 남은 요청 표의 설명 열 첫 글자 세 개가 잘린 경우를 확인한다. | [367-_version_border/design.md](367-_version_border/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 368 `spec_parser.structure.compose._thermal_scale` | 함수 | 열 관리 그래프 왼쪽의 세 눈금과 화살촉이 오른쪽 격자의 세로축에 맞닿는지 확인한다. | [368-_thermal_scale/design.md](368-_thermal_scale/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 369 `spec_parser.structure.compose._thermal_plot` | 함수 | 열 관리 그래프의 이중 외곽과 미세하게 기울어진 여섯 수평선을 구별한다. | [369-_thermal_plot/design.md](369-_thermal_plot/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 370 `spec_parser.structure.compose._spdm_drawings` | 함수 | SPDM의 확정된 절 안에서만 표제와 그림을 원문 문자 번호로 함께 예약한다. | [370-_spdm_drawings/design.md](370-_spdm_drawings/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -480,6 +483,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | [../../01-types/56-parsingrules/design.md](../../01-types/56-parsingrules/design.md) | 판독 설정 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../05-text/design.md](../05-text/design.md) | 방향별 공통 텍스트 처리 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../09-bus/design.md](../09-bus/design.md) | 버스 전송의 실제 그림 범위 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 도해와 표제 위치 및 원문 자료 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../07-grid/design.md](../07-grid/design.md) | 표 칸의 원문 테두리 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../08-headings/design.md](../08-headings/design.md) | 절 번호와 이미지 위치 | 계약 확정·선언 준비 | 구현 착수 전 |
 

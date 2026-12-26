@@ -1,0 +1,93 @@
+# spec_parser.structure.spdm_figures.page_diagram 설계
+
+상위: [../design.md](../design.md)
+
+## 요약
+
+- 종류: 함수
+- 이름: `spec_parser.structure.spdm_figures.page_diagram`
+- 구현 위치: [../../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../../src/spec_parser/structure/spdm_figures.py)
+- 동작: SPDM의 한 도해와 대응하는 표제·영역 및 원본 자료를 확인한다.
+- 호출 형태: 일반 함수
+- 실행 형태: 동기 호출. 제너레이터가 아니다.
+
+## 범위·전제·실행 환경
+
+[../../../../../design.md](../../../../../design.md#범위전제실행-환경)의 Python 3.12 가상환경과 도구 버전을 적용한다.
+
+## 참조 계약
+
+- [../../../01-types/30-layoutpage/design.md](../../../01-types/30-layoutpage/design.md)의 `LayoutPage` 쪽의 배치와 원문 후보
+- [../01-diagram/design.md](../01-diagram/design.md)의 `Diagram` 보존할 영역과 표제 및 원문 근거
+- [../02-_rectangles/design.md](../02-_rectangles/design.md)의 외곽 탐색
+- [../05-_caption_position/design.md](../05-_caption_position/design.md)의 표제와 외곽의 위치 확인
+- [../06-_panel/design.md](../06-_panel/design.md)의 내부 영역 수집
+- [../04-_certificate_models/design.md](../04-_certificate_models/design.md)의 인증서 상자와 연결 대조
+
+## 사용 조건과 보장
+
+- 사용 전 조건: 모든 원문 자료는 한 문서에서 읽은 가시 좌표와 식별자를 유지한다.
+- 정상 완료 시 보장: 실제 인쇄 위치와 도형이 모두 대응한 하나의 그림 자료를 반환한다.
+- 실패 시 보장: 대응이 없거나 둘 이상이면 `None`을 반환한다. 예기치 않은 내부 예외는 호출자에게 전달한다.
+- 호출자 책임: 표 추출 실패 및 쪽·절 경계, 문자 귀속과 공유를 점검한 뒤 원래 후보를 근거로 남기고 연결한다.
+
+## 호출 정의
+
+```python
+def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | None:
+    ...
+```
+
+모듈 함수이므로 암묵적인 수신 객체가 없다. 모든 인자는 선언 순서를 따르며 생략할 수 없다.
+
+## 매개변수
+
+### 필수 매개변수
+
+- `page`
+  - 타입: `LayoutPage`
+  - 전달 방식: 위치 또는 이름
+  - 의미·제약: 도해를 찾을 현재 쪽의 배치
+- `previous`
+  - 타입: `LayoutPage | None`
+  - 전달 방식: 위치 또는 이름
+  - 의미·제약: 물리적으로 바로 앞 쪽의 배치. 사용할 수 없으면 None을 전달한다.
+
+## 반환값
+
+- 정확한 타입: `Diagram | None`
+- 실제 인쇄 위치와 도형이 모두 대응한 하나의 그림 자료를 반환한다.
+- 대응이 없거나 둘 이상이면 `None`을 반환한다.
+
+## 상태·외부 변화
+
+입력과 그 내부 자료를 변경하지 않는다. 파일이나 네트워크에 접근하지 않는다.
+
+## 사용 대상과 선행 조건
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| [../../../01-types/30-layoutpage/design.md](../../../01-types/30-layoutpage/design.md) | `LayoutPage` 쪽의 배치와 원문 후보 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../01-diagram/design.md](../01-diagram/design.md) | `Diagram` 보존할 영역과 표제 및 원문 근거 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../02-_rectangles/design.md](../02-_rectangles/design.md) | 외곽 탐색 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../02-_rectangles/design.md](../02-_rectangles/design.md) | 외곽 탐색 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../05-_caption_position/design.md](../05-_caption_position/design.md) | 표제와 외곽의 위치 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../05-_caption_position/design.md](../05-_caption_position/design.md) | 표제와 외곽의 위치 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../06-_panel/design.md](../06-_panel/design.md) | 내부 영역 수집 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../06-_panel/design.md](../06-_panel/design.md) | 내부 영역 수집 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../04-_certificate_models/design.md](../04-_certificate_models/design.md) | 인증서 상자와 연결 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../04-_certificate_models/design.md](../04-_certificate_models/design.md) | 인증서 상자와 연결 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+
+## 상세 동작
+
+1. 읽기에 실패하거나 여백 번호 또는 선이 없는 현재 쪽은 보류한다. 직전 쪽이 있으면 먼저 살피고 현재 쪽을 살핀다. 줄에서 굵은 캡션을 찾아 전체 원문이 `Figure `, 0으로 시작하지 않는 1~4자리 ASCII 번호와 ` — SPDM certificate chain models`로 이루어진 경우에만 표제 후보로 둔다.
+2. 표제 후보가 있으면 현재 쪽 선에서 [../02-_rectangles/design.md](../02-_rectangles/design.md)로 닫힌 외곽을 찾는다. 쪽의 네 경계 안쪽이고 폭은 쪽의 절반 초과, 높이는 쪽의 15% 초과이며 위쪽 위치가 쪽 높이의 20% 미만인 후보만 쓴다.
+3. 각 외곽과 표제 쌍에 현재 쪽·직전 쪽을 함께 전달해 [../05-_caption_position/design.md](../05-_caption_position/design.md)의 위치 조건을 확인한다. 참일 때만 [../06-_panel/design.md](../06-_panel/design.md)에 현재 쪽과 외곽·표제를 주어 도해를 얻는다.
+4. 자료를 얻으면 [../04-_certificate_models/design.md](../04-_certificate_models/design.md)에서 모델이 맞는지 확인한다. 모든 후보 중 대응이 정확히 하나일 때만 해당 그림을 반환한다.
+
+## 검증
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| diagram-match | 여백 번호가 이어지는 직전 쪽 제목과 같은 쪽 아래 제목 | 판본마다 하나의 그림 | SPDM 1.3.0~1.3.2와 1.4.0~1.4.1의 제목·외곽·원문을 대조한다. |
+| diagram-none | 래스터, 다른 제목, 후보 중복, 손상된 선 | None | SPDM 1.3.3과 변형 배치를 대조한다. |
