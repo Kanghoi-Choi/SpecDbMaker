@@ -16,7 +16,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
-    migration_naming, shadow_read, discovery_sequence, exported_subsystem,
+    migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -19186,6 +19186,46 @@ def compose_document(
 
                     for item in matches:
                         draft_issues.remove(item)
+
+            # 제조 기본값 예시의 두 줄 범례는 아래 문단과 분리하고 같은 그림에 넣는다.
+            examples = [r for r in regions if len(r["candidates"]) == 3 and r["kind"] == "table" and r["unknown"]]
+
+            if len(examples) == 1 and len(page.table_candidates) == 2 and len(page.image_boxes) == 15:
+                region = examples[0]
+                titles = [q for q in captions if len(q["lines"]) == 1 and q["key"] and q["key"][0] == "figure"
+                          and "Example Personalities and Associated Settings" in q["run"].text]
+                parts = region["candidates"]
+                ink = [q for q in parts if len(q.get("edges", ())) == 120]
+                grids = sorted((q for q in parts if q.get("cells")), key=lambda q: q["bbox"][1])
+                raw = tuple(sorted(page.table_candidates, key=lambda t: t.bbox[1]))
+                box = region["bbox"]
+
+                if (len(titles) == len(captions) == 1 and len(ink) == 1 and len(grids) == 2 and len(parts) == 3
+                        and region["kind"] == "table" and region["unknown"] and not region["cells"]
+                        and region["parent"] is None and all(
+                            len(t.cells) == 2 and None not in t.cells and q["cells"] == t.cells
+                            and q["bbox"] == t.bbox == t.cells[0][:2] + t.cells[1][2:]
+                            for q, t in zip(grids, raw))
+                        and set(ink[0].get("image_ids", ())) == {i.id for i in page.image_boxes}
+                        and len(ink[0].get("image_ids", ())) == 15 and all(
+                            i.id.startswith(f"p{page.number}:i") for i in page.image_boxes)):
+                    title = titles[0]["lines"][0]
+                    native = tuple(page_chars.values())
+                    images = tuple(i.bbox for i in page.image_boxes)
+                    cells = tuple(t.cells for t in raw)
+                    group = personality_example(box, title.text, native, page.edges, images, cells)
+                    obstacles = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                    obstacles += tuple(r["bbox"] for r in regions if r is not region)
+                    area = _drawing_extent(box, group, native, page.edges, 1.5)
+
+                    if (area is not None and titles[0]["bbox"] == title.bbox and _aligned_title(page, title, page_chars)
+                            and 19.2 + 1e-9 < box[1] - title.bbox[3] < 19.3 - 1e-9
+                            and _source_sequence(title.chars + group[:209])
+                            and _source_sequence(group[209:]) and group[209].id.startswith(f"p{page.number}:c")
+                            and _drawing_space(area, title.bbox, page, native, obstacles)):
+                        region["kind"] = "figure"
+                        region["bbox"] = area
+                        region["diagram_caption"] = title.id
 
         # 원자성 도해에서 세 하위 구간의 이름만 정렬된 두 행으로 검출되기도 한다.
         if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:

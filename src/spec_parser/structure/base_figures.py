@@ -1867,3 +1867,169 @@ def exported_subsystem(
         return ()
 
     return group
+
+
+def _setting_frames() -> tuple[Box, ...]:
+    """단일 설정, 복수 설정과 제조 기본값 그림에서 글자를 둘러싼 열다섯 상자의 인쇄 순서다."""
+
+    return (
+        (143.710, 38.906, 191.419, 62.340),
+        (118.590, 87.196, 166.299, 110.630),
+        (148.190, 122.706, 195.899, 146.140),
+        (199.470, 72.996, 247.888, 96.430),
+        (205.790, 131.226, 267.754, 155.370),
+        (22.480, 78.744, 75.723, 101.940),
+        (24.540, 128.651, 96.980, 152.550),
+        (379.740, 69.600, 426.956, 91.860),
+        (370.960, 101.745, 436.996, 123.310),
+        (295.530, 109.651, 342.707, 131.880),
+        (286.870, 141.825, 352.885, 163.370),
+        (302.330, 36.770, 349.546, 59.030),
+        (295.530, 61.715, 361.566, 83.280),
+        (396.770, 146.425, 458.953, 168.750),
+        (302.950, 13.040, 350.166, 35.300),
+    )
+
+
+def _setting_ink(
+    box: Box, frames: tuple[Box, ...], edges: tuple[Edge, ...], images: tuple[Box, ...],
+) -> bool:
+    """글자 상자마다 두 개씩 있는 테두리와 내부 이미지, 다섯 곡선 및 제조 기본값 틀을 확인한다."""
+
+    x, y, z, w = box
+    tol = .01 + 1e-9
+
+    if (len(frames) != 15 or len(images) != 15 or len(edges) != 144 or abs(z - x - 458.953) > tol
+            or abs(w - y - 174) > tol):
+        return False
+
+    expected = list(_outlines((270.8, 0., 452.57, 174.)))
+    eps = 1e-9
+
+    for frame, image in zip(frames, images):
+        a, b, c, d = frame
+        left, top, right, bottom = image
+
+        if (not .15 - eps <= left - x - a <= .31 + eps or not .15 - eps <= c - right + x <= .31 + eps
+                or not 3.78 - eps <= top - y - b <= 3.93 + eps or not 3.78 - eps <= d - bottom + y <= 3.93 + eps):
+            return False
+
+        expected.extend(_outlines(frame) * 2)
+
+    for a, b, c, d in ((102.05, 24., 263.82, 157.5), (0., 35.2, 98.25, 138.23),
+                       (366.63, 47.27, 434.61, 113.55), (282.55, 87.33, 350.49, 153.56),
+                       (291.2, 7.22, 359.18, 73.5)):
+        mx, my = (a + c) / 2, (b + d) / 2
+        expected.extend(Edge(q, "other") for q in (
+            (a, b, mx, my), (mx, b, c, my), (mx, my, c, d), (a, my, mx, d)))
+
+    local = tuple(Edge((a - x, b - y, c - x, d - y), e.orientation) for e in edges for a, b, c, d in (e.bbox,))
+
+    return _same_ink(local, tuple(expected))
+
+
+def _setting_names(images: tuple[Box, ...], chars: tuple[Char, ...]) -> bool:
+    """설정과 성격을 구분하는 15개 표시가 이미지 안에 공백까지 들어가는지 확인한다."""
+
+    if len(images) != 15 or len(chars) != 144:
+        return False
+
+    offset = 0
+    eps = 1e-9
+
+    for index, (x, y, z, w) in enumerate(images):
+        name = "Personality " if index in (4, 6, 8, 10, 12, 13) else "Setting "
+        group = chars[offset:offset + len(name)]
+        offset += len(name)
+        top = group[0].bbox[1]
+        size = 9.024 if index in (2, 6) else 9.
+
+        if ("".join(t.text for t in group) != name or not 1.29 - eps <= top - y <= 1.47 + eps
+                or not 7.26 - eps <= group[0].bbox[0] - x <= 13.71 + eps
+                or not 6.06 - eps <= z - group[-1].bbox[2] <= 11.28 + eps
+                or any(t.rotation != 0 or t.font != "ArialMT" or len(t.text) != 1 or abs(t.size - size) > .001 + eps
+                       or abs(b - top) > .001 + eps or abs(d - b - size) > .001 + eps
+                       or not x < a < c < z or not y < b < d < w for t in group for a, b, c, d in (t.bbox,))
+                or any(abs(u.bbox[2] - v.bbox[0]) > .2 + eps for u, v in zip(group, group[1:]))):
+            return False
+
+    return True
+
+
+def _setting_legend(box: Box, chars: tuple[Char, ...]) -> bool:
+    """설정 그림의 배치 공백과 두 줄 범례가 세 사례 아래에 놓이는지 원문 순서로 대조한다."""
+    x, y = box[:2]
+    parts = (
+        (" ", 222.85, -11.718, 225.619), ("  ", 222.85, -.318, 228.379),
+        ("  ", -11.176, 11.202, -5.647), (" ", -11.176, 160.512, -8.407),
+        (" " * 6 + "Single Setting" + " " * 18 + "Multiple Setting" + " " * 20, -11.176, 184.032, 279.639),
+        ("Manufacturing Default ", 312.87, 184.032, 413.469),
+        (" " * 15 + "Personality" + " " * 23 + "Personality" + " " * 27, -11.176, 195.552, 279.639),
+        (" " * 8 + "Personality ", 312.87, 195.552, 387.309),
+    )
+    offset = 0
+    tol = .001 + 1e-9
+
+    if len(chars) != 209:
+        return False
+
+    gaps = {12: 19.307, 38: 12.951, 79: 6.111, 142: 14.031, 188: -2.649}
+
+    for i, (text, left, top, right) in enumerate(parts):
+        group = chars[offset:offset + len(text)]
+        offset += len(text)
+        font = "ArialMT" if i else "Arial-BoldMT"
+
+        if ("".join(t.text for t in group) != text or abs(group[0].bbox[0] - x - left) > tol
+                or abs(group[-1].bbox[2] - x - right) > tol or any(
+                    t.rotation != 0 or t.font != font or len(t.text) != 1 or abs(t.size - 9.96) > tol
+                    or not a < c or abs(b - y - top) > tol or abs(d - b - 9.96) > tol
+                    for t in group for a, b, c, d in (t.bbox,))):
+            return False
+
+        for j, (u, v) in enumerate(zip(group, group[1:]), offset - len(text) + 1):
+            gap = v.bbox[0] - u.bbox[2]
+
+            if abs(gap - gaps.get(j, 0.)) > (tol if j in gaps else .2 + 1e-9):
+                return False
+
+    anchors = ((12, 24.82), (19, 55.308), (44, 149.41), (53, 186.68), (80, 312.87), (94, 378.845),
+               (117, 30.46), (151, 157.81), (197, 335.07))
+
+    return all(abs(chars[i].bbox[0] - x - left) <= tol for i, left in anchors)
+
+
+def personality_example(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...], images: tuple[Box, ...],
+    cells: tuple[tuple[Box | None, ...], ...],
+) -> tuple[Char, ...]:
+    """두 개의 작은 표처럼 검출된 영역을 세 설정 사례와 각각의 범례에 맞춘다."""
+
+    if (not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Example Personalities and Associated Settings ", title)
+            or len(cells) != 2 or any(len(pair) != 2 for pair in cells)):
+        return ()
+
+    x, y, z, w = box
+    printed = ((302.64, 13.04, 350.866, 36.992), (302.64, 36.992, 350.866, 61.028),
+               (396.77, 146.2825, 452.57, 168.75), (452.57, 146.2825, 458.953, 168.75))
+
+    for cell, bounds in zip(cells[0] + cells[1], printed):
+        if cell is None:
+            return ()
+
+        a, b, c, d = cell
+
+        if any(abs(u - v) > .001 + 1e-9 for u, v in zip((a - x, b - y, c - x, d - y), bounds)):
+            return ()
+
+    ink = tuple(e for e in edges for a, b, c, d in (e.bbox,)
+                if x - 13 < c and a < z + 2 and y - 14 < d and b < w + 34)
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x - 13 < (a + c) / 2 < z + 2 and y - 14 < (b + d) / 2 < w + 34),
+                         key=lambda t: (len(t.id), t.id)))
+
+    if (not _setting_ink(box, _setting_frames(), ink, images) or not _setting_names(images, group[209:])
+            or not _setting_legend(box, group[:209])):
+        return ()
+
+    return group
