@@ -6034,6 +6034,26 @@ def _example_chart(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[E
     return _drawing_extent(box, group, chars, edges, 1.5)
 
 
+def _telemetry_space(row: tuple[Char, ...]) -> bool:
+    """별표 주석의 공백 하나만 주변 글자보다 작은 크기로 인쇄됐는지 확인한다."""
+
+    if len(row) < 3 or tuple(c.text for c in row[:3]) != ("*", " ", "D"):
+        return False
+
+    star, space, letter = row[:3]
+    x, y, z, w = space.bbox
+    eps = 1e-9
+
+    return (all(c.rotation == 0 and c.font == "ArialMT" and c.bbox[0] < c.bbox[2]
+                and abs(c.bbox[3] - c.bbox[1] - c.size) <= .001 + eps
+                for c in row[:3])
+            and 9.9 - eps <= star.size <= 10.1 + eps and abs(letter.size - star.size) <= .001 + eps
+            and abs(star.bbox[1] - letter.bbox[1]) <= .001 + eps
+            and 7.9 - eps <= space.size <= 8.1 + eps and 1.2 - eps <= y - star.bbox[1] <= 1.8 + eps
+            and w < min(star.bbox[3], letter.bbox[3]) - eps and abs(z - x - .278 * space.size) <= .001 + eps
+            and abs(x - star.bbox[2]) <= .1 + eps and abs(z - letter.bbox[0]) <= .1 + eps)
+
+
 def _telemetry_rows(chars: tuple[Char, ...]) -> bool:
     """블록 번호와 열 이름, 한 줄짜리 범례의 읽기 순서가 좌표와 맞는지 본다."""
 
@@ -6052,7 +6072,9 @@ def _telemetry_rows(chars: tuple[Char, ...]) -> bool:
         first, last = row[0], row[-1]
         x, y = first.bbox[:2]
 
-        if (any(abs(c.bbox[1] - y) > .5 for c in row)
+        offsets = [i for i, c in enumerate(row) if abs(c.bbox[1] - y) > .5]
+
+        if (offsets and not (offsets == [1] and run[0].startswith("* Data Area ") and _telemetry_space(row))
                 or any(a.bbox[0] >= b.bbox[0] or b.bbox[0] - a.bbox[2] > .5 * a.size for a, b in zip(row, row[1:]))):
             return False
 
@@ -6183,7 +6205,17 @@ def _telemetry_area(
         return None
 
     # 표제 띠는 그림 위쪽의 테두리에서 끝나는 세로선 두 개를 가질 수 있다.
-    content = tuple(e for e in edges if e.bbox[3] > top + 1e-6 or abs(e.bbox[1] - top) <= 1e-6)
+    sides = sorted(e.bbox for e in edges if e.orientation == "v" and e.bbox[0] == e.bbox[2]
+                   and e.bbox[1] < b and top + 1e-6 < e.bbox[3] <= top + .001 + 1e-9
+                   and z - 1 < e.bbox[0] <= z + 1e-6)
+
+    if (len(sides) != 2 or sides[0][1::2] != sides[1][1::2] or abs(sides[1][0] - z) > 1e-6
+            or abs(sides[1][0] - sides[0][0] - .48) > .001 + 1e-9
+            or abs(sides[0][1] - y - .48) > .01 + 1e-9):
+        sides = []
+
+    content = tuple(e for e in edges if (e.bbox[3] > top + 1e-6 or abs(e.bbox[1] - top) <= 1e-6)
+                    and not (e.orientation == "v" and e.bbox in sides))
 
     return _drawing_extent((x, top, z, w), body, chars, content, 1.5)
 
