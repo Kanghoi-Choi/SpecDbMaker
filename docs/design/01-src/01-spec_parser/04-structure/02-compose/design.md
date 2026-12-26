@@ -479,6 +479,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 405 `spec_parser.structure.compose._transcript_partition` | 함수 | 요청 순서 표의 끝 열이 셋으로 나뉜 경우 첫 식의 배경과 닫는 괄호까지의 획을 대조한다. | [405-_transcript_partition/design.md](405-_transcript_partition/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 406 `spec_parser.structure.compose._request_labels` | 함수 | 요청 순서 표의 세 머리글과 전체 원문 순서를 확인한 뒤 첫 열의 문구를 얻는다. | [406-_request_labels/design.md](406-_request_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 407 `spec_parser.structure.compose._transcript_grid` | 함수 | 요청 순서 표에서 나란한 두 열과 실제 테두리를 따라 세 조각으로 갈라진 끝 열의 복원안을 만든다. | [407-_transcript_grid/design.md](407-_transcript_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 408 `spec_parser.structure.compose._reset_lines` | 함수 | 초기화 설명에서 코드로 끝나는 두 줄과 다음 두 줄의 원문 및 간격을 대조한다. | [408-_reset_lines/design.md](408-_reset_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 409 `spec_parser.structure.compose._reset_offset` | 함수 | 초기화 설명의 세 코드 배경 중 null 마지막 글자에 걸친 오른쪽 칸 경계를 대조한다. | [409-_reset_offset/design.md](409-_reset_offset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

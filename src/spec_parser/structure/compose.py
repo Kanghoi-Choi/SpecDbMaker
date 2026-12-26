@@ -12409,6 +12409,93 @@ def _encapsulated_offset(
     return {third: local[3]}
 
 
+def _reset_lines(groups: tuple[tuple[Char, ...], ...], owner: Box, chars: tuple[Char, ...]) -> bool:
+    """초기화 설명 네 줄의 시작 위치와 이름 뒤의 쉼표 및 문장 끝을 확인한다."""
+
+    if len(groups) != 3 or not all(groups):
+        return False
+
+    a, b, r, d = owner
+    source = tuple(sorted((c for c in chars for x, y, z, w in (c.bbox,)
+                           if a < (x + z) / 2 < r and b < (y + w) / 2 < d), key=lambda c: (len(c.id), c.id)))
+
+    if not _source_sequence(source) or any(x >= z or y >= w for c in source for x, y, z, w in (c.bbox,)):
+        return False
+
+    words = ("Requester issued these requests in this order after",
+             "request completion, or after a Reset or a completed",
+             "response, that caused M1/M2 to re-initialize to")
+    start = 0
+    first = source[0]
+    eps = .001 + 1e-9
+
+    for index, (text, group) in enumerate(zip(words, groups)):
+        end = start + len(text)
+        row = source[start:end]
+
+        if ("".join(c.text for c in row) != text or source[end:end + len(group)] != group
+                or not _field_row(row, (), group, 7.5) or abs(row[0].bbox[0] - first.bbox[0]) > eps
+                or abs(row[0].bbox[1] - first.bbox[1] - 11.25 * index) > eps):
+            return False
+
+        start = end + len(group)
+
+    rest = ", if it chose to skip the"
+    tail = source[start:start + len(rest)]
+    final = source[start + len(rest):]
+
+    return ("".join(c.text for c in tail) == rest and "".join(c.text for c in final) == "previous three requests."
+            and abs(final[0].bbox[0] - first.bbox[0]) <= eps
+            and all(c.font == "Helvetica" and c.rotation == 0 and len(c.text) == 1
+                    and abs(c.size - 7.5) <= eps and abs(c.bbox[1] - first.bbox[1] - offset) <= eps
+                    for row, offset in ((tail, 22.5), (final, 33.75)) for c in row)
+            and all(-eps <= v.bbox[0] - u.bbox[2] <= 6 + 1e-9
+                    for row in (groups[-1][-1:] + tail, final) for u, v in zip(row, row[1:])))
+
+
+def _reset_offset(
+    cells: tuple[Box, ...], owner: Box, frames: dict[Box, tuple[Edge, ...]], chars: tuple[Char, ...],
+) -> dict[Box, Box]:
+    """초기화 설명의 세 코드 중 맨 아래 null의 마지막 글자에만 걸친 오른쪽 경계를 확인한다."""
+
+    if len(cells) != 3:
+        return {}
+
+    first, second, last = sorted(cells, key=lambda c: c[1])
+    left, top, right, bottom = owner
+    local = sorted((f for f in frames if left < f[0] < f[2] < right and top < f[1] < f[3] < bottom),
+                   key=lambda f: f[1])
+    eps = 1e-9
+
+    if (len(local) != 3 or first[0] != second[0] or first[0] != last[2]
+            or first[3] != second[1] or second[3] != last[1]
+            or not 3 + eps < local[2][2] - last[2] <= 4 + eps
+            or not 2 - eps <= first[0] - local[0][0] <= 2.5 + eps
+            or any(abs(a - b) > 1 + eps for c, f in zip((first, second, last), local)
+                   for a, b in zip(c[1::2], f[1::2]))
+            or any(abs(c[2] - f[2]) > .001 + eps for c, f in zip((first, second), local))
+            or max(abs(second[0] - local[1][0]), abs(last[0] - local[2][0])) > 1 + eps):
+        return {}
+
+    groups = []
+
+    for f, name in zip(local, ("NEGOTIATE_ALGORITHMS", "CHALLENGE_AUTH", "null")):
+        group = tuple(sorted((c for c in chars for a, b, r, s in (c.bbox,)
+                              if f[0] <= (a + r) / 2 <= f[2] and f[1] <= (b + s) / 2 <= f[3]), key=lambda c: c.bbox[0]))
+
+        if not _monospace_frame(f, frames[f], group) or "".join(c.text for c in group) != name:
+            return {}
+
+        groups.append(group)
+
+    x, _, z, _ = groups[-1][-1].bbox
+
+    if not (x + z) / 2 < last[2] < z or not _reset_lines(tuple(groups), owner, chars):
+        return {}
+
+    return {last: local[2]}
+
+
 def _stacked_boxes(
     box: Box, cells: tuple[Box | None, ...], outer: tuple[Box, ...],
     frames: dict[Box, tuple[Edge, ...]], edges: tuple[Edge, ...], chars: tuple[Char, ...],
@@ -12434,6 +12521,7 @@ def _stacked_boxes(
 
     if len(cells) == 3:
         offsets.update(_encapsulated_offset(cells, owners[0], frames, chars))
+        offsets.update(_reset_offset(cells, owners[0], frames, chars))
 
     for cell in cells:
         a, b, c, d = cell
@@ -12865,7 +12953,9 @@ def _menlo_series(
     middle = ()
 
     if .15 * size + 1e-9 < last[1] - first[3] < .25 * size - 1e-9:
-        names = {"(RDT*RDTM)-": "RTT", "2 +": "FixedAlgCount", "Basic": "Constraints", "Encapsulated": "Request"}
+        names = {"(RDT*RDTM)-": "RTT", "2 +": "FixedAlgCount", "Basic": "Constraints",
+                 "Encapsulated": "Request", "B4=(GET CERTIFICATE,": "CERTIFICATE)",
+                 "C1=(CHALLENGE,": r"CHALLENGE_AUTH\Signature)"}
 
         if names.get(lead) != end:
             return False
