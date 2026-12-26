@@ -17,6 +17,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
+from spec_parser.structure.nvm_figures import atomic_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
@@ -16955,6 +16956,42 @@ def compose_document(
 
                 if changed:
                     break
+
+        # 원자성 도해에서 세 하위 구간의 이름만 정렬된 두 행으로 검출되기도 한다.
+        if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:
+            for caption in captions:
+                if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
+                        or "Multiple Atomicity Example" not in caption["run"].text
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                for region in regions:
+                    if (region["kind"] != "table" or region["cells"] or not region["unknown"]
+                            or region["parent"] is not None or len(region["candidates"]) != 2):
+                        continue
+
+                    grid, ink = region["candidates"]
+
+                    if (len(grid.get("cells", ())) != 6 or len(ink.get("edges", ())) != 72
+                            or ink.get("image_ids") or region["bbox"] != ink["bbox"]):
+                        continue
+
+                    matches = [item for item in draft_issues if item[0] == "TABLE_LAYOUT_CONFIRM" and item[2] == (grid,)]
+
+                    if len(matches) != 1:
+                        continue
+
+                    area = atomic_region(page, caption["lines"][0], region["bbox"], matches[0][1], excluded_ids)
+                    obstacles = tuple(q["bbox"] for q in regions if q is not region)
+                    obstacles += tuple(q["bbox"] for q in captions if q is not caption)
+                    obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                    if area is None or not _drawing_space(area, caption["bbox"], page, tuple(page_chars.values()), obstacles):
+                        continue
+
+                    region["kind"] = "figure"
+                    region["bbox"] = area
+                    draft_issues.remove(matches[0])
 
         # 떨어진 눈금과 상태도는 같은 캡션 아래의 모든 블록을 함께 확인한다.
         for caption in tuple(captions):

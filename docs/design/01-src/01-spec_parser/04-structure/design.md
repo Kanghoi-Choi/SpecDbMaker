@@ -26,6 +26,7 @@
 - [08-headings/design.md](08-headings/design.md)는 북마크의 절 번호가 들어갈 자리에 놓인 이미지의 위치를 판독한다.
 - [09-bus/design.md](09-bus/design.md)는 버스 전송 그림 안의 신호와 명칭·획을 대조한다.
 - [10-spdm_figures/design.md](10-spdm_figures/design.md)는 SPDM 도해의 표제·외곽·상자와 선의 위치를 확인한다.
+- [11-nvm_figures/design.md](11-nvm_figures/design.md)는 NVM 명령 집합 도해의 실제 인쇄 범위와 표식의 관계를 확인한다.
 
 ## 사용 조건과 보장
 
@@ -47,7 +48,8 @@ structure/
 ├─ grid.py
 ├─ headings.py
 ├─ bus.py
-└─ spdm_figures.py
+├─ spdm_figures.py
+└─ nvm_figures.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -78,6 +80,7 @@ structure/
 | 08 `spec_parser.structure.headings` | 소스 파일 | 제목의 번호 자리와 이미지 위치 대조 | [08-headings/design.md](08-headings/design.md) | [../../../../../src/spec_parser/structure/headings.py](../../../../../src/spec_parser/structure/headings.py) |
 | 09 `spec_parser.structure.bus` | 소스 파일 | 버스 전송 그림의 신호와 범위 확인 | [09-bus/design.md](09-bus/design.md) | [../../../../../src/spec_parser/structure/bus.py](../../../../../src/spec_parser/structure/bus.py) |
 | 10 `spec_parser.structure.spdm_figures` | 소스 파일 | SPDM의 그림과 표제 및 내부 인쇄 근거 | [10-spdm_figures/design.md](10-spdm_figures/design.md) | [../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 11 `spec_parser.structure.nvm_figures` | 소스 파일 | NVM 명령 집합 그림의 경계와 표식 판정 | [11-nvm_figures/design.md](11-nvm_figures/design.md) | [../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../src/spec_parser/structure/nvm_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -96,6 +99,7 @@ structure/
 | [08-headings/design.md](08-headings/design.md) | 절 번호 자리 이미지 후보 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [09-bus/design.md](09-bus/design.md) | 전송 그림의 신호와 외곽 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [10-spdm_figures/design.md](10-spdm_figures/design.md) | SPDM 그림의 인쇄 범위와 위치 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [11-nvm_figures/design.md](11-nvm_figures/design.md) | NVM 명령 집합 그림의 원문 범위 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 검증
 
