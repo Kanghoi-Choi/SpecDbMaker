@@ -466,6 +466,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 394 `spec_parser.structure.compose._ready_margin` | 함수 | 응답 준비 표제나 소개 문장의 여백 번호와 원문 번호 순서를 대조한다. | [394-_ready_margin/design.md](394-_ready_margin/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 395 `spec_parser.structure.compose._verify_header` | 함수 | Verify 명령 표에서 빠진 설명 머리 칸의 음영·표제와 비트 구간을 원문으로 확인한다. | [395-_verify_header/design.md](395-_verify_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 396 `spec_parser.structure.compose._command_table_chars` | 함수 | 비트 표의 단독 표제와 머리·본문 줄을 원문에 대조해 표 안의 실제 문자만 인쇄 순서로 돌려준다. | [396-_command_table_chars/design.md](396-_command_table_chars/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 397 `spec_parser.structure.compose._storage_heading` | 함수 | Storage Tag Check 표의 이중 세로선과 실제 문자를 대조해 누락된 Bits 머리 칸을 확인한다. | [397-_storage_heading/design.md](397-_storage_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

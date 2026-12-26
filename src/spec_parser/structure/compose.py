@@ -8986,6 +8986,53 @@ def _verify_header(
             and "CETYPE field." in labels[2][1] and labels[2][1].endswith("NVM Express Base Specification."))
 
 
+def _storage_heading(
+    page: LayoutPage, box: Box, cells: tuple[Box | None, ...], gap: Box, excluded: set[str],
+) -> bool:
+    """Storage Tag Check 표의 세로선 세 쌍에서 실제 좌우 변을 찾아 왼쪽 머리 칸을 확인한다."""
+
+    x, y, z, w = box
+    mid, base = gap[2:]
+
+    if (len(cells) != 3 or None in cells or gap[:2] != (x, y)
+            or [t.cells for t in page.table_candidates if t.bbox == box] != [cells]
+            or not _plain_rows(box, (*cells, gap))):
+        return False
+
+    native = _command_table_chars(page, box, "Storage Tag Check Definition", excluded)
+
+    if not native:
+        return False
+
+    eps = 1e-9
+    sides = [(a, b, d) for e in page.edges for a, b, c, d in (e.bbox,)
+             if e.orientation == "v" and x < a == c < z]
+    head = {a for a, b, d in sides if abs(b - y) < .5 - eps and abs(d - base) < .5 - eps}
+    feet = sorted(a for a, b, d in sides if abs(b - base) < .5 - eps and abs(d - w) < .5 - eps)
+
+    if (len(feet) != 6 or not head.issuperset(feet)
+            or any(abs(b - a - .72) > .01 + eps for a, b in zip(feet[::2], feet[1::2]))):
+        return False
+
+    left, divider, right = ((a + b) / 2 for a, b in zip(feet[::2], feet[1::2]))
+
+    if not (2 + eps < left - x < 3 - eps and abs(divider - mid) < .01 - eps and 2 + eps < z - right < 3 - eps):
+        return False
+
+    # 3개 세로 경계의 실제 중심은 네 변 대조에만 사용한다.
+    frames = ((left, y, mid, base), (mid, y, right, base), (left, base, mid, w), (mid, base, right, w))
+    groups = (native[:5], native[5:17], native[17:20], native[20:])
+    desc = "".join(c.text for c in groups[-1])
+
+    return ("".join(c.text for c in native[:20]) == "Bits Description 00 "
+            and desc.startswith("Storage Tag Check: This bit specifies ") and "Storage Tag Size (STS)" in desc
+            and desc.endswith("no Storage Tag field is defined. ")
+            and all("bold" in c.font.lower() for c in native[:17])
+            and all(_bit_border(frame, page.edges, i < 2) and (i >= 2 or len(_cell_dividers(frame, page.edges)) == 2)
+                    and all(frame[0] < c.bbox[0] < c.bbox[2] < frame[2] and frame[1] < c.bbox[1] < c.bbox[3] < frame[3]
+                            for c in group) for i, (frame, group) in enumerate(zip(frames, groups))))
+
+
 def _identify_bits(
     outer: tuple[Box, ...], inside: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
 ) -> bool:
@@ -17504,6 +17551,11 @@ def compose_document(
 
                                         if adjacent.strip() == "Description" and field.strip() == "31:00":
                                             missing = not _padded_heading(gap, tuple(c for c, _, _ in inside), page.edges)
+                                        elif (adjacent.strip() == "Description" and field.strip() == "00"
+                                              and spec.kind == "nvm_command" and scope.target_prefixes is None
+                                              and len(region["candidates"]) == 1 and not region["uncertain"]
+                                              and region["parent"] is None):
+                                            missing = not _storage_heading(page, box, region["cells"], gap, excluded_ids)
 
                                     if (missing and spec.kind == "nvm_command" and scope.target_prefixes is None
                                             and row == 0 and column == 1 and len(xs) == 3 and len(ys) == 4
