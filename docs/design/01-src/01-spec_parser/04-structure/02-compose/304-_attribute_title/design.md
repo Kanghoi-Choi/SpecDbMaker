@@ -60,6 +60,7 @@ def _attribute_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
 2. Offset, Field, Size (bytes), Value이면 첫 세 칸이 0, Index, 1인 Measurement block format의 색인 설명을 보거나 0, AlgType, 1을 요구한다. Algorithm request structure는 Type of algorithm.으로 시작하는 DHE·AEAD 설명이며 개별 구조의 DHE, AEAD, ReqBaseAsymAlg, KeySchedule은 0x2~0x5와 이름이 각각 일치한다.
 3. Certificate chain format은 Offset, Field, Size, Description과 길이 0·Length·2 및 전체 길이 설명, GET_MEASUREMENTS request attributes는 Bits, Value, Description과 0·1 및 응답자의 서명 설명을 확인한다. End session request attributes는 Offset, Value, Field, Description과 0·0 및 협상 상태 보존 필드를 대조한다.
 4. 그 밖에 SPDM 요청·응답 허용과 시간, 판본 필드 정의 및 필수 필드, 기본 상호 인증 기록, BinConcat과 판본 상세, Key schedule의 표제별 전체 머리와 첫 값을 대조한다. 첫 값은 각각 GET_MEASUREMENT, RTT, [15:12], Version, BMAF0, 1, SPDM 1.1, Salt_0이다.
+5. `Request ordering and message transcript computation rules for M1/M2`는 세 머리 `Requests`, `Implementation requirements`, `M1/M2=Concatenate (A, B, C)`와 첫 행의 `Reset`, `N/A`, `M1/M2=null` 여섯 칸 원문 전부를 확인한다.
 
 ## 검증
 
@@ -67,3 +68,4 @@ def _attribute_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
 | --- | --- | --- | --- |
 | _attribute_title-01 정상 | 공통 머리가 있는 개별 구조, 열별 다른 표제 | 참이다. | 셀의 실제 서체 분할과 원문 표기를 구분해 대조한다. |
 | _attribute_title-02 보류 | 표제·머리·첫 필드나 알고리즘 코드 불일치 | 거짓이다. | 같은 머리를 가진 다른 표제·숫자·칸 순서를 넣는다. |
+| _attribute_title-03 요청 순서 | 요청 순서 표제와 세 열의 머리, 초기화 행 | 표제와 두 행이 모두 일치할 때 참이다. | M1/M2 글자·띄어쓰기·첫 요청과 초기값을 바꿔 확인한다. |

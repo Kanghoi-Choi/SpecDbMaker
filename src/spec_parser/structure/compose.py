@@ -11014,6 +11014,10 @@ def _attribute_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
         return (title == "GET_MEASUREMENTS request attributes" and values[:2] == ("0", "1")
                 and values[2].startswith("If the Responder can generate a signature "))
 
+    if header == ("Requests", "Implementation requirements", "M1/M2=Concatenate (A, B, C)"):
+        return (title == "Request ordering and message transcript computation rules for M1/M2"
+                and values == ("Reset", "N/A", "M1/M2=null"))
+
     if header == ("Offset", "Value", "Field", "Description"):
         return (title == "End session request attributes"
                 and values[:3] == ("0", "0", "Negotiated StatePreservation Indicator"))
@@ -12924,6 +12928,192 @@ def _transcript_lines(
             and all(c.font == head[0].font and abs(c.size - 6.375) <= eps for c in group))
 
 
+def _transcript_five(
+    first: Box, last: Box, cell: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> bool:
+    """폭이 좁은 요청 순서 표에서 다섯 줄의 인쇄 문구와 가운데 세 사각형을 대조한다."""
+    x, y, z, w = first
+    eps = .001 + 1e-9
+
+    if (abs(x - last[0]) > eps or w >= last[1] or not cell[0] < min(x, last[0])
+            or not max(z, last[2]) < cell[2] or not cell[1] < y < last[3] < cell[3]):
+        return False
+
+    # 가운데 세 줄은 왼쪽 직선의 위아래 끝으로 순서를 정하고 양옆 줄마다 여백을 확인한다.
+    bars = sorted(((x, b, cell[2], d) for e in edges for a, b, c, d in (e.bbox,)
+                   if e.orientation == "v" and abs(a - x) <= eps and w < b < d < last[1]), key=lambda bar: bar[1])
+
+    if len(bars) != 3:
+        return False
+
+    boxes = [(x, y, cell[2], w), *bars, last]
+    rows = [_folded_text(first, chars, True)]
+
+    for before, after in zip(boxes, boxes[2:]):
+        rows.append(_middle_text(before, after, edges, chars, 6.375))
+
+    rows.append(_folded_text(last, chars, False))
+    group = tuple(c for row in rows for c in row)
+
+    return (["".join(c.text for c in row) for row in rows] == [
+                "A1=Concatenate(GET_VERSION,", "VERSION, GET_CAPABILITIES,", "CAPABILITIES,",
+                "NEGOTIATE_ALGORITHMS,", "ALGORITHMS)"]
+            and all(c.font == "Menlo-Regular" and abs(c.size - 6.375) <= eps for c in group)
+            and _source_sequence(group))
+
+
+def _transcript_expression(
+    cell: Box, first: Box, last: Box, prefix: str, edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> bool:
+    """대입식 한 칸의 원문을 모두 읽고 줄 수에 맞는 배경을 확인한다."""
+    x, y, z, w = cell
+    group = tuple(sorted((c for c in chars for a, b, r, d in (c.bbox,)
+                          if x < (a + r) / 2 < z and y < (b + d) / 2 < w), key=lambda c: (len(c.id), c.id)))
+    head = _folded_text(first, chars, True)
+    tail = _folded_text(last, chars, False)
+
+    if (not head or not tail or not _source_sequence(group)
+            or group[:len(head)] != head or group[-len(tail):] != tail
+            or any(c.font != "Menlo-Regular" or abs(c.size - 6.375) > .001 + 1e-9 for c in group)
+            or not "".join(c.text for c in group).startswith(prefix)):
+        return False
+
+    if prefix == "A1=":
+        return _transcript_five(first, last, cell, edges, chars)
+
+    if prefix == "B1=":
+        return _transcript_lines(first, last, cell, edges, chars, ())
+
+    return (prefix == "B4=" and "".join(c.text for c in group) == "B4=Concatenate(GET_CERTIFICATE,CERTIFICATE)"
+            and _wrapped_series(first, last, edges, chars))
+
+
+def _transcript_partition(
+    parts: tuple[Box, ...], request: str, edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> dict[Box, tuple[Edge, ...]]:
+    """첫 줄의 배경이 칸 경계로 잡힌 대입식에서 양끝의 원래 여섯 획을 한 쌍으로 확인한다."""
+
+    if len(parts) != 3:
+        return {}
+
+    a, b, r, d = parts[1]
+    y, w = parts[0][1], parts[2][3]
+    cell = (a, y, r, w)
+
+    if parts != ((a, y, r, b), (a, b, r, d), (a, d, r, w)) or not y + 3 < b < d < w - 3:
+        return {}
+
+    inside = [e.bbox for e in edges for x, t, z, h in (e.bbox,) if x < r and a < z and t < w - 1 and y + 1 < h]
+    kind = {"GET_VERSION,GET_CAPABILITIES,NEGOTIATE_ALGORITHMSIssued": (24, "A1="),
+            "GET_DIGESTS,GET_CERTIFICATEissued": (16, "B1="),
+            "GET_DIGESTSskipped,GET_CERTIFICATEissued": (12, "B4=")}.get(request)
+
+    if not kind or len(inside) != kind[0]:
+        return {}
+
+    x = min(e[0] for e in inside)
+    top = min(e[1] for e in inside)
+    right = max(e[2] for e in inside)
+    bottom = max(e[3] for e in inside)
+    end = max(e[2] for e in inside if e[3] == bottom)
+
+    if not (0 < x - a <= .5 + 1e-9 and 0 < r - right <= 1.5 + 1e-9 and y + 1 < top < bottom < w - 1):
+        return {}
+
+    first = _folded_frame((x, b, right, d), edges, True)
+    last = _folded_frame((x, bottom - (d - b), end, bottom), edges, False)
+
+    if not first or not last or abs(first[0][1] - top) > .001 + 1e-9:
+        return {}
+
+    if not _transcript_expression(cell, first[0], last[0], kind[1], edges, chars):
+        return {}
+
+    return dict((first, last))
+
+
+def _request_labels(
+    rows: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...],
+) -> tuple[str, ...]:
+    """요청·구현 조건·계산식 세 열에서 머리행과 원문 순서를 대조해 행 이름을 얻는다."""
+    labels = []
+    source = []
+
+    for row in rows:
+        fields = []
+
+        for a, b, r, d in row:
+            group = sorted((c for c in chars for x, y, z, w in (c.bbox,)
+                            if a < (x + z) / 2 < r and b < (y + w) / 2 < d), key=lambda c: (len(c.id), c.id))
+
+            if not group or any(c.rotation != 0 or len(c.text) != 1 for c in group):
+                return ()
+
+            if not labels and (any(c.font != "Helvetica-Bold" or abs(c.size - 7.5) > .001 + 1e-9 for c in group)
+                               or any(a.bbox[0] >= b.bbox[0] or abs(a.bbox[1] - b.bbox[1]) > .001 + 1e-9
+                                      for a, b in zip(group, group[1:]))):
+                return ()
+
+            fields.append("".join(c.text for c in group))
+            source.extend(group)
+
+        if (not labels and fields != ["Requests", "Implementation requirements", "M1/M2=Concatenate (A, B, C)"]
+                or len(fields) != 3):
+            return ()
+
+        labels.append(fields[0])
+
+    return tuple(labels) if _source_sequence(tuple(source)) else ()
+
+
+def _transcript_grid(
+    box: Box, cells: tuple[Box, ...], children: tuple[Box, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
+) -> tuple[tuple[Box, ...], dict[Box, tuple[Edge, ...]]]:
+    """서로 일치하는 앞 두 열과 실제 이중 테두리로 대입식 한두 곳의 잘못 나뉜 칸을 확인한다."""
+    unchanged = (cells, {})
+    xs = tuple(sorted({x for c in cells for x in c[::2]}))
+
+    if len(xs) != 4 or not children or not _monospace_cells(box, cells, chars):
+        return unchanged
+
+    left = sorted(c for c in cells if c[0] == xs[0])
+    ys = tuple(c[1] for c in left) + (box[3],)
+    extra = len(cells) - 3 * len(left)
+
+    if not 8 <= len(left) <= 12 or extra not in (2, 4) or not _printed_grid(xs, ys, edges):
+        return unchanged
+
+    rows = tuple(tuple((a, b, r, d) for a, r in zip(xs, xs[1:])) for b, d in zip(ys, ys[1:]))
+
+    if rows[0][2] not in cells or any(row[0] not in cells or row[1] not in cells for row in rows):
+        return unchanged
+
+    labels = _request_labels(rows, chars)
+    frames = {}
+
+    for row, label in zip(rows, labels):
+        if row[2] in cells:
+            continue
+
+        a, b, r, d = row[2]
+
+        if any(a <= z and x <= r and b <= w and y <= d for x, y, z, w in children):
+            return unchanged
+
+        parts = tuple(sorted(c for c in cells if c[0] == a and c[2] == r and b <= c[1] < c[3] <= d))
+        ends = _transcript_partition(parts, label, edges, chars)
+
+        if not ends:
+            return unchanged
+
+        frames.update(ends)
+
+    if len(frames) != extra:
+        return unchanged
+
+    return tuple(cell for column in zip(*rows) for cell in column), frames
+
+
 def _label_backgrounds(
     cells: tuple[Box, ...], areas: tuple[Box, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
     obstacles: tuple[Box, ...],
@@ -13012,7 +13202,8 @@ def _folded_boxes(
 
     if not (series and re.fullmatch(rf"{series[1]}\[1\], \.\.\.(?:, {series[1]}\[n\])?\)\)", back)
             or message and re.fullmatch(rf"{message[1]}_[A-Z]+\\[A-Z][A-Za-z]+\)", back)
-            or (front, back) == ("32 +", "4*A") and left[0].font == "Menlo-Regular"
+            or (front, back) in (("32 +", "4*A"), ("B3=Concatenate(GET_DIGESTS,", "DIGESTS)"))
+            and left[0].font == "Menlo-Regular"
             and all(abs(c.size - 6.375) <= .001 + 1e-9 for c in left + right)
             or re.fullmatch(r"0x[0-9A-F]{2} =", front) and re.fullmatch(r"[A-Z]+(?:_[A-Z]+)+", back)):
         return {}
@@ -16614,6 +16805,14 @@ def compose_document(
                 if not checked or owner.get("power") and checked != owner["cells"]:
                     continue
 
+                # 요청 순서 표에서 오른쪽 대입식의 첫 줄이 따로 잡혔는지 확인한다.
+                ends = {}
+
+                if (nested and spec.kind == "spdm" and rules.detect_margin_numbers and not owner.get("scripted")
+                        and checked == owner["cells"] and 26 <= len(checked) <= 40):
+                    checked, ends = _transcript_grid(owner["bbox"], checked, tuple(r["bbox"] for r in nested),
+                                                     page.edges, source_chars)
+
                 frames = _code_boxes(owner["bbox"], page.edges, source_chars)
 
                 for child in nested:
@@ -16628,6 +16827,7 @@ def compose_document(
                                                         frames, page.edges, source_chars) for r in nested):
                     continue
 
+                frames.update(ends)
                 corners = {e.bbox for parts in frames.values() for e in parts if e.orientation == "other"}
 
                 if any(e.orientation == "other" and e.bbox not in corner_edges and e.bbox not in corners
