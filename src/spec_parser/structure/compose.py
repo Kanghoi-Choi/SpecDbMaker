@@ -5742,6 +5742,44 @@ def _thermal_scale(box: Box, table: Box, edges: tuple[Edge, ...]) -> bool:
     return True
 
 
+def _thermal_plot(box: Box, edges: tuple[Edge, ...]) -> tuple[Box, tuple[Edge, ...]] | None:
+    """겹쳐 그린 바깥선이나 방향과 실측이 다른 온도선이 있을 때 비교용 범위를 구한다."""
+
+    x, y, z, w = box
+    parts = [e for e in edges for a, b, c, d in (e.bbox,) if x <= a <= c <= z and y <= b <= d <= w]
+
+    if len(parts) == 84:
+        # 0.03포인트 어긋난 두 사각형은 원래 그림에 남기고 눈금 대조에서만 뺀다.
+        inner = [e for e in parts for a, b, c, d in (e.bbox,) if x + 1 < a and c < z - 1 and y + 1 < b and d < w - 1]
+
+        if len(inner) != 76:
+            return None
+
+        for offset in (0, .03):
+            a, b, c, d = x + offset, y + offset, z - .03 + offset, w - .03 + offset
+            sides = (("h", (a, b, c, b)), ("h", (a, d, c, d)), ("v", (a, b, a, d)), ("v", (c, b, c, d)))
+
+            for orientation, points in sides:
+                if not any(e.orientation == orientation and all(abs(p - q) <= 1e-9 for p, q in zip(points, e.bbox))
+                           for e in parts):
+                    return None
+
+        left, top, right, bottom = zip(*(e.bbox for e in inner))
+
+        return (min(left), min(top), max(right), max(bottom)), tuple(inner)
+
+    if len(parts) != 76:
+        return None
+
+    flat = [e for e in parts if e.orientation == "v" for a, b, c, d in (e.bbox,)
+            if c - a > 40 and 0 < d - b <= .00001 and d - b <= (c - a) * 1e-7]
+
+    if len(flat) != 6 or len(set(flat)) != 6 or any(e.orientation == "h" for e in parts):
+        return None
+
+    return box, tuple(replace(e, orientation="h") if e in flat else e for e in parts)
+
+
 def _example_chart(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> Box | None:
     """큐 대응도와 온도 그래프를 표제와 실제 축·방향 표식으로 구별한다."""
 
@@ -5762,7 +5800,13 @@ def _example_chart(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[E
         if not check(box, group, edges):
             return None
     elif not _thermal_levels(box, group, edges):
-        return None
+        plot = _thermal_plot(box, edges)
+
+        if plot is None or not _thermal_levels(plot[0], group, plot[1]):
+            return None
+
+        if plot[0] != box:
+            return _drawing_extent(box, group, chars, edges, 1)
 
     return _drawing_extent(box, group, chars, edges, 1.5)
 
@@ -16449,7 +16493,7 @@ def compose_document(
                 captions = [entry for entry in captions if entry["lines"][0].id not in body_refs]
                 original_lines = [replace(line, caption=False) if line.id in body_refs else line for line in original_lines]
 
-        # 셀과 선이 충돌한 후보 또는 하나의 벡터로 남은 큐 예시에서 위쪽 표제를 다시 확인한다.
+        # 셀과 선이 충돌한 후보 또는 단일 벡터로 남은 큐·열 관리 도해에서 위쪽 표제를 다시 확인한다.
         conflicts = []
         drawings = []
 
@@ -16495,8 +16539,13 @@ def compose_document(
                 if y - d > limit and not re.fullmatch(r"Figure [0-9]+: HCTM Example", " ".join(title.split())):
                     continue
 
-                if standalone and not re.fullmatch(r"Figure [0-9]+: Queue Pair Example, (?:1|n):1 Mapping", " ".join(title.split())):
-                    continue
+                if standalone:
+                    normalized = " ".join(title.split())
+
+                    if not (re.fullmatch(r"Figure [0-9]+: Queue Pair Example, (?:1|n):1 Mapping", normalized)
+                            or spec.kind == "nvme_base" and len(region["candidates"][0]["edges"]) == 76
+                            and re.fullmatch(r"Figure [0-9]+: HCTM Example", normalized)):
+                        continue
 
                 native = tuple(page_chars.values())
 
