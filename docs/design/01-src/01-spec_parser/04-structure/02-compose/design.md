@@ -526,6 +526,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 450 `spec_parser.structure.compose._touching_rows` | 함수 | 표의 둘째 행에서 겹선 중심을 찾고, 안팎 표의 밑변이 평균값으로 모인 두 열의 격자를 복원한다. | [450-_touching_rows/design.md](450-_touching_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 451 `spec_parser.structure.compose._touching_labels` | 함수 | 바깥의 설명 뒤에서 안쪽의 두 열이 원문 순서로 이어지고 각 필드와 마지막 공백 위치가 맞는지 확인한다. | [451-_touching_labels/design.md](451-_touching_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 452 `spec_parser.structure.compose._touching_inset` | 함수 | 완료 사건과 상태 설정 표에서 안팎의 열과 밑변이 한 좌표에 잡힌 16칸을 실제 겹선으로 분리한다. | [452-_touching_inset/design.md](452-_touching_inset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 453 `spec_parser.structure.compose._status_rows` | 함수 | 완료 사건 뒤쪽의 상태 정보와 예약 행 사이에서 평균으로 잡힌 경계와 원래 설명 열 위치를 구한다. | [453-_status_rows/design.md](453-_status_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 454 `spec_parser.structure.compose._status_bits` | 함수 | 설명 열 한 개만 잡힌 상태 정보에서 안쪽 겹선으로 비트 열을 복원한다. | [454-_status_bits/design.md](454-_status_bits/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 455 `spec_parser.structure.compose._status_fields` | 함수 | 완료 상태의 15:1과 0 배정, 바깥 09:08 설명과 예약 행, 끝 공백을 확인한다. | [455-_status_fields/design.md](455-_status_fields/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 456 `spec_parser.structure.compose._status_inset` | 함수 | 완료 사건의 상태 정보에서 설명 세 칸만 잡힌 표 후보를 같은 위치의 비트 표로 복원한다. | [456-_status_inset/design.md](456-_status_inset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

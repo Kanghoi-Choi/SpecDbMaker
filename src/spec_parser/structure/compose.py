@@ -10547,10 +10547,13 @@ def _firmware_inset(
     return box, outer, child, tuple(c for row in bits for c in row)
 
 
-def _touching_grid(rows: tuple[tuple[Box, ...], ...], edges: tuple[Edge, ...], half: float) -> bool:
+def _touching_grid(
+    rows: tuple[tuple[Box, ...], ...], edges: tuple[Edge, ...], half: float, inside: bool,
+) -> bool:
     """안팎 표가 맞닿은 위치까지 두 열의 각 행과 양쪽 겹선 전체를 대조한다."""
 
-    if len(rows) < 3 or any(len(row) != 2 for row in rows) or half not in (.24, .36, .48):
+    if (len(rows) < 3 or any(len(row) != 2 for row in rows)
+            or half not in (.24, .36, .48) or inside and half != .24):
         return False
 
     xs = (rows[0][0][0], rows[0][0][2], rows[0][1][2])
@@ -10566,7 +10569,7 @@ def _touching_grid(rows: tuple[tuple[Box, ...], ...], edges: tuple[Edge, ...], h
         for b in ys:
             start = a + half
 
-            if half != .24 and a == xs[0] and b == ys[0]:
+            if not inside and a == xs[0] and b == ys[0]:
                 start += 2 * half
 
             for y in (b - half, b + half):
@@ -10622,7 +10625,7 @@ def _touching_rows(
 
     grid = tuple(result)
 
-    return grid if _touching_grid(grid, edges, half) else ()
+    return grid if _touching_grid(grid, edges, half, inside) else ()
 
 
 def _touching_labels(
@@ -10713,6 +10716,156 @@ def _touching_inset(
         return None
 
     return (*box[:3], w), tuple(c for row in rows for c in row), child, tuple(c for row in inner for c in row)
+
+
+def _status_rows(table: TableCandidate, edges: tuple[Edge, ...]) -> tuple[tuple[Box, ...], ...]:
+    """완료 사건 뒷부분에서 상태 정보와 예약 행이 맞닿은 가로선 및 원래 열 경계를 확인한다."""
+    cells = tuple(c for c in table.cells if c is not None)
+
+    if len(cells) not in (6, 8) or len(cells) != len(table.cells):
+        return ()
+
+    rows = _plain_rows(table.bbox, cells)
+
+    if not rows or len(rows[0]) != 2:
+        return ()
+
+    half = .36 if len(rows) == 4 else .24
+    x, y, merged, w = rows[-1][0]
+    z = table.bbox[2]
+    start = y + (.24 + half) / 2
+    tol = .012 + 1e-9
+    sides = sorted(a for e in edges for a, b, c, d in (e.bbox,)
+                   if e.orientation == "v" and a == c and abs(b - start - half) <= tol and abs(d - w + half) <= tol
+                   and 1 < merged - a < 3)
+
+    if len(sides) != 2 or abs(sides[1] - sides[0] - 2 * half) > tol:
+        return ()
+
+    middle = sum(sides) / 2
+
+    if not x + 3 < middle < z - 3 or not 80 < start - rows[-2][0][1] < 82 or not 10 < w - start < 12:
+        return ()
+
+    fixed = []
+
+    for first, _ in rows:
+        top = start if first[1] == y else first[1]
+        bottom = start if first[3] == y else first[3]
+        fixed.append(((x, top, middle, bottom), (middle, top, z, bottom)))
+
+    grid = tuple(fixed)
+
+    return grid if _touching_grid(grid, edges, half, False) else ()
+
+
+def _status_bits(
+    rows: tuple[tuple[Box, ...], ...], nested: TableCandidate, edges: tuple[Edge, ...],
+) -> tuple[tuple[Box, ...], ...]:
+    """상태 정보 안에서 설명 세 칸 옆에 인쇄된 비트 열과 맞닿은 밑변을 찾는다."""
+
+    if (len(rows) not in (3, 4) or any(len(pair) != 2 for pair in rows) or len(nested.cells) != 3
+            or None in nested.cells):
+        return ()
+
+    x, y, z, w = rows[-2][1]
+    mid, top, right, end = nested.bbox
+    half = .36 if len(rows) == 4 else .24
+    tol = .012 + 1e-9
+    column = sorted(nested.cells)
+
+    if (mid != column[0][0] or top != column[0][1] or end != column[-1][3]
+            or any(a != mid or c != right or d - b <= 3 for a, b, c, d in column)
+            or any(a[3] != b[1] for a, b in zip(column, column[1:]))
+            or abs(z - right - 5.64) > tol or abs(w - end - (half + .24) / 2) > tol
+            or not 16.7 < top - y < 17 or not 36 < mid - x - 5.64 < 37 or mid + 3 >= right):
+        return ()
+
+    left = x + 5.64
+    floor = w - half - .24
+
+    if floor - column[-1][1] <= 3:
+        return ()
+
+    levels = (top, column[1][1], column[2][1], floor)
+    bits = tuple(((left, b, mid, d), (mid, b, right, d)) for b, d in zip(levels, levels[1:]))
+
+    return bits if _touching_grid(bits, edges, .24, True) else ()
+
+
+def _status_fields(
+    rows: tuple[tuple[Box, ...], ...], bits: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...],
+    edges: tuple[Edge, ...],
+) -> bool:
+    """예약 행 위의 상태 정보에서 비트·설명·끝 공백의 실제 소속을 확인한다."""
+
+    if (len(rows) not in (3, 4) or len(bits) != 3 or any(len(pair) != 2 for pair in rows + bits)
+            or len(chars) < 17 or "".join(t.text for t in chars[-15:]) != "11:10 Reserved "):
+        return False
+
+    x, y = bits[0][0][:2]
+    z, w = bits[-1][1][2:]
+    inside = tuple(t for t in chars if x < (t.bbox[0] + t.bbox[2]) / 2 < z and y < (t.bbox[1] + t.bbox[3]) / 2 < w)
+    tail = chars[-16]
+    a, b, c, d = tail.bbox
+
+    if (not inside or chars[-16 - len(inside):-16] != inside or tail.text != " " or tail.font != "Arial-BoldMT"
+            or abs(tail.size - .48) > .001 + 1e-9 or not rows[-2][1][0] < a < c < x
+            or not y < b < d < rows[-2][1][3] or abs((b + d) / 2 - w - .1) > .002 + 1e-9):
+        return False
+
+    outer = _byte_cells(rows, chars, edges)
+    inner = _byte_cells(bits, inside, edges)
+
+    if (len(outer) != len(rows) or len(inner) != 3 or outer[0] != ("Bytes", "Description")
+            or outer[-1] != ("11:10", "Reserved") or outer[-2][0] != "09:08" or inner[0] != ("Bits", "Description")
+            or inner[1][0] != "15:1" or inner[2][0] != "0"
+            or not inner[1][1].startswith("Status (STATUS): This field indicates the value ")
+            or not inner[1][1].endswith("then this field shall be cleared to 0h.")
+            or inner[2][1] != "Phase Tag (P): This field may indicate the Phase Tag posted for the command."):
+        return False
+
+    prefix = "Status Info (INFO): Identifies the status for the NVM Format command. "
+
+    return (outer[-2][1] == prefix + "".join(t.text for t in inside).rstrip()
+            and (len(outer) == 3 or outer[1][0] == "07:06" and outer[1][1].startswith("Completion Information (CINFO): ")))
+
+
+def _status_inset(
+    page: LayoutPage, title: Line, table: TableCandidate, nested: TableCandidate, chars: dict[str, Char],
+    excluded: set[str],
+) -> tuple[tuple[Box, ...], Box, tuple[Box, ...]] | None:
+    """완료 사건의 상태 정보에서 바깥으로 빠진 비트 이름과 범위를 설명 옆에 복원한다."""
+
+    box = table.bbox
+
+    if (page.table_candidates.count(table) != 1 or page.table_candidates.count(nested) != 1 or table == nested
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Format NVM Completion Event Data Format "
+                                r"\(Event Type 08h\) ", title.text)
+            or not 7 < box[1] - title.bbox[3] < 9 or not box[0] < title.bbox[0] < title.bbox[2] < box[2]
+            or not _aligned_title(page, title, chars)):
+        return None
+
+    edges = tuple(replace(e, bbox=(a, b, c, b)) if e.orientation == "h" and 0 < abs(b - d) <= 1e-9 else e
+                  for e in page.edges for a, b, c, d in (e.bbox,))
+    rows = _status_rows(table, edges)
+    bits = _status_bits(rows, nested, edges)
+
+    if not bits:
+        return None
+
+    # 원래 설명 열을 중복 후보로 세지 않고 바깥 표 전체의 글자를 검사한다.
+    other = tuple(t for t in page.table_candidates if t != nested)
+    native = _inset_source(replace(page, table_candidates=other), box, excluded)
+
+    if (not native or not _source_sequence(title.chars + native)
+            or any(t.id in excluded or chars.get(t.id) != t for t in title.chars + native)
+            or not _status_fields(rows, bits, native, edges)):
+        return None
+
+    child = (*bits[0][0][:2], *bits[-1][1][2:])
+
+    return tuple(c for row in rows for c in row), child, tuple(c for row in bits for c in row)
 
 
 def _nested_bits(
@@ -19628,6 +19781,46 @@ def compose_document(
             regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
                             "parent": None, "samples": (body, legend), "diagram_caption": title.id,
                             "candidates": [q for member in members for q in member["candidates"]]})
+
+        # 완료 사건의 09:08 설명 안에서 설명 열만 따로 검출되면 왼쪽 겹선과 글자를 함께 대조한다.
+        if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed and not note_areas:
+            for caption in captions:
+                if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                        or "Format NVM Completion Event Data Format" not in caption["run"].text
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                matches = [r for r in regions if 7 < r["bbox"][1] - title.bbox[3] < 9 and len(r["cells"]) in (6, 8)]
+
+                if len(matches) != 1 or title.bbox != caption["bbox"]:
+                    continue
+
+                outer = matches[0]
+                x, y, z, w = outer["bbox"]
+                joined = [r for r in regions if r is not outer for a, b, c, d in (r["bbox"],)
+                          if x <= c and a <= z and title.bbox[1] <= d and b <= w]
+
+                if (len(joined) != 1 or len(joined[0]["cells"]) != 3 or any(
+                    r["kind"] != "table" or r["unknown"] or r["uncertain"] or r["parent"] is not None
+                    or r.get("samples") or len(r["candidates"]) != 1 for r in (outer, joined[0])
+                )):
+                    continue
+
+                child = joined[0]
+                parts = [t for r in (outer, child) for t in page.table_candidates
+                         if t.bbox == r["bbox"] and t.cells == r["cells"]]
+                other = [q["bbox"] for q in captions if q is not caption] + [i.bbox for i in page.image_boxes]
+                other += [s.anchor.bbox for s in section_records if s.anchor.page == page.number]
+                other += [e.bbox for e in page.edges if e.orientation == "other"]
+
+                if len(parts) != 2 or any(x <= c and a <= z and title.bbox[1] <= d and b <= w for a, b, c, d in other):
+                    continue
+
+                fixed = _status_inset(page, title, parts[0], parts[1], page_chars, excluded_ids)
+
+                if fixed is not None:
+                    outer["cells"], child["bbox"], child["cells"] = fixed
 
         # 원래 표와 다른 영역의 충돌을 먼저 처리한 뒤 한 후보 안에서만 중첩 표를 나눈다.
         for region in tuple(regions):
