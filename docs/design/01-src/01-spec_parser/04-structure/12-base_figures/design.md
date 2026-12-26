@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py)
 - 역할: NVMe Base 도해에 속하는 글자·선·표제의 관계를 확인한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인
+- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조
 
 ## 범위·전제·실행 환경
 
@@ -32,6 +32,7 @@
 | --- | --- | --- | --- |
 | `queue_definition` | 빈 큐와 가득 찬 큐의 인쇄 범위를 확인하는 함수 | [05-queue_definition/design.md](05-queue_definition/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `round_robin` | 네 제출 큐와 중재자의 이름·순환 표시를 확인하는 함수 | [09-round_robin/design.md](09-round_robin/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `sgl_read` | SGL 읽기 예시의 문자와 인쇄 범위를 확인하는 함수 | [14-sgl_read/design.md](14-sgl_read/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -60,6 +61,12 @@
 | 07 `spec_parser.structure.base_figures._arbitration_arrows` | 함수 | 중재 표시 타원으로 이어지는 네 선과 화살촉 및 순환 화살표를 인쇄 위치로 대조한다. | [07-_arbitration_arrows/design.md](07-_arbitration_arrows/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 08 `spec_parser.structure.base_figures._arbitration_labels` | 함수 | 왼쪽 네 큐의 이름과 오른쪽 타원의 RR이 같은 도해에 속하는지 확인한다. | [08-_arbitration_labels/design.md](08-_arbitration_labels/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 09 `spec_parser.structure.base_figures.round_robin` | 함수 | 라운드 로빈 중재의 네 큐와 화살표, 왼쪽 이름을 모두 담는 문자 집합을 얻는다. | [09-round_robin/design.md](09-round_robin/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 10 `spec_parser.structure.base_figures._sgl_frames` | 함수 | SGL 읽기 예시의 메모리와 세 구간에 겹쳐 인쇄한 35개 사각형의 경계를 얻는다. | [10-_sgl_frames/design.md](10-_sgl_frames/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 11 `spec_parser.structure.base_figures._sgl_fields` | 함수 | 메모리와 세 SGL 구간에서 외곽별 이름, 내부 주소·길이와 빈 칸을 원문 순서로 확인한다. | [11-_sgl_fields/design.md](11-_sgl_fields/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 12 `spec_parser.structure.base_figures._sgl_labels` | 함수 | SGL의 구간 설명 여섯 개와 논리 블록 위 네 이름을 원문 순서와 위치로 대조한다. | [12-_sgl_labels/design.md](12-_sgl_labels/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 13 `spec_parser.structure.base_figures._sgl_arrows` | 함수 | 논리 블록과 SGL 구간 사이의 화살촉 열다섯 곳과 위쪽 사선을 확인한다. | [13-_sgl_arrows/design.md](13-_sgl_arrows/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 14 `spec_parser.structure.base_figures.sgl_read` | 함수 | SGL 읽기 예시의 인쇄 표제와 모든 상자·주변 이름·연결선이 대응하면 원문 문자를 돌려준다. | [14-sgl_read/design.md](14-sgl_read/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 15 `spec_parser.structure.base_figures._sgl_links` | 함수 | 화살촉 사이에 있는 39개 연결선의 위치와 꺾이는 경로를 원문 순서로 확인한다. | [15-_sgl_links/design.md](15-_sgl_links/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -74,3 +81,4 @@
 | base-figures-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
 | base-figures-queue | 큐 상태가 서로 다른 두 표제와 겹친 사각형 | 상태·선·두 인쇄본이 맞을 때만 원문 문자 전체를 얻는다. | 두 원문과 서로 바꾼 표제, 한 획 및 한 글자가 부족한 경우를 대조한다. |
 | base-figures-rr | 네 큐와 떨어진 이름 및 RR | 왼쪽 이름까지 모두 포함한 문자 | 원문 전체와 내부 화살표 또는 이름 하나가 달라진 경우를 비교한다. |
+| base-figures-sgl | 메모리와 세 구간이 네 격자로도 읽힌 그림 | 위 화살표와 설명까지 같은 읽기 예시로 판독 | 연결선과 상자 한 변의 손실, 설명 위치와 제목 불일치 및 단독 그림을 대조한다. |

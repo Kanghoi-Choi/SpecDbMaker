@@ -14,7 +14,7 @@ from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
-from spec_parser.structure.base_figures import queue_definition, round_robin
+from spec_parser.structure.base_figures import queue_definition, round_robin, sgl_read
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -18033,6 +18033,56 @@ def compose_document(
                 regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
                                 "parent": None, "samples": (body["bbox"], legend["bbox"]), "diagram_caption": title.id,
                                 "candidates": parts + legend["candidates"]})
+
+        # SGL 읽기 그림의 위 화살표와 구간 표 모양의 선은 한 제목 아래에 놓인다.
+        if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
+            for caption in captions:
+                if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
+                        or "SGL Read Example" not in caption["run"].text
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                members = sorted((r for r in regions if 0 < r["bbox"][1] - title.bbox[3] < 60),
+                                 key=lambda r: r["bbox"][1])
+
+                if (not title.bold or len(members) not in (1, 2)
+                        or any(r["parent"] is not None or r["cells"] or not r["unknown"] for r in members)
+                        or any(q.get("image_ids") for r in members for q in r["candidates"])):
+                    continue
+
+                first, body = members[0], members[-1]
+                candidates = [q for r in members for q in r["candidates"]]
+                bounds = (body["bbox"][0], first["bbox"][1], *body["bbox"][2:])
+                counts = sorted(len(q["cells"]) for q in candidates if q.get("cells"))
+                strokes = sorted(len(q["edges"]) for q in candidates if q.get("edges"))
+
+                if (first["kind"] != "figure" or len(first["candidates"]) != 1
+                        or not (len(candidates) == 1 and strokes == [364] and not counts
+                                or len(candidates) == 6 and body["kind"] == "table" and strokes == [4, 136]
+                                and counts == [4, 4, 8, 12] and len(first["candidates"][0].get("edges", ())) == 4
+                                and .01 < body["bbox"][1] - first["bbox"][3] < .02)):
+                    continue
+
+                native = tuple(page_chars.values())
+                group = sgl_read(bounds, title.text, native, page.edges)
+
+                if not _source_sequence(group):
+                    continue
+
+                area = _drawing_extent(bounds, group, native, page.edges, 1.5)
+                obstacles = tuple(q["bbox"] for q in regions if q not in members)
+                obstacles += tuple(q["bbox"] for q in captions if q is not caption)
+                obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                obstacles += tuple(item.bbox for item in page.image_boxes)
+
+                if area is None or not _drawing_space(area, title.bbox, page, native, obstacles):
+                    continue
+
+                regions = [r for r in regions if r not in members]
+                regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
+                                "parent": None, "samples": tuple(r["bbox"] for r in members),
+                                "diagram_caption": title.id, "candidates": candidates})
 
         # 떨어진 눈금과 상태도는 같은 캡션 아래의 모든 블록을 함께 확인한다.
         for caption in tuple(captions):

@@ -259,3 +259,240 @@ def round_robin(
         return ()
 
     return group if _arbitration_rows(box, rows) and _arbitration_arrows(box, arrows) else ()
+
+
+def _sgl_frames(edges: tuple[Edge, ...]) -> tuple[Box, ...]:
+    """읽기 예시의 메모리와 논리 블록, 세 구간의 이중 외곽을 실제 획으로 재구성한다."""
+
+    if len(edges) != 280:
+        return ()
+
+    frames = []
+    side = "other" if all(e.orientation != "v" for e in edges) else "v"
+
+    for start in range(0, len(edges), 8):
+        group = edges[start:start + 8]
+        x = min(e.bbox[0] for e in group)
+        y = min(e.bbox[1] for e in group)
+        z = max(e.bbox[2] for e in group)
+        w = max(e.bbox[3] for e in group)
+        bounds = (x, y, z, w)
+
+        if not 25 < z - x < 443 or not 15 < w - y < 127:
+            return ()
+
+        outline = _outlines(bounds)
+        expected = (*outline[:2], Edge(outline[2].bbox, side), Edge(outline[3].bbox, side))
+
+        if not _same_ink(group, expected * 2):
+            return ()
+
+        frames.append(bounds)
+
+    return tuple(frames)
+
+
+def _sgl_fields(frames: tuple[Box, ...], chars: tuple[Char, ...]) -> bool:
+    """논리 블록과 메모리, 세 구간 안의 주소와 길이 및 빈 칸을 원래 인쇄 위치에 맞춘다."""
+
+    if len(frames) != 35:
+        return False
+
+    positions = (0, 4, 17, 30)
+    labels = ("Host DRAM", "Destination SGL Segment 0", "Destination SGL Segment 1", "Destination SGL Segment 2")
+    content = ("Data Block A", "Data Block B", "Data Block C",
+               "Address = DataSection[16]", "0", "", "Length = 3KiB", "Address = Segment 1", "2", "", "Length = 48",
+               "3KiB", "4KiB", "4KiB", "2KiB",
+               "Address = DataSection[4112]", "0", "", "Length = 4KiB", "", "1", "", "Length = 2KiB",
+               "Address = Segment 2", "3", "", "Length = 16", "Address = C", "0", "", "Length = 4KiB")
+    words = []
+
+    for x, y, z, w in frames:
+        words.append("".join(t.text for t in chars for a, b, c, d in (t.bbox,)
+                             if x < (a + c) / 2 < z and y < (b + d) / 2 < w))
+
+    if tuple(word for i, word in enumerate(words) if i not in positions) != content:
+        return False
+
+    for i, label, end in zip(positions, labels, (4, 13, 30, 35)):
+        x, y, z, w = frames[i]
+
+        if (words[i] != label + "".join(words[i + 1:end])
+                or any(not x < a < c < z or not y < b < d < w for a, b, c, d in frames[i + 1:end])):
+            return False
+
+    tol = .01 + 1e-9
+
+    for i in (5, 9, 18, 22, 26, 31):
+        address, code, empty, length = frames[i:i + 4]
+
+        if (abs(address[0] - code[0]) > tol or abs(address[2] - length[2]) > tol
+                or abs(code[2] - empty[0]) > tol or not .38 < length[0] - empty[2] < .41
+                or any(abs(a[1] - address[3]) > tol or abs(a[3] - code[3]) > tol for a in (code, empty, length))
+                or i in (9, 22, 26) and abs(frames[i - 1][3] - address[1]) > tol):
+            return False
+
+    return (frames[1][2] < frames[3][0] < frames[3][2] < frames[2][0]
+            and all(frames[i][3] < frames[j][1] for i, j in zip(positions, positions[1:]))
+            and all(abs(frames[i][2] - frames[j][0]) <= .01 + 1e-9 for i, j in ((13, 14), (14, 16), (16, 15))))
+
+
+def _sgl_labels(frames: tuple[Box, ...], chars: tuple[Char, ...]) -> bool:
+    """도해 외곽의 설명을 원래 순서대로 나누고 대응하는 논리 블록과 연결 구간을 확인한다."""
+
+    if len(frames) != 35 or len(chars) != 743:
+        return False
+
+    x, y, z, w = frames[13]
+    outside = [t for t in chars for a, b, c, d in (t.bbox,)
+               if not any(u <= (a + c) / 2 <= r and v <= (b + d) / 2 <= s
+                          for i in (0, 4, 13, 14, 15, 16, 17, 30) for u, v, r, s in (frames[i],))]
+    texts = ("SGL Data Block descriptor specifies to transfer 4KiB",
+             "Segment descriptor points to the next memory location of the SGL",
+             "Data Block descriptor specifies to transfer 4KiB",
+             "Bit Bucket descriptor specifies to not transfer the next 2KiB of logical block data",
+             "Last Segment descriptor points to the last memory location of the SGL",
+             "Data Block descriptor specifies to transfer 4KiB",
+             "Bit Bucket data not transfered", "NVMe Logical Blocks", "LBA x", "LBA x+26")
+
+    if (chars[-len(outside):] != tuple(outside) or "".join(c.text for c in outside) != "".join(texts)
+            or any(abs(t.size - 10.532) > .001 + 1e-9 for t in outside)):
+        return False
+
+    ranges = ((-8, 121, 148.800, 171.971), (-3, 123, 196.679, 232.488), (-6, 113, 266.191, 289.362),
+              (-29, 119, 303.317, 339.126), (-5, 119, 354.661, 390.470), (-4, 115, 418.243, 441.414),
+              (288, 363, -41.873, -18.702), (137, 238, -15.806, -5.274),
+              (-17, 13, -13.826, -3.294), (391, 438, -13.826, -3.294))
+    tol = .03 + 1e-9
+    level = min(t.bbox[1] for t in outside[:len(texts[0])]) - y
+    origin = y if abs(level - ranges[0][2]) <= tol else y - 1.205
+    start = 0
+
+    for text, (left, right, top, bottom) in zip(texts, ranges):
+        group = outside[start:start + len(text)]
+        start += len(text)
+
+        if (not group or abs(min(t.bbox[1] for t in group) - origin - top) > tol
+                or abs(max(t.bbox[3] for t in group) - origin - bottom) > tol
+                or any(not x + left < a < c < x + right or b >= d for t in group for a, b, c, d in (t.bbox,))):
+            return False
+
+    return True
+
+
+def _sgl_links(box: Box, edges: tuple[Edge, ...]) -> bool:
+    """논리 블록 첫 칸을 기준으로 직선 아홉 개와 여섯 경로의 꺾임·교차를 대조한다."""
+
+    if len(edges) != 84:
+        return False
+
+    x, y, _, _ = box
+    strokes = ((47.394, 15.792, 47.394, 57.512), (203.818, 15.791, 347.560, 62.129),
+               (121.997, 156.216, 167.893, 180.525), (122.435, 214.800, 167.118, 215.181),
+               (118.486, 277.594, 167.537, 295.854), (118.486, 323.849, 167.156, 329.064),
+               (118.486, 359.035, 167.317, 371.243), (118.486, 428.511, 151.320, 428.511),
+               (257.481, -31.607, 284.367, -4.721))
+    paths = ((12, ((157.982, 15.791), (263.139, 41.555), (266.323, 39.624),
+                   (268.254, 42.808), (348.989, 62.588))),
+             (22, ((315.964, 167.847), (339.661, 167.847), (339.661, 116.503),
+                   (-11.849, 116.503), (-11.849, 72.071), (-6.662, 72.071))),
+             (30, ((315.964, 199.443), (339.661, 199.443), (339.661, 238.938),
+                   (252.771, 238.938), (252.771, 244.125))),
+             (37, ((315.964, 278.433), (347.560, 278.433), (347.560, 107.946),
+                   (294.241, 107.946), (294.241, 72.071), (299.428, 72.071))),
+             (45, ((315.964, 341.625), (339.661, 341.625), (339.661, 389.019),
+                   (252.771, 389.019), (252.771, 392.231))),
+             (52, ((315.964, 428.514), (362.700, 428.514), (362.700, 100.704), (296.874, 100.704),
+                   (294.241, 98.071), (291.608, 100.704), (134.284, 100.704), (134.284, 72.070), (143.421, 72.070))))
+    side = "v" if edges[23].orientation == "v" else "other"
+    expected = [(i, "h" if i == 7 else "v", stroke) for i, stroke in enumerate(strokes)]
+
+    for start, points in paths:
+        for i, ((a, b), (c, d)) in enumerate(zip(points, points[1:]), start):
+            direction = "h" if b == d else side if a == c else "other"
+            expected.append((i, direction, (min(a, c), min(b, d), max(a, c), max(b, d))))
+
+    return all(edges[i].orientation == direction
+               and all(abs(t - origin - u) <= .03 + 1e-9 for t, origin, u in zip(edges[i].bbox, (x, y, x, y), area))
+               for i, direction, area in expected)
+
+
+def _sgl_arrows(frames: tuple[Box, ...], edges: tuple[Edge, ...]) -> bool:
+    """논리 블록과 데이터 구간을 잇는 화살촉 열다섯 개의 위치와 각 세 변의 연결을 확인한다."""
+
+    if len(edges) != 84 or len(frames) != 35:
+        return False
+
+    x, y, _, _ = frames[13]
+    starts = (9, 16, 19, 27, 34, 42, 49, 60, 63, 66, 69, 72, 75, 78, 81)
+    targets = ((47.39, 64.17), (355.46, 64.17), (197.48, 64.17), (0, 72.07), (252.77, 250.79),
+               (306.09, 72.07), (252.77, 398.89), (150.08, 72.07), (173.78, 183.64), (173.78, 215.24),
+               (173.78, 298.18), (173.78, 329.77), (173.78, 357.42), (157.98, 428.51), (252.77, -.01))
+    tol = .03 + 1e-9
+
+    if not _sgl_links(frames[13], edges):
+        return False
+
+    side = "v" if edges[23].orientation == "v" else "other"
+
+    for start, (u, v) in zip(starts, targets):
+        tips = edges[start:start + 3]
+
+        for edge in tips:
+            a, b, c, d = edge.bbox
+            direction = "h" if d - b < tol else side if c - a < tol else "other"
+
+            if edge.orientation != direction:
+                return False
+
+        for axis, point in enumerate((u + x, v + y)):
+            pairs = [q.bbox[axis::2] for q in tips]
+            ends = sorted(value for pair in pairs for value in pair)
+
+            if (any(abs(a - b) > tol for a, b in zip(ends[::2], ends[1::2]))
+                    or not 4 < ends[-1] - ends[0] < 8 or min(abs(a - point) for a in ends) > tol):
+                return False
+
+            # 수평·수직 변 스스로의 양 끝을 같은 꼭짓점의 근거로 쓰지 않는다.
+            for i, (a, b) in enumerate(pairs):
+                first, second = pairs[(i + 1) % 3], pairs[(i + 2) % 3]
+
+                if not any(abs(a - p) <= tol and abs(b - q) <= tol
+                           for left, right in ((first, second), (second, first)) for p in left for q in right):
+                    return False
+
+    return True
+
+
+def sgl_read(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> tuple[Char, ...]:
+    """SGL 읽기 도해의 위쪽 화살표와 논리 블록, 저장 구간, 좌우 설명을 하나로 확인한다."""
+    x, y, z, w = box
+    tol = .03 + 1e-9
+
+    if (not re.fullmatch(r"Figure [1-9][0-9]{0,3}: SGL Read Example ", title)
+            or abs(z - x - 442.35) > tol or abs(w - y - 493.695) > tol):
+        return ()
+
+    ink = tuple(e for e in edges for a, b, c, d in (e.bbox,) if x <= a <= c <= z and y <= b <= d <= w)
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x - 6 <= (a + c) / 2 <= z + 20 and y - 12 <= (b + d) / 2 <= w),
+                         key=lambda t: (len(t.id), t.id)))
+
+    if (len(ink) != 364 or len(group) != 743 or any(
+        t.rotation != 0 or t.font != "ArialMT" or len(t.text) != 1 or not a < c or abs(d - b - t.size) > .001 + 1e-9
+        or min(abs(t.size - 10.532), abs(t.size - 8.777)) > .001 + 1e-9
+        for t in group for a, b, c, d in (t.bbox,)
+    )):
+        return ()
+
+    frames = _sgl_frames(ink[9:289])
+
+    if (not frames or abs(frames[0][0] - x) > tol or abs(frames[0][2] - z) > tol
+            or abs(frames[-5][3] - w) > tol or abs(frames[13][1] - y - 31.607) > tol
+            or not _sgl_fields(frames, group) or not _sgl_labels(frames, group)
+            or not _sgl_arrows(frames, ink[:9] + ink[289:])):
+        return ()
+
+    return group
