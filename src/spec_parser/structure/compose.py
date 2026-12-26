@@ -5716,6 +5716,32 @@ def _placement_diagram(box: Box, title: str, chars: tuple[Char, ...], edges: tup
     return _drawing_extent(box, group, chars, edges, 1.25)
 
 
+def _thermal_scale(box: Box, table: Box, edges: tuple[Edge, ...]) -> bool:
+    """온도 눈금 세 개의 화살촉이 한 축에 닿고 위아래 높이가 격자와 일치하는지 확인한다."""
+
+    x, y, z, w = box
+    shafts = sorted((e.bbox for e in edges if e.orientation == "h"), key=lambda q: q[1])
+    bars = sorted((e.bbox for e in edges if e.orientation == "v"), key=lambda q: q[1])
+    tips = sorted((e.bbox for e in edges if e.orientation == "other"), key=lambda q: q[1])
+
+    if (len(edges) != 13 or len(shafts) != 3 or len(bars) != 4 or len(tips) != 6
+            or bars[0] != (z, y, z, w) or table[0] != z or table[1] != shafts[0][1] or table[3] != shafts[2][1]):
+        return False
+
+    for i, (a, b, c, d) in enumerate(shafts):
+        left, top, right, bottom = bars[i + 1]
+        upper, lower = tips[2 * i:2 * i + 2]
+
+        if (a != x or b != d or c != shafts[0][2] or not x < left < c < z or left != right
+                or not 5 < z - left < 6 or not 4 < z - c < 5 or not 5 < bottom - top < 6
+                or not y < top < b < bottom < w or abs((top + bottom) / 2 - b) > .01
+                or i and top <= bars[i][3]
+                or any(abs(u - v) > .01 for u, v in zip(upper + lower, (left, top, z, b, left, b, z, bottom)))):
+            return False
+
+    return True
+
+
 def _example_chart(box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> Box | None:
     """큐 대응도와 온도 그래프를 표제와 실제 축·방향 표식으로 구별한다."""
 
@@ -16455,13 +16481,19 @@ def compose_document(
             for index, caption in enumerate(captions):
                 a, b, c, d = caption["bbox"]
 
-                if (not caption["key"] or caption["key"][0] != "figure" or not 0 < y - d <= 4 * (d - b)
+                limit = 4 * (d - b)
+
+                if (not caption["key"] or caption["key"][0] != "figure" or not 0 < y - d <= limit + 1.5
                         or min(z, c) - max(x, a) < .5 * min(z - x, c - a)
                         or any(i != region_index for _, i in caption["eligible"])
                         or any(i == region_index for other in captions if other is not caption for _, i in other["eligible"])):
                     continue
 
                 title = caption["run"].text
+
+                # 열 관리 그림의 위 여백만 미리 고려한다. 최종 영역에는 원래 거리 제한을 적용한다.
+                if y - d > limit and not re.fullmatch(r"Figure [0-9]+: HCTM Example", " ".join(title.split())):
+                    continue
 
                 if standalone and not re.fullmatch(r"Figure [0-9]+: Queue Pair Example, (?:1|n):1 Mapping", " ".join(title.split())):
                     continue
@@ -16487,8 +16519,33 @@ def compose_document(
                 if area is None:
                     area = _framed_ports(region["bbox"], title, native, page.edges)
 
+                scale = None
+
                 if area is None:
-                    area = _example_chart(region["bbox"], title, native, page.edges)
+                    frame = region["bbox"]
+
+                    if (spec.kind == "nvme_base" and not standalone and len(region["candidates"]) == 2
+                            and re.fullmatch(r"Figure [0-9]+: HCTM Example", " ".join(title.split()))):
+                        grids = [q["bbox"] for q in region["candidates"] if len(q.get("cells", ())) == 8]
+                        scales = [i for i, other in enumerate(regions) if other["kind"] == "figure"
+                                  and other["unknown"] and other["parent"] is None and not other["cells"]
+                                  and other["bbox"][1:] == (y, x, w) and len(other["candidates"]) == 1
+                                  and not other["candidates"][0].get("image_ids")]
+
+                        if (len(scales) == len(grids) == 1
+                                and any(len(q.get("edges", ())) == 38 for q in region["candidates"])):
+                            tick = scales[0]
+                            part = regions[tick]
+                            strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"])
+                                            for e in part["candidates"][0].get("edges", ()))
+
+                            if (not any(q["parent"] == tick for q in regions)
+                                    and not any(i == tick for q in captions for _, i in q["eligible"])
+                                    and _thermal_scale(part["bbox"], grids[0], strokes)):
+                                scale = tick
+                                frame = (part["bbox"][0], y, z, w)
+
+                    area = _example_chart(frame, title, native, page.edges)
 
                 if area is None:
                     area = _placement_diagram(region["bbox"], title, native, page.edges)
@@ -16504,19 +16561,27 @@ def compose_document(
                           and all(ch.id in page_chars for line in other["lines"] for ch in line.chars)
                           and _drawing_label(title, tuple(other["lines"]))}
 
-                obstacles = tuple(other["bbox"] for other in regions if other is not region)
+                obstacles = tuple(other["bbox"] for i, other in enumerate(regions) if i not in (region_index, scale))
                 obstacles += tuple(other["bbox"] for i, other in enumerate(captions) if other is not caption and i not in labels)
                 obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
                 obstacles += tuple(item.bbox for item in page.image_boxes if item.id not in image_ids)
 
                 if _drawing_space(area, caption["bbox"], page, native, obstacles):
-                    drawings.append((region_index, index, area))
+                    drawings.append((region_index, index, area, scale))
 
-        for region_index, index, area in drawings:
-            if sum(i == region_index or j == index for i, j, _ in drawings) != 1:
+        for region_index, index, area, scale in drawings:
+            if sum(i == region_index or j == index or scale is not None and k == scale
+                   for i, j, _, k in drawings) != 1:
                 continue
 
             region = regions[region_index]
+
+            if scale is not None:
+                part = regions[scale]
+                region["samples"] = (part["bbox"], region["bbox"])
+                region["candidates"].extend(part["candidates"])
+                part["legend_only"] = True
+
             region["kind"] = "figure"
             region["bbox"] = area
             captions[index]["eligible"] = [(area[1] - captions[index]["bbox"][3], region_index)]
