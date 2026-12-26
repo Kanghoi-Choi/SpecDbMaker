@@ -8916,6 +8916,76 @@ def _identify_edges(
     return tuple(keep)
 
 
+def _command_table_chars(
+    page: LayoutPage, box: Box, name: str, excluded: set[str],
+) -> tuple[Char, ...]:
+    """명령 집합의 비트 표에서 한 줄 표제에 바로 이어지는 머리와 본문의 원문 순서를 확인한다."""
+
+    x, y, z, w = box
+    titles = [line for line in page.lines if 6 <= y - line.bbox[3] <= 9 and line.caption]
+
+    if page.failed or len(titles) != 1:
+        return ()
+
+    title = titles[0]
+    band = [line for line in page.lines if line.bbox[1] < w and title.bbox[1] < line.bbox[3]]
+
+    if (len(band) < 3 or band[0] != title or not title.bold or not x < title.bbox[0] < title.bbox[2] < z
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: " + re.escape(name) + " ", title.text)
+            or any(line.caption or line.bbox[1] < y or line.bbox[3] > w for line in band[1:])
+            or not band[1].bold or band[1].text != "Bits Description "
+            or any(t.bbox[1] < w and title.bbox[1] < t.bbox[3] for t in page.image_boxes)):
+        return ()
+
+    for line in band:
+        part = line.fragment
+
+        if (not line.chars or line.rotation != 0 or part.rotation != 0 or part.role != "content"
+                or part.page != page.number or part.bbox != line.bbox or line.text != part.raw_text
+                or part.char_ids != tuple(c.id for c in line.chars) or line.text != "".join(c.text for c in line.chars)
+                or line.maps != tuple(TextMap("text", i, i + 1, 0, i, i + 1, False) for i in range(len(line.text)))
+                or any(c.id in excluded or c.rotation != 0 or len(c.text) != 1 or not x < c.bbox[0] < c.bbox[2] < z
+                       for c in line.chars)
+                or any(a.bbox[0] >= b.bbox[0] for a, b in zip(line.chars, line.chars[1:]))):
+            return ()
+
+    native = tuple(sorted((c for line in band[1:] for c in line.chars), key=lambda c: (len(c.id), c.id)))
+
+    if not title.chars[0].id.startswith(f"p{page.number}:c") or not _source_sequence(title.chars + native):
+        return ()
+
+    return native
+
+
+def _verify_header(
+    page: LayoutPage, box: Box, cells: tuple[Box | None, ...], gap: Box, excluded: set[str],
+) -> bool:
+    """Verify 표에서 이중 음영이 있는 오른쪽 위 제목과 32비트 두 행을 원문에 맞춰 확인한다."""
+
+    x, y, z, w = box
+
+    if (page.failed or len(cells) != 5 or None in cells or gap[1:3] != (y, z)
+            or [t.cells for t in page.table_candidates if t.bbox == box] != [cells]):
+        return False
+
+    rows = _plain_rows(box, (*cells, gap))
+    native = _command_table_chars(page, box, "Verify - Command Dword 13 if CETYPE is non-zero", excluded)
+
+    if not native or len(rows) != 3 or len(rows[0]) != 2 or rows[0][1] != gap:
+        return False
+
+    # 음영 밑변의 계산 오차는 머리 칸의 원문 대조에만 반영한다.
+    edges = tuple(replace(e, bbox=(a, d, c, d)) if e.orientation == "h" and x < a < c < z
+                  and 0 < abs(b - d) <= 1e-9 and abs(d - gap[3]) <= 1 else e
+                  for e in page.edges for a, b, c, d in (e.bbox,))
+    labels = _byte_cells(rows, native, edges)
+
+    return (len(_cell_dividers(gap, edges)) == 2 and labels[:2] == (("Bits", "Description"), ("31:16", "Reserved"))
+            and labels[2][0] == "15:00" and labels[2][1].startswith(("Command Extension Value (CEV): ",
+                                                                   "Command Extention Value (CEV): "))
+            and "CETYPE field." in labels[2][1] and labels[2][1].endswith("NVM Express Base Specification."))
+
+
 def _identify_bits(
     outer: tuple[Box, ...], inside: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
 ) -> bool:
@@ -17434,6 +17504,12 @@ def compose_document(
 
                                         if adjacent.strip() == "Description" and field.strip() == "31:00":
                                             missing = not _padded_heading(gap, tuple(c for c, _, _ in inside), page.edges)
+
+                                    if (missing and spec.kind == "nvm_command" and scope.target_prefixes is None
+                                            and row == 0 and column == 1 and len(xs) == 3 and len(ys) == 4
+                                            and len(units) == 5 and len(region["candidates"]) == 1
+                                            and not region["uncertain"] and region["parent"] is None):
+                                        missing = not _verify_header(page, box, region["cells"], gap, excluded_ids)
 
                             region["grid"].append({"row": row, "column": column, "rowspan": 1, "colspan": 1,
                                                    "bbox": gap, "missing": missing})
