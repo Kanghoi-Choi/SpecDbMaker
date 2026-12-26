@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py)
 - 역할: NVMe Base 도해에 속하는 글자·선·표제의 관계를 확인한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조, 저장 계층의 겹선과 두 줄로 배열된 그룹 이름 대조, UTF-8 입력 처리 도해의 정렬된 설명과 네 번호·화살표 대조, 연속 쓰기 통신 순서 및 진행 구간과 배경·문장의 관계
+- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조, 저장 계층의 겹선과 두 줄로 배열된 그룹 이름 대조, UTF-8 입력 처리 도해의 정렬된 설명과 네 번호·화살표 대조, 연속 쓰기 통신 순서 및 진행 구간과 배경·문장의 관계, 이동 전후의 두 서브시스템과 관리 호스트·컨트롤러의 이름 확인
 
 ## 범위·전제·실행 환경
 
@@ -37,6 +37,7 @@
 | `storage_hierarchy` | 여러 회수 그룹과 이름공간의 배치를 대조하는 함수 | [22-storage_hierarchy/design.md](22-storage_hierarchy/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `utf_processing` | UTF-8 입력 처리의 정렬된 문구와 인쇄 위치를 확인하는 함수 | [28-utf_processing/design.md](28-utf_processing/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `write_after_write` | 연속 쓰기의 통신 경로와 설명 배경을 확인하는 함수 | [33-write_after_write/design.md](33-write_after_write/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `migration_naming` | 컨트롤러 이동 그림의 역할과 이름 및 두 서브시스템 설명을 확인하는 함수 | [38-migration_naming/design.md](38-migration_naming/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -89,6 +90,11 @@
 | 31 `spec_parser.structure.base_figures._write_strokes` | 함수 | 연속 쓰기 그림에 인쇄한 시간축과 진행 구간의 사각형 및 연결선 전체를 대조한다. | [31-_write_strokes/design.md](31-_write_strokes/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 32 `spec_parser.structure.base_figures._write_notes` | 함수 | 연속 쓰기 예시의 명령과 결과 및 설명 인쇄를 배경별로 대조하고 두 문장이 표로 읽힌 근거와 연결한다. | [32-_write_notes/design.md](32-_write_notes/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 33 `spec_parser.structure.base_figures.write_after_write` | 함수 | 연속 쓰기 그림의 이름과 장치 사이의 명령 순서, 텍스트 표의 줄을 대조해 그림 문자를 구한다. | [33-write_after_write/design.md](33-write_after_write/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 34 `spec_parser.structure.base_figures._migration_ring` | 함수 | 양쪽 컨트롤러 열을 각각 감싼 타원의 안팎 윤곽이 한 바퀴 이어지는지 확인한다. | [34-_migration_ring/design.md](34-_migration_ring/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 35 `spec_parser.structure.base_figures._migration_boxes` | 함수 | 이동 전후에 인쇄된 서브시스템 두 개와 관리 호스트·장치·이름공간 상자 열다섯 개를 확인한다. | [35-_migration_boxes/design.md](35-_migration_boxes/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 36 `spec_parser.structure.base_figures._migration_strokes` | 함수 | 컨트롤러 이동 그림의 인쇄 크기를 맞춘 뒤 두 열의 연결선·상자·타원과 이동 화살표를 대조한다. | [36-_migration_strokes/design.md](36-_migration_strokes/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 37 `spec_parser.structure.base_figures._migration_names` | 함수 | 두 서브시스템의 원문 이름과 이동 전후의 역할 및 화살표 위 문구를 정해진 위치·서체와 대조한다. | [37-_migration_names/design.md](37-_migration_names/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 38 `spec_parser.structure.base_figures.migration_naming` | 함수 | 컨트롤러 이동 예시에서 두 서브시스템 이름 및 설명과 그림의 원문 획을 확인해 소속 문자를 결정한다. | [38-migration_naming/design.md](38-migration_naming/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -108,3 +114,4 @@
 | base-figures-hierarchy | 두 행으로 추정한 네 그룹의 이름과 여덟 겹선 상자 | 105자의 그림 원문 | 겹선 유무·문자 위치·텍스트 표 추정의 줄 근거와 표제를 대조한다. |
 | base-figures-utf | 도해의 네 줄이 두 텍스트 표가 된 입력 | 양쪽 이름과 번호·화살표, 각 원문 설명을 그림으로 보존 | 외곽의 배율과 이동량, 안쪽 표기·윤곽 및 표로 잡힌 줄을 비교한다. |
 | base-figures-write | 동일한 두 줄로 추정된 네 칸과 열일곱 이미지 | 시간축과 화살촉 및 모든 배경의 문자를 파악해 한 그림으로 확인 | 그림 밖의 공백과 후속 도해, 원문과 중첩된 설명, 경로 누락을 대조한다. |
+| base-figures-migration | 두 서브시스템 이름이 네 칸처럼 잡힌 컨트롤러 이동 그림 | 곡선과 호스트 위의 설명도 같은 그림으로 판독 | 양쪽의 타원·화살표와 이름, 인쇄 크기 및 각 배경의 불일치를 확인한다. |

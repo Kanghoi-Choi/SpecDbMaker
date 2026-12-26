@@ -1028,3 +1028,151 @@ def write_after_write(
                           if x <= (a + c) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
 
     return group if _write_notes(images, group, labels) else ()
+
+
+def _migration_ring(edges: tuple[Edge, ...], cx: float, cy: float) -> bool:
+    """이동할 컨트롤러 열을 표시한 두 타원 윤곽의 연결과 굵기를 대조한다."""
+
+    if len(edges) != 328:
+        return False
+
+    for ring, rx, ry in ((edges[:200], 34.004, 84.479), (edges[200:], 35.532, 86.008)):
+        boxes = tuple(e.bbox for e in ring)
+        bounds = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                  max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+        if any(abs(a - b) > .01 + 1e-9 for a, b in zip(bounds, (cx - rx, cy - ry, cx + rx, cy + ry))):
+            return False
+
+        for box, after in zip(boxes, (*boxes[1:], boxes[0])):
+            a, b, c, d = box
+
+            if not 0 <= c - a <= 1.9 or not 0 <= d - b <= 4.5 or (a, b) == (c, d):
+                return False
+
+            if abs((((a + c) / 2 - cx) / rx) ** 2 + (((b + d) / 2 - cy) / ry) ** 2 - 1) > .004:
+                return False
+
+            if any(min(abs(s - t) for s in box[i::2] for t in after[i::2]) > .001 for i in (0, 1)):
+                return False
+
+    return True
+
+
+def _migration_boxes(edges: tuple[Edge, ...]) -> bool:
+    """출발지와 목적지 각각의 서브시스템, 호스트, 컨트롤러와 이름공간 상자를 확인한다."""
+
+    if len(edges) != 128:
+        return False
+
+    expected = []
+
+    for offset in (0, 241.565):
+        frame = (offset, 73.238, offset + 217.019, 172.031)
+        expected.extend(Edge(e.bbox, "other") for e in _outlines(frame))
+        positions = [(7.642, 23.358), (3.057, 78.232), (67.244, 23.358), (67.244, 78.232),
+                     (152.829, 21.163), (152.829, 76.037), (152.829, 124.962)]
+
+        if offset == 0:
+            positions.append((67.244, 127.16))
+
+        for i, (x, y) in enumerate(positions):
+            width = 51.962 if i == 0 else 61.132
+            bounds = (offset + x, y, offset + x + width, y + 33.255)
+            expected.extend(Edge(e.bbox, "other") for e in _outlines(bounds) for _ in range(2))
+
+    return _same_ink(edges, tuple(expected))
+
+
+def _migration_strokes(box: Box, edges: tuple[Edge, ...]) -> bool:
+    """출발지와 목적지 사이의 화살표와 두 그림의 연결선·상자·타원 윤곽을 대조한다."""
+    x, y, z, w = box
+
+    if len(edges) != 797 or not 458.5 <= z - x <= 461.4 or not 181.3 <= w - y <= 182.3:
+        return False
+
+    sx, sy = 458.584 / (z - x), 181.38 / (w - y)
+    ink = tuple(Edge(((a - x) * sx, (b - y) * sy, (c - x) * sx, (d - y) * sy), e.orientation)
+                for e in edges for a, b, c, d in (e.bbox,))
+
+    if any(e.orientation != "other" for e in ink[9:]):
+        return False
+
+    links = ((339.377, 56.613, 78.230), (275.188, 56.613, 78.230), (424.961, 54.418, 76.035),
+             (424.961, 109.292, 124.961), (97.810, 56.613, 78.230), (97.810, 111.487, 127.160),
+             (33.623, 56.613, 78.230), (183.395, 54.418, 76.035), (183.395, 109.292, 124.961))
+    arrow = ((96.064, 1.373, 339.859, 10.132), (340.810, 0, 343.051, 7.196),
+             (336.401, 1.087, 340.810, 7.196), (336.401, 0, 343.051, 1.087))
+
+    return (_same_ink(ink[:9], tuple(Edge((a, b, a, d), "v") for a, b, d in links))
+            and _same_ink(ink[-4:], tuple(Edge(b, "other") for b in arrow))
+            and _migration_boxes(ink[9:137])
+            and _migration_ring(ink[137:465], 95.7305, 95.372)
+            and _migration_ring(ink[465:793], 339.3835, 92.367))
+
+
+def _migration_names(box: Box, chars: tuple[Char, ...], labels: tuple[Fragment, ...]) -> bool:
+    """이동 전후에 표시한 역할과 이름, 네 칸으로 잡힌 서브시스템 설명을 원문 순서대로 확인한다."""
+    x, y, z, w = box
+
+    if len(chars) != 479 or len(labels) != 4 or z <= x or w <= y:
+        return False
+
+    sx, sy = 458.584 / (z - x), 181.38 / (w - y)
+    movable = ("Controller", "(Migratable ", "Controller)")
+    manager = ("Migrating ", "Management Host", "(MMH)")
+    spaces = ("Attached", "Namespaces")
+    groups = ((244, 320, 155.773, ("      NVM subsystem", "(Destination NVM Subsystem)")),
+              (324, 356, 84.802, movable), (333, 346, 37.165, ("Host",)),
+              (247, 304, 88.485, ("Controller", "(Managing Controller)")),
+              (252, 299, 26.123, (*manager, "Named: MMHD")), (376, 389, 82.662, ("...",)),
+              (410, 442, 82.619, movable), (419, 432, 34.957, ("Host",)), (409, 442, 135.323, spaces),
+              (2, 66, 155.773, ("        NVM subsystem", "(Source NVM Subsystem)")),
+              (83, 114, 84.802, movable), (91, 104, 37.165, ("Host",)), (81, 114, 137.545, spaces),
+              (16, 52, 81.132, ("Migrating ", "Management ", "Controller", "(MMC)")),
+              (10, 57, 26.123, (*manager, "Named: MMHS")), (134, 147, 82.662, ("...",)),
+              (168, 200, 82.619, movable), (177, 189, 34.957, ("Host",)), (167, 200, 135.323, spaces),
+              (201, 312, -12.054, ("Migrating a migratable controller",)))
+    start = 0
+
+    for i, (left, right, top, lines) in enumerate(groups):
+        size = 16.343 if i in (5, 15) else 8.172 if i == 19 else 6.116 if i in (0, 6, 9, 12, 16) else 6.133
+
+        for j, value in enumerate(lines):
+            line = chars[start:start + len(value)]
+            start += len(value)
+
+            if ("".join(t.text for t in line) != value
+                    or any(t.font != "BCDFEE+Calibri" or t.rotation != 0 or len(t.text) != 1
+                           or abs(t.size * sy - size) > .001 or abs(d - b - t.size) > .001
+                           or not left < (a - x) * sx < (c - x) * sx < right
+                           or abs((b - y) * sy - top - 7.356 * j) > .01 for t in line for a, b, c, d in (t.bbox,))
+                    or any(abs(v.bbox[0] - u.bbox[2]) * sx > .41 for u, v in zip(line, line[1:]))):
+                return False
+
+            if i in (0, 9) and not any(_printed_label(part, line) for part in labels):
+                return False
+
+    return start == len(chars)
+
+
+def migration_naming(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...], labels: tuple[Fragment, ...],
+) -> tuple[Char, ...]:
+    """관리 호스트와 컨트롤러의 이름을 표시한 이동 그림과 두 줄씩의 서브시스템 이름을 확인한다."""
+
+    if not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Host Managed Live Migration Host and Controller Naming ", title):
+        return ()
+
+    x, y, z, w = box
+    ink = tuple(e for e in edges for a, b, c, d in (e.bbox,)
+                if x - 2 < c and a < z + 2 and y - 41 < d and b < w + 2)
+
+    if (any(not (x <= a <= c <= z and y <= b <= d <= w) for e in ink for a, b, c, d in (e.bbox,))
+            or not _migration_strokes(box, ink)):
+        return ()
+
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x <= (a + c) / 2 <= z and y - 15 <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
+
+    return group if _migration_names(box, group, labels) else ()

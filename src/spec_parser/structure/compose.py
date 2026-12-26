@@ -16,6 +16,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
+    migration_naming,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -18897,13 +18898,13 @@ def compose_document(
                 if changed:
                     break
 
-        # 저장 계층·UTF-8 처리·연속 쓰기 그림 안에서 나란히 놓인 두 줄이 표로 검출되기도 한다.
+        # 저장 계층·UTF-8 처리·연속 쓰기·컨트롤러 이동 그림 안에서 나란히 놓인 두 줄이 표로 검출되기도 한다.
         if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
             for caption in captions:
                 if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
                         or not any(text in caption["run"].text for text in (
                             "Simple NVM Storage Hierarchy with Multiple Reclaim Groups", "UTF-8 Input Processing",
-                            "Write after Write",
+                            "Write after Write", "Host Managed Live Migration Host and Controller Naming",
                         ))
                         or sum(q["key"] == caption["key"] for q in captions) != 1):
                     continue
@@ -18916,9 +18917,16 @@ def compose_document(
 
                 utf = "UTF-8 Input Processing" in title.text
                 writing = "Write after Write" in title.text
-                expected = (4,) if writing else (4, 4) if utf else (8,)
-                strokes = (107,) if writing else (257, 258) if utf else (64,)
-                low, high = (17, 18) if writing else (13, 14) if utf else (15, 16)
+                migrating = "Host Managed Live Migration Host and Controller Naming" in title.text
+
+                if migrating:
+                    expected, strokes, low, high = (4,), (762,), 40, 41
+                elif writing:
+                    expected, strokes, low, high = (4,), (107,), 17, 18
+                elif utf:
+                    expected, strokes, low, high = (4, 4), (257, 258), 13, 14
+                else:
+                    expected, strokes, low, high = (8,), (64,), 15, 16
 
                 for region in regions:
                     if (region["kind"] != "table" or region["cells"] or not region["unknown"]
@@ -18957,13 +18965,22 @@ def compose_document(
                         images = tuple(t.bbox for t in covers)
                         printed = write_after_write(box, title.text, native, page.edges, labels, images)
                     else:
-                        read_labels = utf_processing if utf else storage_hierarchy
+                        read_labels = migration_naming if migrating else utf_processing if utf else storage_hierarchy
                         printed = read_labels(box, title.text, native, page.edges, labels)
 
                     if not _source_sequence(printed) or not printed[0].id.startswith(f"p{page.number}:c"):
                         continue
 
-                    area = _drawing_extent(box, printed, native, page.edges, 1.25)
+                    if migrating:
+                        if not _source_sequence(title.chars + printed):
+                            continue
+
+                        # 원문 선의 양 끝보다 위로 솟은 이동 화살표의 곡선까지 포함한다.
+                        extent = (box[0], title.bbox[3] + 5, box[2], box[3])
+                        area = _drawing_extent(extent, printed, native, page.edges, 2)
+                    else:
+                        area = _drawing_extent(box, printed, native, page.edges, 1.25)
+
                     obstacles = tuple(q["bbox"] for q in regions if q is not region)
                     obstacles += tuple(q["bbox"] for q in captions if q is not caption)
                     obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
