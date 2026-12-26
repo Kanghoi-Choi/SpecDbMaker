@@ -859,6 +859,94 @@ def _cell_reference(chars: tuple[Char, ...], start: int, end: int) -> bool:
             and abs(note.bbox[0] - last.bbox[2]) <= .1 + eps and abs(stop.bbox[0] - note.bbox[2]) <= .1 + eps)
 
 
+def _change_rows(bar: Box, marks: tuple[Fragment, ...]) -> bool:
+    """셀에서 대조한 각 줄의 밑줄·취소선 쌍이 여백 표시의 높이를 채우는지 확인한다."""
+
+    eps = 1e-9
+    _, top, _, bottom = bar
+    group = [f.bbox for f in marks if f.bbox[1] < bottom and top < f.bbox[3]]
+
+    if (not group or len(group) % 2 or len(group) != len(set(group))
+            or any(y < top - eps or w > bottom + eps for _, y, _, w in group)):
+        return False
+
+    levels = []
+
+    for added, removed in zip(group[::2], group[1::2]):
+        x, y, z, w = added
+        a, b, c, d = removed
+        small = w - y < .67
+        height = .6 if small else .72
+        depth = .32 if small else .28
+        step = 10.32 if small else 11.4
+
+        if (not x < z < c or abs(a - z) > .01 + eps or b >= d or d >= y
+                or min(abs(w - y - h) for h in (height, height + .024)) > .001 + eps
+                or min(abs(d - b - h) for h in (.48, .504)) > .001 + eps
+                or abs(w + depth - d - (3.7 if small else 4.145)) > .06 + eps):
+            return False
+
+        if levels and abs(w - levels[-1][0]) <= .06 + eps:
+            if step != levels[-1][1]:
+                return False
+
+            continue
+
+        levels.append((w, step, depth))
+
+    last = top
+
+    for level, step, depth in levels:
+        if abs(level + depth - last - step) > .2 + eps:
+            return False
+
+        last = level + depth
+
+    return abs(bottom - last) <= .18 + eps
+
+
+def _table_bar(
+    page: LayoutPage, edges: tuple[Edge, ...], table: Box, groups: tuple[tuple[Fragment, ...], ...],
+    obstacles: tuple[Box, ...],
+) -> bool:
+    """쪽 바깥의 세로 표시와 한 표 안에서 바뀐 참조를 위치와 길이로 대조한다."""
+
+    area = _revision_frame(edges)
+
+    if not area or page.failed or (page.width, page.height) != (612, 792):
+        return False
+
+    x, y, z, w = area
+    left, top, right, bottom = table
+    eps = 1e-9
+    expected = page.width - 35.9 if page.number % 2 else 36
+
+    if (abs(x - expected) > .01 + eps or abs(z - x - .72) > .001 + eps
+            or not .07 * page.height <= y < w <= .93 * page.height
+            or not .1 * page.width <= left < right <= .9 * page.width
+            or y < top - 2 - eps or w > bottom + 2 + eps
+            or any(b <= w + eps and y - eps <= d for _, b, _, d in obstacles)
+            or any(v.bbox[1] <= w + eps and v.bbox[3] >= y - eps
+                   for v in (*page.margin_numbers, *(e.fragment for e in page.excluded), *page.image_boxes))):
+        return False
+
+    if any(c.text.strip() and (u <= z and x <= r and v <= w and y <= s
+                               or y <= (v + s) / 2 <= w and not (left < (u + r) / 2 < right
+                                                                and top < (v + s) / 2 < bottom))
+           for line in page.lines if line.bbox[1] <= w and y <= line.bbox[3]
+           for c in line.chars for u, v, r, s in (c.bbox,)):
+        return False
+
+    near = [e for e in page.edges if e.bbox[0] <= z + eps and e.bbox[2] >= x - eps
+            and e.bbox[1] <= w + eps and e.bbox[3] >= y - eps]
+    candidates = [marks for marks in groups if any(f.bbox[1] < w and y < f.bbox[3] for f in marks)]
+
+    return (len(near) == 4 and all(e in near for e in edges) and len(candidates) == 1
+            and all(f.page == page.number and f.role == "evidence" and not f.char_ids
+                    and left < f.bbox[0] < f.bbox[2] < right and top < f.bbox[1] < f.bbox[3] < bottom
+                    for f in candidates[0]) and _change_rows(area, candidates[0]))
+
+
 def _cell_changes(
     chars: tuple[Char, ...], run: TextRun, box: Box, page: LayoutPage,
 ) -> tuple[Fragment, ...]:
@@ -17091,14 +17179,19 @@ def compose_document(
                         revision_bars.append((box, ids))
                         revision_positions.append((box[1], box[0]))
 
-        kind_issues = []
+        # 일반 그림으로 처리하기 전에 표의 변경 근거와 대조할 독립된 여백 표시만 따로 둔다.
+        table_bars = []
 
-        for region in unknown_regions:
-            if region["bbox"] not in confirmed_marks:
-                fragment = Fragment(page.number, region["bbox"], (), "", "evidence", None)
-                kind_issues.append(("ELEMENT_KIND_CONFIRM", (fragment,), copy.deepcopy(tuple(region["candidates"])), ()))
+        if spec.kind == "nvme_base" and scope.target_prefixes is None and bar_candidates and not table_failed:
+            strokes_by_id = {id(item): edges for item, edges in bar_candidates}
+            section_boxes = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
 
-        draft_issues[kind_position:kind_position] = kind_issues
+            for index, item in enumerate(regions):
+                if (id(item) in strokes_by_id and item["kind"] == "figure" and item["unknown"]
+                        and item["caption"] is None and index not in proposal_owners and not item["skip"]
+                        and not item["chars"] and item["parent"] is None and item["bbox"] not in confirmed_marks
+                        and len(item["candidates"]) == 1 and item["candidates"][0]["bbox"] == item["bbox"]):
+                    table_bars.append((index, item, strokes_by_id[id(item)]))
 
         for region_index, region in enumerate(regions):
             parent_index = region["parent"]
@@ -17208,6 +17301,7 @@ def compose_document(
                     and lines_by_cell[index][0].rotation is not None
                 }
                 row_bold = {}
+                cell_marks = []
 
                 for cell_index, cell in enumerate(region["grid"]):
                     chars = tuple(assignments[cell_index])
@@ -17276,7 +17370,11 @@ def compose_document(
                         if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
                                 and not child_ids and region["parent"] is None and rotations == {0}
                                 and mark is None and formatted is None):
-                            cell_fragments += _cell_changes(chars, run, cell["bbox"], page)
+                            marks = _cell_changes(chars, run, cell["bbox"], page)
+                            cell_fragments += marks
+
+                            if marks:
+                                cell_marks.append(marks)
 
                         state = "present" if run.text else "empty"
 
@@ -17287,6 +17385,19 @@ def compose_document(
                         row_bold.setdefault(cell["row"], []).append(cell_bold)
 
                 header_rows = []
+
+                if (table_bars and cell_marks and not uncertain and owner == "section" and role == "target"
+                        and not child_regions and region["parent"] is None):
+                    for index, item, strokes in table_bars:
+                        if (index <= region_index or item["owner"] != region["owner"]
+                                or item["bbox"] in confirmed_marks):
+                            continue
+
+                        obstacles = tuple(r["bbox"] for r in regions if r is not region and r is not item)
+
+                        if _table_bar(page, strokes, box, tuple(cell_marks), obstacles + section_boxes):
+                            fragments.append(Fragment(page.number, item["bbox"], (), "", "evidence", None))
+                            confirmed_marks.add(item["bbox"])
 
                 if not region["unknown"]:
                     for row in range(region["rows"]):
@@ -17417,6 +17528,15 @@ def compose_document(
 
             if ownership_uncertain:
                 draft_issues.append(("SECTION_OWNERSHIP", all_fragments, (copy.deepcopy(snapshot),) + owner_hints, ()))
+
+        kind_issues = []
+
+        for region in unknown_regions:
+            if region["bbox"] not in confirmed_marks:
+                fragment = Fragment(page.number, region["bbox"], (), "", "evidence", None)
+                kind_issues.append(("ELEMENT_KIND_CONFIRM", (fragment,), copy.deepcopy(tuple(region["candidates"])), ()))
+
+        draft_issues[kind_position:kind_position] = kind_issues
 
         if confirmed_marks:
             regions = [r for r in regions if r["bbox"] not in confirmed_marks]

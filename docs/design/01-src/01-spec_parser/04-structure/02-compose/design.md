@@ -440,6 +440,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 368 `spec_parser.structure.compose._thermal_scale` | 함수 | 열 관리 그래프 왼쪽의 세 눈금과 화살촉이 오른쪽 격자의 세로축에 맞닿는지 확인한다. | [368-_thermal_scale/design.md](368-_thermal_scale/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 369 `spec_parser.structure.compose._thermal_plot` | 함수 | 열 관리 그래프의 이중 외곽과 미세하게 기울어진 여섯 수평선을 구별한다. | [369-_thermal_plot/design.md](369-_thermal_plot/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 370 `spec_parser.structure.compose._spdm_drawings` | 함수 | SPDM의 확정된 절 안에서만 표제와 그림을 원문 문자 번호로 함께 예약한다. | [370-_spdm_drawings/design.md](370-_spdm_drawings/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 371 `spec_parser.structure.compose._change_rows` | 함수 | 한 셀에서 확인한 줄별 변경 흔적과 세로 막대의 범위를 대조한다. | [371-_change_rows/design.md](371-_change_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 372 `spec_parser.structure.compose._table_bar` | 함수 | 한 표의 변경 근거와 홀짝 쪽 바깥의 세로 표시가 일대일로 대응하는지 확인한다. | [372-_table_bar/design.md](372-_table_bar/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
