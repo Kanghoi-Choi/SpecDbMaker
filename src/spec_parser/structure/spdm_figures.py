@@ -178,7 +178,96 @@ def _panel(page: LayoutPage, box: Box, title: Line) -> Diagram | None:
             or any(c.rotation != 0 for line in lines for c in line.chars)):
         return None
 
+    for table in tables:
+        left, top, right, bottom = table.bbox
+        cells = sorted(cell for cell in table.cells if cell is not None)
+
+        if not cells or len(cells) != len(table.cells):
+            return None
+
+        for i, (a, b, c, d) in enumerate(cells):
+            if not (left <= a < c <= right and top <= b < d <= bottom):
+                return None
+
+            for j in range(i + 1, len(cells)):
+                start, high, _, low = cells[j]
+
+                if start >= c:
+                    break
+
+                if high < d and b < low:
+                    return None
+
     return Diagram(box, title, lines, edges, tables)
+
+
+def _log_indices(table: TableCandidate, lines: tuple[Line, ...], heading: str, count: int) -> tuple[Box, ...]:
+    """첫 열의 인쇄된 머리글과 연속 번호를 확인하고 번호별 영역을 돌려준다."""
+
+    if any(cell is None for cell in table.cells):
+        return ()
+
+    column = sorted(cell for cell in table.cells if cell is not None and cell[0] == table.bbox[0])
+
+    if (len(column) != count + 1 or any(x >= z or y >= w or z != column[0][2] for x, y, z, w in column)
+            or any(p[3] != q[1] for p, q in zip(column, column[1:])) or column[-1][3] != table.bbox[3]):
+        return ()
+
+    for index, (x, y, z, w) in enumerate(column):
+        chars = [c for line in lines for c in line.chars for a, b, r, d in (c.bbox,)
+                 if x < (a + r) / 2 < z and y < (b + d) / 2 < w]
+        chars.sort(key=lambda c: (c.bbox[1], c.bbox[0]))
+
+        if "".join(c.text for c in chars) != (str(index) if index else heading):
+            return ()
+
+    return tuple(column[1:])
+
+
+def _measurement_log(diagram: Diagram) -> bool:
+    """측정 응답과 로그를 한 그림으로 잇는 두 격자와 일곱 개의 연결선을 확인한다."""
+
+    if len(diagram.tables) != 2 or len(diagram.lines) != 66 or len(diagram.edges) != 371:
+        return False
+
+    left, right = sorted(diagram.tables, key=lambda q: q.bbox[0])
+    gap = right.bbox[0] - left.bbox[2]
+
+    if (len(left.cells) != 9 or len(right.cells) != 74 or not 25 < gap < 32
+            or not right.bbox[1] < left.bbox[1] < left.bbox[3] < right.bbox[3]):
+        return False
+
+    for table, label in ((left, "SPDM MEASUREMENTS response"), (right, "DMTF Measurement Extension Log MELEntriesField")):
+        x, y, z, w = table.bbox
+        titles = sorted((line for line in diagram.lines for a, b, c, d in (line.bbox,)
+                         if abs(a - x) < 2 and c < z and d < y), key=lambda line: line.bbox[1])
+
+        if (not titles or not all(line.bold for line in titles) or y - titles[-1].bbox[3] > 5
+                or " ".join(line.fragment.raw_text.strip() for line in titles) != label):
+            return False
+
+    responses = _log_indices(left, diagram.lines, "Index", 2)
+    entries = _log_indices(right, diagram.lines, "MELIndex", 11)
+    strokes = [e.bbox for e in diagram.edges for a, b, c, d in (e.bbox,) if a != c and b != d]
+
+    if not responses or not entries or len(strokes) != 7:
+        return False
+
+    pairs = ((1, 2), (1, 3), (1, 9), (2, 5), (2, 6), (2, 7), (2, 11))
+
+    for i, j in pairs:
+        _, y, _, w = responses[i - 1]
+        _, top, _, bottom = entries[j - 1]
+        connected = [s for s in strokes for a, b, c, d in (s,)
+                     if abs(a - left.bbox[2]) < .6 and abs(c - right.bbox[0]) < .6
+                     and ((y < b < w and top < d < bottom) or (y < d < w and top < b < bottom))]
+
+        if len(connected) != 1:
+            return False
+
+        strokes.remove(connected[0])
+
+    return True
 
 
 def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | None:
@@ -188,8 +277,10 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
         return None
 
     sources = (page,) if previous is None else (previous, page)
-    titles = [line for owner in sources for line in owner.lines if line.caption and line.bold
-              and re.fullmatch(r"Figure [1-9][0-9]{0,3} — SPDM certificate chain models", line.text)]
+    checks = {"SPDM certificate chain models": _certificate_models,
+              "Measurement Extension Log Example": _measurement_log}
+    titles = [(line, checks[m[1]]) for owner in sources for line in owner.lines if line.caption and line.bold
+              and (m := re.fullmatch(r"Figure [1-9][0-9]{0,3} — (.+)", line.text)) and m[1] in checks]
 
     if not titles:
         return None
@@ -203,13 +294,13 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
                 and w - y > .15 * page.height and y < .2 * page.height):
             continue
 
-        for title in titles:
+        for title, check in titles:
             if not _caption_position(page, previous, box, title):
                 continue
 
             diagram = _panel(page, box, title)
 
-            if diagram is not None and _certificate_models(diagram):
+            if diagram is not None and check(diagram):
                 matched.append(diagram)
 
     return matched[0] if len(matched) == 1 else None

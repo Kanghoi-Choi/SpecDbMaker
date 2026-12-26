@@ -21,6 +21,7 @@
 - [../../../01-types/30-layoutpage/design.md](../../../01-types/30-layoutpage/design.md)의 `LayoutPage` 쪽의 배치와 원문 후보
 - [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md)의 `Line` 원문 문자와 줄의 배치
 - [../01-diagram/design.md](../01-diagram/design.md)의 `Diagram` 보존할 영역과 표제 및 원문 근거
+- [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md)의 `TableCandidate` 원문 격자와 표의 칸 후보
 
 ## 사용 조건과 보장
 
@@ -73,15 +74,18 @@ def _panel(page: LayoutPage, box: Box, title: Line) -> Diagram | None:
 | [../../../01-types/30-layoutpage/design.md](../../../01-types/30-layoutpage/design.md) | `LayoutPage` 쪽의 배치와 원문 후보 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md) | `Line` 원문 문자와 줄의 배치 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../01-diagram/design.md](../01-diagram/design.md) | `Diagram` 보존할 영역과 표제 및 원문 근거 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md) | `TableCandidate` 원문 격자와 표의 칸 후보 | 계약 확정·선언 준비 | 구현 착수 전 |
 
 ## 상세 동작
 
 1. 그림에 겹치는 원본 이미지가 있으면 보류한다. 외곽과 세로 범위가 겹치는 줄·표 후보와 세로 범위가 겹치거나 맞닿는 선을 입력 순서대로 수집한다.
 2. 모은 모든 자료의 네 좌표가 외곽 안에 완전히 들어와야 한다. 경계는 포함한다. 적어도 한 줄이 있고 각 줄의 회전은 0도이며 문자가 있어야 한다. 줄의 원문은 해당 문자의 글을 원래 순서로 붙인 값과 같고 모든 문자가 0도여야 한다.
-3. 외곽·표제·줄·선·표 후보 순서로 [../01-diagram/design.md](../01-diagram/design.md)을 만든다. 문자 하나의 원문이 여러 글자인 합자도 그대로 둔다.
+3. 표 후보마다 모든 셀에 위치가 있고 최소 한 칸이 있어야 한다. 정렬한 사본으로 각 칸의 폭과 높이가 양수이며 표 안에 있는지 살핀다. 뒤따르는 칸의 왼쪽이 현재 오른쪽 이상이면 그 칸부터 가로로 겹치지 않는다. 그전까지 세로로도 겹치는 칸이 있으면 보류한다. 선만 맞닿은 칸은 허용한다.
+4. 외곽·표제·줄·선·표 후보 순서로 [../01-diagram/design.md](../01-diagram/design.md)을 만든다. 문자 하나의 원문이 여러 글자인 합자도 그대로 둔다.
 
 ## 검증
 
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
 | panel-own | 한 도해와 외곽의 다른 문장 | 내부 근거만 반환 | 외부 겹침·글자 원문·방향을 조금씩 바꾸고 입력 불변을 확인한다. |
+| panel-cells | 서로 맞닿거나 침범하는 칸, 표 밖의 칸과 중복된 칸 | 경계를 공유하되 면적이 겹치지 않고 표 안에 있는 칸만 허용 | 각 모양과 위치, 크기와 누락을 바꾸고 원문 후보가 변경되지 않았는지 대조한다. |

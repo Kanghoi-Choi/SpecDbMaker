@@ -59,6 +59,8 @@
 | 05 `spec_parser.structure.spdm_figures._caption_position` | 함수 | 그림 바로 아래 또는 앞 쪽 마지막 줄에 있는 표제를 여백 번호와 함께 확인한다. | [05-_caption_position/design.md](05-_caption_position/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 06 `spec_parser.structure.spdm_figures._panel` | 함수 | 닫힌 도해 외곽에 속한 문자·선·표 후보를 한 그림의 근거로 모은다. | [06-_panel/design.md](06-_panel/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 07 `spec_parser.structure.spdm_figures.page_diagram` | 함수 | SPDM의 한 도해와 대응하는 표제·영역 및 원본 자료를 확인한다. | [07-page_diagram/design.md](07-page_diagram/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 08 `spec_parser.structure.spdm_figures._log_indices` | 함수 | 격자의 첫 열에서 원문 머리글과 번호 순서를 확인한다. | [08-_log_indices/design.md](08-_log_indices/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 09 `spec_parser.structure.spdm_figures._measurement_log` | 함수 | SPDM 측정 응답과 로그 표의 열과 행을 연결하는 그림을 확인한다. | [09-_measurement_log/design.md](09-_measurement_log/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 
 ## 사용 대상과 선행 조건
 
