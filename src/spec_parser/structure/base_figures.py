@@ -1176,3 +1176,243 @@ def migration_naming(
                           if x <= (a + c) / 2 <= z and y - 15 <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
 
     return group if _migration_names(box, group, labels) else ()
+
+
+def _shadow_frame(box: Box, image: Box, edges: tuple[Edge, ...], thick: bool) -> bool:
+    """SGL 상자의 얇거나 굵은 외곽과 뒤에 인쇄한 그림자의 네 방향 여백을 대조한다."""
+    x, y, z, w = box
+    a, b, c, d = image
+    eps = 1e-9
+    tol = .021 + eps
+
+    if not (3.8 + eps < x - a < 5.1 - eps and 2.2 + eps < y - b < 3.3 - eps
+            and 4.5 + eps < c - z < 5.8 - eps and 6.3 + eps < d - w < 7.2 - eps):
+        return False
+
+    if len(edges) not in (4, 8, 12, 16):
+        return False
+
+    # 겹선만 인쇄했거나 안팎의 경계 사이에 모서리를 채운 두 방식이 있다.
+    outer = ((x, w, z, w), (z, y, z, w), (x, y, z, y), (x, y, x, w))
+
+    if len(edges) <= 8:
+        expected = outer * (len(edges) // 4)
+    else:
+        t = .5 if thick else .125
+        expected = (outer if len(edges) == 16 else ()) + (
+            (x, w - t, x + t, w), (x, w - t, z, w - t), (z - t, w - t, z, w), (z - t, y, z - t, w),
+            (z - t, y, z, y + t), (x, y + t, z, y + t), (x, y, x + t, y + t), (x + t, y, x + t, w),
+            (x - t, y - t, z + t, y - t), (z + t, y - t, z + t, w + t),
+            (x - t, w + t, z + t, w + t), (x - t, y - t, x - t, w + t),
+        )
+
+    for i, (edge, bounds) in enumerate(zip(edges, expected)):
+        direction = "h" if len(edges) <= 8 and i % 2 == 0 else "other"
+
+        if edge.orientation != direction or any(abs(s - t) > tol for s, t in zip(edge.bbox, bounds)):
+            return False
+
+    return True
+
+
+def _sgl_shadows(edges: tuple[Edge, ...], images: tuple[Box, ...]) -> bool:
+    """그림자와 메모리, 논리 블록, 구간 이름과 내부 필드 상자 서른다섯 개를 짝짓는다."""
+
+    if len(images) != 35 or len(edges) not in (276, 556):
+        return False
+
+    # 원문은 목적지 구간 2·1·0, 논리 블록, 메모리, 세 구간의 상세 필드 순서다.
+    frames = (
+        (180.45, 415.66, 349.44, 477.4), (179.92, 273.87, 348.91, 397.86),
+        (180.45, 162.22, 349.45, 255), (27.48, 30.32, 119.66, 46.05),
+        (119.1, 30.32, 242.13, 46.05), (241.28, 30.32, 302.79, 46.05),
+        (302.7, 30.32, 425.73, 46.05), (27.51, 92.67, 119.69, 114.5),
+        (173.53, 92.67, 265.72, 114.5), (324.14, 92.67, 416.33, 114.5),
+        (4.51, 66.27, 432, 118.92), (195.6, 184.35, 333.8, 199.87),
+        (195.6, 199.92, 233.47, 215.44), (233.75, 199.92, 258.38, 215.44),
+        (258.66, 199.92, 333.66, 215.44), (195.65, 215.49, 333.85, 231.01),
+        (195.65, 231.06, 233.52, 246.58), (233.79, 231.06, 258.42, 246.58),
+        (258.7, 231.06, 333.7, 246.58), (195.37, 295.36, 333.56, 310.88),
+        (195.37, 310.94, 233.24, 326.46), (258.43, 310.94, 333.43, 326.46),
+        (232.01, 310.94, 258.98, 326.46), (195.32, 326.39, 333.52, 341.92),
+        (195.32, 341.96, 233.19, 357.48), (258.56, 341.96, 333.56, 357.48),
+        (232.01, 341.96, 258.98, 357.48), (195.37, 357.1, 333.56, 372.62),
+        (195.37, 372.67, 233.24, 388.19), (258.43, 372.67, 333.43, 388.19),
+        (232.01, 372.67, 258.15, 388.19), (195.85, 435, 334.05, 450.52),
+        (195.85, 450.57, 233.72, 466.09), (259.1, 450.57, 334.1, 466.09),
+        (233.14, 450.57, 258.98, 466.09),
+    )
+    step = 8 if len(edges) == 276 else 16
+    pos = 0
+
+    for i, (bounds, image) in enumerate(zip(frames, images)):
+        end = pos + (step - 4 if i == 10 else step)
+
+        if not _shadow_frame(bounds, image, edges[pos:end], 3 <= i <= 9):
+            return False
+
+        pos = end
+
+    return pos == len(edges)
+
+
+def _shadow_arrows(edges: tuple[Edge, ...], filled: bool) -> bool:
+    """위쪽과 세 구간의 화살촉 열다섯 곳에서 세 꼭짓점을 잇는 각 변과 방향을 대조한다."""
+
+    if len(edges) != 86:
+        return False
+
+    heads = (
+        (8, (272.04, 30.32), (275.28, 23.82), (278.53, 27.06)),
+        (11, (219.63, 92.67), (224.84, 87.56), (226.85, 93.77)),
+        (18, (370.24, 92.67), (363.11, 94.28), (364.68, 87.94)),
+        (24, (73.6, 92.67), (70.33, 86.14), (76.87, 86.14)),
+        (31, (264.95, 415.66), (261.68, 409.13), (268.21, 409.13)),
+        (38, (264.42, 273.88), (261.15, 267.35), (267.69, 267.35)),
+        (46, (27.51, 103.58), (20.98, 106.85), (20.98, 100.32)),
+        (54, (324.14, 103.58), (317.61, 106.85), (317.61, 100.32)),
+        (65, (173.53, 103.58), (167, 106.85), (167, 100.32)),
+        (68, (180.45, 446.53), (173.89, 449.73), (173.96, 443.2)),
+        (71, (195.37, 380.43), (189.21, 384.33), (188.55, 377.83)),
+        (74, (195.32, 349.72), (188.45, 352.19), (189.22, 345.71)),
+        (77, (195.37, 318.69), (188.18, 319.95), (190.06, 313.7)),
+        (80, (195.65, 238.82), (189.14, 242.13), (189.1, 235.6)),
+        (83, (195.6, 207.68), (188.35, 208.53), (190.57, 202.39)),
+    )
+
+    for start, tip, left, right in heads:
+        sides = ((tip, right), (tip, left), (left, right))
+
+        for edge, ((a, b), (c, d)) in zip(edges[start:start + 3], sides):
+            bounds = (min(a, c), min(b, d), max(a, c), max(b, d))
+            direction = "h" if b == d and not filled else "other"
+
+            if edge.orientation != direction or any(abs(x - y) > .01 + 1e-9 for x, y in zip(edge.bbox, bounds)):
+                return False
+
+    return True
+
+
+def _shadow_links(edges: tuple[Edge, ...], filled: bool) -> bool:
+    """SGL 설명과 장치를 잇는 선 및 메모리에서 구간으로 이어지는 꺾임과 교차를 확인한다."""
+
+    if not _shadow_arrows(edges, filled):
+        return False
+
+    stems = ((276.49, 0, 302.23, 25.85), (225.06, 46.05, 364.22, 90.91),
+             (125.05, 445.95, 174.74, 446.47), (125.05, 381, 189.69, 387.54),
+             (135.44, 342.60, 189.65, 349.04), (125.05, 297.67, 189.90, 317.05),
+             (125.05, 238.86, 189.93, 239.26), (132.21, 184.78, 190.23, 205.73))
+    paths = ((14, ((180.61, 46.05), (281.88, 70.94), (285.5, 68.76), (287.70, 72.38), (364.69, 91.30))),
+             (21, ((73.57, 46.05), (73.57, 59.53), (73.60, 59.53), (73.60, 86.96))),
+             (27, ((333.57, 364.85), (356.32, 364.85), (356.32, 405.51), (264.95, 405.51), (264.95, 409.95))),
+             (34, ((333.84, 223.25), (356.32, 223.25), (356.32, 261.73), (264.42, 261.73), (264.42, 268.17))),
+             (41, ((333.80, 192.10), (356.32, 192.10), (356.32, 145.98), (14.03, 145.98),
+                   (14.03, 103.58), (21.79, 103.58))),
+             (49, ((333.57, 303.12), (370.70, 303.12), (370.70, 135.92), (305.05, 135.92),
+                   (305.05, 103.58), (318.43, 103.58))),
+             (57, ((334.05, 442.76), (382.56, 442.76), (382.56, 126.93), (308.04, 126.93),
+                   (305.05, 123.93), (302.05, 126.93), (153.37, 126.93), (153.37, 103.58), (167.82, 103.58))))
+    expected = [(i, "v", b) for i, b in enumerate(stems)]
+
+    for start, points in paths:
+        for i, ((a, b), (c, d)) in enumerate(zip(points, points[1:]), start):
+            direction = "h" if b == d and not filled else "other"
+            expected.append((i, direction, (min(a, c), min(b, d), max(a, c), max(b, d))))
+
+    return all(edges[i].orientation == direction and all(abs(s - t) <= .01 + 1e-9 for s, t in zip(edges[i].bbox, box))
+               for i, direction, box in expected)
+
+
+def _shadow_notes(box: Box, chars: tuple[Char, ...]) -> bool:
+    """그림자가 있는 SGL 판면의 논리 블록·레이블·상자 안 필드와 양끝 설명을 원문 순서로 대조한다."""
+    x, y, z, w = box
+
+    if len(chars) != 709 or z <= x or w <= y:
+        return False
+
+    sx, sy = 436.67 / (z - x), 484.09 / (w - y)
+    notes = (
+        ("3KiB", 62.8, 33.23, 83.6, 9.76), ("4KiB", 170.01, 33.23, 190.78, 9.76),
+        ("2KiB", 261.58, 33.23, 282.31, 9.76), ("4KiB", 353.88, 33.23, 374.63, 9.76),
+        ("Bit Bucket data ", 306.72, -11.83, 376.76, 9.76), ("not transfered", 309.5, 0.18, 371.04, 9.76),
+        ("LBA x+26", 407.54, 14.3, 451.28, 9.735), ("NVMe Logical Blocks", 161.17, 14.3, 255.43, 9.735),
+        ("Data Block A", 44.5, 98.75, 101.85, 9.735), ("Data Block C", 190.48, 98.75, 248.36, 9.735),
+        ("Data Block B", 341.58, 98.75, 398.93, 9.735), ("Host DRAM", 192.16, 71.51, 244.57, 9.735),
+        ("SGL Data Block descriptor ", 4.4, 173.51, 124.79, 9.735),
+        ("specifies to transfer 3KiB", 8.02, 185.47, 118.49, 9.76),
+        ("Segment descriptor ", 19.95, 219.54, 109.88, 9.735),
+        ("points to the next memory ", 5.8, 231.55, 122.94, 9.735),
+        ("location in the SGL", 21.08, 243.51, 105.04, 9.76),
+        ("Bit Bucket descriptor specifies", -3.39, 325.28, 130.09, 9.735),
+        ("to not transfer the next 2KiB of", -4.21, 337.24, 130.16, 9.76),
+        ("logical block data", 24.97, 349.25, 101.44, 9.76),
+        ("Data Block descriptor", 15.81, 286.77, 110.32, 9.76),
+        ("specifies to transfer 4KiB", 8.02, 298.8, 118.45, 9.735),
+        ("Last Segment descriptor ", 9.12, 372.39, 120.44, 9.76),
+        ("points to the last memory ", 7.47, 384.42, 121.61, 9.735),
+        ("location in the SGL", 21.08, 396.43, 105.01, 9.735), ("Data Block descriptor", 15.81, 434.17, 110.3, 9.735),
+        ("specifies to transfer 4KiB", 8.02, 446.13, 118.49, 9.76), ("Address = A", 237.42, 187.37, 291.81, 9.76),
+        ("0", 211.78, 202.99, 217.19, 9.735), ("Length = 3KiB", 264.73, 202.99, 327.31, 9.735),
+        ("Address = Segment 1", 216.59, 218.59, 312.95, 9.735), ("2", 211.82, 234.19, 217.23, 9.735),
+        ("Length = 48", 269.77, 234.19, 322.51, 9.735), ("Address = B", 237.19, 298.55, 291.58, 9.76),
+        ("0", 211.55, 314.15, 216.98, 9.76), ("Length = 4KiB", 264.5, 314.15, 327.12, 9.76),
+        ("1", 211.5, 345.25, 216.91, 9.735), ("Length = 2KiB", 264.63, 345.25, 327.52, 9.735),
+        ("Address = Segment 2", 216.31, 360.39, 312.7, 9.76), ("3", 211.55, 376, 216.96, 9.735),
+        ("Length = 16", 269.49, 376, 322.23, 9.735), ("Address = C", 237.4, 438.39, 292.33, 9.76),
+        ("0", 212.03, 453.99, 217.46, 9.76), ("Length = 4KiB", 265.18, 453.99, 327.8, 9.76),
+        ("Destination SGL Segment 2", 201.71, 421.14, 325.43, 9.76),
+        ("Destination SGL Segment 1", 201.56, 277.75, 325.6, 9.735),
+        ("Destination SGL Segment 0", 201.58, 166.92, 325.16, 9.735), ("LBA x", 12.89, 14.3, 39.44, 9.735),
+    )
+    start = 0
+    eps = 1e-9
+
+    for text, left, top, right, size in notes:
+        line = chars[start:start + len(text)]
+        start += len(text)
+
+        if ("".join(t.text for t in line) != text or abs((line[0].bbox[0] - x) * sx - left) > .01 + eps
+                or abs((line[-1].bbox[2] - x) * sx - right) > .01 + eps or any(
+                    t.font != "ArialMT" or len(t.text) != 1 or t.rotation != 0 or not a < c
+                    or abs((b - y) * sy - top) > .01 + eps or abs(t.size * sy - size) > .001 + eps
+                    or abs(d - b - t.size) > .001 + eps for t in line for a, b, c, d in (t.bbox,)
+                ) or any(abs(v.bbox[0] - u.bbox[2]) * sx > .69 + eps for u, v in zip(line, line[1:]))):
+            return False
+
+    return start == len(chars)
+
+
+def shadow_read(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...], images: tuple[Box, ...],
+) -> tuple[Char, ...]:
+    """그림자와 겹선, 설명과 필드의 부호·순서가 모두 대응하는 SGL 읽기 그림의 문자를 돌려준다."""
+    x, y, z, w = box
+
+    if (not re.fullmatch(r"Figure [1-9][0-9]{0,3}: SGL Read Example ", title)
+            or len(images) != 35 or not 436.6 - 1e-9 <= z - x <= 438.4 + 1e-9
+            or not 482.2 - 1e-9 <= w - y <= 484.1 + 1e-9):
+        return ()
+
+    sx, sy = 436.67 / (z - x), 484.09 / (w - y)
+    ink = tuple(Edge(((a - x) * sx, (b - y) * sy, (c - x) * sx, (d - y) * sy), e.orientation)
+                for e in edges for a, b, c, d in (e.bbox,)
+                if x - 7 < c and a < z + 18 and y - 15 < d and b < w + 2)
+    layers = tuple(((a - x) * sx, (b - y) * sy, (c - x) * sx, (d - y) * sy) for a, b, c, d in images)
+
+    if len(ink) not in (362, 642):
+        return ()
+
+    filled = len(ink) == 642
+    top, middle, fields = (120, 183, 199) if filled else (64, 95, 111)
+    outlines = ink[8:top] + ink[top + 3:middle] + ink[fields:-59]
+    links = ink[:8] + ink[top:top + 3] + ink[middle:fields] + ink[-59:]
+
+    if not _sgl_shadows(outlines, layers) or not _shadow_links(links, filled):
+        return ()
+
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x - 7 <= (a + c) / 2 <= z + 18 and y - 15 <= (b + d) / 2 <= w),
+                         key=lambda t: (len(t.id), t.id)))
+
+    return group if _shadow_notes(box, group) else ()

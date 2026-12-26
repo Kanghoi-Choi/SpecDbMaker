@@ -16,7 +16,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
-    migration_naming,
+    migration_naming, shadow_read,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -19090,8 +19090,7 @@ def compose_document(
                                  key=lambda r: r["bbox"][1])
 
                 if (not title.bold or len(members) not in (1, 2)
-                        or any(r["parent"] is not None or r["cells"] or not r["unknown"] for r in members)
-                        or any(q.get("image_ids") for r in members for q in r["candidates"])):
+                        or any(r["parent"] is not None or r["cells"] for r in members)):
                     continue
 
                 first, body = members[0], members[-1]
@@ -19100,15 +19099,37 @@ def compose_document(
                 counts = sorted(len(q["cells"]) for q in candidates if q.get("cells"))
                 strokes = sorted(len(q["edges"]) for q in candidates if q.get("edges"))
 
-                if (first["kind"] != "figure" or len(first["candidates"]) != 1
-                        or not (len(candidates) == 1 and strokes == [364] and not counts
-                                or len(candidates) == 6 and body["kind"] == "table" and strokes == [4, 136]
-                                and counts == [4, 4, 8, 12] and len(first["candidates"][0].get("edges", ())) == 4
-                                and .01 < body["bbox"][1] - first["bbox"][3] < .02)):
+                if first["kind"] != "figure" or len(first["candidates"]) != 1:
                     continue
 
+                shadow_ids = tuple(k for q in candidates for k in q.get("image_ids", ()))
                 native = tuple(page_chars.values())
-                group = sgl_read(bounds, title.text, native, page.edges)
+
+                if shadow_ids:
+                    covers = tuple(t for t in page.image_boxes if t.id in shadow_ids)
+
+                    if (len(candidates) != 1 or body["unknown"] or counts or strokes not in ([362], [642])
+                            or len(shadow_ids) != 35 or len(covers) != 35 or len({i.id for i in covers}) != 35
+                            or any(not i.id.startswith(f"p{page.number}:i") for i in covers)
+                            or not _aligned_title(page, title, page_chars) or title.bbox != caption["bbox"]
+                            or not 22 - 1e-9 <= bounds[1] - title.bbox[3] <= 22.2 + 1e-9
+                            or candidates[0]["bbox"] != bounds):
+                        continue
+
+                    images = tuple(t.bbox for t in covers)
+                    group = shadow_read(bounds, title.text, native, page.edges, images)
+
+                    if not group or not _source_sequence(title.chars + group):
+                        continue
+                else:
+                    if (any(not r["unknown"] for r in members)
+                            or not (len(candidates) == 1 and strokes == [364] and not counts
+                                    or len(candidates) == 6 and body["kind"] == "table" and strokes == [4, 136]
+                                    and counts == [4, 4, 8, 12] and len(first["candidates"][0].get("edges", ())) == 4
+                                    and .01 < body["bbox"][1] - first["bbox"][3] < .02)):
+                        continue
+
+                    group = sgl_read(bounds, title.text, native, page.edges)
 
                 if not _source_sequence(group):
                     continue
@@ -19117,7 +19138,7 @@ def compose_document(
                 obstacles = tuple(q["bbox"] for q in regions if q not in members)
                 obstacles += tuple(q["bbox"] for q in captions if q is not caption)
                 obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
-                obstacles += tuple(item.bbox for item in page.image_boxes)
+                obstacles += tuple(item.bbox for item in page.image_boxes if item.id not in shadow_ids)
 
                 if area is None or not _drawing_space(area, title.bbox, page, native, obstacles):
                     continue
