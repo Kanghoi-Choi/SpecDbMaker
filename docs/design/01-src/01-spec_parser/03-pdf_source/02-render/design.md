@@ -41,7 +41,7 @@
 | io.BytesIO; math; copy; threading | Python 표준 라이브러리 | 항상·실행용 | 메모리·좌표·PDFium 잠금 |
 | pypdf; pypdfium2; PIL.Image | 고정 PDF·Pillow 버전 | 항상·실행용 | 영역 생성 |
 | json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
-| SourceError | `spec_parser.pdf_source.read`: [../01-read/design.md](../01-read/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| SourceError, page_transform | `spec_parser.pdf_source.read`: [../01-read/design.md](../01-read/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | RegionRequest, AssetResult, Box | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
@@ -64,6 +64,7 @@
 | `spec_parser.types.RegionRequest`: [../../01-types/12-regionrequest/design.md](../../01-types/12-regionrequest/design.md) | 영역 PDF·PNG 생성 요청 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.AssetResult`: [../../01-types/13-assetresult/design.md](../../01-types/13-assetresult/design.md) | 영역 한 형식의 생성 결과 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `SourceError`: [../01-read/01-sourceerror/design.md](../01-read/01-sourceerror/design.md) | code·details로 전달하는 SourceError 예외 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../01-read/04-page_transform/design.md](../01-read/04-page_transform/design.md) | 공통 좌표 변환 | 계약 확정·선언 준비 | 구현 착수 전 |
 | `spec_parser.types.Box`: [../../01-types/02-box/design.md](../../01-types/02-box/design.md) | 가시 페이지 위치의 네 좌표 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `types.py`: [../../01-types/design.md](../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 

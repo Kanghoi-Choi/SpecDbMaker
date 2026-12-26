@@ -37,6 +37,46 @@ class SourceError(Exception):
         super().__init__(code)
 
 
+def page_transform(
+    media: Box, crop: Box, unit: float, rotation: float
+) -> tuple[float, float, pypdf.Transformation]:
+    """보이는 면의 크기와 좌하단 원점 기준의 회전·배율·이동을 계산한다."""
+
+    if not all(math.isfinite(v) for v in (*media, *crop, unit, rotation)) or unit <= 0 or rotation % 90:
+        raise ValueError("InvalidPageGeometry")
+
+    # PDF의 두 대각점은 왼쪽 아래부터 기록되어 있지 않을 수도 있다.
+    mx0, mx1 = sorted(media[::2])
+    my0, my1 = sorted(media[1::2])
+    cx0, cx1 = sorted(crop[::2])
+    cy0, cy1 = sorted(crop[1::2])
+    x0, y0 = max(mx0, cx0), max(my0, cy0)
+    x1, y1 = min(mx1, cx1), min(my1, cy1)
+    width, height = (x1 - x0) * unit, (y1 - y0) * unit
+
+    if not math.isfinite(width) or not math.isfinite(height) or width <= 0 or height <= 0:
+        raise ValueError("InvalidPageGeometry")
+
+    # 사분회전은 삼각함수 없이 축을 교환해 경계에 붙은 영역도 같은 치수를 사용한다.
+    turn = rotation % 360
+
+    if turn == 0:
+        matrix = (unit, 0, 0, unit, -x0 * unit, -y0 * unit)
+    elif turn == 90:
+        matrix = (0, -unit, unit, 0, -y0 * unit, x1 * unit)
+        width, height = height, width
+    elif turn == 180:
+        matrix = (-unit, 0, 0, -unit, x1 * unit, y1 * unit)
+    else:
+        matrix = (0, unit, -unit, 0, y1 * unit, -x0 * unit)
+        width, height = height, width
+
+    if not all(math.isfinite(v) for v in matrix):
+        raise ValueError("InvalidPageGeometry")
+
+    return width, height, pypdf.Transformation(matrix)
+
+
 def read_source(source_path: Path) -> SourceDocument:
     """원문 바이트를 보존하며 물리 페이지 순서의 닫힌 추출값을 만든다."""
 
@@ -174,35 +214,18 @@ def read_source(source_path: Path) -> SourceDocument:
                     page_copy.pop("/Annots", None)
                     writer = pypdf.PdfWriter()
                     page = writer.add_page(page_copy)
-                    page.transfer_rotation_to_content()
                     media = tuple(float(value) for value in page.mediabox)
                     crop = tuple(float(value) for value in page.cropbox)
                     unit = float(page.user_unit)
 
-                    if (
-                        not all(math.isfinite(value) for value in (*media, *crop, unit))
-                        or unit <= 0
-                    ):
+                    try:
+                        width, height, transform = page_transform(media, crop, unit, rotation_value)
+                    except ValueError:
                         geometry_reason = "InvalidPageGeometry"
-                        raise ValueError(geometry_reason)
+                        raise
 
-                    x0, y0 = max(media[0], crop[0]), max(media[1], crop[1])
-                    x1, y1 = min(media[2], crop[2]), min(media[3], crop[3])
-                    visible_width, visible_height = (x1 - x0) * unit, (y1 - y0) * unit
-
-                    if (
-                        not math.isfinite(visible_width)
-                        or not math.isfinite(visible_height)
-                        or visible_width <= 0
-                        or visible_height <= 0
-                    ):
-                        geometry_reason = "InvalidPageGeometry"
-                        raise ValueError(geometry_reason)
-
-                    width, height = visible_width, visible_height
-                    page.add_transformation(pypdf.Transformation(
-                        (unit, 0, 0, unit, -x0 * unit, -y0 * unit)
-                    ))
+                    # 추출 사본은 항등일 때도 같은 정밀도로 원문 명령을 직렬화한다.
+                    page.add_transformation(transform)
                     page.mediabox = pypdf.generic.RectangleObject((0, 0, width, height))
                     page.cropbox = pypdf.generic.RectangleObject((0, 0, width, height))
                     page[pypdf.generic.NameObject("/Rotate")] = pypdf.generic.NumberObject(0)

@@ -35,6 +35,7 @@
 | `SourceError` | code·details로 전달하는 SourceError 예외 | [01-sourceerror/design.md](01-sourceerror/design.md) | 직접 정의 |
 | `read_source` | PDF 한 개의 문자·좌표·선·이미지 위치·표 후보·북마크를 추출한다. | [02-read_source/design.md](02-read_source/design.md) | 직접 정의 |
 | is_table_object | 표 탐지용 내부 콜백; 패키지에서 재공개하지 않음 | [03-is_table_object/design.md](03-is_table_object/design.md) | 직접 정의 |
+| `page_transform` | 원문 추출과 영역 생성에 공통으로 쓰는 좌표 변환으로 패키지에서 재공개하지 않는다. | [04-page_transform/design.md](04-page_transform/design.md) | 직접 정의 |
 
 read_source는 정규화 페이지 문자에서 matrix·rotation·회전 제거 size를 보존한다. 방향을 읽기 순서로 사용하는 책임은 structure.text에 있다.
 
@@ -61,6 +62,7 @@ read_source는 정규화 페이지 문자에서 matrix·rotation·회전 제거 
 | 01 `SourceError` | 클래스 | code·details로 전달하는 SourceError 예외 | [01-sourceerror/design.md](01-sourceerror/design.md) | [../../../../../../src/spec_parser/pdf_source/read.py](../../../../../../src/spec_parser/pdf_source/read.py) |
 | 02 `spec_parser.pdf_source.read.read_source` | 함수 | PDF 한 개의 문자·좌표·선·이미지 위치·표 후보·북마크를 추출한다. | [02-read_source/design.md](02-read_source/design.md) | [../../../../../../src/spec_parser/pdf_source/read.py](../../../../../../src/spec_parser/pdf_source/read.py) |
 | 03 `is_table_object` | 함수 | 표 후보 탐지에 사용할 선·테두리 객체를 선택한다. | [03-is_table_object/design.md](03-is_table_object/design.md) | [../../../../../../src/spec_parser/pdf_source/read.py](../../../../../../src/spec_parser/pdf_source/read.py) |
+| 04 `page_transform` | 함수 | 가시 영역의 폭과 높이, 시계 방향 회전과 배율 및 원점 이동을 반영한 PDF 변환을 계산한다. | [04-page_transform/design.md](04-page_transform/design.md) | [../../../../../../src/spec_parser/pdf_source/read.py](../../../../../../src/spec_parser/pdf_source/read.py) |
 
 ## 사용 대상과 선행 조건
 

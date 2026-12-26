@@ -13,7 +13,7 @@ import pypdf
 import pypdfium2
 from PIL import Image
 
-from spec_parser.pdf_source.read import SourceError
+from spec_parser.pdf_source.read import SourceError, page_transform
 from spec_parser.types import AssetResult, Box, Issue, RegionRequest
 
 
@@ -117,28 +117,11 @@ def render_assets(
                 page_copy.pop("/Annots", None)
                 writer = pypdf.PdfWriter()
                 page = writer.add_page(page_copy)
-
-                if rotation:
-                    page.transfer_rotation_to_content()
-
                 media = tuple(float(value) for value in page.mediabox)
                 crop = tuple(float(value) for value in page.cropbox)
                 unit = float(page.user_unit)
-
-                if not all(math.isfinite(v) for v in (*media, *crop, unit)) or unit <= 0:
-                    raise ValueError("InvalidPageGeometry")
-
-                x0, y0 = max(media[0], crop[0]), max(media[1], crop[1])
-                x1, y1 = min(media[2], crop[2]), min(media[3], crop[3])
-                width, height = (x1 - x0) * unit, (y1 - y0) * unit
-
-                if (
-                    not math.isfinite(width) or not math.isfinite(height)
-                    or width <= 0 or height <= 0
-                ):
-                    raise ValueError("InvalidPageGeometry")
-
-                geometry = (x0, y0, unit, width, height)
+                geometry = page_transform(media, crop, unit, rotation)
+                width, height, _ = geometry
             except Exception as exc:
                 failure = type(exc).__name__
             finally:
@@ -163,20 +146,15 @@ def render_assets(
             try:
                 if failure is None and not cleanup:
                     try:
-                        x0, y0, unit, width, height = geometry
+                        width, height, transform = geometry
                         page_copy = copy.copy(original_pages[request.page - 1])
                         page_copy.pop("/Annots", None)
                         normalized_writer = pypdf.PdfWriter()
                         normalized_page = normalized_writer.add_page(page_copy)
 
                         # 항등 변환도 원문 명령을 다시 쓰며 이미지 위치가 반올림될 수 있다.
-                        if normalized_page.rotation:
-                            normalized_page.transfer_rotation_to_content()
-
-                        if unit != 1 or x0 or y0:
-                            normalized_page.add_transformation(pypdf.Transformation(
-                                (unit, 0, 0, unit, -x0 * unit, -y0 * unit)
-                            ))
+                        if transform.ctm != (1, 0, 0, 1, 0, 0):
+                            normalized_page.add_transformation(transform)
 
                         normalized_page.mediabox = pypdf.generic.RectangleObject(
                             (0, 0, width, height)

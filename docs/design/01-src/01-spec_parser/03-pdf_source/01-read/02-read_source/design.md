@@ -31,6 +31,7 @@
 - [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md): 해석 전의 표·셀 후보
 
 - [../03-is_table_object/design.md](../03-is_table_object/design.md): 표 탐지용 객체 선택.
+- [../04-page_transform/design.md](../04-page_transform/design.md)의 원문 표시 크기 및 변환 계산
 
 ## 사용 조건과 보장
 
@@ -89,6 +90,8 @@ def read_source(source_path: Path) -> SourceDocument:
 | --- | --- | --- | --- |
 | [../03-is_table_object/design.md](../03-is_table_object/design.md) | 표 탐지용 객체 선택 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../03-is_table_object/design.md](../03-is_table_object/design.md) | 실제 호출 결과 대조 | 해당 구현 완료·검증 통과 | 실제 연결 검증 전 |
+| [../04-page_transform/design.md](../04-page_transform/design.md) | 가시 영역의 폭과 높이 및 내용 변환 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../04-page_transform/design.md](../04-page_transform/design.md) | 가시 영역의 폭과 높이 및 내용 변환 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
@@ -163,30 +166,23 @@ def read_source(source_path: Path) -> SourceDocument:
    - 주석의 페이지 링크를 따라 다른 페이지까지 재귀 복제되는 것을 막는다.
    - 원문 페이지와 `source_bytes`의 주석은 유지한다.
 4. 새 `PdfWriter`를 만들고 `page = writer.add_page(사본)`으로 반환된 Writer 소유 페이지를 받는다.
-5. `page.transfer_rotation_to_content()`를 적용한다.
-   - 회전이 내용과 페이지 박스에 반영된다.
+5. 내용과 박스에 적용할 변환은 다음 단계에서 함께 구한다.
 
 ### 6. 가시 영역과 크기 계산
 
-1. 변환된 페이지의 두 박스를 읽는다.
-   - `MediaBox`: 페이지 전체 영역.
-   - `CropBox`: 표시 영역.
-2. 두 박스의 교집합을 `B=(x0,y0,x1,y1)`로 구한다.
-3. PDF 좌표 배율인 `UserUnit`을 `u`로 읽는다.
-   - 없으면 `u=1`.
-   - 있으면 유한한 양수여야 한다.
-4. 페이지 크기를 계산한다.
-   - 폭: `W=(x1-x0)*u`.
-   - 높이: `H=(y1-y0)*u`.
-5. 배율·폭·높이가 유효하면 `width=W`, `height=H`로 저장한다.
+1. Writer가 반환한 페이지에서 변환 전 MediaBox와 CropBox를 읽는다.
+2. 같은 페이지의 UserUnit을 읽고, 없으면 1을 사용한다.
+3. [../04-page_transform/design.md](../04-page_transform/design.md)에 두 박스, 단위와 회전 각도를 전달한다.
+4. 반환한 폭과 높이를 W, H로 정한다.
+5. 유효한 결과를 받으면 `width=W`, `height=H`로 저장한다.
 
 - 배율·폭·높이가 유한한 양수가 아니면 11단계로 이동한다.
 - 이 단계의 `H`는 페이지 높이 변수이며, 공통 계약의 해시 계산식 `H(x)`와 구분한다.
 
 ### 7. 추출용 좌표 통일
 
-1. 페이지 내용에 `Transformation((u,0,0,u,-x0*u,-y0*u))`을 적용한다.
-   - 가시 영역 시작점을 원점으로 옮기고 배율을 반영한다.
+1. 페이지 내용에 6단계의 변환을 한 번 적용한다.
+   - 원문 추출용 사본은 회전 값이 0이고 원점과 배율이 같아도 동일한 명령 직렬화를 거쳐 추출 좌표의 기존 정밀도를 유지한다.
 2. 페이지 속성을 설정한다.
    - `MediaBox=CropBox=(0,0,W,H)`.
    - `Rotate=0`.
@@ -362,6 +358,7 @@ Issue 공통 계약의 대상 정렬·ID 계산을 적용한다. 클리핑되어
 | read_source-03 8단계 0 폭 | 문자 bbox의 폭 0 또는 폭·높이 모두 0 | ZERO_AREA_CHAR로 보존, 크기나 위치를 임의 보정하지 않음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | read_source-04 6~7단계 좌표 | CropBox=(10,20,110,220), 회전 0, u=2 | width=200,height=400; PDF 점 (15,210)은 가시 좌표 (10,20) | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | read_source-05 5~7단계 회전 | 90도 회전 페이지 | 정규화 PDF 렌더링의 폭·높이와 Page 크기 일치, 문자 박스를 겹쳐 확인 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| read_source-rotate-bound | 회전 값이 음수인 쪽 및 90·180·270도인 쪽의 양 끝에 놓인 문자와 선 | 각도에 맞게 회전하며 표시 크기가 원문 교집합 길이와 단위에 일치한다. | 모든 방향의 꼭짓점과 문자 위치를 원문과 대조하고 같은 크기의 영역 전체를 요청한다. |
 | read_source-06 11단계 실패 복구 | 2쪽 중 둘째 문자 추출 예외 | pages 길이 2, 첫 자료 유지, 둘째 failed=true·배열 빈 값·SOURCE_PAGE | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | read_source-07 4단계 북마크 | 북마크 "3.2.4 Read command"의 라이브러리 페이지 인덱스가 32 | number="3.2.4",title="Read command",page=33; OCR 호출 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | read_source-08 3단계 메타데이터 | 메타데이터의 배열·사전에 간접 참조가 있음 | 재실행해도 같은 문자열, Python 객체 메모리 주소 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |

@@ -23,6 +23,7 @@
 - [../../01-read/01-sourceerror/design.md](../../01-read/01-sourceerror/design.md): code·details로 전달하는 SourceError 예외
 - [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md): 가시 페이지 위치의 네 좌표
 - [../02-_pdf_window/design.md](../02-_pdf_window/design.md)의 영역 PDF 경계와 가로·세로 이동량 계산
+- [../../01-read/04-page_transform/design.md](../../01-read/04-page_transform/design.md)의 원문 표시 크기 및 변환 계산
 - [../../../01-types/design.md](../../../01-types/design.md): 공통 자료형·예외 선언 및 직렬화 계산 계약
 
 ## 사용 조건과 보장
@@ -74,6 +75,8 @@ def render_assets(source_bytes: bytes, regions: tuple[RegionRequest, ...]) -> tu
 | `spec_parser.types.Box`: [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md) | 가시 페이지 위치의 네 좌표 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | [../02-_pdf_window/design.md](../02-_pdf_window/design.md) | 경계와 가로·세로 이동량 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../02-_pdf_window/design.md](../02-_pdf_window/design.md) | 경계와 가로·세로 이동량 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../01-read/04-page_transform/design.md](../../01-read/04-page_transform/design.md) | 가시 영역의 폭과 높이 및 내용 변환 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../01-read/04-page_transform/design.md](../../01-read/04-page_transform/design.md) | 가시 영역의 폭과 높이 및 내용 변환 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | `types.py`: [../../../01-types/design.md](../../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
@@ -82,9 +85,9 @@ def render_assets(source_bytes: bytes, regions: tuple[RegionRequest, ...]) -> tu
 
 1. bytes·tuple·필드 타입을 검사한다. bool을 정수로 인정하지 않는다. regions=()이면 빈 튜플로 종료하고 PDF를 열지 않는다.
 2. PdfReader(BytesIO(source_bytes),strict=False)를 연다. 빈 암호 해제 실패·페이지 목록 실패는 SOURCE_FORMAT이다.
-3. 모든 요청을 순서대로 검증한다. 각 페이지를 사본으로 만들고 회전 값이 0이 아닐 때만 transfer_rotation_to_content()를 호출한다. 회전은 90의 배수여야 한다. MediaBox∩CropBox=(x0,y0,x1,y1), UserUnit=u>0으로 W=(x1-x0)u,H=(y1-y0)u를 계산한다.
+3. 모든 요청을 순서대로 검증한다. 쪽 사본의 원래 MediaBox, CropBox, UserUnit과 유한한 90도 배수의 회전 각도를 [../../01-read/04-page_transform/design.md](../../01-read/04-page_transform/design.md)에 전달한다. 반환된 표시 폭 W와 높이 H를 영역 검사에 사용하고 내용 변환을 함께 보관한다.
 4. bbox의 모든 값이 유한하고 0≤left<right≤W,0≤top<bottom≤H인지 검사한다. 타입·ID·형식·페이지·영역 위반은 INVALID_INPUT이며 어떤 항목도 생성하지 않는다. 페이지 형상을 읽지 못하면 해당 요청의 모든 형식에 ASSET_FAILED를 예약하고 다음 요청을 검증한다.
-5. 요청별로 원문 페이지를 다시 사본으로 만든다. 회전 값이 0이 아닐 때만 회전을 내용으로 이전한다. u가 1과 다르거나 (x0,y0)이 (0,0)과 다르면 Transformation((u,0,0,u,-x0*u,-y0*u))을 적용한다. 회전과 이동 및 배율 변경이 전부 필요 없으면 원문 명령 스트림을 그대로 두어 좌표가 다시 반올림되지 않게 한다. MediaBox=CropBox=(0,0,W,H),Rotate=0,UserUnit=1을 적용해 메모리의 한 페이지 PDF를 만든다.
+5. 요청별로 원문 페이지를 다시 사본으로 만든다. 3단계에서 구한 변환이 항등 변환이 아닐 때만 내용에 한 번 적용한다. 항등 변환이면 원문 명령 스트림을 그대로 두어 좌표가 다시 반올림되지 않게 한다. MediaBox=CropBox=(0,0,W,H),Rotate=0,UserUnit=1을 적용해 메모리의 한 페이지 PDF를 만든다.
 6. formats 순서로 처리한다. pdf는 [../02-_pdf_window/design.md](../02-_pdf_window/design.md)에 요청의 가시 영역과 정규화 쪽 높이를 전달한다. 가로·세로 중 하나라도 이동량이 있으면 해당 출력 Writer에 복제한 정규화 페이지에만 내용의 평행 이동을 적용한다. 반환한 경계를 CropBox와 MediaBox에 똑같이 설정하고 PdfWriter.write(BytesIO)에 저장한다. 단정밀도에서 위치 차이가 사라지는 가는 선의 크기와 방향을 유지하고, 이 단계의 예외는 해당 pdf 형식의 실패로만 기록한다. 원래 벡터·이미지·문자 명령을 보존하며 래스터 이미지로 바꾸지 않는다. 정규화·영역 바이트는 원본 파일의 대체물이 아니다.
 7. png는 프로세스 전역 threading.Lock 안에서 PdfDocument(정규화 바이트)→get_page(0)→render(scale=2.0,rotation=0)→bitmap.to_pil() 순서로 호출한다. 전체 미리보기에서 (floor(2left),floor(2top),ceil(2right),ceil(2bottom))를 잘라 RGB 이미지로 만든다. save(format="PNG",optimize=False,compress_level=9)로 BytesIO에 저장하고 메타데이터를 추가하지 않는다. 표준 반올림 오차로 경계를 벗어나는 픽셀은 이미지 크기로 제한한다.
 8. 형식 하나의 실패는 해당 AssetResult.issue로 기록한다. targets=({id:asset_id},{page,bbox}),evidence={format,reason:예외 클래스 이름},message="영역 자료 생성에 실패했습니다."로 고정한다. 다른 형식·요청을 계속 처리하고 자동 재시도하지 않는다. 메모리 부족은 현재 형식 실패이며 자원을 닫은 뒤 다음 요청을 처리한다.
@@ -98,7 +101,7 @@ def render_assets(source_bytes: bytes, regions: tuple[RegionRequest, ...]) -> tu
 
 ### 페이지 변환 대상
 
-검증용·출력용 페이지마다 새 Writer를 만들고 `/Annots`를 제거한 얕은 입력 사본을 `page=writer.add_page(사본)`으로 복제한다. 회전 이전·MediaBox/CropBox 읽기·배율/이동·박스/Rotate/UserUnit 설정은 전부 이 반환 page에 적용한다. 직렬화도 그 Writer에서 수행한다. 입력 사본과 원본 reader 페이지는 변환하지 않는다.
+검증용·출력용 페이지마다 새 Writer를 만들고 `/Annots`를 제거한 얕은 입력 사본을 `page=writer.add_page(사본)`으로 복제한다. MediaBox/CropBox 읽기·회전/배율/이동·박스/Rotate/UserUnit 설정은 전부 이 반환 page에 적용한다. 직렬화도 그 Writer에서 수행한다. 입력 사본과 원본 reader 페이지는 변환하지 않는다.
 
 ## 검증
 
@@ -108,6 +111,7 @@ def render_assets(source_bytes: bytes, regions: tuple[RegionRequest, ...]) -> tu
 | render_assets-02 7단계 PNG | 100×200 페이지의 bbox=(10,20,30,50), png | 40×60픽셀, 원문에서 같은 영역을 잘라 픽셀 비교 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | render_assets-03 6단계 영역 PDF | 같은 영역 pdf | 가시 크기 20×30포인트, 원문 벡터·이미지 유지, 렌더링 내용 일치 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | render_assets-identity | 0도, 단위 1, 원점 (0,0)인 쪽의 긴 소수 이미지 위치, 다른 원점·배율을 가진 쪽 | 첫 쪽의 내용 명령은 동일하고 뒤의 두 변환은 적용한다. | 원문에서 자른 PNG의 픽셀과 PDF 안 이미지의 위치를 비교하고 주석·원본·크기와 실패 시 자원 해제를 대조한다. |
+| render_assets-quarter | 90·180·270도와 동치인 음수와 한 바퀴를 넘는 각도의 전체 쪽 요청 | 표시 범위와 같은 요청은 허용하되 한 단계라도 크면 거부한다. | 두 축의 크기, 한계값과 그 다음 수, 원점이 다른 두 상자의 교집합과 비대칭 그림의 회전 방향을 대조한다. |
 | render_assets-thin | 양 끝이 같은 단정밀도 값이 되는 가로·세로 선 및 일반 영역 | 다시 연 PDF가 요청한 크기이고 원문 위치와 PNG는 그대로이다. | 실제 두 방향의 선과 회전·원점·단위 변형 사례에서 PDFium과 pypdf로 경계, 움직인 내용, PNG 바이트, 원본과 다음 요청을 대조한다. |
 | render_assets-small | 단정밀도에서 양수로 표현하지 못하는 크기, 평행 이동 실패 | pdf 형식만 실패한다. | 형식의 순서를 바꾸고 뒤따르는 정상 요청과 자원 해제 및 실패 정보를 비교한다. |
 | render_assets-04 8~9단계 부분 실패·순서 | A(pdf,png), B(png), A/png 실패 | 결과 순서 A/pdf,A/png,B/png, 가운데 data=null·ASSET_FAILED | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
