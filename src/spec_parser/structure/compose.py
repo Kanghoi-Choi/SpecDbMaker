@@ -16,7 +16,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
-    migration_naming, shadow_read,
+    migration_naming, shadow_read, discovery_sequence,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -18898,20 +18898,23 @@ def compose_document(
                 if changed:
                     break
 
-        # 저장 계층·UTF-8 처리·연속 쓰기·컨트롤러 이동 그림 안에서 나란히 놓인 두 줄이 표로 검출되기도 한다.
+        # 저장 계층·UTF-8 처리·연속 쓰기·컨트롤러 이동·검색 순서도 안에서 나란히 놓인 두 줄이 표로 검출되기도 한다.
         if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
             for caption in captions:
                 if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
                         or not any(text in caption["run"].text for text in (
                             "Simple NVM Storage Hierarchy with Multiple Reclaim Groups", "UTF-8 Input Processing",
                             "Write after Write", "Host Managed Live Migration Host and Controller Naming",
+                            "Unique Discovery Service NQN retrieval for bidirectional authentication",
                         ))
                         or sum(q["key"] == caption["key"] for q in captions) != 1):
                     continue
 
                 title = caption["lines"][0]
 
-                if (page.table_candidates or title.bbox != caption["bbox"]
+                discovery = "Unique Discovery Service NQN retrieval" in title.text
+
+                if (page.table_candidates and not discovery or title.bbox != caption["bbox"]
                         or not _aligned_title(page, title, page_chars)):
                     continue
 
@@ -18919,7 +18922,9 @@ def compose_document(
                 writing = "Write after Write" in title.text
                 migrating = "Host Managed Live Migration Host and Controller Naming" in title.text
 
-                if migrating:
+                if discovery:
+                    expected, strokes, low, high = (4,), (343, 347), 7.7 - 1e-9, 7.8 + 1e-9
+                elif migrating:
                     expected, strokes, low, high = (4,), (762,), 40, 41
                 elif writing:
                     expected, strokes, low, high = (4,), (107,), 17, 18
@@ -18954,7 +18959,12 @@ def compose_document(
                     native = tuple(page_chars.values())
                     labels = tuple(f for item in matches for f in item[1])
 
-                    if writing:
+                    if discovery:
+                        if any(t.bbox[1] <= box[3] + 1.25 for t in page.table_candidates):
+                            continue
+
+                        printed = discovery_sequence(box, title.text, native, page.edges, labels)
+                    elif writing:
                         covers = tuple(t for t in page.image_boxes if t.id in image_ids)
 
                         if len({t.id for t in covers}) != 17 or any(
@@ -18971,10 +18981,10 @@ def compose_document(
                     if not _source_sequence(printed) or not printed[0].id.startswith(f"p{page.number}:c"):
                         continue
 
-                    if migrating:
-                        if not _source_sequence(title.chars + printed):
-                            continue
+                    if (migrating or discovery) and not _source_sequence(title.chars + printed):
+                        continue
 
+                    if migrating:
                         # 원문 선의 양 끝보다 위로 솟은 이동 화살표의 곡선까지 포함한다.
                         extent = (box[0], title.bbox[3] + 5, box[2], box[3])
                         area = _drawing_extent(extent, printed, native, page.edges, 2)

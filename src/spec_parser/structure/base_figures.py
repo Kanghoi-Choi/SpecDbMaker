@@ -1416,3 +1416,249 @@ def shadow_read(
                          key=lambda t: (len(t.id), t.id)))
 
     return group if _shadow_notes(box, group) else ()
+
+
+def _sequence_panel(box: Box) -> tuple[Box, ...]:
+    """흐름도 표기용 사각형의 변을 아래, 오른쪽, 위, 왼쪽 순서로 돌려준다."""
+    x, y, z, w = box
+
+    return ((x, w, z, w), (z, y, z, w), (x, y, z, y), (x, y, x, w))
+
+
+def _sequence_heads(level: float, left: bool) -> tuple[Box, ...]:
+    """흐름도의 가로선 한 쌍에 붙은 화살촉 세 변과 시작점의 네 호를 원문 순서로 놓는다."""
+    y = level
+    a, b = y - 2.598, y + 2.598
+    p, q = y - 1.948, y + 1.948
+
+    if left:
+        return ((52.51, y, 60.35, b), (52.51, a, 60.35, y), (60.35, a, 60.35, b),
+                (291.00, y, 292.96, q), (292.96, y, 294.92, q),
+                (292.96, p, 294.92, y), (291.00, p, 292.96, y))
+
+    return ((52.51, p, 54.47, y), (50.55, p, 52.51, y), (50.55, y, 52.51, q), (52.51, y, 54.47, q),
+            (287.73, a, 292.96, y), (287.73, y, 292.96, b), (287.73, a, 287.73, b))
+
+
+def _sequence_lanes(short: bool, thin: bool) -> tuple[Box, ...]:
+    """두 세로축, 이름 두 개, 스무 가로선과 메시지 배경, 바깥 이중 테두리를 원문 순서에 맞춘다."""
+    challenge, success, reply = (97.769, 94.466, 82.273) if short else (99.543, 101.791, 84.054)
+    widths = (120.983, 91.038, 151.165, 83.075, 75.401, 120.5, 120.983,
+              challenge, 60.966, success, reply, 99.446, 65.531, 91.038, 135.313,
+              challenge, 60.966, success, reply, success)
+    levels = (44.603, 77.813, 64.529, 170.802, 230.581, 243.865, 257.15, 117.666, 104.381, 144.234,
+              130.95, 204.013, 190.729, 290.36, 277.076, 323.571, 310.286, 350.142, 336.858, 363.426)
+    left = {1, 7, 9, 11, 13, 15, 17}
+    across = {0, 3, 4, 5, 6}
+    body = [(x, 37.96, x, 392.09) for x in (52.51, 292.96)]
+
+    for i, y in enumerate(levels):
+        a, b = (52.51, 292.96) if i in across else (59.69, 291) if i in left else (54.47, 288.39)
+        body.append((a, y, b, y))
+
+    body.extend((23.12, y, 47.94, y) for y in (64.529, 170.802, 230.581))
+    gap = .03 if thin else .06
+
+    for x, y, z, w in ((0, 0, 468.16 - gap, 403.01 - gap), (gap, gap, 468.16, 403.01)):
+        body.extend(((x, y, z, y), (x, w, z, w), (x, y, x, w), (z, y, z, w)))
+
+    body.extend(_sequence_panel((5.75, 1.73, 85.90, 37.96)) * 2)
+    body.extend(_sequence_panel((252.88, 4.75, 326.35, 37.96)) * 2)
+
+    for x in (52.51, 292.96):
+        body.extend(((x, 391.441, x + 2.612, 396.636), (x - 2.612, 391.441, x, 396.636),
+                     (x - 2.612, 391.441, x + 2.612, 391.441)))
+
+    for i, (y, width) in enumerate(zip(levels, widths)):
+        if i not in across:
+            body.extend(_sequence_heads(y, i in left))
+
+        a = 172.734 - width / 2
+        body.extend(_sequence_panel((a, y - 5.314, a + width, y + 5.314)))
+
+    return tuple(body)
+
+
+def _sequence_brace(x: float, top: float, middle: float, bottom: float, right: bool) -> tuple[Box, ...]:
+    """설명과 항목 번호 사이의 중괄호를 위아래 곡선과 연결선으로 나눈다."""
+    r = 10.687
+    depth = (bottom - top) / 10
+    a, b = (x - r, x) if right else (x, x + r)
+    c, d = (x, x + r) if right else (x - r, x)
+    join = (c, middle, d, middle)
+
+    return ((a, bottom - depth, b, bottom), (x, middle, x, bottom - depth), join, join,
+            (x, top + depth, x, middle), (a, top, b, top + depth))
+
+
+def _sequence_marks() -> tuple[Box, ...]:
+    """일곱 번호와 양옆의 중괄호 및 오른쪽 설명 상자의 위치를 원문 인쇄 순으로 구한다."""
+    upper = (101.060, 124.308, 147.555)
+    lower = (306.965, 336.858, 366.747)
+    marks = list(_sequence_brace(315.668, *upper, True))
+    marks.extend(_sequence_brace(33.889, *upper, False))
+    braces = {4: (186.743, 197.371, 207.998), 6: (272.426, 282.891, 293.681), 7: lower}
+    levels = (64.529, 124.308, 170.802, 197.371, 230.581, 283.054, 336.858)
+
+    for i, y in enumerate(levels, 1):
+        if i in braces:
+            marks.extend(_sequence_brace(34.140, *braces[i], False))
+
+        a, b = y - 10.628, y + 10.628
+        marks.extend(((1.746, a, 12.433, y), (12.433, a, 23.120, y),
+                      (12.433, y, 23.120, b), (1.746, y, 12.433, b)) * 2)
+
+        if i in (1, 3, 5):
+            marks.extend(((47.284, y - 2.598, 52.508, y), (47.284, y, 52.508, y + 2.598),
+                          (47.284, y - 2.598, 47.284, y + 2.598)))
+
+    marks.extend(_sequence_panel((326.354, 94.418, 466.618, 154.197)) * 2)
+    marks.extend(_sequence_brace(312.996, *lower, True))
+    marks.extend(_sequence_panel((323.853, 310.289, 464.117, 370.068)) * 2)
+
+    return tuple(marks)
+
+
+def _sequence_ink(box: Box, edges: tuple[Edge, ...], short: bool) -> bool:
+    """검색 서비스 순서도의 전체 외곽과 내부 선의 종류, 위치와 개수를 확인한다."""
+    x, y, z, w = box
+
+    eps = 1e-9
+
+    if len(edges) != 357 or not 468.1 - eps <= z - x <= 468.8 + eps or not 402.9 - eps <= w - y <= 403.1 + eps:
+        return False
+
+    sx, sy = 468.16 / (z - x), 403.01 / (w - y)
+    thin = edges[34].orientation == "v"
+    expected = _sequence_lanes(short, thin) + _sequence_marks()
+
+    if len(expected) != len(edges):
+        return False
+
+    for i, (edge, bounds) in enumerate(zip(edges, expected)):
+        a, b, c, d = edge.bbox
+        local = ((a - x) * sx, (b - y) * sy, (c - x) * sx, (d - y) * sy)
+
+        if i < 25:
+            direction = "v"
+        elif i < 33:
+            direction = "h" if i in (25, 26, 29, 30) else "v"
+        else:
+            direction = "v" if thin and bounds[0] == bounds[2] else "other"
+
+        tol = .002 if 25 <= i < 33 else .04
+
+        if edge.orientation != direction or any(abs(p - q) > tol + eps for p, q in zip(local, bounds)):
+            return False
+
+    return True
+
+
+def _sequence_notes() -> tuple[tuple[str, float, float, float], ...]:
+    """두 참여자 이름과 순번, 양쪽 설명에 실제로 찍힌 단어와 위치를 원문 순서로 돌려준다."""
+
+    return (
+        ("Host Functionality ", 12.73, 10.3, 80.36), ("(Host or CDC)", 21.14, 20.96, 69.98),
+        ("Discovery ", 272.16, 11.81, 309.22), ("Controller (DC)", 262.59, 22.48, 316.42),
+        ("1", 10.3, 61.19, 13.97), ("2", 10.3, 121.03, 13.98),
+        ("3", 10.3, 167.58, 13.98), ("4", 10.3, 194.19, 13.98),
+        ("5", 10.3, 227.46, 13.97), ("6", 10.3, 280.01, 13.97),
+        ("7", 10.3, 333.89, 13.97), ("• ", 329.46, 98.55, 335.79),
+        ("Unidirectional authentication", 342.84, 98.85, 449.24), ("• ", 329.46, 109.32, 335.79),
+        ("DC authenticates host", 342.84, 109.62, 422.55), ("• ", 329.46, 120.1, 335.79),
+        ("Host ", 342.84, 120.4, 361.55), ("does ", 363.98, 120.4, 383.24),
+        ("not ", 385.66, 120.4, 400.46), ("authenticate ", 402.89, 120.4, 451.05),
+        ("DC ", 453.49, 120.4, 465.52), ("since it is only aware of the well-", 342.84, 131.09, 463.95),
+        ("known Discovery service NQN", 342.84, 141.74, 450.9), ("• ", 326.95, 314.71, 333.28),
+        ("Bidirectional authentication", 340.33, 315.01, 441.16), ("• ", 326.95, 325.48, 333.28),
+        ("DC authenticates host", 340.33, 325.78, 420.04), ("• ", 326.95, 336.26, 333.28),
+        ("Host ", 340.33, 336.56, 359.04), ("authenticates ", 365.37, 336.56, 416.88),
+        ("DC ", 423.76, 336.56, 435.78), ("using ", 442.11, 336.56, 463.04),
+        ("unique ", 340.33, 347.24, 367.36), ("Discovery ", 371.47, 347.24, 408.52),
+        ("service ", 412.61, 347.24, 439.65), ("NQN ", 443.76, 347.24, 463.03),
+        ("discovered above", 340.33, 357.9, 403.71),
+    )
+
+
+def _sequence_messages(short: bool) -> tuple[str, ...]:
+    """메시지 표기의 두 인쇄본에서 달라진 접두사와 철자를 원문 그대로 구분한다."""
+    setup = "Transport connection established"
+    response = "Response (AUTHREQ = 1)"
+    prefix = "KX-HMAC-CHAP_" if short else "DH-HMAC-CHAP_"
+
+    # 긴 쪽의 성공 표시에는 다른 줄보다 H가 하나 더 인쇄되어 있다.
+    success = (prefix if short else "DH-HMACH-CHAP_") + "Success"
+    names = (prefix + "Challenge", "AUTH_Negotiate", success + "1", prefix + "Reply")
+
+    return (setup, response, "Connect (SUBNQN = well-known DS NQN)", "Controller Initialization",
+            "Controller Shutdown", "Transport connection terminated", setup, *names,
+            "Response (Unique DS NQN)", "Identify (CNS 01h)", response, "Connect (SUBNQN = Unique DS NQN)",
+            *names, success + "2")
+
+
+def _sequence_letters(
+    box: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...], labels: tuple[Fragment, ...],
+) -> bool:
+    """두 열의 이름과 선 위의 글자, 오른쪽 설명에서 텍스트 표로 잡힌 네 줄의 소속을 확인한다."""
+    x, y, z, w = box
+
+    if len(chars) not in (804, 807) or len(labels) != 4 or len(edges) != 357 or x >= z or y >= w:
+        return False
+
+    sx, sy = 468.16 / (z - x), 403.01 / (w - y)
+    panels = (55, 66, 77, 81, 85, 89, 93, 104, 115, 126, 137, 148, 159, 170, 181, 192, 203, 214, 225, 236)
+    notes = _sequence_notes()
+    lines = list(notes[:4])
+
+    for value, pos in zip(_sequence_messages(len(chars) == 804), panels):
+        a, b, c, _ = edges[pos].bbox
+        lines.append((value, (a - x) * sx - .11, (b - y) * sy - 9.28, (c - x) * sx))
+
+    lines.extend(notes[4:])
+    eps = 1e-9
+    offset = 0
+    parts = []
+
+    for i, (text, left, top, right) in enumerate(lines):
+        group = chars[offset:offset + len(text)]
+        offset += len(text)
+        font = "SymbolMT" if text == "• " else "BCDFEE+Calibri"
+        low, high = (7.19, 7.22) if 24 <= i < 31 else (8.85, 8.88)
+        ax, ay, az = (.06, .25, .42) if 4 <= i < 24 else (.65, .13, .65)
+
+        if ("".join(t.text for t in group) != text or abs((group[0].bbox[0] - x) * sx - left) > ax + eps
+                or abs((group[-1].bbox[2] - x) * sx - right) > az + eps
+                or any(t.font != font or t.rotation != 0 or len(t.text) != 1 or not a < c
+                       or abs((b - y) * sy - top) > ay + eps or not low - eps <= t.size * sy <= high + eps
+                       or abs(d - b - t.size) > .001 + eps for t in group for a, b, c, d in (t.bbox,))
+                or any(abs(v.bbox[0] - u.bbox[2]) * sx > .8 + eps for u, v in zip(group, group[1:]))):
+            return False
+
+        parts.append(group)
+
+    marked = (parts[21], parts[23], tuple(c for part in parts[52:56] for c in part), parts[56])
+
+    return offset == len(chars) and all(any(_printed_label(f, line) for f in labels) for line in marked)
+
+
+def discovery_sequence(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...], labels: tuple[Fragment, ...],
+) -> tuple[Char, ...]:
+    """검색 서비스 이름을 찾는 순서도에서 두 가로선과 오른쪽 설명에 걸친 텍스트 표를 대조한다."""
+
+    if not re.fullmatch(
+        r"Figure [1-9][0-9]{0,3}: Unique Discovery Service NQN retrieval for bidirectional authentication ", title,
+    ):
+        return ()
+
+    x, y, z, w = box
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x <= (a + c) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
+    ink = tuple(e for e in edges for a, b, c, d in (e.bbox,)
+                if x - 1.25 < c and a < z + 1.25 and y - 1.25 < d and b < w + 1.25)
+
+    if (len(group) not in (804, 807) or not _sequence_ink(box, ink, len(group) == 804)
+            or not _sequence_letters(box, ink, group, labels)):
+        return ()
+
+    return group
