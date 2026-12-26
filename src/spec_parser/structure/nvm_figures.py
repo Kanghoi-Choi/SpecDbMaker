@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from spec_parser.types import Box, Edge, Fragment, LayoutPage, Line, TextMap
+from spec_parser.types import Box, Edge, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextMap
 
 
 def _printed_block(page: LayoutPage, lines: tuple[Line, ...], excluded: set[str]) -> bool:
@@ -222,3 +222,308 @@ def _atomic_strokes(frame: Box, edges: tuple[Edge, ...], lines: tuple[Line, ...]
             return False
 
     return _atomic_labels(lines, guides, bars, y)
+
+
+def _match_strokes(edges: tuple[Edge, ...], expected: tuple[Box, ...], tolerance: float) -> bool:
+    """방향 분류에 영향을 주는 미세한 기울기와 무관하게 순서대로 각 선의 외곽을 대조한다."""
+
+    return (bool(edges) and len(edges) == len(expected) and tolerance >= 0
+            and all(abs(a - b) <= tolerance + 1e-9 for edge, box in zip(edges, expected)
+                    for a, b in zip(edge.bbox, box)))
+
+
+def _logical_blocks(edges: tuple[Edge, ...], tables: tuple[TableCandidate, ...]) -> Box | None:
+    """여덟 논리 블록 테두리와 가운데 겹선을 확인하고 표 후보도 이 범위의 눈금인지 대조한다."""
+
+    if len(edges) != 405 or len(tables) > 1:
+        return None
+
+    sides = tuple(sorted(edges[:8], key=lambda e: e.bbox[0]))
+    x, y, _, w = sides[0].bbox
+    z = sides[-1].bbox[0]
+    width = (z - x) / 8
+    stops = tuple(x + i * width for i in range(9) if i != 4)
+    half = (x + z) / 2
+    frame = ((x, w, z, w), (z, y, z, w), (x, y, z, y), (x, y, x, w))
+    a, c = half - 1.3, half + 1.3
+    center = ((a, w, c, w), (c, y, c, w), (a, y, c, y), (a, y, a, w))
+
+    if (abs(width - 45.7) > .1 + 1e-9 or abs(w - y - 26) > .1 + 1e-9
+            or not _match_strokes(sides, tuple((v, y, v, w) for v in stops), .02)
+            or not _match_strokes(edges[77:89], frame * 2 + center, .02)):
+        return None
+
+    if tables:
+        table = tables[0]
+
+        if (len(table.cells) != 7 or None in table.cells
+                or max(abs(p - q) for p, q in zip(table.bbox, (x, y, z, w))) > 1 + 1e-9
+                or (table.cells[0][0], table.cells[-1][2]) != table.bbox[::2]
+                or any(cell[1::2] != table.bbox[1::2] for cell in table.cells)
+                or any(p[2] != q[0] for p, q in zip(table.cells, table.cells[1:]))):
+            return None
+
+        for cell, left, right in zip(table.cells, stops, stops[1:]):
+            if max(abs(p - q) for p, q in zip(cell, (left, y, right, w))) > 1 + 1e-9:
+                return None
+
+    return x, y, z, w
+
+
+def _namespace_scale(edges: tuple[Edge, ...], blocks: Box, top: float) -> bool:
+    """네임스페이스에서 눈금까지, 눈금에서 여덟 블록까지의 확대선과 구간 상자를 대조한다."""
+
+    if len(edges) != 405:
+        return False
+
+    x, y, z, _ = blocks
+    ticks = tuple(sorted(edges[8:49], key=lambda e: e.bbox[0]))
+    left, level = ticks[0].bbox[:2]
+    right = ticks[-1].bbox[0]
+    step = (right - left) / 40
+    bottom = level + 38.24
+    marks = tuple(left + step * i for i in range(41))
+    a, b, c, _ = edges[61].bbox
+    d = top + 24.88
+    links = ((x, bottom, marks[8], y), (marks[10], bottom, z, y),
+             (left, d - .86, a + .86, level), (c - .86, d - .86, right, level))
+
+    if (abs(step - 9.63) > .02 + 1e-9 or abs(level - top - 70.33) > .05 + 1e-9
+            or abs(y - bottom - 74.7) > .05 + 1e-9 or abs(c - a - 110.5) > .2 + 1e-9
+            or abs(b - top) > .001 + 1e-9 or not _match_strokes(edges[49:53], links, .125)
+            or not _match_strokes(ticks, tuple((v, level, v, level + 6.76) for v in marks), .02)):
+        return False
+
+    for i, (start, stop) in enumerate(((0, 40), (8, 10), (18, 20), (20, 22), (33, 35), (31, 33), (29, 31))):
+        p = 73 if i == 0 else 85 + i * 12
+        u, v = marks[start] - .86, marks[stop] + .86
+        h, k = level - .86, bottom + .86
+        frame = ((u, h, v, h), (v, h, v, k), (u, k, v, k), (u, h, u, k))
+
+        if not _match_strokes(edges[p:p + 4], frame, .25):
+            return False
+
+    return _match_strokes(edges[61:65], ((a, top, c, top), (c, top, c, d), (a, d, c, d), (a, top, a, d)), .02)
+
+
+def _setting_braces(edges: tuple[Edge, ...], images: tuple[ImageBox, ...], lines: tuple[Line, ...]) -> bool:
+    """확대도에 찍힌 네 괄호와 각각의 그림 배경 및 옆 이름을 대조한다."""
+
+    if (len(edges) != 405 or len(images) != len({i.id for i in images}) or len(images) != 4 or len(lines) != 5):
+        return False
+
+    eps = 1e-9
+    positions = ((161, 2, 19.4, 16.7), (383, 3, 44.85, 28.85), (389, 4, 364, 14.73), (395, 1, 9.05, 14))
+    used = set()
+
+    for offset, row, width, height in positions:
+        parts = tuple(e.bbox for e in edges[offset:offset + 6])
+        a, c = parts[0][0], parts[-1][2]
+        b, d = min(p[1] for p in parts), max(p[3] for p in parts)
+        mid = (a + c) / 2
+        base = (b + d) / 2
+        above = row in (1, 3)
+        tip = b if above else d
+        start = d if above else b
+        u, v = (b, base) if above else (base, d)
+        l, r = parts[1][0], parts[4][2]
+        m, n = parts[2][0], parts[3][2]
+        expected = ((a, min(start, base), l, max(start, base)), (l, base, m, base), (m, u, mid, v),
+                    (mid, u, n, v), (n, base, r, base), (r, min(start, base), c, max(start, base)))
+        mark = lines[row].bbox
+        anchor = (mark[0] + mark[2]) / 2 if row in (3, 4) else mark[0]
+        matches = [i.id for i in images for x, y, z, w in (i.bbox,) if 0 < a - x < 6 and 0 < z - c < 6
+                   and 0 < b - y < 6 and 0 < w - d < 10]
+
+        if (len(matches) != 1 or not a < l < m < mid < n < r < c or abs(c - a - width) > .5 + eps
+                or abs(d - b - height) > .1 + eps or not _match_strokes(edges[offset:offset + 6], expected, .05)
+                or abs(anchor - mid) > 2 + eps or abs(mark[3 if above else 1] - tip) > 3.1 + eps):
+            return False
+
+        used.add(matches[0])
+
+    return len(used) == 4
+
+
+def _settings_legend(legend: Box, edges: tuple[Edge, ...], lines: tuple[Line, ...], code: str) -> bool:
+    """다섯 행 범례의 실선·점선 예시와 읽기 또는 쓰기 명칭 및 격자 위치를 맞춘다."""
+
+    if len(edges) != 119 or len(lines) != 5 or code not in ("R", "W"):
+        return False
+
+    x, y, z, w = legend
+    split = edges[6].bbox[0]
+    name = "Read" if code == "R" else "Write"
+    labels = ("Legend", "Conformant I/O", "Non-Conformant I/O", f"Namespace Preferred {name} Alignment (NP{code}A)",
+              f"Namespace Preferred {name} Granularity (NP{code}G)")
+    heights = (y, y + 18.84, y + 37.68, y + 56.52, y + 75.36, w)
+    rows = tuple((x, heights[i], z, heights[i]) for i in (1, 0, 2, 3, 4, 5))
+    frame = ((split, y, split, heights[3]), (x, w, z, w), (z, y, z, w), (x, y, z, y), (x, y, x, w))
+    eps = 1e-9
+
+    if (abs(z - x - 342) > .3 + eps or abs(w - y - 92.63) > .02 + eps or abs(split - x - 93.25) > .1 + eps
+            or not _match_strokes(edges[:11], rows + frame, .02) or tuple(line.text for line in lines) != labels):
+        return False
+
+    for i, line in enumerate(lines):
+        a, b, c, d = line.bbox
+        start = split if i in (1, 2) else x
+
+        if (line.caption != (i == 0) or line.bold != (i == 0) or abs(line.size - 10.3) > .02 + eps
+                or abs(a - start - 3.4) > .2 + eps or c >= (split if i == 0 else z)
+                or not heights[i] < b < d < heights[i + 1]):
+            return False
+
+    # 실선 두 개와 점선 세 개는 왼쪽 칸에만 있고 각 표식의 양끝에 짧은 세로선이 있다.
+    marks = (
+        (edges[11:23], 68.1, 28.95, 34.72, 11.30), (edges[23:35], 24.28, 28.81, 34.72, 11.30),
+        (edges[35:63], 15.96, 47.30, 24.14, 11.61), (edges[63:91], 46.06, 47.33, 24.14, 11.61),
+        (edges[91:], 76.74, 47.30, 24.14, 11.61),
+    )
+
+    return all(_setting_mark(parts, x + center, y + level, width, height)
+               for parts, center, level, width, height in marks)
+
+
+def _settings_body(
+    body: Box, edges: tuple[Edge, ...], tables: tuple[TableCandidate, ...],
+    images: tuple[ImageBox, ...], lines: tuple[Line, ...], code: str,
+) -> bool:
+    """위 상자와 확대선, 눈금과 블록, 네 괄호 및 읽기·쓰기 이름이 한 본체에 속하는지 확인한다."""
+
+    x, y, z, w = body
+
+    if (code not in ("R", "W") or len(lines) != 5 or len(images) != 4
+            or tuple(line.text for line in lines) != ("Namespace", f"NP{code}A", f"NP{code}G", "logical block", f"NP{code}G")
+            or any(line.caption or line.bold or not re.fullmatch(r"(?:[A-Z]{6}\+)?Calibri", c.font)
+                   for line in lines for c in line.chars)
+            or any(abs(line.size - (12.24 if i == 3 else 15.47)) > .03 + 1e-9 for i, line in enumerate(lines))):
+        return False
+
+    blocks = _logical_blocks(edges, tables)
+
+    if (blocks is None or not _namespace_scale(edges, blocks, y) or not _settings_ink(edges, blocks, y)
+            or not _setting_braces(edges, images, lines)):
+        return False
+
+    boxes = tuple(e.bbox for e in edges) + tuple(i.bbox for i in images)
+    name = lines[0].bbox
+    upper = edges[61].bbox
+
+    return (body == (min(p[0] for p in boxes), min(p[1] for p in boxes), max(p[2] for p in boxes),
+                     max(p[3] for p in boxes))
+            and abs(name[0] + name[2] - upper[0] - upper[2]) <= 1 + 1e-9 and y < name[1] < name[3] < edges[63].bbox[1]
+            and x < blocks[0] < blocks[2] < z and blocks[3] < w < lines[-1].bbox[3])
+
+
+def namespace_region(
+    page: LayoutPage, title: Line, body: Box, legend: Box, excluded: set[str],
+) -> Box | None:
+    """설정 그림의 제목과 세 층의 본체, 범례 전체와 이름을 모두 포함한 범위를 찾는다."""
+
+    x, y, z, w = body
+    a, b, c, d = legend
+    pattern = r"Figure [1-9][0-9]{0,3}: Example namespace broken down to illustrate potential NP([RW])A and NP\1G settings "
+    match = re.fullmatch(pattern, title.text)
+    eps = 1e-9
+
+    if (page.failed or not match or not title.bold or not title.caption or title not in page.lines
+            or not x < a < c < z or abs(y - title.bbox[3] - 12) > 4 + eps or abs(b - w - 41.45) > .1 + eps):
+        return None
+
+    top = title.bbox[3]
+    rows = tuple(line for line in page.lines if top < line.bbox[3] and line.bbox[1] < d + 1.5 and line.text.strip())
+    images = tuple(i for i in page.image_boxes if top < i.bbox[3] and i.bbox[1] < d + 1.5)
+    tables = tuple(t for t in page.table_candidates if top < t.bbox[3] and t.bbox[1] < d + 1.5)
+    edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < d + 1.5)
+
+    # 범례가 본체보다 먼저 인쇄된 쪽에서도 두 묶음 안의 원래 순서를 유지한다.
+    drawing = tuple(e for e in edges if e.bbox[3] <= w)
+    key = tuple(e for e in edges if e.bbox[1] >= b)
+
+    if (len(rows) != 10 or len(edges) != 524 or not _printed_block(page, (title, *rows), excluded)
+            or title.chars[0].id != min((ch.id for row in (title, *rows) for ch in row.chars), key=lambda s: (len(s), s))
+            or not _settings_body(body, drawing, tables, images, rows[:5], match[1])
+            or not _settings_legend(legend, key, rows[5:], match[1])):
+        return None
+
+    left = min(x, *(line.bbox[0] for line in rows)) - 1.5
+    area = (left, y - 1.5, z + 1.5, d + 1.5)
+
+    if (not 0 < left < area[2] < page.width or not top < area[1] < area[3] < page.height
+            or any(line.bbox[2] > z or line.bbox[1] < y or line.bbox[3] > d for line in rows)
+            or any(not line.text.strip() and line.bbox[0] < area[2] and left < line.bbox[2]
+                   and line.bbox[1] < area[3] and area[1] < line.bbox[3] for line in page.lines)):
+        return None
+
+    return area
+
+
+def _setting_mark(edges: tuple[Edge, ...], x: float, y: float, width: float, height: float) -> bool:
+    """실선 또는 점선의 닫힌 사각형과 양 끝의 짧은 세로 막대를 확인한다."""
+
+    if len(edges) < 12 or len(edges) % 4:
+        return False
+
+    eps = 1e-9
+    count = len(edges) // 4 - 2
+    previous = 0
+    left = edges[0].bbox[0]
+    right = (edges[-3].bbox[0] + edges[-1].bbox[0]) / 2
+
+    if abs((left + right) / 2 - x) > .3 + eps or abs(right - left - width) > .1 + eps:
+        return False
+
+    for i in range(count + 2):
+        parts = edges[i * 4:i * 4 + 4]
+        a, b, c, d = parts[0].bbox[0], parts[1].bbox[1], parts[0].bbox[2], parts[1].bbox[3]
+        u, v = (b, d) if i < count and count > 1 else (d, b)
+        frame = ((a, u, c, u), (c, b, c, d), (a, v, c, v), (a, b, a, d))
+
+        if abs((b + d) / 2 - y) > .05 + eps or not _match_strokes(parts, frame, .001):
+            return False
+
+        if i >= count:
+            center = left if i == count else right
+
+            if (abs(c - a - 1.73) > .02 + eps or abs(d - b - height) > .02 + eps
+                    or abs((a + c) / 2 - center) > .02 + eps):
+                return False
+        else:
+            if (abs(d - b - 1.72) > .02 + eps or i and abs(a - previous - 1.73) > .02 + eps
+                    or count > 1 and abs(c - a - (2.38 if count == 27 and i == 26 else 3.45)) > .05 + eps):
+                return False
+
+            previous = c
+
+    return -.02 - eps <= right - previous <= (1.6 if count > 1 else .02) + eps
+
+
+def _settings_ink(edges: tuple[Edge, ...], blocks: Box, top: float) -> bool:
+    """상자 안쪽 테두리 여덟 개와 본체 여섯 표식이 모두 닫혀 있는지 확인한다."""
+
+    if len(edges) != 405 or any(e.orientation != "v" for e in edges[:53]):
+        return False
+
+    for first in (53, 65, 89, 101, 113, 125, 137, 149):
+        x, y, z, _ = edges[first + 8].bbox
+        w = edges[first + 10].bbox[3]
+        a, b, c, d = x + .86, y + .86, z - .86, w - .86
+        p, q, r, s = x + 1.72, y + 1.72, z - 1.72, w - 1.72
+        frame = ((a, s, p, d), (a, s, c, s), (r, s, c, d), (r, b, r, d),
+                 (r, b, c, q), (a, q, c, q), (a, b, p, q), (p, b, p, d))
+
+        if not _match_strokes(edges[first:first + 8], frame, .03):
+            return False
+
+    x = blocks[0]
+    marks = (
+        (edges[167:183], 133.55, 64.77, 10.2),
+        (edges[183:207], 235.3, 65.73, 19.43),
+        (edges[207:247], 351.62, 65.73, 40.31),
+        (edges[247:259], 229.84, 59.49, 19.19),
+        (edges[401:] + edges[259:267], 345.3, 59.49, 38.36),
+        (edges[267:383], 160.09, 175.27, 137.08),
+    )
+
+    return all(_setting_mark(parts, x + center, top + level, width, 6.24) for parts, center, level, width in marks)

@@ -17,7 +17,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
-from spec_parser.structure.nvm_figures import atomic_region
+from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
@@ -16992,6 +16992,51 @@ def compose_document(
                     region["kind"] = "figure"
                     region["bbox"] = area
                     draft_issues.remove(matches[0])
+
+            # 블록 확대도와 그 아래의 읽기·쓰기 범례는 별개의 후보로 검출된다.
+            for caption in tuple(captions):
+                if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                        or "Example namespace broken down" not in caption["run"].text
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                members = sorted((r for r in regions if 0 < r["bbox"][1] - title.bbox[3] < 300),
+                                 key=lambda r: r["bbox"][1])
+
+                if len(members) != 2 or any(r["parent"] is not None or r["cells"] for r in members):
+                    continue
+
+                body, legend = members
+                parts = body["candidates"]
+                raw = parts[-1]
+
+                if (legend["kind"] != "figure" or not legend["unknown"] or len(legend["candidates"]) != 1
+                        or len(legend["candidates"][0].get("edges", ())) != 119
+                        or legend["candidates"][0].get("image_ids") or raw["bbox"] != body["bbox"]
+                        or len(raw.get("image_ids", ())) != 4 or not (
+                            body["kind"] == "figure" and len(parts) == 1 and len(raw.get("edges", ())) == 405
+                            or body["kind"] == "table" and body["unknown"] and len(parts) == 2
+                            and len(parts[0].get("cells", ())) == 7 and len(raw.get("edges", ())) == 389)):
+                    continue
+
+                area = namespace_region(page, title, body["bbox"], legend["bbox"], excluded_ids)
+                labels = [q for q in captions if not q["key"] and len(q["lines"]) == 1
+                          and q["lines"][0].text == "Legend" and legend["bbox"][1] < q["bbox"][1] < legend["bbox"][3]]
+                obstacles = tuple(r["bbox"] for r in regions if r not in members)
+                obstacles += tuple(q["bbox"] for q in captions if q is not caption and q not in labels)
+                obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                if (area is None or len(labels) != 1
+                        or not _drawing_space(area, title.bbox, page, tuple(page_chars.values()), obstacles)):
+                    continue
+
+                captions.remove(labels[0])
+                caption_blocks = [q["lines"] for q in captions]
+                regions = [r for r in regions if r not in members]
+                regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
+                                "parent": None, "samples": (body["bbox"], legend["bbox"]), "diagram_caption": title.id,
+                                "candidates": parts + legend["candidates"]})
 
         # 떨어진 눈금과 상태도는 같은 캡션 아래의 모든 블록을 함께 확인한다.
         for caption in tuple(captions):
