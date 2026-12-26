@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from spec_parser.types import Box, Char, Edge
+from spec_parser.types import Box, Char, Edge, Fragment
 
 
 def _outlines(box: Box) -> tuple[Edge, ...]:
@@ -598,3 +598,92 @@ def admin_controller(
                           if x <= (a + c) / 2 <= z and y - 14 <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
 
     return group if _admin_names(box, group, ink[1].orientation == "h") else ()
+
+
+def _storage_boxes(box: Box, edges: tuple[Edge, ...]) -> tuple[Box, ...]:
+    """저장 계층의 겹선과 네 회수 그룹 위에 걸쳐 있는 이름공간을 모두 확인한다."""
+    x, y, z, w = box
+    tol = .01 + 1e-9
+
+    if abs(z - x - 395.906) > tol or abs(w - y - 249.710) > tol:
+        return ()
+
+    frames = [box, (x + 24.481, y + 24.202, x + 377.477, y + 222.651),
+              (x + 49.136, y + 54.277, x + 365.197, y + 204.612)]
+    frames.extend((x + a, y + 63.507, x + a + 56.416, y + 186.573) for a in (63.097, 140.439, 217.783, 295.127))
+    frames.append((x + 78.138, y + 98.491, x + 323.820, y + 135.397))
+    expected = tuple(Edge(edge.bbox, "other") for rect in frames for edge in _outlines(rect)) * 2
+
+    return tuple(frames) if _same_ink(edges, expected) else ()
+
+
+def _printed_label(part: Fragment, chars: tuple[Char, ...]) -> bool:
+    """정렬 때문에 표의 한 칸으로 보인 원문 조각을 그림의 해당 글자들과 대조한다."""
+
+    if (not chars or part.page < 1 or not chars[0].id.startswith(f"p{part.page}:c")
+            or part.rotation != 0 or part.role != "content" or part.char_ids != tuple(c.id for c in chars)
+            or part.raw_text != "".join(c.text for c in chars)):
+        return False
+
+    return part.bbox == (min(c.bbox[0] for c in chars), min(c.bbox[1] for c in chars),
+                         max(c.bbox[2] for c in chars), max(c.bbox[3] for c in chars))
+
+
+def _storage_names(frames: tuple[Box, ...], chars: tuple[Char, ...], labels: tuple[Fragment, ...]) -> bool:
+    """바깥 계층과 안쪽 네 그룹의 이름 및 가로로 걸친 이름공간을 원문 순서로 확인한다."""
+
+    if (len(frames) != 8 or len(chars) != 105 or len(labels) != 8
+            or not re.fullmatch(r"[A-Z]{6}\+Calibri", chars[0].font)):
+        return False
+
+    names = [(0, "NVM Subsystem", 4.242), (1, "Domain 0", 4.173), (2, "Endurance Group 1", 4.223)]
+
+    for i in range(4):
+        names.extend(((3 + i, "Reclaim", 15.121), (3 + i, f"Group {i}", 4.273)))
+
+    names.append((7, "Namespace 1", 13.473))
+    start = 0
+    eps = 1e-9
+
+    for index, text, gap in names:
+        group = chars[start:start + len(text)]
+        start += len(text)
+        x, y, z, w = frames[index]
+        size = 12.076 if index == 0 else 9.045
+
+        if ("".join(c.text for c in group) != text
+                or abs(group[0].bbox[0] + group[-1].bbox[2] - x - z) > .6 + eps
+                or any(abs(a.bbox[2] - b.bbox[0]) > .75 + eps for a, b in zip(group, group[1:]))
+                or any(t.font != chars[0].font or t.rotation != 0 or len(t.text) != 1 or not x < a < c < z
+                       or not y < b < d < w or abs(w - d - gap) > .01 + eps or abs(t.size - size) > .001 + eps
+                       or abs(d - b - t.size) > .001 + eps for t in group for a, b, c, d in (t.bbox,))):
+            return False
+
+        if 3 <= index <= 6:
+            part = labels[(0 if text == "Reclaim" else 4) + index - 3]
+
+            if not _printed_label(part, group):
+                return False
+
+    return True
+
+
+def storage_hierarchy(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...], labels: tuple[Fragment, ...],
+) -> tuple[Char, ...]:
+    """여러 회수 그룹을 갖는 저장 계층 그림에서 표로 정렬된 이름까지 원문을 확인한다."""
+
+    if not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Simple NVM Storage Hierarchy with Multiple Reclaim Groups ", title):
+        return ()
+
+    x, y, z, w = box
+    ink = tuple(e for e in edges for a, b, c, d in (e.bbox,) if x <= a <= c <= z and y <= b <= d <= w)
+    frames = _storage_boxes(box, ink)
+
+    if not frames:
+        return ()
+
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x <= (a + c) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
+
+    return group if _storage_names(frames, group, labels) else ()

@@ -14,7 +14,9 @@ from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
-from spec_parser.structure.base_figures import admin_controller, queue_definition, round_robin, sgl_read
+from spec_parser.structure.base_figures import (
+    admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy,
+)
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -18432,6 +18434,59 @@ def compose_document(
 
                 if changed:
                     break
+
+        # 저장 계층에서 네 회수 그룹의 이름을 줄 단위로 읽으면 두 행의 표처럼 정렬된다.
+        if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
+            for caption in captions:
+                if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
+                        or "Simple NVM Storage Hierarchy with Multiple Reclaim Groups" not in caption["run"].text
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+
+                if (page.table_candidates or title.bbox != caption["bbox"]
+                        or not _aligned_title(page, title, page_chars)):
+                    continue
+
+                for region in regions:
+                    if (region["kind"] != "table" or region["cells"] or not region["unknown"]
+                            or region["parent"] is not None or len(region["candidates"]) != 2):
+                        continue
+
+                    grid, ink = region["candidates"]
+                    box = region["bbox"]
+
+                    if (len(grid.get("cells", ())) != 8 or len(ink.get("edges", ())) != 64
+                            or ink.get("image_ids") or box != ink["bbox"] or not 15 <= box[1] - title.bbox[3] <= 16
+                            or not box[0] < title.bbox[0] < title.bbox[2] < box[2]):
+                        continue
+
+                    matches = [item for item in draft_issues
+                               if item[0] == "TABLE_LAYOUT_CONFIRM" and item[2] == (grid,)]
+
+                    if len(matches) != 1:
+                        continue
+
+                    native = tuple(page_chars.values())
+                    printed = storage_hierarchy(box, title.text, native, page.edges, matches[0][1])
+
+                    if not _source_sequence(printed) or not printed[0].id.startswith(f"p{page.number}:c"):
+                        continue
+
+                    area = _drawing_extent(box, printed, native, page.edges, 1.25)
+                    obstacles = tuple(q["bbox"] for q in regions if q is not region)
+                    obstacles += tuple(q["bbox"] for q in captions if q is not caption)
+                    obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                    obstacles += tuple(q.bbox for q in page.image_boxes)
+
+                    if area is None or not _drawing_space(area, caption["bbox"], page, native, obstacles):
+                        continue
+
+                    region["kind"] = "figure"
+                    region["bbox"] = area
+                    region["diagram_caption"] = title.id
+                    draft_issues.remove(matches[0])
 
         # 원자성 도해에서 세 하위 구간의 이름만 정렬된 두 행으로 검출되기도 한다.
         if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:

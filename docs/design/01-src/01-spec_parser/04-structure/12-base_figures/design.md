@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py)
 - 역할: NVMe Base 도해에 속하는 글자·선·표제의 관계를 확인한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조
+- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조, 저장 계층의 겹선과 두 줄로 배열된 그룹 이름 대조
 
 ## 범위·전제·실행 환경
 
@@ -17,7 +17,7 @@
 
 ## 참조 계약
 
-- [../../01-types/design.md](../../01-types/design.md)의 원문 위치·문자·그림 선을 사용한다.
+- [../../01-types/design.md](../../01-types/design.md)의 원문 위치·문자·그림 선·원문 조각을 사용한다.
 
 ## 사용 조건과 보장
 
@@ -34,6 +34,7 @@
 | `round_robin` | 네 제출 큐와 중재자의 이름·순환 표시를 확인하는 함수 | [09-round_robin/design.md](09-round_robin/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `sgl_read` | SGL 읽기 예시의 문자와 인쇄 범위를 확인하는 함수 | [14-sgl_read/design.md](14-sgl_read/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `admin_controller` | 관리 컨트롤러 한 개를 그린 도해의 포트와 내부 이름을 확인하는 함수 | [18-admin_controller/design.md](18-admin_controller/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `storage_hierarchy` | 여러 회수 그룹과 이름공간의 배치를 대조하는 함수 | [22-storage_hierarchy/design.md](22-storage_hierarchy/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -41,9 +42,9 @@
 | --- | --- | --- | --- |
 | annotations | Python 표준 `__future__` | 항상·컴파일 시 | 타입 표기 평가 연기 |
 | re | Python 표준 `re` | 항상·실행용 | 그림 번호 및 제목 비교 |
-| Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 도해의 인쇄 범위와 글자 및 선의 위치 |
+| Box, Char, Edge, Fragment | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 도해의 인쇄 범위와 글자 및 선의 위치, 원문 줄 근거 |
 
-`from __future__ import annotations`, `import re`, `from spec_parser.types import Box, Char, Edge` 순서로 가져온다.
+`from __future__ import annotations`, `import re`, `from spec_parser.types import Box, Char, Edge, Fragment` 순서로 가져온다.
 
 ## 초기화·진입점
 
@@ -71,12 +72,16 @@
 | 16 `spec_parser.structure.base_figures._admin_links` | 함수 | 관리 컨트롤러의 단일 연결선과 둥근 상자 세 개, 양방향 화살표를 확인한다. | [16-_admin_links/design.md](16-_admin_links/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 17 `spec_parser.structure.base_figures._admin_names` | 함수 | 관리 컨트롤러와 서브시스템 및 위에 떨어진 포트의 글자 배치를 대조한다. | [17-_admin_names/design.md](17-_admin_names/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 18 `spec_parser.structure.base_figures.admin_controller` | 함수 | 단일 관리 컨트롤러 표제와 연결선에 맞는 원문 글자를 포트부터 모은다. | [18-admin_controller/design.md](18-admin_controller/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 19 `spec_parser.structure.base_figures._storage_boxes` | 함수 | 저장 계층 그림의 바깥 세 사각형·네 회수 그룹과 하나의 이름공간을 겹선으로 확인한다. | [19-_storage_boxes/design.md](19-_storage_boxes/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 20 `spec_parser.structure.base_figures._printed_label` | 함수 | 텍스트 표로 잡힌 줄의 원문 위치와 번호·역할 및 내용을 그림의 실제 문자와 대조한다. | [20-_printed_label/design.md](20-_printed_label/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 21 `spec_parser.structure.base_figures._storage_names` | 함수 | 계층과 이름공간의 표기를 확인하고 두 행으로 검출된 네 회수 그룹의 이름을 실제 위치와 연결한다. | [21-_storage_names/design.md](21-_storage_names/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 22 `spec_parser.structure.base_figures.storage_hierarchy` | 함수 | 여러 회수 그룹을 나타내는 저장 계층의 겹선과 모든 이름이 맞으면 도해의 원문을 구한다. | [22-storage_hierarchy/design.md](22-storage_hierarchy/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 
 ## 사용 대상과 선행 조건
 
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
-| [../../01-types/design.md](../../01-types/design.md) | 원문 문자·사각형·선 | 계약·선언 준비 | 구현 착수 전 |
+| [../../01-types/design.md](../../01-types/design.md) | 원문 문자·사각형·선·원문 조각 | 계약·선언 준비 | 구현 착수 전 |
 
 ## 검증
 
@@ -87,3 +92,4 @@
 | base-figures-rr | 네 큐와 떨어진 이름 및 RR | 왼쪽 이름까지 모두 포함한 문자 | 원문 전체와 내부 화살표 또는 이름 하나가 달라진 경우를 비교한다. |
 | base-figures-sgl | 메모리와 세 구간이 네 격자로도 읽힌 그림 | 위 화살표와 설명까지 같은 읽기 예시로 판독 | 연결선과 상자 한 변의 손실, 설명 위치와 제목 불일치 및 단독 그림을 대조한다. |
 | base-figures-admin | 포트가 위로 떨어져 있는 관리 컨트롤러 그림 | 장치명과 포트를 모두 포함한 원문 | 서로 다른 글꼴 표기와 경계, 상자와 화살촉의 누락 및 낱글자 추가를 대조한다. |
+| base-figures-hierarchy | 두 행으로 추정한 네 그룹의 이름과 여덟 겹선 상자 | 105자의 그림 원문 | 겹선 유무·문자 위치·텍스트 표 추정의 줄 근거와 표제를 대조한다. |
