@@ -146,6 +146,9 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 80 `spec_parser.structure.layout._type_cells` | 함수 | 다음 쪽 첫 표의 원문 머리·자료형·해설을 두 열 네 행의 배치와 대조한다. | [80-_type_cells/design.md](80-_type_cells/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 81 `spec_parser.structure.layout._type_label` | 함수 | 자료형 절 다음 두 줄의 표 참조와 여백 번호로 쪽 끝의 동명 표제를 확인한다. | [81-_type_label/design.md](81-_type_label/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 82 `spec_parser.structure.layout._cited_label` | 함수 | 다른 위치의 같은 번호 제목을 그대로 인용한 SPDM 설명문을 확인한다. | [82-_cited_label/design.md](82-_cited_label/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 83 `spec_parser.structure.layout._condition_rows` | 함수 | 쪽 아래와 다음 쪽 위의 본문에서 조건 목록의 들여쓰기와 줄 간격, 원문 연속성을 대조한다. | [83-_condition_rows/design.md](83-_condition_rows/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 84 `spec_parser.structure.layout._event_conditions` | 함수 | NVMe Base의 장치 설정 변경 조건 두 개와 하위 항목을 실제 절 번호와 구분한다. | [84-_event_conditions/design.md](84-_event_conditions/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 85 `spec_parser.structure.layout._condition_boundary` | 함수 | 번호 제목과 다음 문단까지의 두 경계가 원본 문자 및 영역과 일치하는지 확인한다. | [85-_condition_boundary/design.md](85-_condition_boundary/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

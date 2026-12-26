@@ -2925,6 +2925,121 @@ def _operation_steps(
     return {r.id for r in steps}
 
 
+def _condition_rows(page: Page, rows: tuple[Line, ...], first: bool) -> bool:
+    """쪽 아래나 다음 쪽 위의 본문 줄에서 목록 표식·들여쓰기·원문 연속성을 확인한다."""
+
+    offsets = (72, 72, 72, 90, 108) if first else (108, 108, 90, 108)
+    gaps = (1.5, 1.5, 7.5, 7.5) if first else (7.5, 7.5, 1.5)
+    eps = 1e-9
+
+    if ((page.width, page.height) != (612, 792) or len(rows) != len(offsets) or not _procedure_span(rows, page)
+            or any(abs(tail.bbox[1] - head.bbox[3] - gap) > .1 + eps
+                   for head, tail, gap in zip(rows, rows[1:], gaps))):
+        return False
+
+    for row, start in zip(rows, offsets):
+        fragment = row.fragment
+
+        if (abs(row.bbox[0] - start) > .05 + eps or row.bbox[2] > 543 or abs(row.size - 10.02) > .01 + eps
+                or fragment.bbox != row.bbox or fragment.role != "content" or row.text != fragment.raw_text
+                or any(abs(c.size - row.size) > .01 + eps or c.font != "ArialMT" for c in row.chars)
+                or any(a.bbox[0] >= b.bbox[0] for a, b in zip(row.chars, row.chars[1:]))):
+            return False
+
+        if re.match(r"(?:[12]\. |[ab]\) )", row.text) and (
+            len(row.chars) < 4 or abs(row.chars[3].bbox[0] - start - 18) > .05 + eps
+        ):
+            return False
+
+    top, bottom = rows[0].bbox[1], rows[-1].bbox[3]
+    at_boundary = bottom > .9 * page.height if first else top < .1 * page.height
+
+    return at_boundary and not any(e.bbox[1] <= bottom and top <= e.bbox[3] for e in page.edges)
+
+
+def _condition_boundary(page: Page, rows: tuple[Line, ...], first: bool) -> bool:
+    """제목에서 첫 항목까지와 마지막 항목에서 다음 문단까지 실제 원문이 이어지는지 살핀다."""
+
+    if len(rows) != (7 if first else 5) or any(not r.chars for r in rows):
+        return False
+
+    if first:
+        if abs(rows[0].bbox[0] - 72) > .05 + 1e-9 or abs(rows[1].bbox[0] - 180) > .05 + 1e-9:
+            return False
+    elif not rows[-1].text.startswith("If a Set features command "):
+        return False
+
+    gap = rows[2].bbox[1] - rows[1].bbox[3] if first else rows[-1].bbox[1] - rows[-2].bbox[3]
+
+    if abs(gap - (9.5 if first else 7.5)) > .1 + 1e-9:
+        return False
+
+    for i, row in enumerate(rows):
+        bold = first and i < 2
+        font = "Arial-BoldMT" if bold else "ArialMT"
+        part = row.fragment
+
+        if (row.bold != bold or row.caption or row.rotation != 0 or part.rotation != 0 or part.page != page.number
+                or part.bbox != row.bbox or part.role != "content" or abs(row.size - 10.02) > .01 + 1e-9
+                or row.text != part.raw_text or part.raw_text != "".join(c.text for c in row.chars)
+                or part.char_ids != tuple(c.id for c in row.chars)
+                or any(c.rotation != 0 or c.font != font or abs(c.size - row.size) > .01 + 1e-9 for c in row.chars)):
+            return False
+
+    top, bottom = rows[0].bbox[1], rows[-1].bbox[3]
+    group = tuple(c for row in rows for c in row.chars)
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,19}})", group[0].id)
+
+    return (bool(start) and all(c.id == f"p{page.number}:c{int(start[1]) + i}" for i, c in enumerate(group))
+            and group == tuple(c for c in page.chars if top <= (c.bbox[1] + c.bbox[3]) / 2 <= bottom)
+            and not any(r.bbox[1] <= bottom and top <= r.bbox[3] for r in (*page.edges, *page.tables, *page.images)))
+
+
+def _event_conditions(
+    first: Page, second: Page, upper: tuple[Line, ...], lower: tuple[Line, ...],
+    outline: tuple[HeadingHint, ...], contents: set[str],
+) -> set[str]:
+    """쪽을 넘는 장치 설정 변경 조건의 번호와 하위 목록을 장 제목에서 분리한다."""
+
+    title = "Configurable Device Personality Change Event (Event Type 0Fh)"
+    marks = [h for h in outline if h.title == title]
+    head = sorted((r for r in upper if r.text.strip()), key=lambda r: (r.bbox[1], r.bbox[0]))
+    rest = sorted((r for r in lower if r.text.strip()), key=lambda r: (r.bbox[1], r.bbox[0]))
+
+    if (second.number != first.number + 1 or len(marks) != 1 or marks[0].page != first.number
+            or not marks[0].number or not re.fullmatch(r"[1-9][0-9]*(?:\.[1-9][0-9]*){6}", marks[0].number)
+            or sum(h.number == marks[0].number for h in outline) != 1
+            or any(h.number in ("1", "2") and (h.page is None or h.page >= first.number) for h in outline)
+            or len(head) < 7 or len(rest) < 5 or not _condition_rows(first, tuple(head[-5:]), True)
+            or not _condition_rows(second, tuple(rest[:4]), False)
+            or not _condition_boundary(first, tuple(head[-7:]), True)
+            or not _condition_boundary(second, tuple(rest[:5]), False)):
+        return set()
+
+    number, label, start, middle, end, one, a = head[-7:]
+    b, join, two, tail, next_line = rest[:5]
+
+    if (not number.bold or not label.bold or number.text.strip() != marks[0].number or label.text.strip() != title
+            or abs(number.bbox[1] - label.bbox[1]) > .1 + 1e-9 or number.bbox[2] >= label.bbox[0]
+            or not start.text.startswith("A Configurable Device Personality (CDP) Change Event ")
+            or not middle.text.endswith("(refer to ") or not end.text.rstrip().endswith(") and:")
+            or not one.text.startswith("1. a personality ") or not one.text.rstrip().endswith(":")
+            or not a.text.startswith("a) ") or not a.text.rstrip().endswith("; or")
+            or not b.text.startswith("b) ") or not b.text.rstrip().endswith(";") or join.text.strip() != "or"
+            or not two.text.startswith("2. the Security Personality ") or not tail.text.rstrip().endswith(").")
+            or abs(next_line.bbox[0] - 72) > .05 + 1e-9):
+        return set()
+
+    for row in (one, two):
+        text = " ".join(row.text.split())
+        plain = text.replace(". ", " ", 1)
+
+        if {text, plain, text.removesuffix(":"), plain.removesuffix(":")} & contents:
+            return set()
+
+    return {one.id, two.id}
+
+
 def _type_cells(page: Page, lines: tuple[Line, ...]) -> bool:
     """SPDM 자료형 설명 표의 격자와 각 항목을 다음 쪽 첫 글자부터 대조한다."""
 
@@ -3848,12 +3963,15 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
 
         stage["lines"] = []
 
-    # 두 쪽의 처리 순서가 모두 확인된 경우에만 굵은 설명을 제목 후보에서 뺀다.
+    # 두 쪽의 처리 순서나 조건 목록이 모두 확인된 경우에만 제목 후보에서 뺀다.
     step_lines = set()
 
     if spec.kind == "nvme_base":
+        check_steps = {"Cross-Controller Reset Operation Processing": _operation_steps,
+                       "Configurable Device Personality Change Event (Event Type 0Fh)": _event_conditions}
+
         for mark in source.outline:
-            if (mark.title != "Cross-Controller Reset Operation Processing" or mark.page is None
+            if (mark.title not in check_steps or mark.page is None
                     or not 1 <= mark.page < len(stages) or mark.page in diagram_failures
                     or mark.page + 1 in diagram_failures):
                 continue
@@ -3861,8 +3979,9 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
             first, second = stages[mark.page - 1:mark.page + 1]
 
             if first["toc"] is None and second["toc"] is None:
-                step_lines.update(_operation_steps(first["page"], second["page"], tuple(first["lines"]),
-                                                   tuple(second["lines"]), source.outline, article_titles))
+                check = check_steps[mark.title]
+                step_lines.update(check(first["page"], second["page"], tuple(first["lines"]), tuple(second["lines"]),
+                                        source.outline, article_titles))
 
     # 실제 부록의 첫 줄을 미리 확인해야 앞쪽 문장에서 같은 글자가 관사인지 판정할 수 있다.
     marker = None
