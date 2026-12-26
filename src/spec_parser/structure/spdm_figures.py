@@ -270,6 +270,122 @@ def _measurement_log(diagram: Diagram) -> bool:
     return True
 
 
+def _inset_arrow(above: Box, below: Box, edges: tuple[Edge, ...]) -> bool:
+    """큰 상자의 밑변에서 다음 작은 상자의 윗변으로 내려오는 화살표 하나를 확인한다."""
+
+    x, y, z, w = above
+    left, top, right, bottom = below
+    stems = [(a, d) for e in edges if e.orientation == "v" for a, b, c, d in (e.bbox,)
+             if x < a < z and abs(a - c) < .1 and left < a < right and abs(b - w) < .05
+             and 6 < d - b < 8 and 3.7 < top - d < 4.2]
+
+    if len(stems) != 1:
+        return False
+
+    axis, end = stems[0]
+    caps = [(a, c) for e in edges if e.orientation in {"h", "other"} for a, b, c, d in (e.bbox,)
+            if abs(end - b) < .1 and abs(end - d) < .1 and 3.7 < c - a < 4.2
+            and abs((a + c) / 2 - axis) < .1 and left < a < c < right]
+
+    if len(caps) != 1:
+        return False
+
+    start, finish = caps[0]
+    bends = sorted((a, c) for e in edges if e.orientation == "other" for a, b, c, d in (e.bbox,)
+                   if abs(end - b) < .1 and abs(d - top) < .05 and left < a < c < right)
+
+    return len(bends) == 2 and all(abs(a - p) < .1 and abs(c - q) < .1
+                                    for (a, c), (p, q) in zip(bends, ((start, axis), (axis, finish))))
+
+
+def _inset_grid(step: Box, target: Box, tables: tuple[TableCandidate, ...]) -> bool:
+    """가로 세 칸 중 가운데가 화살표를 받은 내부 상자에 맞는지 확인한다."""
+
+    x, y, z, w = step
+    matches = [q for q in tables for u, v, r, s in (q.bbox,)
+               if abs(v - y) < 2 and abs(s - w) < 2.25 and abs(u - x) < 3 and abs(r - z) < 3]
+
+    if len(matches) != 1:
+        return False
+
+    grid = matches[0]
+    cells = sorted(c for c in grid.cells if c is not None)
+    left, top, right, bottom = grid.bbox
+    a, b, c, d = target
+
+    return (len(grid.cells) == len(cells) == 3 and cells[0][0] == left and cells[-1][2] == right
+            and all(u < r and v == top and s == bottom for u, v, r, s in cells)
+            and cells[0][2] == cells[1][0] and cells[1][2] == cells[2][0] and top < b < d < bottom
+            and abs(cells[1][0] - a) < 2.25 and abs(cells[1][2] - c) < 2.25)
+
+
+def _inset_sequence(
+    boxes: tuple[Box, ...], lines: tuple[Line, ...], tables: tuple[TableCandidate, ...],
+    edges: tuple[Edge, ...], count: int,
+) -> bool:
+    """한 열에서 큰 상자들과 내부의 작은 상자, 아래의 비교 줄과 주석을 구분한다."""
+
+    steps = [box for box in boxes if 175 < box[2] - box[0] < 195 and 15 < box[3] - box[1] < 18]
+    targets = [box for box in boxes if 20 < box[2] - box[0] < 26 and 10 < box[3] - box[1] < 12]
+    results = [box for box in boxes if 38 < box[2] - box[0] < 42 and 10 < box[3] - box[1] < 12]
+
+    if (len(steps) != count or len(targets) != count or len(results) != 1 or len(boxes) != count * 2 + 1
+            or len(tables) != count - 1 or len(lines) != count + 3):
+        return False
+
+    for i, (step, target, line) in enumerate(zip(steps, targets, lines)):
+        x, y, z, w = step
+        a, b, c, d = line.bbox
+
+        if (not x < a < c < z or not y < b < d < w or "MEL index " not in line.fragment.raw_text
+                or not _inset_arrow(step, target, edges)):
+            return False
+
+        if i == 0:
+            continue
+
+        left, top, right, bottom = targets[i - 1]
+
+        if not (x < left < right < z and y < top < bottom < w and steps[i - 1][3] < y):
+            return False
+
+        if not _inset_grid(step, targets[i - 1], tables):
+            return False
+
+    compare, first, second = lines[-3:]
+    a, b, c, d = compare.bbox
+    left, top, right, bottom = targets[-1]
+    x, y, z, w = results[0]
+
+    return (compare.fragment.raw_text.startswith("compare") and a < left < right < x < c < z
+            and top < b < d < bottom and y < b < d < w and first.fragment.raw_text.startswith("If ")
+            and bottom < first.bbox[1] < second.bbox[1] and abs(a - first.bbox[0]) < 1
+            and abs(a - second.bbox[0]) < 1)
+
+
+def _log_example(diagram: Diagram) -> bool:
+    """로그 예시의 두 열에서 상자와 화살표, 주석이 모두 제자리에 있는지 확인한다."""
+
+    if (len(diagram.edges) != 96 or len(diagram.lines) != 13 or len(diagram.tables) != 5
+            or any(len(q.cells) != 3 or None in q.cells for q in diagram.tables)):
+        return False
+
+    middle = (diagram.box[0] + diagram.box[2]) / 2
+    boxes = [box for box in _rectangles(diagram.edges) if box != diagram.box]
+
+    for left, count in ((True, 3), (False, 4)):
+        column = tuple(b for b in boxes if ((b[0] + b[2]) / 2 < middle) == left)
+        lines = tuple(sorted((line for line in diagram.lines for x, _, z, _ in (line.bbox,)
+                              if ((x + z) / 2 < middle) == left),
+                             key=lambda line: line.bbox[1]))
+        tables = tuple(q for q in diagram.tables if ((q.bbox[0] + q.bbox[2]) / 2 < middle) == left)
+
+        if not _inset_sequence(column, lines, tables, diagram.edges, count):
+            return False
+
+    return True
+
+
 def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | None:
     """SPDM의 격자와 겹치는 한 도해에 대응하는 표제와 닫힌 외곽을 찾는다."""
 
@@ -278,7 +394,8 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
 
     sources = (page,) if previous is None else (previous, page)
     checks = {"SPDM certificate chain models": _certificate_models,
-              "Measurement Extension Log Example": _measurement_log}
+              "Measurement Extension Log Example": _measurement_log,
+              "Example for Verifying Measurement Extension Log Entries": _log_example}
     titles = [(line, checks[m[1]]) for owner in sources for line in owner.lines if line.caption and line.bold
               and (m := re.fullmatch(r"Figure [1-9][0-9]{0,3} — (.+)", line.text)) and m[1] in checks]
 

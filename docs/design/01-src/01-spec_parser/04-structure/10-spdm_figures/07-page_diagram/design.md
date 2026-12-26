@@ -24,6 +24,7 @@
 - [../06-_panel/design.md](../06-_panel/design.md)의 내부 영역 수집
 - [../04-_certificate_models/design.md](../04-_certificate_models/design.md)의 인증서 상자와 연결 대조
 - [../09-_measurement_log/design.md](../09-_measurement_log/design.md)의 측정 응답과 로그를 잇는 두 격자와 선 대조
+- [../12-_log_example/design.md](../12-_log_example/design.md)의 두 열의 상자와 연결선 대조
 
 ## 사용 조건과 보장
 
@@ -80,13 +81,15 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
 | [../04-_certificate_models/design.md](../04-_certificate_models/design.md) | 인증서 상자와 연결 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../09-_measurement_log/design.md](../09-_measurement_log/design.md) | 측정 응답과 로그를 잇는 두 격자와 선 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../09-_measurement_log/design.md](../09-_measurement_log/design.md) | 측정 응답과 로그를 잇는 두 격자와 선 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../12-_log_example/design.md](../12-_log_example/design.md) | 두 열의 상자와 연결선 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../12-_log_example/design.md](../12-_log_example/design.md) | 두 열의 상자와 연결선 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
 1. 읽기에 실패하거나 여백 번호 또는 선이 없는 현재 쪽은 보류한다. 직전 쪽이 있으면 먼저 살피고 현재 쪽을 살핀다. 줄에서 굵은 캡션을 찾아 전체 원문이 `Figure `, 0으로 시작하지 않는 1~4자리 ASCII 번호와 ` — `에 이어 지정한 표제 본문으로 끝나야 한다. 표제 본문에 맞는 판독 함수를 한 개 지정한다.
 2. 표제 후보가 있으면 현재 쪽 선에서 [../02-_rectangles/design.md](../02-_rectangles/design.md)로 닫힌 외곽을 찾는다. 쪽의 네 경계 안쪽이고 폭은 쪽의 절반 초과, 높이는 쪽의 15% 초과이며 위쪽 위치가 쪽 높이의 20% 미만인 후보만 쓴다.
 3. 각 외곽과 표제 쌍에 현재 쪽·직전 쪽을 함께 전달해 [../05-_caption_position/design.md](../05-_caption_position/design.md)의 위치 조건을 확인한다. 참일 때만 [../06-_panel/design.md](../06-_panel/design.md)에 현재 쪽과 외곽·표제를 주어 도해를 얻는다.
-4. `SPDM certificate chain models`이면 [../04-_certificate_models/design.md](../04-_certificate_models/design.md)에, `Measurement Extension Log Example`이면 [../09-_measurement_log/design.md](../09-_measurement_log/design.md)에 도해를 주어 확인한다. 모든 후보 중 대응이 정확히 하나일 때만 해당 그림을 반환한다.
+4. `SPDM certificate chain models`이면 [../04-_certificate_models/design.md](../04-_certificate_models/design.md)에, `Measurement Extension Log Example`이면 [../09-_measurement_log/design.md](../09-_measurement_log/design.md)에, `Example for Verifying Measurement Extension Log Entries`이면 [../12-_log_example/design.md](../12-_log_example/design.md)에 도해를 주어 확인한다. 모든 후보 중 대응이 정확히 하나일 때만 해당 그림을 반환한다.
 
 ## 검증
 
@@ -95,3 +98,4 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
 | diagram-match | 여백 번호가 이어지는 직전 쪽 제목과 같은 쪽 아래 제목 | 판본마다 하나의 그림 | SPDM 1.3.0~1.3.2와 1.4.0~1.4.1의 제목·외곽·원문을 대조한다. |
 | diagram-none | 래스터, 다른 제목, 후보 중복, 손상된 선 | None | SPDM 1.3.3과 변형 배치를 대조한다. |
 | diagram-log | 위쪽은 앞 표제의 도해이고 아래에는 다음 도해의 표제가 있는 쪽 | 대응하는 표제와 도해만 연결한다. | 그림을 인용하는 본문과 내부 소제목, 측정 로그의 다음 그림 표제가 다른 곳으로 이동하지 않는지 대조한다. |
+| diagram-example | 연달아 있는 측정 로그 그림과 다음 예시 | 인접하지만 문구와 다른 도해인 경우는 보류한다. | 두 그림의 표제를 맞바꾸고 원래 인쇄와 비교한다. |
