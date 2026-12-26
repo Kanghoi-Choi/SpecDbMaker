@@ -449,6 +449,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 377 `spec_parser.structure.compose._prp_rows` | 함수 | PRP 표 본체의 두 열과 목록 가운데의 병합 행이 모두 있을 때 칸을 읽는 순서로 정렬한다. | [377-_prp_rows/design.md](377-_prp_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 378 `spec_parser.structure.compose._prp_labels` | 함수 | PRP 비트 위치 네 표기와 두 열·글꼴·가로 순서가 서로 맞는지 확인한다. | [378-_prp_labels/design.md](378-_prp_labels/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 379 `spec_parser.structure.compose._prp_header` | 함수 | PRP 표제부터 본문 마지막 칸까지의 원문과 머리행 눈금이 한 표에 모두 대응하는지 확인한다. | [379-_prp_header/design.md](379-_prp_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 380 `spec_parser.structure.compose._entry_print` | 함수 | 측정 로그 항목 표의 머리글과 모든 셀을 실제 쪽의 연속된 원문 문자와 대조한다. | [380-_entry_print/design.md](380-_entry_print/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 381 `spec_parser.structure.compose._entry_series` | 함수 | 측정 로그 항목 표의 번호 표제, 반복 머리글과 네 필드의 바이트 위치·길이를 대조한다. | [381-_entry_series/design.md](381-_entry_series/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 382 `spec_parser.structure.compose._entry_continues` | 함수 | 측정 로그 항목의 첫 데이터 행이 긴 뒤쪽 표를 앞의 표제와 원문·여백·인쇄 구분선으로 연결할지 판정한다. | [382-_entry_continues/design.md](382-_entry_continues/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

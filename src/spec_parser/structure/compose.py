@@ -12369,6 +12369,116 @@ def _message_series(
                           ("2", "Param1", "1"), ("3", "Param2", "1")))
 
 
+def _entry_print(element: Element, page: LayoutPage, first: bool) -> bool:
+    """로그 항목 표의 첫 쪽은 표제에서, 다음 쪽은 첫 글자에서 시작해 모든 인쇄 문자를 대조한다."""
+
+    table = element.content
+
+    if not isinstance(table, TableContent) or table.columns != 4 or first != bool(element.caption):
+        return False
+
+    groups = []
+
+    if first:
+        groups.append((element.caption.text, tuple(f for f in element.fragments if f.role == "caption")))
+
+    for cell in sorted(table.cells, key=lambda c: (c.row, c.column)):
+        groups.append((cell.text, tuple(f for f in cell.fragments if f.role == "content")))
+
+    letters = [c for line in page.lines for c in line.chars]
+    ink = {c.id: c for c in letters}
+
+    if len(letters) != len(ink):
+        return False
+
+    source = []
+
+    for text, parts in groups:
+        if (not text or not parts or any(f.page != page.number or f.rotation != 0 or not f.char_ids for f in parts)
+                or "".join("".join(f.raw_text for f in parts).split()) != "".join(text.split())):
+            return False
+
+        for part in parts:
+            chars = [ink[key] for key in part.char_ids if key in ink]
+
+            if (len(chars) != len(part.char_ids) or any(c.rotation != 0 or len(c.text) != 1 for c in chars)
+                    or "".join(c.text for c in chars) != part.raw_text):
+                return False
+
+            source.extend(chars)
+
+    if (not source or not source[0].id.startswith(f"p{page.number}:c") or not _source_sequence(tuple(source))
+            or source[-1].text != "."):
+        return False
+
+    if first:
+        headers = [key for e in page.excluded if e.reason == "header" for key in e.fragment.char_ids]
+        following = int(source[-1].id.split(":c")[1]) + 1
+
+        return bool(headers) and min(headers, key=lambda k: (len(k), k)) == f"p{page.number}:c{following}"
+
+    numbers = tuple(f"p{page.number}:c{len(source) + i}" for i in range(3))
+
+    return (source[0].id == f"p{page.number}:c0" and _byte_heading(table, ink, page.number)
+            and bool(page.margin_numbers) and page.margin_numbers[0].char_ids == numbers)
+
+
+def _entry_series(title: str, left: TableContent, right: TableContent) -> bool:
+    """측정 로그 자체의 표와 로그 항목 표를 구별하고 두 쪽의 네 필드 순서를 확인한다."""
+
+    if not re.fullmatch(r"Table [1-9][0-9]{0,3} — DMTF Measurement Extension Log Entry Format", title):
+        return False
+
+    first = _error_rows(left)
+    last = _error_rows(right)
+
+    if (len(first) != 2 or len(last) != 4 or first[0] != last[0]
+            or first[0] != ("Byte offset", "Field", "Size (bytes)", "Description")):
+        return False
+
+    fields = tuple(row[:3] for row in first[1:] + last[1:])
+
+    return (fields == (("0", "MELIndex", "4"), ("4", "MeasIndex", "1"), ("5", "Reserved", "3"),
+                       ("8", "Entry", "DMTFSpecMeasurementValueSize + 3"))
+            and _byte_stride(first[1], last[1]) and last[2][3] == "Reserved.")
+
+
+def _entry_continues(
+    left: Element, right: Element, previous: LayoutPage, page: LayoutPage, bottom: float, ys: list[float],
+) -> bool:
+    """같은 로그 항목 표의 긴 데이터 행이 인쇄된 앞쪽 꼬리말 위에 들어가지 않는지 확인한다."""
+
+    if (not left.caption or left.caption.marker or left.merge or right.caption or right.merge
+            or previous.failed or page.failed or previous.number + 1 != page.number or len(ys) != 5
+            or any(p.printed_label != str(p.number) or (p.width, p.height) != (612, 792)
+                   or not p.margin_numbers for p in (previous, page))
+            or not _entry_series(" ".join(left.caption.text.split()), left.content, right.content)):
+        return False
+
+    footer = _footer_box(previous)
+    following = _footer_box(page)
+    eps = 1e-9
+
+    if (not footer or following != footer or not .6 * previous.height <= bottom < .8 * previous.height
+            or abs(ys[0] - 91.125) > .01 + eps or abs(ys[1] - ys[0] - 21) > .01 + eps
+            or any(b <= a for a, b in zip(ys, ys[1:])) or ys[-1] >= footer[1]
+            or bottom + ys[2] - ys[1] <= footer[1] + eps):
+        return False
+
+    before = previous.margin_numbers[-1]
+    after = page.margin_numbers[0]
+    titles = [f for f in left.fragments if f.role == "caption"]
+
+    return (len(titles) == 1 and bool(titles[0].char_ids) and _error_margin(titles[0], previous)
+            and before.page == previous.number and after.page == page.number and before.rotation == after.rotation == 0
+            and abs(before.bbox[0] - after.bbox[0]) <= .01 + eps and abs(before.bbox[2] - after.bbox[2]) <= .01 + eps
+            and abs(before.bbox[0] - 35.25) <= .01 + eps and abs(before.bbox[2] - 51.513) <= .01 + eps
+            and before.bbox[1] < titles[0].bbox[3] and titles[0].bbox[1] < before.bbox[3] < bottom
+            and after.bbox[1] > ys[-1] and bool(re.fullmatch(r"[1-9][0-9]{2}", before.raw_text))
+            and len(after.raw_text) == 3 and str(int(before.raw_text) + 1) == after.raw_text
+            and _entry_print(left, previous, True) and _entry_print(right, page, False))
+
+
 def _message_continues(
     left: TableContent, right: TableContent, title: str | None, bottom: float, page: LayoutPage, ys: list[float],
 ) -> bool:
@@ -19279,6 +19389,9 @@ def compose_document(
                     and left_page.width == right_page.width and left_page.height == right_page.height):
                 long_row = _message_continues(left_table, right_table, normalized_captions[0], left_box[3],
                                               right_page, right_geometry["ys"])
+
+                if not long_row:
+                    long_row = _entry_continues(left, right, left_page, right_page, left_box[3], right_geometry["ys"])
 
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
 
