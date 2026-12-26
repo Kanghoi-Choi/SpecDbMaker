@@ -482,6 +482,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 408 `spec_parser.structure.compose._reset_lines` | 함수 | 초기화 설명에서 코드로 끝나는 두 줄과 다음 두 줄의 원문 및 간격을 대조한다. | [408-_reset_lines/design.md](408-_reset_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 409 `spec_parser.structure.compose._reset_offset` | 함수 | 초기화 설명의 세 코드 배경 중 null 마지막 글자에 걸친 오른쪽 칸 경계를 대조한다. | [409-_reset_offset/design.md](409-_reset_offset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 410 `spec_parser.structure.compose._telemetry_space` | 함수 | 텔레메트리 그림에서 별표 다음 공백 하나가 양옆 글자보다 작게 인쇄된 경우를 확인한다. | [410-_telemetry_space/design.md](410-_telemetry_space/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 411 `spec_parser.structure.compose._reservation_titles` | 함수 | 예약별 명령 처리 표의 다섯 머리글이 인쇄한 순서와 일치하는지 대조한다. | [411-_reservation_titles/design.md](411-_reservation_titles/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 412 `spec_parser.structure.compose._reservation_group` | 함수 | 분할한 예약 표의 표제·격자·머리와 분류 행이 명령 내용까지 일치할 때 시작 분류를 구한다. | [412-_reservation_group/design.md](412-_reservation_group/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

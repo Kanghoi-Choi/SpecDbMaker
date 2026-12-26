@@ -3782,19 +3782,76 @@ def _row_overflows(
             and any((c.text or "").strip() for c in first))
 
 
+def _reservation_titles(titles: tuple[str, ...]) -> bool:
+    """예약 표의 첫 다섯 열 이름을 공백만 정리하여 인쇄 순서대로 확인한다."""
+    first = ("NVMe Command", "Write Exclusive Reservation", "Exclusive Access Reservation",
+             "Write Exclusive Registrants Only or Write Exclusive All Registrants Reservation",
+             "Exclusive Access Registrants Only or Exclusive Access All Registrants Reservation")
+
+    return tuple(" ".join(value.split()) for value in titles) == first
+
+
+def _reservation_group(
+    title: str, slots: tuple[tuple[int, int, int, int], ...], groups: tuple[tuple[Char, ...], ...],
+) -> str | None:
+    """쪽이 바뀌어 읽기와 쓰기가 따로 시작하는 예약 표의 머리와 분류, 실제 명령 행을 확인한다."""
+
+    if (not re.fullmatch(r"Figure [1-9][0-9]*: Command Behavior in the Presence of a Reservation",
+                         " ".join(title.split())) or len(groups) != len(slots) or len(groups) not in (23, 53)
+            or not all(groups)):
+        return None
+
+    read = len(groups) == 23
+    summary = {2: "Read Command Group"} if read else {
+        2: "Write Command Group", 4: "Reservation Command Groups", 7: "All Other Commands Group"}
+    expected = [(0, 0, 2, 1)] + [(0, n, 1, 2) for n in (1, 3, 5, 7)] + [(1, n, 1, 1) for n in range(1, 9)]
+
+    for row in range(2, 4 if read else 10):
+        if row in summary or row == 9:
+            expected.append((row, 0, 1, 9))
+        else:
+            expected.extend((row, n, 1, 1) for n in range(9))
+
+    source = tuple(sorted((c for group in groups for c in group), key=lambda c: (len(c.id), c.id)))
+
+    if (tuple(expected) != slots or not _source_sequence(source)
+            or any(c.rotation != 0 or "bold" not in c.font.lower() for group in groups[:5] for c in group)):
+        return None
+
+    words = {slot[:2]: " ".join("".join(c.text for c in sorted(group, key=lambda c: (len(c.id), c.id))).split())
+             for slot, group in zip(slots, groups)}
+    command = words[3, 0]
+    action = "Read" if read else "Write"
+    side = "source" if read else "destination"
+    admin = "Security Receive (Admin)" if read else (
+        "Capacity Management (Admin) Flush Format NVM (Admin) Namespace Attachment (Admin) "
+        "Namespace Management (Admin) Sanitize (Admin) Security Send (Admin)")
+    end = f" I/O Command Set specific Copy Commands ({side})2,3 I/O Command Set specific {action} Commands2"
+
+    if (not _reservation_titles(tuple(words[0, c] for c in (0, 1, 3, 5, 7)))
+            or any(words[i, 0] != label for i, label in summary.items())
+            or command not in (admin + end, admin + "4" + end)
+            or any(word not in ("A", "C") for (r, c), word in words.items() if r >= 3 and c)
+            or not read and not words[9, 0].startswith("Key:")):
+        return None
+
+    return action
+
+
 def _column_spaces(
     labels: tuple[tuple[Char, ...], ...], boxes: tuple[Box, ...], group: tuple[Char, ...], band: Box,
+    start: str = "Copy",
 ) -> tuple[Char, ...]:
     """세로로 쓴 열 제목 네 곳에서 바로 아래 분류 행으로 넘어간 끝 공백을 확인한다."""
 
-    if len(labels) != 8 or len(boxes) != 8:
+    if len(labels) != 8 or len(boxes) != 8 or start not in ("Copy", "Read", "Write"):
         return ()
 
     spaces = tuple(sorted((c for c in group if c.rotation == 270), key=lambda c: c.bbox[0]))
     title = tuple(sorted((c for c in group if c.rotation == 0), key=lambda c: c.bbox[0]))
 
     if (len(spaces) != 4 or len(spaces) + len(title) != len(group) or any(c.text != " " for c in spaces)
-            or "".join(c.text for c in title) != "Copy Command Group "
+            or "".join(c.text for c in title) != f"{start} Command Group "
             or any(not band[1] < (c.bbox[1] + c.bbox[3]) / 2 < band[3] for c in group)):
         return ()
 
@@ -3832,31 +3889,34 @@ def _column_spaces(
     return spaces
 
 
-def _reservation_header(cells: list[Cell]) -> bool:
-    """예약별 명령 처리 표에서 공통 두 머리행과 세 명령 분류를 확인한다."""
+def _reservation_header(cells: list[Cell], start: str = "Copy") -> bool:
+    """예약별 명령 처리 표에서 공통 두 머리행과 각각의 명령 분류를 확인한다."""
+    groups = {
+        "Copy": {2: "Copy Command Group", 4: "Read Command Group", 6: "Write Command Group"},
+        "Read": {2: "Read Command Group"},
+        "Write": {2: "Write Command Group", 4: "Reservation Command Groups", 7: "All Other Commands Group"},
+    }.get(start)
 
-    title, names, copy, read, write = (sorted((c for c in cells if c.row == r), key=lambda c: c.column)
-                                       for r in (0, 1, 2, 4, 6))
+    if (not groups or start == "Read" and len(cells) != 23 or start == "Write" and len(cells) != 53):
+        return False
 
-    if (len(title) != 5 or len(names) != 8 or any(len(row) != 1 for row in (copy, read, write))
+    title, names = (sorted((c for c in cells if c.row == r), key=lambda c: c.column) for r in (0, 1))
+    bands = [c for c in cells if c.row in groups]
+
+    if (len(title) != 5 or len(names) != 8 or len(bands) != len(groups) or {c.row for c in bands} != set(groups)
             or any(c.value_state != "present" or not c.text or not c.fragments or c.nested_table_ids
                    or any(f.role != "content" or f.rotation != (270 if c.row == 1 else 0) for f in c.fragments)
-                   for c in title + names + copy + read + write)):
+                   for c in title + names + bands)):
         return False
 
     if ([(c.column, c.rowspan, c.colspan) for c in title] != [(0, 2, 1)] + [(n, 1, 2) for n in (1, 3, 5, 7)]
             or any(c.column != i or c.colspan != 1 or c.rowspan != 1 for i, c in enumerate(names, 1))
-            or any(c.column != 0 or c.rowspan != 1 or c.colspan != 9 for c in copy + read + write)):
+            or any(c.column != 0 or c.rowspan != 1 or c.colspan != 9 for c in bands)):
         return False
 
-    first = ("NVMe Command", "Write Exclusive Reservation", "Exclusive Access Reservation",
-             "Write Exclusive Registrants Only or Write Exclusive All Registrants Reservation",
-             "Exclusive Access Registrants Only or Exclusive Access All Registrants Reservation")
-    groups = ("Copy Command Group", "Read Command Group", "Write Command Group")
-
-    return (tuple(" ".join(c.text.split()) for c in title) == first
+    return (_reservation_titles(tuple(c.text for c in title))
             and tuple(c.text.strip() for c in names) == ("Non-Registrant", "Registrant") * 4
-            and tuple(c.text.strip() for c in copy + read + write) == groups)
+            and all(c.text.strip() == groups[c.row] for c in bands))
 
 
 def _group_headings(cells: list[Cell], columns: int, count: int) -> bool:
@@ -18978,7 +19038,10 @@ def compose_document(
                                                   (pair[1]["bbox"][2] - pair[1]["bbox"][0]) * (pair[1]["bbox"][3] - pair[1]["bbox"][1])))
                     assignments[matches[0][0]].append(char)
 
-                if (region["columns"] == 9 and region["rows"] >= 8 and not table_failed and not region["unknown"]
+                command_group = "Copy"
+
+                if (region["columns"] == 9 and (region["rows"] >= 8 or region["rows"] == 4)
+                        and not table_failed and not region["unknown"]
                         and not region["uncertain"] and not ambiguous_cells and not child_regions and region["parent"] is None):
                     grid = region["grid"]
                     heads = sorted((c["column"], i) for i, c in enumerate(grid) if c["row"] == 1
@@ -18988,9 +19051,26 @@ def compose_document(
 
                     if [col for col, _ in heads] == list(range(1, 9)) and len(groups) == 1:
                         group = groups[0]
-                        spaces = _column_spaces(tuple(tuple(assignments[i]) for _, i in heads),
-                                                tuple(grid[i]["bbox"] for _, i in heads),
-                                                tuple(assignments[group]), grid[group]["bbox"])
+                        # 복사 분류가 따로 없는 표는 쪽별 머리와 읽기·쓰기 행 전체를 대조한다.
+                        part = None
+
+                        if (spec.kind == "nvme_base" and caption and caption["key"] and caption["key"][0] == "figure"
+                                and region["rows"] in (4, 10) and not any(c["missing"] for c in grid)):
+                            order = sorted(assignments, key=lambda i: (grid[i]["row"], grid[i]["column"]))
+                            slots = tuple((c["row"], c["column"], c["rowspan"], c["colspan"])
+                                          for i in order for c in (grid[i],))
+                            part = _reservation_group(caption["run"].text, slots,
+                                                      tuple(tuple(assignments[i]) for i in order))
+
+                        spaces = ()
+
+                        if part or region["rows"] >= 8:
+                            spaces = _column_spaces(tuple(tuple(assignments[i]) for _, i in heads),
+                                                    tuple(grid[i]["bbox"] for _, i in heads),
+                                                    tuple(assignments[group]), grid[group]["bbox"], part or "Copy")
+
+                        if spaces and part:
+                            command_group = part
 
                         for (_, index), space in zip(heads[::2], spaces):
                             assignments[group].remove(space)
@@ -19146,7 +19226,7 @@ def compose_document(
                              for i, cell in enumerate(cells)]
 
                 if (not table_failed and region["columns"] == 9 and header_rows == [0, 1, 2]
-                        and not child_regions and region["parent"] is None and _reservation_header(cells)):
+                        and not child_regions and region["parent"] is None and _reservation_header(cells, command_group)):
                     header_rows = [0, 1]
 
                 # 열 이름 아래의 전체 폭 분류명은 반복 머리행에서 빼고 표 본문에 남긴다.
