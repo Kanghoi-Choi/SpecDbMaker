@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py)
 - 역할: NVMe Base 도해에 속하는 글자·선·표제의 관계를 확인한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조, 저장 계층의 겹선과 두 줄로 배열된 그룹 이름 대조
+- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조, 저장 계층의 겹선과 두 줄로 배열된 그룹 이름 대조, UTF-8 입력 처리 도해의 정렬된 설명과 네 번호·화살표 대조
 
 ## 범위·전제·실행 환경
 
@@ -35,6 +35,7 @@
 | `sgl_read` | SGL 읽기 예시의 문자와 인쇄 범위를 확인하는 함수 | [14-sgl_read/design.md](14-sgl_read/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `admin_controller` | 관리 컨트롤러 한 개를 그린 도해의 포트와 내부 이름을 확인하는 함수 | [18-admin_controller/design.md](18-admin_controller/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `storage_hierarchy` | 여러 회수 그룹과 이름공간의 배치를 대조하는 함수 | [22-storage_hierarchy/design.md](22-storage_hierarchy/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `utf_processing` | UTF-8 입력 처리의 정렬된 문구와 인쇄 위치를 확인하는 함수 | [28-utf_processing/design.md](28-utf_processing/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -76,6 +77,12 @@
 | 20 `spec_parser.structure.base_figures._printed_label` | 함수 | 텍스트 표로 잡힌 줄의 원문 위치와 번호·역할 및 내용을 그림의 실제 문자와 대조한다. | [20-_printed_label/design.md](20-_printed_label/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 21 `spec_parser.structure.base_figures._storage_names` | 함수 | 계층과 이름공간의 표기를 확인하고 두 행으로 검출된 네 회수 그룹의 이름을 실제 위치와 연결한다. | [21-_storage_names/design.md](21-_storage_names/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 22 `spec_parser.structure.base_figures.storage_hierarchy` | 함수 | 여러 회수 그룹을 나타내는 저장 계층의 겹선과 모든 이름이 맞으면 도해의 원문을 구한다. | [22-storage_hierarchy/design.md](22-storage_hierarchy/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 23 `spec_parser.structure.base_figures._utf_scale` | 함수 | UTF-8 처리 예시 도해에서 두 번 인쇄한 외곽의 이동량과 내부 도형의 배율을 구한다. | [23-_utf_scale/design.md](23-_utf_scale/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 24 `spec_parser.structure.base_figures._utf_mark` | 함수 | 화살표 사이의 벡터 표기에서 다섯 윤곽의 외곽 위치와 이웃한 획의 연결을 확인한다. | [24-_utf_mark/design.md](24-_utf_mark/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 25 `spec_parser.structure.base_figures._utf_links` | 함수 | UTF-8 처리의 가름선과 화살표, 양쪽 번호 둘레의 원형 테두리 및 가운데 표기 테두리를 대조한다. | [25-_utf_links/design.md](25-_utf_links/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 26 `spec_parser.structure.base_figures._utf_shapes` | 함수 | UTF-8 도해의 외곽과 내부 획을 한 배율로 맞추고 상자와 화살표 및 표기의 경로를 확인한다. | [26-_utf_shapes/design.md](26-_utf_shapes/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 27 `spec_parser.structure.base_figures._utf_names` | 함수 | UTF-8 입력 처리의 양쪽 이름, 네 번호와 안내 문구를 두 텍스트 표의 원문 근거와 대조한다. | [27-_utf_names/design.md](27-_utf_names/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 28 `spec_parser.structure.base_figures.utf_processing` | 함수 | UTF-8 입력 처리에서 표로 잡힌 두 설명과 내부 표기가 실제 인쇄한 그림에 속하면 글자를 돌려준다. | [28-utf_processing/design.md](28-utf_processing/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -93,3 +100,4 @@
 | base-figures-sgl | 메모리와 세 구간이 네 격자로도 읽힌 그림 | 위 화살표와 설명까지 같은 읽기 예시로 판독 | 연결선과 상자 한 변의 손실, 설명 위치와 제목 불일치 및 단독 그림을 대조한다. |
 | base-figures-admin | 포트가 위로 떨어져 있는 관리 컨트롤러 그림 | 장치명과 포트를 모두 포함한 원문 | 서로 다른 글꼴 표기와 경계, 상자와 화살촉의 누락 및 낱글자 추가를 대조한다. |
 | base-figures-hierarchy | 두 행으로 추정한 네 그룹의 이름과 여덟 겹선 상자 | 105자의 그림 원문 | 겹선 유무·문자 위치·텍스트 표 추정의 줄 근거와 표제를 대조한다. |
+| base-figures-utf | 도해의 네 줄이 두 텍스트 표가 된 입력 | 양쪽 이름과 번호·화살표, 각 원문 설명을 그림으로 보존 | 외곽의 배율과 이동량, 안쪽 표기·윤곽 및 표로 잡힌 줄을 비교한다. |

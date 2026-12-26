@@ -687,3 +687,190 @@ def storage_hierarchy(
                           if x <= (a + c) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
 
     return group if _storage_names(frames, group, labels) else ()
+
+
+def _utf_scale(box: Box, edges: tuple[Edge, ...]) -> tuple[float, ...]:
+    """UTF-8 처리 그림의 이중 외곽으로 내부 인쇄의 원점과 두 축 배율을 정한다."""
+
+    if len(edges) != 258:
+        return ()
+
+    x, y, z, w = box
+    shift = edges[8].bbox[0] - x
+    eps = 1e-9
+
+    if (min(abs(shift - .03), abs(shift - .06)) > eps
+            or not 372.6 + eps < z - x < 374.1 - eps or not 244.7 + eps < w - y < 245.5 - eps):
+        return ()
+
+    first = (x, y, z - shift, w - shift)
+    second = (x + shift, y + shift, z, w)
+
+    if not _same_ink(edges[4:12], _outlines(first) + _outlines(second)):
+        return ()
+
+    u, v = (z - x - shift) / 372.7, (w - y - shift) / 244.8
+
+    return x + shift - .06 * u, y + shift - .06 * v, u, v
+
+
+def _utf_mark(edges: tuple[Edge, ...]) -> bool:
+    """두 방향 화살표 사이에 선으로 인쇄한 표기의 윤곽 다섯 개가 각각 닫히는지 확인한다."""
+
+    if len(edges) != 174:
+        return False
+
+    contours = ((49, (164.080, 216.087, 169.854, 223.816)), (31, (170.829, 216.073, 177.267, 223.835)),
+                (51, (178.413, 216.123, 186.721, 223.859)), (36, (188.512, 218.073, 193.390, 223.947)),
+                (7, (189.517, 218.839, 192.414, 220.493)))
+    start = 0
+
+    for count, target in contours:
+        group = [e.bbox for e in edges[start:start + count]]
+        start += count
+        bounds = (min(c[0] for c in group), min(c[1] for c in group),
+                  max(c[2] for c in group), max(c[3] for c in group))
+
+        if any(abs(x - y) > .01 + 1e-9 for x, y in zip(bounds, target)):
+            return False
+
+        for a, b in zip(group, group[1:] + group[:1]):
+            if a == b or not all(
+                any(abs(p - q) <= .001 + 1e-9 for p in a[i::2] for q in b[i::2]) for i in (0, 1)
+            ):
+                return False
+
+    return True
+
+
+def _utf_links(edges: tuple[Edge, ...]) -> bool:
+    """정규화한 화살표 네 개, 가름선과 번호를 둘러싼 네 원의 사분면별 겹선을 대조한다."""
+
+    if len(edges) != 52:
+        return False
+
+    straight = edges[3].orientation == "h"
+    strokes = ((66.379, 219.933, 287.998, 220.381), (305.459, 62.161, 305.459, 202.752),
+               (48.473, 62.486, 48.473, 203.074), (1.991, 135.143, 357.299, 135.143),
+               (49.217, 219.898, 68.811, 229.821), (49.217, 210.055, 68.850, 219.898),
+               (68.811, 210.055, 68.850, 229.821), (285.574, 210.493, 305.167, 220.415),
+               (285.534, 220.415, 305.167, 230.258), (285.534, 210.493, 285.574, 230.258),
+               (160.328, 227.420, 194.024, 227.489), (194.024, 212.892, 194.054, 227.489),
+               (160.358, 212.824, 194.054, 212.892), (160.328, 212.824, 160.358, 227.420),
+               (305.459, 200.282, 315.266, 220.048), (295.652, 200.282, 305.459, 220.048),
+               (295.652, 200.282, 315.266, 200.282), (48.473, 200.603, 58.280, 220.369),
+               (38.667, 200.603, 48.473, 220.369), (38.667, 200.603, 58.280, 200.603))
+    expected = []
+
+    for i, stroke in enumerate(strokes):
+        direction = "h" if straight and i in (3, 16, 19) else "v" if i < 4 else "other"
+        expected.append(Edge(stroke, direction))
+
+    for x, y in ((19.718, 172.017), (19.718, 95.561), (338.712, 96.432), (338.712, 172.885)):
+        half = 17.733 if x > 300 else 17.728
+        sides = ((x - half, x), (x, x + 35.455 - half))
+        expected.extend([Edge((a, b, c, d), "other") for a, c in sides
+                         for b, d in ((y - 17.866, y), (y, y + 17.866))] * 2)
+
+    return _same_ink(edges, tuple(expected))
+
+
+def _utf_shapes(box: Box, edges: tuple[Edge, ...]) -> tuple[float, ...]:
+    """글자와 화살표를 둘러싼 여섯 상자를 두 종류의 그리기 순서에 맞춰 확인한다."""
+    units = _utf_scale(box, edges)
+
+    if not units:
+        return ()
+
+    x, y, u, v = units
+    straight = edges[3].orientation == "h"
+    ordered = edges[:12] + edges[36:] + edges[12:36] if straight else edges
+    ink = tuple(Edge(((a - x) / u, (b - y) / v, (c - x) / u, (d - y) / v), e.orientation)
+                for e in ordered for a, b, c, d in (e.bbox,))
+
+    if not _utf_links(ink[:4] + ink[12:22] + ink[196:234]):
+        return ()
+
+    sides = "v" if straight or ink[235].orientation == "v" else "other"
+    tops = "h" if straight else "other"
+    areas = ((17.832, 3.743, 83.462, 30.880), (239.618, 2.010, 370.878, 29.147),
+             (61.478, 62.710, 144.566, 126.173), (201.145, 62.993, 296.195, 126.457),
+             (207.180, 140.602, 295.064, 203.566), (60.616, 139.950, 142.303, 202.915))
+    expected = tuple(Edge(e.bbox, sides if e.orientation == "v" else tops) for r in areas for e in _outlines(r))
+
+    if not _same_ink(ink[234:], expected):
+        return ()
+
+    horizontal = {34, 91, 111, 122, 141} if straight else set()
+
+    for i, mark in enumerate(ink[22:196], 22):
+        if mark.orientation != (sides if i in (60, 188) else "h" if i in horizontal else "other"):
+            return ()
+
+    return units if _utf_mark(ink[22:196]) else ()
+
+
+def _utf_names(units: tuple[float, ...], chars: tuple[Char, ...], labels: tuple[Fragment, ...]) -> bool:
+    """양쪽의 입력·처리 안내, 네 번호와 두 행씩 정렬된 표 근거를 원래 위치에 맞춘다."""
+
+    if (len(units) != 4 or len(chars) != 180 or len(labels) != 8
+            or not re.fullmatch(r"[A-Z]{6}\+Calibri", chars[0].font)):
+        return False
+
+    x, y, u, v = units
+
+    if u <= 0 or v <= 0:
+        return False
+
+    names = (("2", 15.851, 165.615, 23.144), ("1", 15.851, 88.956, 23.131),
+             ("3", 335.453, 89.798, 342.745), ("4", 335.453, 166.522, 342.732),
+             ("Host", 33.403, 8.816, 67.426), ("NVM subsystem", 245.632, 7.072, 365.112),
+             ("UTF-8 Entry", 34.887, 44.908, 83.143), ("UTF-8 Entry", 280.203, 44.908, 328.464),
+             ("Text ", 65.313, 62.176, 93.447), ("processed ", 65.313, 79.256, 126.643),
+             ("upon entry ", 65.313, 96.336, 131.893), ("to Host", 65.313, 113.416, 107.082),
+             ("Text processed ", 205.249, 62.499, 294.470), ("upon entry to ", 205.249, 79.579, 286.947),
+             ("NVM ", 205.249, 96.640, 237.899), ("subsystem", 205.249, 113.720, 266.493),
+             ("No text ", 211.284, 148.612, 256.850), ("processing ", 211.284, 165.691, 275.750),
+             ("upon receipt", 211.284, 182.771, 284.883), ("No text ", 64.433, 147.953, 110.042),
+             ("processing ", 64.433, 165.033, 128.985), ("upon receipt", 64.433, 182.113, 138.104))
+    offset = 0
+    eps = 1e-9
+
+    for i, (text, left, top, right) in enumerate(names):
+        group = chars[offset:offset + len(text)]
+        offset += len(text)
+        size = 18.296 if i in (4, 5) else 9.908 if i in (6, 7) else 14.470 if i in (1, 3, 12, 13) else 14.495
+
+        if ("".join(c.text for c in group) != text or abs((group[0].bbox[0] - x) / u - left) > .01 + eps
+                or abs((group[-1].bbox[2] - x) / u - right) > .01 + eps
+                or any(abs(a.bbox[2] - b.bbox[0]) / u > .81 + eps for a, b in zip(group, group[1:]))
+                or any(t.font != chars[0].font or t.rotation != 0 or len(t.text) != 1 or not a < c
+                       or abs((b - y) / v - top) > .01 + eps or abs(t.size / v - size) > .002 + eps
+                       or abs(d - b - t.size) > .001 + eps for t in group for a, b, c, d in (t.bbox,))):
+            return False
+
+        if 8 <= i < 16 and not _printed_label(labels[(i - 8) % 4 * 2 + (i - 8) // 4], group):
+            return False
+
+    return True
+
+
+def utf_processing(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...], labels: tuple[Fragment, ...],
+) -> tuple[Char, ...]:
+    """양쪽 설명이 두 개의 표로 읽힌 UTF-8 입력 처리 도해에서 원래 글자를 구한다."""
+
+    if not re.fullmatch(r"Figure [1-9][0-9]{0,3}: UTF-8 Input Processing ", title):
+        return ()
+
+    x, y, z, w = box
+    ink = tuple(e for e in edges for a, b, c, d in (e.bbox,) if x <= a <= c <= z and y <= b <= d <= w)
+    units = _utf_shapes(box, ink)
+
+    if not units:
+        return ()
+
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x <= (a + c) / 2 <= z and y <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
+
+    return group if _utf_names(units, group, labels) else ()

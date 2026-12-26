@@ -311,6 +311,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../12-base_figures/18-admin_controller/design.md](../../12-base_figures/18-admin_controller/design.md) | 단일 관리 컨트롤러 표제와 연결선에 맞는 원문 글자를 포트부터 모은다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../12-base_figures/22-storage_hierarchy/design.md](../../12-base_figures/22-storage_hierarchy/design.md) | 여러 회수 그룹을 나타내는 저장 계층의 겹선과 모든 이름이 맞으면 도해의 원문을 구한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../12-base_figures/22-storage_hierarchy/design.md](../../12-base_figures/22-storage_hierarchy/design.md) | 여러 회수 그룹을 나타내는 저장 계층의 겹선과 모든 이름이 맞으면 도해의 원문을 구한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../12-base_figures/28-utf_processing/design.md](../../12-base_figures/28-utf_processing/design.md) | UTF-8 입력 처리에서 표로 잡힌 두 설명과 내부 표기가 실제 인쇄한 그림에 속하면 글자를 돌려준다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../12-base_figures/28-utf_processing/design.md](../../12-base_figures/28-utf_processing/design.md) | UTF-8 입력 처리에서 표로 잡힌 두 설명과 내부 표기가 실제 인쇄한 그림에 속하면 글자를 돌려준다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../142-_device_diagram/design.md](../142-_device_diagram/design.md) | 계층도와 장치 구성도에서 전체 원문 글자와 외곽선을 포함한 그림 좌표를 구한다. | 계약·선언 | 호출부 작성 전 |
 | [../142-_device_diagram/design.md](../142-_device_diagram/design.md) | 계층도와 장치 구성도에서 전체 원문 글자와 외곽선을 포함한 그림 좌표를 구한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../145-_port_diagram/design.md](../145-_port_diagram/design.md) | 포트 구성도에서 위쪽 이름과 도메인의 통신 경계 범례까지 포함한 영역을 구한다. | 계약·선언 | 호출부 작성 전 |
@@ -603,6 +605,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - 인라인 배경과 격자 안 선을 제외한 직후, 표 후보 추출 실패가 없을 때는 판독과 종류가 확실한 표마다 [../127-_grid_sides/design.md](../127-_grid_sides/design.md)를 적용한다. 원래 표를 상하 3포인트, 좌우 4포인트 넓힌 영역에 다른 표·이미지·other 선이 닿거나, 넓힌 영역에 있으나 원래 격자 내부에 없는 본문 문자 중심이 있으면 보류한다. 각 표는 같은 도형 후보 목록으로 대조한다. 양쪽 모두 대응한 원문 획만 도형 군에서 제외하고 격자·문자·캡션·병합 규칙은 그대로 둔다.
 - 겹침을 정리한 뒤 NVMe Base에서 모든 절을 읽고 표 추출에 실패하지 않았을 때 같은 쪽에 번호가 유일한 한 줄 그림 표제를 검사한다. [../436-_aligned_title/design.md](../436-_aligned_title/design.md)에 현재 쪽, 표제와 제외 후의 문자 사전을 전달한다. 원래 검출한 표가 없고 표제 줄과 캡션 외곽이 같아야 한다.
 - 여러 회수 그룹의 단순 저장 계층도에서 15~16포인트 아래에 표제 너비를 덮는 후보가 있고 상위와 칸이 없는 종류 미확정 표로서 여덟 칸 텍스트 표와 64획의 이미지 없는 도형만 함께 잡힌 경우를 다룬다. 도형과 표가 겹친 영역은 도형 외곽과 같아야 한다. 텍스트 표의 확인 지적이 하나이면 [../../12-base_figures/22-storage_hierarchy/design.md](../../12-base_figures/22-storage_hierarchy/design.md)에 외곽과 표제 원문, 현재 쪽의 제외 후 문자와 전체 선, 지적의 원문 줄을 전달한다.
+- 같은 조건에서 UTF-8 입력 처리 도해는 표제 13~14포인트 아래, 네 칸의 텍스트 표 두 개와 257획 또는 258획의 도형 한 개에 한정한다. 각 표에 대응하는 확인 지적이 하나씩 있어야 한다. [../../12-base_figures/28-utf_processing/design.md](../../12-base_figures/28-utf_processing/design.md)에 위와 같은 범위·표제·문자·선과 위아래 두 표의 원문 여덟 줄을 이어서 전달한다. 도형 후보에서 제외된 선이 있어도 원래 쪽의 외곽 안에는 258획 모두 있어야 한다. 아래의 간섭 검사에 성공하면 이때만 두 표의 확인 지적을 함께 해제한다.
 - 얻은 글자가 [../14-_source_sequence/design.md](../14-_source_sequence/design.md)에서 해당 쪽의 연속된 원문이면 [../139-_drawing_extent/design.md](../139-_drawing_extent/design.md)에 외곽, 얻은 글자, 제외 후 문자·전체 선 및 1.25포인트 여백을 준다. [../138-_drawing_space/design.md](../138-_drawing_space/design.md)에서 이 범위와 위 표제, 쪽과 제외 후 원문, 다른 영역·캡션·절 제목·이미지 사이의 간섭이 없을 때에만 그림으로 분류하고 원래 표 추정의 확인 지적만 해제한다. 도형과 텍스트 표의 근거, 종류 확인과 원래 그림 표제의 대응은 유지한다.
    - 겹침을 정리한 뒤 모든 절을 읽는 NVM Command Set에서 표 검출이 정상이고 위에 Multiple Atomicity Example이 포함된 번호가 유일한 한 줄 그림 표제가 있으면 그 아래의 충돌 후보를 확인한다. 상위와 칸이 없는 종류 미확정 표로서 6칸 후보와 이미지 없는 72획 후보만 있으며 후자의 외곽이 같아야 한다. 이 6칸 텍스트 표의 확인 지적이 하나일 때만 [../../11-nvm_figures/05-atomic_region/design.md](../../11-nvm_figures/05-atomic_region/design.md)에 쪽과 원래 표제, 도형 범위와 그 지적의 여섯 원문 조각, 제외 문자 번호를 준다.
    - [../138-_drawing_space/design.md](../138-_drawing_space/design.md)에서 새 범위와 표제, 해당 쪽 원문, 나머지 후보와 표제·절 제목을 대조한다. 모두 맞으면 그 영역을 그림으로 바꿔 표제 배정과 자산 작성에 사용한다. 원래 6칸·획 후보와 종류 확인은 유지하고 여섯 줄에 대한 텍스트 표 지적 한 건만 제거한다. 충돌하면 기존 표와 지적을 유지한다.
@@ -1202,6 +1205,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-storage-head | 실제 인쇄 폭보다 양쪽으로 넓은 후보와 누락된 Bits 칸 | 표제·00과 설명을 유지하고 해당 칸을 읽는다. | 좁은 겹선 배치와 주변 표·절 제목을 대조하고 다른 비트 및 선 누락 시 보류한다. |
 | compose-base-corner | 이중 음영이 있는 Bits·Code·Bytes 한 칸만 빠진 표 | 원래 격자와 글자를 사용해 판독 | 표제와 각 칸의 인용, 반복 머리 및 바로 앞쪽 표와의 경계·절 소속, 다른 표와의 구분을 대조한다. |
 | compose-storage | 회수 그룹 4개의 이름 두 줄과 겹선이 충돌한 임시 표 | 원문과 근거가 보존된 단일 그림으로 표제 연결 | 번호·위치·겹선·문자와 여덟 줄의 불일치, 다른 영역 간섭, 임시 표 지적 및 그림 자료의 외곽을 비교한다. |
+| compose-utf | 도해 안 네 줄의 양쪽 설명과 두 텍스트 표 | 두 표와 도형은 하나의 그림이고 다른 지적은 보존 | 표제·원문·획·확인 지적의 누락, 이웃한 내용, 실제 그림 영역과 반복된 이름의 위치를 대조한다. |
 | compose-atomic | 경계선 도해와 같은 자리의 하위 범위 여섯 줄 | 한 그림에 원문 이름을 보존하고 표제와 아래 절·비트 표를 구분한다. | 세 판의 표제 위치와 여섯 칸 지적 해제 범위 및 원래 후보, 자산과 문자 귀속, 다른 표·절 간섭을 대조한다. |
 | compose-base-queue | 큐의 그림자를 표로 잘못 읽은 영역과 번호 표제 | 그림과 표제 하나에 원래 획과 글자, 형식 확인을 유지한다. | 제목과 상태가 같은지, 다른 표의 칸과 인접 제목에 변화가 없는지, 각 원본 글자와 PDF 및 PNG 경계를 대조한다. |
 | compose-round-robin | 중재 도해의 네 큐와 원래 범위 왼쪽의 네 이름 | ASQ·SQ와 RR을 모두 포함한 그림 | 표제·큐·타원과 화살표, 본문 및 다음 절과 겹치지 않는지 확인하고 확대된 영역 PDF와 PNG를 대조한다. |

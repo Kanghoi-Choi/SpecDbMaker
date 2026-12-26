@@ -15,7 +15,7 @@ from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
 from spec_parser.structure.base_figures import (
-    admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy,
+    admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -18435,11 +18435,13 @@ def compose_document(
                 if changed:
                     break
 
-        # 저장 계층에서 네 회수 그룹의 이름을 줄 단위로 읽으면 두 행의 표처럼 정렬된다.
+        # 저장 계층의 이름과 UTF-8 입력 처리의 두 문단은 도해 안에서 텍스트 표처럼 정렬된다.
         if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
             for caption in captions:
                 if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
-                        or "Simple NVM Storage Hierarchy with Multiple Reclaim Groups" not in caption["run"].text
+                        or not any(text in caption["run"].text for text in (
+                            "Simple NVM Storage Hierarchy with Multiple Reclaim Groups", "UTF-8 Input Processing",
+                        ))
                         or sum(q["key"] == caption["key"] for q in captions) != 1):
                     continue
 
@@ -18449,27 +18451,35 @@ def compose_document(
                         or not _aligned_title(page, title, page_chars)):
                     continue
 
+                utf = "UTF-8 Input Processing" in title.text
+                expected = (4, 4) if utf else (8,)
+                low, high = (13, 14) if utf else (15, 16)
+
                 for region in regions:
                     if (region["kind"] != "table" or region["cells"] or not region["unknown"]
-                            or region["parent"] is not None or len(region["candidates"]) != 2):
+                            or region["parent"] is not None or len(region["candidates"]) != len(expected) + 1):
                         continue
 
-                    grid, ink = region["candidates"]
+                    grid, ink, *rest = region["candidates"]
+                    grids = (grid, *rest)
                     box = region["bbox"]
 
-                    if (len(grid.get("cells", ())) != 8 or len(ink.get("edges", ())) != 64
-                            or ink.get("image_ids") or box != ink["bbox"] or not 15 <= box[1] - title.bbox[3] <= 16
+                    if (tuple(len(q.get("cells", ())) for q in grids) != expected or ink.get("image_ids")
+                            or len(ink.get("edges", ())) not in ((257, 258) if utf else (64,))
+                            or box != ink["bbox"] or not low <= box[1] - title.bbox[3] <= high
                             or not box[0] < title.bbox[0] < title.bbox[2] < box[2]):
                         continue
 
-                    matches = [item for item in draft_issues
-                               if item[0] == "TABLE_LAYOUT_CONFIRM" and item[2] == (grid,)]
+                    matches = [item for q in grids for item in draft_issues
+                               if item[0] == "TABLE_LAYOUT_CONFIRM" and item[2] == (q,)]
 
-                    if len(matches) != 1:
+                    if tuple(item[2][0] for item in matches) != grids:
                         continue
 
                     native = tuple(page_chars.values())
-                    printed = storage_hierarchy(box, title.text, native, page.edges, matches[0][1])
+                    labels = tuple(f for item in matches for f in item[1])
+                    read_labels = utf_processing if utf else storage_hierarchy
+                    printed = read_labels(box, title.text, native, page.edges, labels)
 
                     if not _source_sequence(printed) or not printed[0].id.startswith(f"p{page.number}:c"):
                         continue
@@ -18486,7 +18496,9 @@ def compose_document(
                     region["kind"] = "figure"
                     region["bbox"] = area
                     region["diagram_caption"] = title.id
-                    draft_issues.remove(matches[0])
+
+                    for item in matches:
+                        draft_issues.remove(item)
 
         # 원자성 도해에서 세 하위 구간의 이름만 정렬된 두 행으로 검출되기도 한다.
         if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:
