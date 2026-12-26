@@ -20,7 +20,7 @@
 - [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md)의 `Box` 가시 페이지 위치의 네 좌표
 - [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md)의 `Edge` 선·도형의 선 조각
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 `Char` PDF에서 직접 추출한 문자
-- [../48-_paired_borders/design.md](../48-_paired_borders/design.md)의 가로선과 세로선의 교차 범위를 확인한다.
+- [../401-_printed_grid/design.md](../401-_printed_grid/design.md)의 이중 격자와 실제 열 좌표 검사를 따른다.
 - [../274-_partition_rows/design.md](../274-_partition_rows/design.md)의 인쇄한 행마다 한 열의 세 부분만 원래 너비의 한 칸으로 모은다.
 
 ## 사용 조건과 보장
@@ -79,15 +79,15 @@ def _code_row_grid(
 | [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md) | `Box` 가시 페이지 위치의 네 좌표 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md) | `Edge` 선·도형의 선 조각 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md) | `Char` PDF에서 직접 추출한 문자 | 계약 확정·선언 준비 | 구현 착수 전 |
-| [../48-_paired_borders/design.md](../48-_paired_borders/design.md) | 가로선과 세로선의 교차 범위를 확인한다. | 계약 확정·선언 준비 | 구현 착수 전 |
-| [../48-_paired_borders/design.md](../48-_paired_borders/design.md) | 호출 결과와 보류 조건 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../401-_printed_grid/design.md](../401-_printed_grid/design.md) | 모든 열과 행을 잇는 이중 테두리와 격자를 대조해 인쇄한 열 경계를 구한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../401-_printed_grid/design.md](../401-_printed_grid/design.md) | 모든 열과 행을 잇는 이중 테두리와 격자를 대조해 인쇄한 열 경계를 구한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../274-_partition_rows/design.md](../274-_partition_rows/design.md) | 인쇄한 행마다 한 열의 세 부분만 원래 너비의 한 칸으로 모은다. | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../274-_partition_rows/design.md](../274-_partition_rows/design.md) | 전체 행과 열의 입력 칸 개수와 코드 분리 위치 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
 1. 17~64칸 모두 좌표가 있고 세 열 또는 네 열이 원래 양끝에 맞아야 한다. 열마다 위쪽 순으로 묶어 칸이 가장 적은 열에서 5~12행 경계를 구한다. 위아래가 원래 외곽에 맞아야 하고 원래 칸 수는 이 일반 격자의 칸 수보다 많아야 한다.
-2. 표 높이의 양끝에 1pt 이내로 맞는 세로선을 좌우 3pt까지 찾는다. 열 경계마다 0.5~1pt 떨어진 두 획이 있고 그 중심과 원래 열 경계는 2.5pt 이내여야 한다. 실제·원래 열 폭과 실제 행 높이는 최소 12pt다. 2.5pt와 12pt에는 1e-9pt의 연산 오차를 더한다.
+2. 격자 외곽을 포함한 모든 열·행 좌표와 쪽의 선 전체를 [../401-_printed_grid/design.md](../401-_printed_grid/design.md)에 전달해 확인한다. 표 높이의 양끝에 1pt 이내로 맞는 세로선을 좌우 3pt까지 찾는다. 열 경계마다 0.5~1pt 떨어진 두 획이 있고 그 중심과 원래 열 경계는 2.5pt 이내여야 한다. 실제·원래 열 폭과 실제 행 높이는 최소 12pt다. 2.5pt와 12pt에는 1e-9pt의 연산 오차를 더한다.
 3. 가로선과 세로선의 모든 쌍 및 교차 부분을 확인한 뒤 실제 행마다 세 조각의 소속을 대조한다. 성공한 경우에만 원래 폭으로 정리한 칸을 채택한다.
 
 ## 검증

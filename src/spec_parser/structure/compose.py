@@ -3674,6 +3674,83 @@ def _timing_continues(
             and after[9].startswith("Maximum wait time ") and re.search(r"\bWTMax\b", after[9]) is not None)
 
 
+def _printed_grid(
+    xs: tuple[float, ...], ys: tuple[float, ...], edges: tuple[Edge, ...],
+) -> tuple[float, ...]:
+    """격자 전체를 잇는 두 줄 테두리에서 실제 열의 경계를 확인한다."""
+
+    if (min(len(xs), len(ys)) < 3 or any(b - a < 12 - 1e-9 for axis in (xs, ys) for a, b in zip(axis, axis[1:]))):
+        return ()
+
+    vertical = tuple(sorted(e.bbox[0] for e in edges if e.orientation == "v"
+                            and abs(e.bbox[1] - ys[0]) <= 1 and abs(e.bbox[3] - ys[-1]) <= 1
+                            and xs[0] - 3 <= e.bbox[0] <= xs[-1] + 3))
+    printed = tuple((a + b) / 2 for a, b in zip(vertical[::2], vertical[1::2]))
+
+    if (len(vertical) != len(xs) * 2 or any(not .5 <= b - a <= 1 for a, b in zip(vertical[::2], vertical[1::2]))
+            or any(abs(a - b) > 2.5 + 1e-9 for a, b in zip(printed, xs))
+            or any(b - a < 12 - 1e-9 for a, b in zip(printed, printed[1:]))
+            or not _paired_borders(printed, ys, vertical, edges)):
+        return ()
+
+    return printed
+
+
+def _timing_boxes(
+    box: Box, cells: tuple[Box | None, ...], powers: tuple[tuple[Box, tuple[Char, ...]], ...],
+    children: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """시간 매개변수 표의 지수와 겹쳐 검출된 코드 배경들이 다른 열에 있는지 확인한다."""
+
+    if len(powers) != 1 or not children or not _monospace_cells(box, cells, chars):
+        return False
+
+    rows = _plain_rows(box, cells)
+    xs = tuple(sorted({x for c in cells for x in c[::2]}))
+    ys = tuple(sorted({y for c in cells for y in c[1::2]}))
+
+    if len(rows) < 2 or len(rows[0]) != 5 or not _printed_grid(xs, ys, edges):
+        return False
+
+    labels = []
+    groups = {}
+
+    for row in rows:
+        for cell in row:
+            a, b, r, s = cell
+            group = tuple(sorted((c for c in chars for x, y, z, w in (c.bbox,)
+                                  if a < (x + z) / 2 < r and b < (y + w) / 2 < s), key=lambda c: (len(c.id), c.id)))
+
+            if (not group or any(c.rotation != 0 or len(c.text) != 1 for c in group)
+                    or (row is rows[0] or cell != row[4]) and any(
+                        x.bbox[0] >= z.bbox[0] or not -.6 - 1e-9 <= z.bbox[0] - x.bbox[2] <= 5 + 1e-9
+                        for x, z in zip(group, group[1:]))):
+                return False
+
+            groups[cell] = group
+
+        labels.append(tuple("".join(c.text for c in groups[cell]) for cell in row))
+
+    if (not _source_sequence(tuple(c for row in rows for cell in row for c in groups[cell]))
+            or labels[0] != ("Timing parameter", "Ownership", "Value", "Units", "Description")
+            or any("bold" not in c.font.lower() for cell in rows[0] for c in groups[cell])
+            or any(text[3] != "µs" for text in labels[1:])):
+        return False
+
+    (x, y, z, w), code = powers[0]
+    parameter, owner, value, _, description = labels[-1]
+    a, b, r, s = rows[-1][2]
+
+    if (not a < x < z < r or not b < y < w < s or groups[rows[-1][2]] != code
+            or (parameter, owner) not in (("CT", "Requester and Responder"), ("RDT", "Responder"))
+            or value != f"2{parameter}Exponent" or value[1:] not in description
+            or _script_positions(code) != {0: (1, len(code))}):
+        return False
+
+    return all(any(a <= x < z < r and b < y < w < s for row in rows[1:] for a, b, r, s in (row[4],))
+               for x, y, z, w in children)
+
+
 def _row_overflows(
     left: TableContent, right: TableContent, end: float, height: float, ys: list[float], next_height: float,
 ) -> bool:
@@ -11701,15 +11778,9 @@ def _code_row_grid(
         return cells
 
     ys = tuple(c[1] for c in base) + (box[3],)
-    vertical = tuple(sorted(e.bbox[0] for e in edges if e.orientation == "v"
-                            and abs(e.bbox[1] - box[1]) <= 1 and abs(e.bbox[3] - box[3]) <= 1
-                            and box[0] - 3 <= e.bbox[0] <= box[2] + 3))
-    printed = tuple((a + b) / 2 for a, b in zip(vertical[::2], vertical[1::2]))
+    printed = _printed_grid(xs, ys, edges)
 
-    if (len(vertical) != len(xs) * 2 or any(not .5 <= b - a <= 1 for a, b in zip(vertical[::2], vertical[1::2]))
-            or any(abs(a - b) > 2.5 + 1e-9 for a, b in zip(printed, xs))
-            or any(b - a < 12 - 1e-9 for seq in (xs, ys, printed) for a, b in zip(seq, seq[1:]))
-            or not _paired_borders(printed, ys, vertical, edges)):
+    if not printed:
         return cells
 
     return _partition_rows(cells, xs, ys, printed, edges, chars) or cells
@@ -16251,8 +16322,10 @@ def compose_document(
                             corner_edges.update(item.bbox for item in component if item.orientation == "other")
                             parent["scripted"] = True
 
-                            if tall:
-                                parent["power" if code[0].text == "2" else "wt_subscript"] = True
+                            if tall and code[0].text == "2":
+                                parent.setdefault("power", []).append((box, code))
+                            elif tall:
+                                parent["wt_subscript"] = True
 
                             continue
 
@@ -16469,7 +16542,7 @@ def compose_document(
                 protected = [i.bbox for i in page.image_boxes] + [item["bbox"] for item in captions]
                 protected.extend(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
 
-                if (bool(nested) == bool(owner.get("power"))
+                if (not nested and not owner.get("power")
                         or any(x < c and a < z and y < d and b < w for a, b, c, d in protected)
                         or any(r["unknown"] or r["uncertain"] or len(r["candidates"]) != 1 or r.get("scripted")
                                or r["candidates"][0].get("bbox") != r["bbox"] or not (
@@ -16481,11 +16554,20 @@ def compose_document(
                         or not nested and not _monospace_cells(owner["bbox"], owner["cells"], source_chars)):
                     continue
 
+                # 시간 표에서 Value 열과 Description 열이 분리된 경우에만 지수와 코드 후보를 함께 확인한다.
+                if nested and owner.get("power") and (
+                    spec.kind != "spdm" or not rules.detect_margin_numbers or owner.get("wt_subscript")
+                    or owner.get("script_evidence") or any(len(r["cells"]) not in (2, 3) for r in nested)
+                    or not _timing_boxes(owner["bbox"], owner["cells"], tuple(owner["power"]),
+                                         tuple(r["bbox"] for r in nested), source_chars, page.edges)
+                ):
+                    continue
+
                 # 다른 후보가 실제 표이면 임시 열과 함께 중복 제거도 전부 보류한다.
                 checked = (_nested_columns(owner["bbox"], owner["cells"], page.edges, source_chars)
                            if nested else owner["cells"])
 
-                if not checked:
+                if not checked or owner.get("power") and checked != owner["cells"]:
                     continue
 
                 frames = _code_boxes(owner["bbox"], page.edges, source_chars)

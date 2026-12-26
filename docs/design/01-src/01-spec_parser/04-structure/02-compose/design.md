@@ -471,6 +471,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 397 `spec_parser.structure.compose._storage_heading` | 함수 | Storage Tag Check 표의 이중 세로선과 실제 문자를 대조해 누락된 Bits 머리 칸을 확인한다. | [397-_storage_heading/design.md](397-_storage_heading/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 398 `spec_parser.structure.compose._encapsulated_offset` | 함수 | 상호 인증 지원 설명의 네 코드 배경에 세 칸이 겹친 경우 마지막 배경의 대응을 구한다. | [398-_encapsulated_offset/design.md](398-_encapsulated_offset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 399 `spec_parser.structure.compose._encapsulated_lines` | 함수 | 두 쌍의 메시지명과 그 사이의 접속사 및 요청·응답 설명이 실제 원문 두 줄에 대응하는지 확인한다. | [399-_encapsulated_lines/design.md](399-_encapsulated_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 400 `spec_parser.structure.compose._timing_boxes` | 함수 | 높은 지수가 있는 SPDM 시간 표에서 다른 열의 코드 배경 후보를 독립적으로 확인할 수 있는지 판정한다. | [400-_timing_boxes/design.md](400-_timing_boxes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 401 `spec_parser.structure.compose._printed_grid` | 함수 | 모든 열과 행을 잇는 이중 테두리와 격자를 대조해 인쇄한 열 경계를 구한다. | [401-_printed_grid/design.md](401-_printed_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
