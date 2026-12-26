@@ -9613,6 +9613,269 @@ def _corner_fields(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
             and rows[1][1].endswith("controller in the list, if present. "))
 
 
+def _limit_frame(box: Box, edges: tuple[Edge, ...], case: int, chars: tuple[Char, ...]) -> bool:
+    """전력 제한 예시의 중앙 설명을 감싼 네 변과 안쪽의 줄 배경을 확인한다."""
+
+    x, y, z, w = box
+    eps = 1e-9
+    horizontal = set()
+    vertical = set()
+    inner = []
+
+    for edge in edges:
+        a, b, c, d = edge.bbox
+
+        if edge.orientation == "h" and abs(x - a) <= .4 + eps and abs(z - c) <= .4 + eps and b == d:
+            horizontal.add(b)
+        elif edge.orientation == "v" and abs(y - b) <= .4 + eps and abs(w - d) <= .4 + eps and a == c:
+            vertical.add(a)
+
+        if x + 1 < c and a < z - 1 and y + 1 < d and b < w - 1:
+            inner.append(edge)
+
+    if (not all(any(abs(mark - target) <= .4 + eps for mark in marks)
+                for marks, targets in ((horizontal, (y, w)), (vertical, (x, z))) for target in targets)
+            or case not in (1, 2, 3) or len(inner) != 4 * (case + 2)):
+        return False
+
+    # 가운데의 줄 배경은 좌우에서 들여쓴 같은 폭의 직사각형이다.
+    heights = sorted({round(t, 9) for e in inner for t in e.bbox[1::2]})
+
+    if len(heights) != len(inner) // 4 + 1 or not y + 25 < heights[0] < heights[-1] < w - 20:
+        return False
+
+    values = (("PLV = 16W ",), ("PLV = 20W ", " "), ("PLV = 0h ", "(i.e., no limit) ", " "))[case - 1]
+    lines = ("Host sets Power Limit ", "Value: ", *values)
+
+    for top, bottom, text in zip(heights, heights[1:], lines):
+        line = [t for t in chars for a, b, c, d in (t.bbox,) if y < top < (b + d) / 2 < bottom < w
+                and x + 5.4 < a < c < z - 5.4 and b < d]
+
+        if not 10 - eps <= bottom - top <= 12 + eps or "".join(t.text for t in line) != text:
+            return False
+
+        for side in (x + 5.4, z - 5.4):
+            if not any(e.orientation == "v" and abs(e.bbox[0] - side) <= .1 + eps and e.bbox[0] == e.bbox[2]
+                       and abs(e.bbox[1] - top) <= 1e-9 and abs(e.bbox[3] - bottom) <= 1e-9 for e in inner):
+                return False
+
+    return all(sum(e.orientation == "h" and e.bbox[1] == e.bbox[3] and abs(e.bbox[1] - t) <= 1e-9
+                   and abs(e.bbox[0] - x - 5.4) <= .1 + eps and abs(e.bbox[2] - z + 5.4) <= .1 + eps for e in inner)
+               == (1 if t in (heights[0], heights[-1]) else 2) for t in heights)
+
+
+def _limit_grid(box: Box, cells: tuple[Box | None, ...]) -> tuple[Box, ...]:
+    """전력 제한 예시에서 원래의 40칸 사이에 호스트 설정용 세로 병합 칸 하나만 보완한다."""
+
+    known = tuple(c for c in cells if c is not None)
+
+    if len(cells) != 40 or len(set(known)) != 40:
+        return ()
+
+    eps = 1e-9
+    xs = sorted({value for c in known for value in c[::2]})
+    ys = sorted({value for c in known for value in c[1::2]})
+
+    if (len(xs) != 9 or len(ys) != 11 or box != (xs[0], ys[0], xs[-1], ys[-1])
+            or any(not low - eps <= b - a <= high + eps for a, b, (low, high) in zip(xs, xs[1:], (
+                (44, 46), (53, 55), (53, 55), (125, 127), (49, 55), (44, 46), (68, 74), (43, 45))))
+            or not 31 - eps <= ys[1] - ys[0] <= 32 + eps or not 33 - eps <= ys[3] - ys[2] <= 34 + eps
+            or any(not 10 - eps <= ys[i + 1] - ys[i] <= 12 + eps for i in (1, *range(3, 10)))):
+        return ()
+
+    slots = [(0, 0, 8, 1), (4, 1, 8, 2)]
+    slots.extend((j, 1, j + 1, 3) for j in range(3))
+    slots.extend((j, 2, j + 1, 3) for j in range(4, 8))
+    slots.extend((j, 3, j + 1, 10) for j in (2, 6, 7))
+    slots.extend((j, i, j + 1, i + 1) for i in range(3, 10) for j in (0, 1, 4, 5))
+    middle = (xs[3], ys[1], xs[4], ys[-1])
+
+    if {(xs[a], ys[b], xs[c], ys[d]) for a, b, c, d in slots} != set(known):
+        return ()
+
+    return tuple(sorted((*known, middle), key=lambda c: (c[1], c[0])))
+
+
+def _limit_vector(
+    case: int, xs: list[float], ys: list[float], tx: list[float], ty: list[float],
+) -> bool:
+    """네 변 자루와 삼각형 밑변·꼭짓점이 같은 방향으로 맞물리는지 확인한다."""
+
+    if case not in (1, 2, 3) or tuple(map(len, (xs, ys, tx, ty))) != (4, 4, 3, 3):
+        return False
+
+    start, end = (2, 0) if case == 1 else (0, 2)
+    x0, y0 = (xs[0] + xs[1]) / 2, (ys[start] + ys[start + 1]) / 2
+    x1, y1 = (xs[2] + xs[3]) / 2, (ys[end] + ys[end + 1]) / 2
+    length = math.hypot(x1 - x0, y1 - y0)
+
+    if length < 10 - 1e-9 or (y0 > y1) != (case == 1):
+        return False
+
+    # 자루의 방향과 그에 수직인 방향으로 실제 꼭짓점들을 복원한다.
+    dx, dy = (x1 - x0) / length, (y1 - y0) / length
+    left = (tx[0], ty[1])
+    right = (tx[1 if case == 3 else 2], ty[2 if case == 1 else 0])
+    tip = (tx[2 if case == 3 else 1], ty[0 if case == 1 else 2])
+    base = (x1 - dx, y1 - dy)
+    across = 1 if case == 1 else -1
+    targets = ((x1 + 5 * dx, y1 + 5 * dy),
+               (base[0] + 3 * across * dy, base[1] - 3 * across * dx),
+               (base[0] - 3 * across * dy, base[1] + 3 * across * dx))
+
+    return (all(math.dist(actual, expected) <= .03 + 1e-9 for actual, expected in zip((tip, left, right), targets))
+            and all(abs(xs[i + 1] - xs[i] - .75 * abs(dy)) <= .02 + 1e-9
+                    and abs(ys[i + 1] - ys[i] - .75 * abs(dx)) <= .02 + 1e-9 for i in (0, 2)))
+
+
+def _limit_arrow(case: int, axis: float, top: float, edges: tuple[Edge, ...]) -> bool:
+    """변경과 결과 열 사이의 자루 네 획과 삼각형 세 획을 확인한다."""
+
+    if case not in (1, 2, 3) or len(edges) != 7 or any(e.orientation != "other" for e in edges):
+        return False
+
+    strokes = {e.bbox for e in edges}
+    shaft = {b for b in strokes if b[3] - b[1] > 9 or b[3] - b[1] < .5}
+    head = strokes - shaft
+
+    if len(shaft) != 4 or len(head) != 3:
+        return False
+
+    xs = sorted({v for b in shaft for v in b[::2]})
+    ys = sorted({v for b in shaft for v in b[1::2]})
+    tx = sorted({v for b in head for v in b[::2]})
+    ty = sorted({v for b in head for v in b[1::2]})
+
+    if (len(xs) != 4 or len(ys) != 4 or len(tx) != 3 or len(ty) != 3
+            or any(a >= c or b >= d for a, b, c, d in strokes)):
+        return False
+
+    # 양 끝점의 묶음이 한 획이라도 바뀌면 표의 경계 표시로 단정하지 않는다.
+    ends = ((0, 2, 1, 3), (0, 0, 2, 2), (1, 1, 3, 3), (2, 0, 3, 1)) if case == 1 else (
+        (0, 0, 1, 1), (0, 1, 2, 3), (1, 0, 3, 2), (2, 2, 3, 3))
+    tip = ((0, 0, 2, 1), (0, 1, 1, 2), (1, 0, 2, 2)) if case == 2 else (
+        (0, 0, 1, 1), (0, 1, 2, 2), (1, 0, 2, 2))
+    top_row = (39, 4, 5)[case - 1]
+    tip_row = (.6, 28, 19.6)[case - 1]
+    start_y = ys[-1] if case == 1 else ys[0]
+    tip_y = ty[0] if case == 1 else ty[-1]
+
+    return (shaft == {(xs[a], ys[b], xs[c], ys[d]) for a, b, c, d in ends}
+            and head == {(tx[a], ty[b], tx[c], ty[d]) for a, b, c, d in tip}
+            and axis - 9 < xs[0] < axis - 3 and axis + 4 < tx[-1] < axis + 7
+            and abs(start_y - top - top_row) <= .6 + 1e-9 and abs(tip_y - top - tip_row) <= .2 + 1e-9
+            and _limit_vector(case, xs, ys, tx, ty))
+
+
+def _limit_values(case: int, grid: tuple[Box, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """호스트 설정과 두 구간의 열 이름, 상태별 전력 표기와 빈 곳을 대조한다."""
+
+    if case not in (1, 2, 3) or len(grid) != 41 or not _source_sequence(chars):
+        return False
+
+    words = []
+    ordered = []
+
+    for i, (x, y, z, w) in enumerate(grid):
+        group = [t for t in chars for a, b, c, d in (t.bbox,) if x < (a + c) / 2 < z and y < (b + d) / 2 < w]
+
+        if (not group or any(t.rotation != 0 or len(t.text) != 1 or t.font not in ("ArialMT", "Arial-BoldMT")
+                             or not x < a < c < z or not b < d or i < 10 and t.font != "Arial-BoldMT"
+                             and t.text not in (" ", "=") for t in group for a, b, c, d in (t.bbox,))
+                or i == 4 and not _limit_frame(grid[i], edges, case, tuple(group))):
+            return False
+
+        ordered.extend(group)
+        words.append("".join(t.text for t in group))
+
+    change = ("1: Set Power Limit to 16W ", "2 (following case 1): Change Power Limit from 16W to 20W ",
+              "3 (following case 2): Remove Power Limit ")[case - 1]
+    host = ("16W ", "20W  ", "0h (i.e., no limit)  ")[case - 1]
+    foot = "Default Value1 " if case == 1 else "Default Value2 "
+    mp = ("(MP) ", "(MP)1 ", "(MP) 1 ")[case - 1]
+
+    if (tuple(ordered) != chars or words[:10] != [
+        "Case " + change, "Power State ", "Maximum Power " + mp, foot, "Host sets Power Limit Value: PLV = " + host,
+        "Power Limit Impact ", "Change ", "Result MP ", "Maximum Unlimited Power (MUP) ", foot,
+    ] or not re.fullmatch(r"PS[0-6] ", words[12]) or not re.fullmatch(r"PS[0-6] ", words[16])
+            or not re.fullmatch(r"[1-9][0-9]?W ", words[15])):
+        return False
+
+    rows = words[10:12] + words[13:15] + words[17:]
+    values = zip(rows[::4], rows[1::4], rows[2::4], rows[3::4])
+    blanks = (0, 2, 1)[case - 1]
+
+    return all(state == f"{i} " and all(re.fullmatch(r"(?:[1-9][0-9]?W|N/A) ", t) for t in (value, result))
+               and (delta == " " if i < blanks else re.fullmatch(r"(?:[1-9][0-9]?W|N/A) ", delta))
+               for i, (state, value, delta, result) in enumerate(values))
+
+
+def _power_limit(
+    page: LayoutPage, title: Line, table: TableCandidate, chars: dict[str, Char], excluded: set[str],
+) -> tuple[tuple[Box, ...], tuple[Edge, ...]] | None:
+    """전력 제한의 온전한 한 쪽 예시에서 원문으로 확인한 칸과 화살표 획을 함께 반환한다."""
+
+    x, y, z, w = table.bbox
+    labels = ("First Example of Controller Power Limit Effects ", "Second Example of Controller Power Limit Effects ",
+              "Third Example of Power Limit Effects ")
+    match = re.fullmatch(r"Figure [1-9][0-9]{0,3}: (.+)", title.text)
+
+    if (not match or match[1] not in labels or not _aligned_title(page, title, chars)
+            or not 7.9 - 1e-9 <= y - title.bbox[3] <= 9.3 + 1e-9 or not x < title.bbox[0] < title.bbox[2] < z
+            or any(t.font != "Arial-BoldMT" for t in title.chars) or page.table_candidates.count(table) != 1
+            or not 0 <= x < z <= page.width or not 0 <= y < w <= page.height):
+        return None
+
+    case = labels.index(match[1]) + 1
+    grid = _limit_grid(table.bbox, table.cells)
+
+    if not grid:
+        return None
+
+    native = tuple(sorted((t for line in page.lines for t in line.chars for a, b, c, d in (t.bbox,)
+                           if x <= (a + c) / 2 <= z and title.bbox[3] < (b + d) / 2 <= w),
+                          key=lambda t: (len(t.id), t.id)))
+    strokes = tuple(e for e in page.edges for a, b, c, d in (e.bbox,)
+                    if e.orientation == "other" and x <= c and a <= z and title.bbox[3] <= d and b <= w)
+
+    if (not _source_sequence(title.chars + native)
+            or any(t.id in excluded or chars.get(t.id) != t for t in title.chars + native)
+            or not _limit_values(case, grid, native, page.edges)
+            or not _limit_arrow(case, grid[7][0], grid[10][1], strokes)):
+        return None
+
+    return grid, strokes
+
+
+def _limit_note(lines: tuple[Line, ...]) -> TextRun | None:
+    """전력 제한 해제 표의 최대 전력 주석을 작은 공백과 뒤 공백 사이에 되돌린다."""
+
+    if tuple(line.text for line in lines) != ("Maximum ", "Power ", "1", "(MP)  "):
+        return None
+
+    if any(line.rotation != 0 or line.text != "".join(c.text for c in line.chars)
+           or line.fragment.raw_text != line.text or line.fragment.rotation != 0 or line.fragment.role != "content"
+           or line.fragment.page != lines[0].fragment.page or line.fragment.char_ids != tuple(c.id for c in line.chars)
+           or any(len(c.text) != 1 or c.rotation != 0 or c.font != "Arial-BoldMT" for c in line.chars)
+           for line in lines):
+        return None
+
+    host = lines[-1]
+    end, small, space = host.chars[-3:]
+    digit = lines[2].chars[0]
+    ordered = lines[0].chars + lines[1].chars + host.chars[:-1] + (digit, space)
+    eps = 1e-9
+
+    if (not _source_sequence(ordered) or not ordered[0].id.startswith(f"p{host.fragment.page}:c")
+            or any(abs(t.size - (6 if t == small else 9)) > .01 + eps for t in ordered)
+            or abs(end.bbox[1] - space.bbox[1]) > .01 + eps or abs(end.bbox[1] - small.bbox[1] - .63) > .01 + eps
+            or not 4.95 - eps <= end.bbox[1] - digit.bbox[1] <= 5.05 + eps
+            or any(abs(a.bbox[2] - b.bbox[0]) > .1 + eps for a, b in ((end, small), (small, digit), (digit, space)))):
+        return None
+
+    return _header_text((lines[0], lines[1], host), host, 5, digit)
+
+
 def _logging_table(
     page: LayoutPage, box: Box, inset: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...],
 ) -> bool:
@@ -19248,6 +19511,65 @@ def compose_document(
                     captions = [q for q in captions if q not in labels]
                     caption_blocks = [q["lines"] for q in captions]
 
+        # 전력 제한 예시의 화살표는 두 열에 걸친다. 판독할 값과 그림의 검수 근거를 함께 둔다.
+        if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
+            for caption in captions:
+                if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                        or "Example of " not in caption["run"].text or "Power Limit Effects" not in caption["run"].text
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                nearby = [r for r in regions if 7.9 - 1e-9 <= r["bbox"][1] - title.bbox[3] <= 9.3 + 1e-9]
+
+                if len(nearby) != 1 or title.bbox != caption["bbox"]:
+                    continue
+
+                region = nearby[0]
+                box = region["bbox"]
+                x, y, z, w = box
+
+                if (region["kind"] != "table" or region["unknown"] or region["uncertain"] or region.get("samples")
+                        or region["parent"] is not None or len(region["candidates"]) != 1 or len(region["cells"]) != 40):
+                    continue
+
+                others = [r["bbox"] for r in regions if r is not region] + [i.bbox for i in page.image_boxes]
+                others += [q["bbox"] for q in captions if q is not caption]
+                others += [s.anchor.bbox for s in section_records if s.anchor.page == page.number]
+                originals = [t for t in page.table_candidates if x < t.bbox[2] and t.bbox[0] < z
+                             and title.bbox[1] < t.bbox[3] and t.bbox[1] < w]
+
+                if (len(originals) != 1 or (originals[0].bbox, originals[0].cells) != (box, region["cells"])
+                        or any(x <= c and a <= z and title.bbox[1] <= d and b <= w for a, b, c, d in others)):
+                    continue
+
+                limited = _power_limit(page, title, originals[0], page_chars, excluded_ids)
+
+                if limited is None:
+                    continue
+
+                grid, arrow = limited
+
+                if "Third Example of Power Limit Effects" in title.text:
+                    a, b, c, d = grid[2]
+                    header = tuple(t for t in page_chars.values() if a < (t.bbox[0] + t.bbox[2]) / 2 < c
+                                   and b < (t.bbox[1] + t.bbox[3]) / 2 < d)
+                    note = _limit_note(build_lines(page.number, header))
+
+                    if note is None:
+                        continue
+
+                    region["limit_note"] = note
+
+                region["cells"] = grid
+                area = (min(e.bbox[0] for e in arrow), min(e.bbox[1] for e in arrow),
+                        max(e.bbox[2] for e in arrow), max(e.bbox[3] for e in arrow))
+                region["candidates"].append({"page": page.number, "bbox": area, "image_ids": [],
+                                             "edges": [asdict(e) for e in sorted(arrow, key=lambda e: e.bbox)]})
+                region["samples"] = (area,)
+                region["limit_arrow"] = arrow
+                region["uncertain"] = True
+
         regions.sort(key=lambda region: (region["bbox"][1], region["bbox"][0], region["bbox"][3], region["bbox"][2]))
 
         for region_index, region in enumerate(regions):
@@ -19296,6 +19618,7 @@ def compose_document(
 
                 region["unknown"] = grid_failed or region["rows"] == region["columns"] == 1 or any(
                     edge.orientation == "other" and edge.bbox not in corner_edges
+                    and edge not in region.get("limit_arrow", ())
                     and box[0] <= edge.bbox[0] and box[1] <= edge.bbox[1]
                     and edge.bbox[2] <= box[2] and edge.bbox[3] <= box[3] for edge in page.edges)
 
@@ -19946,7 +20269,7 @@ def compose_document(
                             "uncertain": True, "caption": caption, "candidates": sources})
 
         kind_position = len(draft_issues)
-        unknown_regions = [r for r in regions if r["unknown"]]
+        unknown_regions = [r for r in regions if r["unknown"] or r.get("limit_arrow")]
 
         if unbound_without_region and page.width > 0 and page.height > 0:
             figures = [row for row in unbound_without_region if not re.fullmatch(r"Table [1-9][0-9]* — .+", row.text)]
@@ -20279,6 +20602,10 @@ def compose_document(
                         cell_fragments = tuple(replace(line.fragment, role="evidence") for line in cell_lines)
                         cell_text, cell_maps, state = None, (), "unread"
                         uncertain = True
+                    elif (region.get("limit_arrow") and cell["column"] == 4 and cell["row"] in (3, 4)
+                          and len(chars) == 1 and chars[0].text == " "):
+                        cell_fragments = (Fragment(page.number, chars[0].bbox, (chars[0].id,), " ", "evidence", 0),)
+                        cell_text, cell_maps, state = "", (), "empty"
                     elif not chars:
                         cell_fragments, cell_text, cell_maps, state = (), "", (), "empty"
                     else:
@@ -20299,6 +20626,9 @@ def compose_document(
 
                         # 앞쪽의 밑과 지수는 아래첨자 배경이 다음 쪽으로 넘어가도 독립적으로 대조한다.
                         formatted = None
+
+                        if "limit_note" in region and (cell["row"], cell["column"]) == (1, 1):
+                            formatted = region["limit_note"]
 
                         if simple and mark is None and (region.get("scripted") or _printed_time(chars)):
                             formatted = _script_cell(page.number, chars)
