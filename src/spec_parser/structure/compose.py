@@ -21313,13 +21313,19 @@ def compose_document(
                 header_rows = []
 
                 if (table_bars and (cell_marks or border_marks) and not uncertain and owner == "section"
-                        and role == "target" and not child_regions and region["parent"] is None):
+                        and role == "target" and region["parent"] is None
+                        and not any(r["unknown"] or r["uncertain"] or r["kind"] != "table" for r in child_regions)):
+                    # 안쪽 표가 들어간 설명은 해당 셀 전체 높이를 막대와 대조할 장애물로 둔다.
+                    hosts = {child["parent_cell"] for child in child_regions}
+                    attached = tuple(c["bbox"] for c in region["grid"] if (c["row"], c["column"]) in hosts)
+
                     for index, item, strokes in table_bars:
                         if (index <= region_index or item["owner"] != region["owner"]
                                 or item["bbox"] in confirmed_marks):
                             continue
 
                         obstacles = tuple(r["bbox"] for r in regions if r is not region and r is not item)
+                        obstacles += attached
                         area = item["bbox"]
                         pending = border_marks.get(area, ())
                         groups = tuple(cell_marks) + tuple(pair for _, pair in pending)
