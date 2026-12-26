@@ -9296,6 +9296,143 @@ def _verify_header(
             and "CETYPE field." in labels[2][1] and labels[2][1].endswith("NVM Express Base Specification."))
 
 
+def _corner_ink(box: Box, left: float, right: float, edges: tuple[Edge, ...]) -> bool:
+    """머리 칸의 두 겹 가로선이 세로선의 끝과 닿고 배경을 가르는 획이 없는지 확인한다."""
+    x, y, z, w = box
+    tol = .01 + 1e-9
+
+    if not x < left < right < z or y >= w:
+        return False
+
+    bars = [(a, b, c) for e in edges for a, b, c, d in (e.bbox,)
+            if e.orientation == "h" and abs(b - d) <= 1e-9]
+
+    if not all(any(abs(a - u) <= tol and abs(b - v) <= tol and abs(c - end) <= tol for a, b, c in bars)
+               for u, end in ((x, z), (left, right)) for v in (y, w)):
+        return False
+
+    return not any(a < z - .5 and c > x + .5 and b < w - tol and d > y + tol
+                   and not (e.orientation == "v" and abs(a - c) <= 1e-9
+                            and min(abs(a - left), abs(a - right)) <= tol
+                            and abs(b - y) <= tol and abs(d - w) <= tol)
+                   for e in edges for a, b, c, d in (e.bbox,))
+
+
+def _shaded_corner(gap: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+    """왼쪽 머리 칸의 어긋난 격자와 겹쳐 인쇄된 안팎 음영을 문자 위치로 대조한다."""
+    x, y, z, w = gap
+    eps = 1e-9
+    tol = .01 + eps
+    sides = [(a, b, d) for e in edges for a, b, c, d in (e.bbox,)
+             if e.orientation == "v" and abs(a - c) <= eps and x < a <= z + 2 + eps
+             and abs(b - y) <= .65 + eps and abs(d - w) <= .65 + eps]
+    inner = [(a, b, d) for a, b, d in sides if x + 4 <= a <= z - 3]
+
+    if (len(inner) != 2 or not chars or not _source_sequence(chars)
+            or any(c.font != "Arial-BoldMT" or c.rotation != 0 or len(c.text) != 1 for c in chars)):
+        return False
+
+    (left, top, bottom), (right, upper, lower) = sorted(inner)
+
+    if (abs(top - upper) > tol or abs(bottom - lower) > tol or not 10 - eps <= bottom - top <= 10.5 + eps
+            or any(not left < a < c < right or not top < b < (b + d) / 2 < bottom or d > bottom + 1.5 + eps
+                   or not 9 - eps <= t.size <= 9.12 + eps or abs(d - b - t.size) > tol
+                   or abs(b - chars[0].bbox[1]) > tol for t in chars for a, b, c, d in (t.bbox,))
+            or any(not -.33 - eps <= b.bbox[0] - a.bbox[2] <= .3 + eps for a, b in zip(chars, chars[1:]))):
+        return False
+
+    outer = [(a, c) for a, b, d in sides for c, t, h in sides
+             if 4.8 - eps <= left - a <= 5.1 + eps and 4.8 - eps <= c - right <= 5.1 + eps
+             and abs(b - top) <= tol and abs(d - bottom) <= tol and abs(t - top) <= tol and abs(h - bottom) <= tol]
+
+    return any(_corner_ink((a, top, c, bottom), left, right, edges)
+               for a, c in set(outer) if 2 - eps <= a - x <= 3 + eps and abs(c - z) <= 2 + eps)
+
+
+def _corner_fields(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
+    """장치 상태, 이벤트 코드, 컨트롤러 목록에 인쇄한 머리글과 필드 순서를 대조한다."""
+    label = re.fullmatch(r"Figure [1-9][0-9]{0,3}: (.+) ", title)
+
+    if not label or not rows or any(not row or any(not cell.strip() for cell in row) for row in rows):
+        return False
+
+    first = tuple(row[0] for row in rows)
+
+    if label[1] == "Offset 06h: STS – Device Status":
+        codes = ("DPE", "SSE", "RMA", "RTA", "STA", "DEVT", "DPD")
+
+        return (first == ("Bits ", "15 ", "14 ", "13 ", "12 ", "11 ", "10:09 ", "08 ")
+                and all(len(row) == 4 for row in rows)
+                and rows[0][1:] == ("Type ", "Reset ", "Description ")
+                and tuple(r[1] for r in rows[1:]) == ("RWC ", "RWC/RO ", "RWC ", "RWC ", "RO ", "RO ", "RWC ")
+                and all(r[2] == ("Impl Spec " if i == 6 else "0b ") and f"({code}): " in r[3]
+                        for i, (r, code) in enumerate(zip(rows[1:], codes), 1)))
+
+    if any(len(row) != 2 for row in rows) or rows[0][1] != "Description ":
+        return False
+
+    if label[1] == "Vendor Specific Event Data Type Codes":
+        return (first == ("Code ", "00h ", "01h ", "02h ", "03h ", "04h ", "05h to FFh ")
+                and rows[1][1] == rows[-1][1] == "Reserved "
+                and all(r[1].startswith(name) for r, name in zip(rows[2:-1], (
+                    "Event Name: ", "ASCII String: ", "Binary: ", "Signed Integer: "))))
+
+    return (label[1] == "Controller List Format" and first == ("Bytes ", "(N*2+3):(N*2+2) ")
+            and rows[1][1].startswith("Identifier N: This field contains ")
+            and rows[1][1].endswith("controller in the list, if present. "))
+
+
+def _base_corner(
+    page: LayoutPage, box: Box, cells: tuple[Box | None, ...], gap: Box, excluded: set[str],
+) -> bool:
+    """왼쪽 위 머리만 검출되지 않은 표에서 원래 표제와 모든 칸, 겹친 배경을 확인한다."""
+    x, y, z, w = box
+
+    if (page.failed or gap[:2] != box[:2] or len(cells) not in (3, 13, 31) or None in cells
+            or [t.cells for t in page.table_candidates if t.bbox == box] != [cells]):
+        return False
+
+    rows = _plain_rows(box, (*cells, gap))
+    titles = [line for line in page.lines if line.caption and 4 < y - line.bbox[3] < 9]
+
+    if not rows or rows[0][0] != gap or len(titles) != 1:
+        return False
+
+    title = titles[0]
+    band = [line for line in page.lines if title.bbox[3] < (line.bbox[1] + line.bbox[3]) / 2 < w]
+    native = [c for line in band for c in line.chars]
+
+    if (not title.bold or title.rotation != 0 or not x < title.bbox[0] < title.bbox[2] < z or not title.chars
+            or title.text != title.fragment.raw_text or "".join(c.text for c in title.chars) != title.text
+            or title.fragment.page != page.number or title.fragment.role != "content" or title.fragment.rotation != 0
+            or title.fragment.bbox != title.bbox or title.fragment.char_ids != tuple(c.id for c in title.chars)
+            or not title.chars[0].id.startswith(f"p{page.number}:c")
+            or any(line.caption for line in band)
+            or any(item.bbox[1] < w and item.bbox[3] > title.bbox[1] for item in page.image_boxes)
+            or any(c.id in excluded or c.rotation != 0 or len(c.text) != 1 for c in (*title.chars, *native))):
+        return False
+
+    groups = []
+    fields = []
+
+    for row in rows:
+        values = []
+
+        for a, b, c, d in row:
+            group = sorted((t for t in native for left, h, r, end in (t.bbox,)
+                            if a < (left + r) / 2 < c and b < (h + end) / 2 < d), key=lambda t: (len(t.id), t.id))
+            groups.append(group)
+            values.append("".join(t.text for t in group))
+
+        fields.append(tuple(values))
+
+    ordered = tuple(c for group in groups for c in group)
+
+    return (len(ordered) == len(native) and _source_sequence(title.chars + ordered)
+            and all(c.font == "Arial-BoldMT" for group in groups[:len(rows[0])] for c in group)
+            and _corner_fields(title.text, tuple(fields)) and _shaded_corner(gap, tuple(groups[0]), page.edges))
+
+
 def _storage_heading(
     page: LayoutPage, box: Box, cells: tuple[Box | None, ...], gap: Box, excluded: set[str],
 ) -> bool:
@@ -18503,6 +18640,12 @@ def compose_document(
                                             and len(units) == 5 and len(region["candidates"]) == 1
                                             and not region["uncertain"] and region["parent"] is None):
                                         missing = not _verify_header(page, box, region["cells"], gap, excluded_ids)
+
+                                    if (missing and spec.kind == "nvme_base" and scope.target_prefixes is None
+                                            and row == column == 0 and len(units) in (3, 13, 31)
+                                            and len(region["candidates"]) == 1 and len(units) == len(region["cells"])
+                                            and not region["uncertain"] and region["parent"] is None):
+                                        missing = not _base_corner(page, box, region["cells"], gap, excluded_ids)
 
                             region["grid"].append({"row": row, "column": column, "rowspan": 1, "colspan": 1,
                                                    "bbox": gap, "missing": missing})

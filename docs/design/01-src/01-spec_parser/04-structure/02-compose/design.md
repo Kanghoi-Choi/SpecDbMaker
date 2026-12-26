@@ -493,6 +493,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 417 `spec_parser.structure.compose._timing_pages` | 함수 | 머리행 위치와 열 경계가 같은 네 쪽 시간 표에서 모든 원문 인용과 실제 남은 높이를 대조한다. | [417-_timing_pages/design.md](417-_timing_pages/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 418 `spec_parser.structure.compose._timing_numbers` | 함수 | 시간 표의 표제 앞과 다음 절의 첫 여백 번호가 끊김 없이 이어지는지 확인한다. | [418-_timing_numbers/design.md](418-_timing_numbers/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 419 `spec_parser.structure.compose._timing_title` | 함수 | 시간 표의 앞뒤 여백 번호와 원문 네 쪽을 확인한 뒤 한 줄 표제를 첫 표에 연결한다. | [419-_timing_title/design.md](419-_timing_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 420 `spec_parser.structure.compose._corner_ink` | 함수 | 머리 칸에서 두 겹의 가로선과 교차하는 획을 확인한다. | [420-_corner_ink/design.md](420-_corner_ink/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 421 `spec_parser.structure.compose._shaded_corner` | 함수 | 왼쪽 위 머리 칸의 실제 이중 음영과 한 줄의 굵은 인쇄 글자 위치를 대조한다. | [421-_shaded_corner/design.md](421-_shaded_corner/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 422 `spec_parser.structure.compose._corner_fields` | 함수 | NVMe Base의 세 표제와 실제 머리·첫 열·필드 순서를 대조한다. | [422-_corner_fields/design.md](422-_corner_fields/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 423 `spec_parser.structure.compose._base_corner` | 함수 | 원문 전체가 맞는 NVMe Base 단위 격자 표에서 이중 음영으로 빠진 왼쪽 위 머리 하나를 확인한다. | [423-_base_corner/design.md](423-_base_corner/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
