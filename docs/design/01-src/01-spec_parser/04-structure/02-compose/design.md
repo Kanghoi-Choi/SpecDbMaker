@@ -537,6 +537,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 461 `spec_parser.structure.compose._continued_words` | 함수 | 열을 맞춘 두 쪽에서 표제와 각 칸의 원문 연속성 및 왼쪽 열의 시작·끝을 대조한다. | [461-_continued_words/design.md](461-_continued_words/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 462 `spec_parser.structure.compose._continued_cells` | 함수 | 되풀이한 열 간격을 앞쪽 표의 모든 행·테두리와 대조해 원래 순서로 칸을 되돌린다. | [462-_continued_cells/design.md](462-_continued_cells/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 463 `spec_parser.structure.compose._continued_columns` | 함수 | 다음 쪽에 같은 표제와 머리가 반복되며 꼬리선과 분리할 수 있는 마지막 표의 칸을 돌려준다. | [463-_continued_columns/design.md](463-_continued_columns/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 464 `spec_parser.structure.compose._framed_namespace` | 함수 | NSID 그림의 겹선과 거짓 두 칸을 대조해 막대와 괄호, 두 상태도의 외곽을 구한다. | [464-_framed_namespace/design.md](464-_framed_namespace/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 465 `spec_parser.structure.compose._namespace_inset` | 함수 | NSID 유형 그림에서 안쪽 막대와 상태도를 대조하고 원래 겹선 안 표기를 확인한다. | [465-_namespace_inset/design.md](465-_namespace_inset/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

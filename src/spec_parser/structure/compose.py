@@ -11181,6 +11181,94 @@ def _continued_columns(
     return cells
 
 
+def _framed_namespace(
+    box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...],
+) -> tuple[Box, ...]:
+    """NSID 그림의 두 겹 외곽과 화살표 및 점선 사이에 생길 수 있는 두 칸을 확인한다."""
+
+    if len(cells) not in (0, 2) or len(edges) != 108:
+        return ()
+
+    outer = _revision_frame(edges[5:9])
+    inner = _revision_frame(edges[9:13])
+    arc = ("h", "other", "other", "other")
+    bends = ("other", "h", "other", "other", "h", "other")
+    heads = ("other", "other", "h") * 2 + ("other",) * 3
+    drawing = ("v",) * 5 + ("h", "h", "v", "v") * 2
+    drawing += arc * 10 + bends + arc * 8 + heads + arc * 2 if cells else ("other",) * 95
+    tol = .001 + 1e-9
+    delta = .03 if abs(box[2] - box[0] - 489.88) <= tol else .06
+    heights = (273.85,) if cells else (273.60,) if delta == .03 else (273.60, 273.25)
+
+    if (not outer or not inner or tuple(t.orientation for t in edges) != drawing
+            or box != outer[:2] + inner[2:] or any(abs(a - b - delta) > tol for a, b in zip(inner, outer))
+            or cells and delta != .06 or abs(outer[2] - outer[0] - 489.85) > tol
+            or min(abs(outer[3] - outer[1] - h) for h in heights) > tol):
+        return ()
+
+    base = edges[59].bbox[1]
+    height = base - edges[63].bbox[1]
+    loops = ((106.0785, 2.66, 140.292, 1.3), (215.9306, 8 / 3, 252.3243, 1.22))
+
+    if (height <= 0 or len({t.bbox for t in edges}) != 105
+            or any(edges[i].bbox != edges[j].bbox for i, j in ((31, 43), (39, 51), (47, 106)))):
+        return ()
+
+    for edge, (left, top, right, bottom) in zip(edges, loops):
+        bounds = inner[0] + left, base - top * height, inner[0] + right, base - bottom * height
+
+        if any(abs(a - b) > tol for a, b in zip(edge.bbox, bounds)):
+            return ()
+
+    x, z, middle = (edges[i].bbox[0] for i in (2, 3, 4))
+    y = sum(edges[i].bbox[1] for i in (13, 93, 96)) / 3
+    w = edges[25].bbox[1]
+
+    for cell, target in zip(cells, ((x, y, middle, w), (middle, y, z, w))):
+        if cell is None or any(abs(a - b) > tol for a, b in zip(cell, target)):
+            return ()
+
+    groups = (edges[29:53] + edges[100:], edges[53:59], edges[:5] + edges[13:29] + edges[59:100])
+
+    return tuple((min(t.bbox[0] for t in g), min(t.bbox[1] for t in g),
+                  max(t.bbox[2] for t in g), max(t.bbox[3] for t in g)) for g in groups)
+
+
+def _namespace_inset(
+    page: LayoutPage, title: Line, table: TableCandidate | None, box: Box, chars: dict[str, Char],
+) -> tuple[Char, ...]:
+    """NSID 그림의 겹선 안에서 기존 유형 막대와 상태도 표기를 모두 대조한다."""
+    x, y, z, w = box
+
+    if (not _aligned_title(page, title, chars)
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: NSID Types ", title.text)
+            or not 7.7 + 1e-9 < y - title.bbox[3] < 7.8 - 1e-9):
+        return ()
+
+    cells = table.cells if table is not None else ()
+
+    if table is not None and (len(cells) != 2 or None in cells or table.bbox != cells[0][:2] + cells[1][2:]):
+        return ()
+
+    edges = tuple(t for t in page.edges for a, b, c, d in (t.bbox,)
+                  if x - 1 < c and a < z + 1 and title.bbox[3] < d and b < w + 1)
+    pieces = _framed_namespace(box, cells, edges)
+    group = tuple(sorted((t for t in chars.values() for a, b, c, d in (t.bbox,)
+                          if x < (a + c) / 2 < z and y < (b + d) / 2 < w), key=lambda t: (len(t.id), t.id)))
+
+    if (not pieces or len(group) != 110 or not _source_sequence(title.chars + group)
+            or any(a >= c or b >= d for t in group for a, b, c, d in (t.bbox,))):
+        return ()
+
+    area = _namespace_bounds(title, pieces, group, edges[:5] + edges[13:])
+
+    if (area is None or not (x <= area[0] < area[2] <= z and y <= area[1] < area[3] <= w)
+            or _drawing_extent(box, group, tuple(chars.values()), page.edges, .5) is None):
+        return ()
+
+    return group
+
+
 def _nested_bits(
     box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
 ) -> dict[Box, tuple[Box, ...]]:
@@ -19783,6 +19871,57 @@ def compose_document(
                 captions = [q for q in captions if q not in labels]
                 caption_blocks = [q["lines"] for q in captions]
                 region["bbox"] = box if framed else area
+                region["diagram_caption"] = title.id
+
+            # 두 겹선이 상태도와 막대를 감싼 형식에서 화살표 사이의 두 칸을 대조한다.
+            for caption in tuple(captions):
+                if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
+                        or "NSID Types" not in caption["run"].text or note_areas
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                found = [r for r in regions if 7 < r["bbox"][1] - title.bbox[3] < 8]
+
+                if len(found) != 1 or title.bbox != caption["bbox"]:
+                    continue
+
+                region = found[0]
+                parts = region["candidates"]
+                box = region["bbox"]
+                ink = [q for q in parts if len(q.get("edges", ())) == 108 and not q.get("image_ids")]
+                grids = [t for q in parts for t in page.table_candidates
+                         if q.get("cells") == t.cells and q["bbox"] == t.bbox]
+
+                if (region["cells"] or not region["unknown"] or not region["uncertain"]
+                        or region["parent"] is not None or len(ink) != 1 or ink[0]["bbox"] != box
+                        or len(parts) != 1 + len(grids) or len(grids) > 1
+                        or region["kind"] != ("table" if grids else "figure")):
+                    continue
+
+                original = grids[0] if grids else None
+                group = _namespace_inset(page, title, original, box, page_chars)
+
+                if not group:
+                    continue
+
+                names = (group[24:28], group[62:66], group[66:75], group[75:85])
+                labels = [q for q in captions if not q["key"] and all(line.chars in names for line in q["lines"])]
+                headings = [line for q in labels for line in q["lines"]]
+                obstacles = tuple(r["bbox"] for r in regions if r is not region)
+                obstacles += tuple(q["bbox"] for q in captions if q is not caption and q not in labels)
+                obstacles += tuple(t.bbox for t in page.table_candidates if t is not original)
+                obstacles += tuple(i.bbox for i in page.image_boxes)
+                obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                if (len(headings) != 4 or len({line.text for line in headings}) != 4
+                        or any(not _aligned_title(page, line, page_chars) for line in headings)
+                        or not _drawing_space(box, title.bbox, page, tuple(page_chars.values()), obstacles)):
+                    continue
+
+                captions = [q for q in captions if q not in labels]
+                caption_blocks = [q["lines"] for q in captions]
+                region["kind"] = "figure"
                 region["diagram_caption"] = title.id
 
         # 원자성 도해에서 세 하위 구간의 이름만 정렬된 두 행으로 검출되기도 한다.
