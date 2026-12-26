@@ -9533,7 +9533,7 @@ def _corner_ink(box: Box, left: float, right: float, edges: tuple[Edge, ...]) ->
                    for e in edges for a, b, c, d in (e.bbox,))
 
 
-def _shaded_corner(gap: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> bool:
+def _shaded_corner(gap: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...], command: bool) -> bool:
     """왼쪽 머리 칸의 어긋난 격자와 겹쳐 인쇄된 안팎 음영을 문자 위치로 대조한다."""
     x, y, z, w = gap
     eps = 1e-9
@@ -9556,8 +9556,10 @@ def _shaded_corner(gap: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -
             or any(not -.33 - eps <= b.bbox[0] - a.bbox[2] <= .3 + eps for a, b in zip(chars, chars[1:]))):
         return False
 
+    margins = ((5.16, 5.04), (5.16, 5.16), (5.28, 5.16))
     outer = [(a, c) for a, b, d in sides for c, t, h in sides
-             if 4.8 - eps <= left - a <= 5.1 + eps and 4.8 - eps <= c - right <= 5.1 + eps
+             if (any(abs(left - a - u) <= tol and abs(c - right - v) <= tol for u, v in margins) if command
+                 else 4.8 - eps <= left - a <= 5.1 + eps and 4.8 - eps <= c - right <= 5.1 + eps)
              and abs(b - top) <= tol and abs(d - bottom) <= tol and abs(t - top) <= tol and abs(h - bottom) <= tol]
 
     return any(_corner_ink((a, top, c, bottom), left, right, edges)
@@ -9565,7 +9567,7 @@ def _shaded_corner(gap: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...]) -
 
 
 def _corner_fields(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
-    """장치 상태, 이벤트 코드, 컨트롤러 목록에 인쇄한 머리글과 필드 순서를 대조한다."""
+    """장치 상태·이벤트·목록과 기록·조닝 명령의 머리글과 필드 순서를 대조한다."""
     label = re.fullmatch(r"Figure [1-9][0-9]{0,3}: (.+) ", title)
 
     if not label or not rows or any(not row or any(not cell.strip() for cell in row) for row in rows):
@@ -9586,6 +9588,20 @@ def _corner_fields(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
     if any(len(row) != 2 for row in rows) or rows[0][1] != "Description ":
         return False
 
+    if label[1] == "Log User Data Changes – Management Operation Specific Field":
+        return (first == ("Bits ", "15:04 ", "03:00 ") and rows[1][1] == "Reserved "
+                and rows[2][1].startswith("Logging Action (LACT): This field specifies the logging action ")
+                and "Value Definition 0h Stop Logging: " in rows[2][1] and " 1h Start Logging: " in rows[2][1]
+                and rows[2][1].endswith(" 2h to Fh Reserved  "))
+
+    if label[1] in ("Fabric Zoning Send (FZS) – Command Dword 10", "Fabric Zoning Receive (FZR) – Command Dword 10"):
+        command = "FZS" if "Send" in label[1] else "FZR"
+
+        return (first == ("Bits ", "31:00 ")
+                and rows[1][1].startswith(f"Zoning Data Key (ZDK): If the {command} command is issued by a DDC, ")
+                and f" If the {command} command is issued by the CDC, " in rows[1][1]
+                and rows[1][1].endswith(("current Zoning operation. ", "current Zoning operation ")))
+
     if label[1] == "Vendor Specific Event Data Type Codes":
         return (first == ("Code ", "00h ", "01h ", "02h ", "03h ", "04h ", "05h to FFh ")
                 and rows[1][1] == rows[-1][1] == "Reserved "
@@ -9597,13 +9613,54 @@ def _corner_fields(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
             and rows[1][1].endswith("controller in the list, if present. "))
 
 
+def _logging_table(
+    page: LayoutPage, box: Box, inset: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...],
+) -> bool:
+    """기록 동작 필드의 마지막 설명 안에 온전한 4행 2열 값 표 하나만 있는지 확인한다."""
+
+    x, y, z, w = box
+    a, b, c, d = inset
+    nested = tuple(q for q in cells if q is not None)
+
+    if (not 5 < a - x < 7 or not 16 < b - y < 18 or not 7 < z - c < 9 or d != w
+            or len(cells) != 8 or len(nested) != 8
+            or [t.cells for t in page.table_candidates if t.bbox == inset] != [cells]):
+        return False
+
+    rows = _plain_rows(inset, nested)
+
+    if len(rows) != 4 or any(len(row) != 2 for row in rows):
+        return False
+
+    values = []
+    source = tuple(t for t in chars if a <= (t.bbox[0] + t.bbox[2]) / 2 <= c
+                   and b <= (t.bbox[1] + t.bbox[3]) / 2 <= d)
+    ordered = []
+
+    for row in rows:
+        for left, top, right, end in row:
+            group = [t for t in source if left < (t.bbox[0] + t.bbox[2]) / 2 < right
+                     and top < (t.bbox[1] + t.bbox[3]) / 2 < end]
+
+            if not group or row == rows[0] and any(t.font != "Arial-BoldMT" for t in group):
+                return False
+
+            ordered.extend(group)
+            values.append("".join(t.text for t in group))
+
+    return (len(ordered) == len(source) and _source_sequence(tuple(ordered))
+            and values[::2] == ["Value ", "0h ", "1h ", "2h to Fh "]
+            and values[1] == "Definition " and values[-1] == "Reserved "
+            and values[3].startswith("Stop Logging: ") and values[5].startswith("Start Logging: "))
+
+
 def _base_corner(
     page: LayoutPage, box: Box, cells: tuple[Box | None, ...], gap: Box, excluded: set[str],
 ) -> bool:
     """왼쪽 위 머리만 검출되지 않은 표에서 원래 표제와 모든 칸, 겹친 배경을 확인한다."""
     x, y, z, w = box
 
-    if (page.failed or gap[:2] != box[:2] or len(cells) not in (3, 13, 31) or None in cells
+    if (page.failed or gap[:2] != box[:2] or len(cells) not in (3, 5, 13, 31) or None in cells
             or [t.cells for t in page.table_candidates if t.bbox == box] != [cells]):
         return False
 
@@ -9643,9 +9700,12 @@ def _base_corner(
 
     ordered = tuple(c for group in groups for c in group)
 
+    command = fields[0] == ("Bits ", "Description ")
+
     return (len(ordered) == len(native) and _source_sequence(title.chars + ordered)
             and all(c.font == "Arial-BoldMT" for group in groups[:len(rows[0])] for c in group)
-            and _corner_fields(title.text, tuple(fields)) and _shaded_corner(gap, tuple(groups[0]), page.edges))
+            and _corner_fields(title.text, tuple(fields))
+            and _shaded_corner(gap, tuple(groups[0]), page.edges, command))
 
 
 def _storage_heading(
@@ -19294,6 +19354,26 @@ def compose_document(
                                             and row == column == 0 and len(units) in (3, 13, 31)
                                             and len(region["candidates"]) == 1 and len(units) == len(region["cells"])
                                             and not region["uncertain"] and region["parent"] is None):
+                                        missing = not _base_corner(page, box, region["cells"], gap, excluded_ids)
+
+                            # 기록 동작은 마지막 설명에 온전한 값 표 하나가 따로 들어 있다.
+                            if (missing and not isolated and spec.kind == "nvme_base" and scope.target_prefixes is None
+                                    and not table_failed and not region["unknown"] and not region["uncertain"]
+                                    and row == column == 0 and len(units) == len(region["cells"]) == 5
+                                    and len(xs) == 3 and len(ys) == 4 and len(region["candidates"]) == 1
+                                    and region["parent"] is None):
+                                related = [other for other in regions if other is not region
+                                           for a, b, c, d in (other["bbox"],) if box[0] < c and a < box[2]
+                                           and box[1] < d and b < box[3]]
+
+                                if len(related) == 1:
+                                    inner = related[0]
+                                    last = (xs[1], ys[2], xs[2], ys[3])
+                                    original = tuple(sorted(page_chars.values(), key=lambda t: (len(t.id), t.id)))
+
+                                    if (inner["kind"] == "table" and not inner["unknown"] and not inner["uncertain"]
+                                            and len(inner["candidates"]) == 1 and not inner.get("samples")
+                                            and _logging_table(page, last, inner["bbox"], inner["cells"], original)):
                                         missing = not _base_corner(page, box, region["cells"], gap, excluded_ids)
 
                             region["grid"].append({"row": row, "column": column, "rowspan": 1, "colspan": 1,

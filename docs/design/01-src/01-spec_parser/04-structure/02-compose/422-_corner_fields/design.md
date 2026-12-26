@@ -7,7 +7,7 @@
 - 종류: 함수
 - 이름: `spec_parser.structure.compose._corner_fields`
 - 구현 위치: [../../../../../../../src/spec_parser/structure/compose.py](../../../../../../../src/spec_parser/structure/compose.py)
-- 동작: NVMe Base의 세 표제와 실제 머리·첫 열·필드 순서를 대조한다.
+- 동작: NVMe Base의 장치 상태·이벤트 코드·컨트롤러 목록 및 기록·조닝 명령 표제와 실제 머리·첫 열·필드 순서를 대조한다.
 - 호출 형태: 일반 함수
 - 실행 형태: 동기 호출. 제너레이터가 아니다.
 
@@ -58,11 +58,14 @@ def _corner_fields(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
 
 1. 표제는 Figure와 0으로 시작하지 않는 네 자리 이내의 양수, 콜론과 공백, 표 이름 및 끝 공백 순이어야 한다. 빈 행과 빈 칸은 허용하지 않는다.
 2. Offset 06h의 STS 장치 상태는 Bits·Type·Reset·Description 네 열과 15, 14, 13, 12, 11, 10:09, 08 순의 일곱 행이다. Type은 RWC, RWC/RO, RWC, RWC, RO, RO, RWC이며 Reset은 10:09의 Impl Spec 외에는 0b다. 설명의 괄호 안 약어는 DPE·SSE·RMA·RTA·STA·DEVT·DPD 순이다.
-3. Vendor Specific Event Data Type Codes는 Code·Description 머리 아래 00h부터 04h와 05h to FFh가 순서대로 나온다. 양끝은 Reserved이며 중간에는 Event Name·ASCII String·Binary·Signed Integer 설명이 와야 한다.
-4. Controller List Format은 Bytes·Description 머리 아래 (N*2+3):(N*2+2)와 Identifier N 설명 한 행이다. 설명이 원래 안내 문구로 끝나고 모든 칸의 끝 공백이 맞아야 한다.
+3. 두 열은 둘째 머리가 Description이어야 한다. Log User Data Changes의 Management Operation Specific Field는 Bits와 15:04, 03:00 순이며 Reserved 다음의 설명이 Logging Action으로 시작해 값·정의의 머리 및 0h·1h의 정지·시작 표기, 끝의 2h to Fh와 Reserved 및 공백 두 개를 갖는다.
+4. Fabric Zoning Send 또는 Receive의 Command Dword 10은 Bits와 31:00 두 행이며 Zoning Data Key 설명에서 각각의 명령 약어 FZS 또는 FZR과 DDC·CDC를 대조한다. 끝의 current Zoning operation 다음에는 마침표가 있거나 없고 끝 공백도 확인한다.
+5. Vendor Specific Event Data Type Codes는 Code·Description 머리 아래 00h부터 04h와 05h to FFh가 순서대로 나온다. 양끝은 Reserved이며 중간에는 Event Name·ASCII String·Binary·Signed Integer 설명이 와야 한다.
+6. Controller List Format은 Bytes·Description 머리 아래 (N*2+3):(N*2+2)와 Identifier N 설명 한 행이다. 설명이 원래 안내 문구로 끝나고 모든 칸의 끝 공백이 맞아야 한다.
 
 ## 검증
 
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
 | corner-fields | 장치 상태·이벤트 코드·목록의 세 표제, 인쇄 순서대로 얻은 각 칸의 값 | 대응한 값이 맞는 경우만 참 | 다른 표와의 교환, 순서 변경, 우측 열 누락, 행 추가, 인용된 표 제목과 불완전한 머리를 대조한다. |
+| corner-command | 기록 동작과 패브릭 조닝의 전송·수신 명령 | 해당 머리글과 비트 번호 및 설명이 모두 맞을 때만 참 | FZR과 FZS의 교환, 숫자·끝 공백과 필드 이름의 차이를 비교한다. |
