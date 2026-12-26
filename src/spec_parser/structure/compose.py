@@ -11745,19 +11745,10 @@ def _transcript_items(
                  and not any(item.bbox[1] < line.bbox[3] and limit < item.bbox[3] for item in areas))
 
 
-def _transcript_frame(row: Line, edges: tuple[Edge, ...]) -> dict[Box, tuple[Edge, ...]]:
-    """인증 방법을 소개하는 굵은 행에서 짧은 코드 배경 하나와 이름을 확인한다."""
+def _consolas_frame(chars: tuple[Char, ...], edges: tuple[Edge, ...]) -> dict[Box, tuple[Edge, ...]]:
+    """고정폭 코드 한 묶음과 낮은 배경의 자폭·여백 및 여덟 획을 대조한다."""
 
-    if (not row.bold or not row.text.startswith("Transcript for ") or abs(row.size - 9) > .001 + 1e-9
-            or not row.chars or row.chars[0].font != "Arial-BoldMT"):
-        return {}
-
-    chars = tuple(c for c in row.chars if c.font == "Consolas-Bold")
-    name = "".join(c.text for c in chars)
-
-    if (name not in ("KEY_EXCHANGE_RSP", "FINISH", "FINISH_RSP") or not _source_sequence(chars)
-            or not row.text.startswith(f"Transcript for {name} ") or row.chars[14:14 + len(name)] != chars
-            or any(c.font not in ("Arial-BoldMT", "Consolas-Bold") for c in row.chars)):
+    if not chars:
         return {}
 
     x, y, _, w = chars[0].bbox
@@ -11789,6 +11780,144 @@ def _transcript_frame(row: Line, edges: tuple[Edge, ...]) -> dict[Box, tuple[Edg
         return {}
 
     return {box: parts}
+
+
+def _transcript_frame(row: Line, edges: tuple[Edge, ...]) -> dict[Box, tuple[Edge, ...]]:
+    """인증 방법을 소개하는 굵은 행에서 짧은 코드 배경 하나와 이름을 확인한다."""
+
+    if (not row.bold or not row.text.startswith("Transcript for ") or abs(row.size - 9) > .001 + 1e-9
+            or not row.chars or row.chars[0].font != "Arial-BoldMT"):
+        return {}
+
+    chars = tuple(c for c in row.chars if c.font == "Consolas-Bold")
+    name = "".join(c.text for c in chars)
+
+    if (name not in ("KEY_EXCHANGE_RSP", "FINISH", "FINISH_RSP") or not _source_sequence(chars)
+            or not row.text.startswith(f"Transcript for {name} ") or row.chars[14:14 + len(name)] != chars
+            or any(c.font not in ("Arial-BoldMT", "Consolas-Bold") for c in row.chars)):
+        return {}
+
+    return _consolas_frame(chars, edges)
+
+
+def _ready_text(line: Line) -> tuple[tuple[Char, ...], ...]:
+    """응답 준비 흐름과 요청 표의 표제·소개 문장에서 코드의 원문과 삽입 공백을 대조한다."""
+
+    match = re.match(r"(Figure|Table) [1-9][0-9]{0,3} — ", line.text)
+
+    if (not match or not line.caption or line.rotation != 0 or line.fragment.rotation != 0
+            or line.bbox != line.fragment.bbox or abs(line.size - 9) > .001 + 1e-9
+            or line.fragment.char_ids != tuple(c.id for c in line.chars) or not _source_sequence(line.chars)):
+        return ()
+
+    name = "RESPOND_IF_READY"
+    figure = match[1] == "Figure"
+    suffix = "flow leading to completion" if figure else "request message format"
+    pieces = [match[0][:-1], name, suffix]
+
+    if not line.bold:
+        pieces.extend(("shows the", name, "flow:" if figure else suffix + "."))
+
+    raw = "".join(pieces)
+    spaces = [len(" ".join(pieces[:i])) for i in range(1, len(pieces))]
+
+    mapped = tuple(m for m in line.maps if not m.inserted)
+
+    if (line.text != " ".join(pieces) or line.fragment.raw_text != raw or "".join(c.text for c in line.chars) != raw
+            or line.fragment.role != "content" or len(line.maps) != len(line.text) or len(mapped) != len(raw)
+            or any((m.field, m.start, m.end) != ("text", i, i + 1) for i, m in enumerate(line.maps))
+            or any((m.fragment, m.raw_start, m.raw_end) != (0, i, i + 1) for i, m in enumerate(mapped))
+            or any((m.fragment, m.raw_start, m.raw_end) != (None, None, None) for m in line.maps if m.inserted)
+            or [m.start for m in line.maps if m.inserted] != spaces):
+        return ()
+
+    result = []
+    offset = 0
+
+    for word in pieces:
+        part = line.chars[offset:offset + len(word)]
+        font = "Arial-BoldMT" if line.bold else "ArialMT"
+
+        if word == name:
+            font = "Consolas-Bold" if line.bold else "Consolas"
+            result.append(part)
+
+        if (len(part) != len(word) or any(c.font != font or c.rotation != 0 or len(c.text) != 1
+                or abs(c.size - (7.65 if word == name else 9)) > .001 + 1e-9 for c in part)
+                or offset and not 2.25 < part[0].bbox[0] - line.chars[offset - 1].bbox[2] < 6):
+            return ()
+
+        offset += len(word)
+
+    return tuple(result)
+
+
+def _ready_margin(page: LayoutPage, line: Line) -> bool:
+    """여백 번호가 응답 준비 문구에 바로 앞서거나 쪽의 마지막에 일괄 인쇄됐는지 확인한다."""
+
+    x, y, _, w = line.bbox
+    numbers = [m for m in page.margin_numbers if m.bbox[1] < (y + w) / 2 < m.bbox[3] and m.bbox[2] < x]
+    prefix = f"p{page.number}:c"
+
+    if (len(numbers) != 1 or not line.chars or not re.fullmatch(rf"{prefix}[0-9]{{1,19}}", line.chars[0].id)
+            or not .08 * page.width < x < .25 * page.width):
+        return False
+
+    mark = numbers[0]
+
+    if (mark.page != page.number or mark.rotation != 0 or mark.role != "content"
+            or not re.fullmatch(r"[1-9][0-9]{2}", mark.raw_text) or not 20 < x - mark.bbox[2] < 22):
+        return False
+
+    start = int(line.chars[0].id.split(":c")[1])
+
+    if mark.char_ids == tuple(prefix + str(i) for i in range(start - 3, start)):
+        return True
+
+    # 여백 번호 전체를 쪽 본문 다음에 따로 인쇄한 판본을 구별한다.
+    body = tuple(c for row in page.lines for c in row.chars)
+    ids = tuple(k for m in page.margin_numbers for k in m.char_ids)
+
+    return (len(page.margin_numbers) >= 2 and {c.id for c in body} == {prefix + str(i) for i in range(len(body))}
+            and ids == tuple(prefix + str(i) for i in range(len(body), len(body) + len(ids)))
+            and all(m.page == page.number and m.rotation == 0 and m.role == "content" and len(m.char_ids) == 3
+                    and re.fullmatch(r"[1-9][0-9]{2}", m.raw_text) for m in page.margin_numbers)
+            and all(int(a.raw_text) + 1 == int(b.raw_text) and a.bbox[3] < b.bbox[1]
+                    for a, b in zip(page.margin_numbers, page.margin_numbers[1:])))
+
+
+def _ready_frames(page: LayoutPage, line: Line) -> dict[Box, tuple[Edge, ...]]:
+    """응답 준비 표제와 참조문에서 여백 번호가 붙은 한 줄과 모든 코드 배경을 확인한다."""
+
+    if (page.failed or line not in page.lines or line.fragment.page != page.number
+            or not line.text.startswith(("Figure ", "Table ")) or "RESPOND_IF_READY" not in line.text):
+        return {}
+
+    groups = _ready_text(line)
+    _, y, _, w = line.bbox
+
+    if (not groups or not _ready_margin(page, line)
+            or any(t != line and t.bbox[1] < w and y < t.bbox[3] for t in page.lines)
+            or any(item.bbox[1] < w and y < item.bbox[3] for item in (*page.table_candidates, *page.image_boxes))):
+        return {}
+
+    frames = {}
+
+    for group in groups:
+        found = _consolas_frame(group, page.edges)
+
+        if not found:
+            return {}
+
+        frames.update(found)
+
+    strokes = {e for part in frames.values() for e in part}
+
+    if (len(frames) != len(groups) or len(strokes) != 8 * len(groups)
+            or any(e not in strokes and e.bbox[1] < w and y < e.bbox[3] for e in page.edges)):
+        return {}
+
+    return frames
 
 
 def _code_row(
@@ -14708,6 +14837,10 @@ def _spdm_drawings(
 
         label = item.title
         first = label.fragment.page
+
+        if label.text != label.fragment.raw_text and not _ready_frames(pages[first], label):
+            continue
+
         start = min((number, item.box[1]), (first, label.bbox[1]))
         end = max((number, item.box[3]), (first, label.bbox[3]))
         topic = next((s for s in reversed(sections) if (s.anchor.page, s.anchor.bbox[3]) < start), None)
@@ -15224,7 +15357,10 @@ def compose_document(
                            table_candidates=tuple(q for q in page.table_candidates if q not in diagram.tables))
 
         if diagram_titles and any(line.id in diagram_titles for line in page.lines):
-            page = replace(page, lines=tuple(line for line in page.lines if line.id not in diagram_titles))
+            frames = {e for line in page.lines if line.id in diagram_titles and line.text != line.fragment.raw_text
+                      for group in _ready_frames(pages_by_number[page.number], line).values() for e in group}
+            page = replace(page, lines=tuple(line for line in page.lines if line.id not in diagram_titles),
+                           edges=tuple(e for e in page.edges if e not in frames))
 
         original_lines = sorted(page.lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))
         excluded_ids = {char_id for excluded in page.excluded for char_id in excluded.fragment.char_ids}
@@ -15323,6 +15459,24 @@ def compose_document(
         # 실제 번호 제목과 한 행인 코드 배경이 그림에 들어가기 전에 원문 글자를 먼저 연결한다.
         label_edges = set()
         label_boxes = []
+
+        if spec.kind == "spdm" and rules.detect_margin_numbers and not table_failed:
+            for i, line in enumerate(original_lines):
+                if (not line.caption or "RESPOND_IF_READY" not in line.text
+                        or not excluded_ids.isdisjoint(line.fragment.char_ids)):
+                    continue
+
+                frames = _ready_frames(pages_by_number[page.number], line)
+
+                if not frames:
+                    continue
+
+                original_lines[i] = replace(line, caption=line.bold)
+
+                for area, parts in frames.items():
+                    label_edges.update(parts)
+                    ids = {c.id for c in line.chars if area[0] < (c.bbox[0] + c.bbox[2]) / 2 < area[2]}
+                    label_boxes.append((area, ids))
 
         if (not table_failed and rules.detect_margin_numbers and page.margin_numbers
                 and (any("Menlo-" in c.font or "DejaVuSansMono" in c.font for c in page_chars.values())

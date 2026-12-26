@@ -121,11 +121,14 @@ def _caption_position(page: LayoutPage, previous: LayoutPage | None, box: Box, t
     x, y, z, w = box
     a, b, c, d = title.bbox
     owner = page if title.fragment.page == page.number else previous
+    coded = (owner is previous and title.text.endswith(" — RESPOND_IF_READY flow leading to completion")
+             and title.fragment.raw_text == title.text.replace(" RESPOND_IF_READY ", "RESPOND_IF_READY"))
 
     if (not owner or owner.failed or title.fragment.page != owner.number or not title.caption or not title.bold or title.rotation != 0
-            or not title.chars or title.text != title.fragment.raw_text or not 8 <= title.size <= 11
+            or not title.chars or not 8 <= title.size <= 11 or title.fragment.rotation != 0
+            or title.fragment.bbox != title.bbox or not coded and title.text != title.fragment.raw_text
             or title.fragment.char_ids != tuple(c.id for c in title.chars)
-            or title.text != "".join(c.text for c in title.chars) or any(c.rotation != 0 for c in title.chars)
+            or title.fragment.raw_text != "".join(c.text for c in title.chars) or any(c.rotation != 0 for c in title.chars)
             or any(line.id != title.id and line.text.strip() and line.bbox[1] < d and b < line.bbox[3]
                    for line in owner.lines)
             or any(q.bbox[1] < d and b < q.bbox[3] for q in (*owner.image_boxes, *owner.table_candidates))):
@@ -142,7 +145,16 @@ def _caption_position(page: LayoutPage, previous: LayoutPage | None, box: Box, t
                 and not any(e.bbox[1] < b and w < e.bbox[3]
                             for e in (*page.edges, *page.image_boxes, *page.table_candidates)))
 
-    tail = tuple(e for e in owner.edges if e.bbox[3] > b)
+    tail = tuple(e for e in owner.edges if e.bbox[3] > b - (1 if coded else 0))
+
+    if coded:
+        # 코드 배경의 여덟 획은 조합 단계에서 자폭과 실제 네 모서리를 다시 대조한다.
+        marks = [e for e in tail if a < e.bbox[0] <= e.bbox[2] < c and b - 1 < e.bbox[1] <= e.bbox[3] < d + 2]
+
+        if len(marks) != 8 or sum(e.orientation == "other" for e in marks) != 4:
+            return False
+
+        tail = tuple(e for e in tail if e not in marks)
 
     if tail and (len(tail) != 4 or not any(top > .9 * owner.height and end - top < 1 and right - left > .7 * owner.width
                                            for left, top, right, end in _rectangles(tail))):
@@ -535,6 +547,137 @@ def _event_flow(diagram: Diagram) -> bool:
             and _event_arrows(column, diagram.edges, messages))
 
 
+def _ready_lanes(tables: tuple[TableCandidate, ...], edges: tuple[Edge, ...]) -> tuple[float, ...]:
+    """두 참여자와 번갈아 놓인 네 활동 구간의 경계·인쇄 상자·세로선을 맞춘다."""
+
+    if (len(tables) != 6 or [len(t.cells) for t in tables] != [3, 3, 2, 2, 2, 2]
+            or any(None in t.cells for t in tables)):
+        return ()
+
+    frames = _rectangles(edges)
+    axes = []
+
+    for i, table in enumerate(tables):
+        x, y, z, w = table.bbox
+        cells = sorted(table.cells)
+
+        if (any(c[1::2] != (y, w) for c in cells) or cells[0][0] != x or cells[-1][2] != z
+                or any(a[2] != b[0] for a, b in zip(cells, cells[1:]))
+                or not any(max(abs(a - b) for a, b in zip(table.bbox, box)) < 1.5 for box in frames)):
+            return ()
+
+        if i < 2:
+            stems = [a for e in edges for a, b, c, d in (e.bbox,) if e.orientation == "v" and a == c
+                     and cells[1][0] < a < cells[1][2] and abs(b - w) < 1 and d > tables[-1].bbox[3]]
+
+            if (len(stems) != 1 or not 60 < z - x < 66 or not 19 < w - y < 21
+                    or not any(max(abs(a - b) for a, b in zip(cells[1], box)) < 1.5 for box in frames)):
+                return ()
+
+            axes.append(stems[0])
+        elif (not 6 < z - x < 8 or abs(cells[0][2] - axes[i % 2]) > .05 or y <= tables[1].bbox[3]
+              or i > 2 and y != tables[i - 1].bbox[3]):
+            return ()
+
+    return tuple(axes) if 190 < axes[1] - axes[0] < 205 else ()
+
+
+def _ready_arrows(
+    axes: tuple[float, ...], edges: tuple[Edge, ...], messages: tuple[Line, ...],
+) -> bool:
+    """네 메시지를 감싸는 상자와 전송 방향에 맞는 축·화살촉을 차례로 확인한다."""
+
+    if len(axes) != 2 or len(messages) != 4:
+        return False
+
+    marks = [e.bbox for e in edges if e.orientation == "other"]
+    paths = [e.bbox for e in edges if e.orientation == "v" and e.bbox[2] - e.bbox[0] > 180]
+    frames = _rectangles(edges)
+
+    if len(marks) != 12 or len(paths) != 4:
+        return False
+
+    for i, row in enumerate(messages):
+        x, y, z, w = row.bbox
+        source = axes[i % 2]
+        target = axes[1 - i % 2]
+        arrows = [(a, b, c, d) for a, b, c, d in paths if y < b < d < w]
+        heads = [(a, b, c, d) for a, b, c, d in marks if y < b < d < w]
+        boxes = [box for box in frames for a, b, c, d in (box,)
+                 if abs(a - x) < .1 and abs(c - z) < 1 and b < y < w < d and d - b < 11]
+
+        if (len(arrows) != 1 or len(heads) != 3 or len(boxes) != 1 or not axes[0] < x < z < axes[1]):
+            return False
+
+        a, b, c, d = arrows[0]
+        near, far = (c, a) if i % 2 else (a, c)
+        top, bottom = min(t[1] for t in heads), max(t[3] for t in heads)
+        sides = sorted((p, q, r, s) for p, q, r, s in heads if 6 < r - p < 6.5)
+        bases = [(p, q, r, s) for p, q, r, s in heads if r - p < .1]
+
+        if (abs(source - near) > 4 or not 6 < abs(target - far) < 6.5 or not .45 < d - b < .55
+                or len(sides) != 2 or len(bases) != 1 or not 6 < bottom - top < 6.5
+                or any(abs(u - v) > .05 for u, v in zip(bases[0], (far, top, far, bottom)))):
+            return False
+
+        upper, lower = sorted(sides, key=lambda side: side[1])
+
+        if abs(upper[1] - top) > .05 or abs(lower[3] - bottom) > .05 or abs(upper[3] - lower[1]) > .05:
+            return False
+
+        for p, q, r, s in sides:
+            if (abs((p if i % 2 else r) - target) > .05 or abs((r if i % 2 else p) - far) > .05
+                    or not 3 < s - q < 3.3 or not (abs(s - b) < .6 or abs(q - d) < .6)):
+                return False
+
+    return True
+
+
+def _ready_flow(diagram: Diagram) -> bool:
+    """응답 준비 흐름에서 참여자 이름과 네 차례 교환, 대기 시간 설명을 한 도해로 확인한다."""
+
+    tables = tuple(sorted(diagram.tables, key=lambda t: (t.bbox[1], t.bbox[0])))
+    lines = sorted(diagram.lines, key=lambda line: line.bbox[1])
+
+    if (len(lines) != 20 or len(diagram.edges) != 70 or any(line.rotation != 0 for line in lines)
+            or [line.fragment.raw_text for line in lines[:2]] != ["Requester", "Responder"]):
+        return False
+
+    axes = _ready_lanes(tables, diagram.edges)
+
+    if not axes:
+        return False
+
+    for table, line in zip(tables[:2], lines[:2]):
+        x, y, z, w = table.bbox
+        a, b, c, d = line.bbox
+
+        if not line.bold or not x < a < c < z or not y < b < d < w:
+            return False
+
+    messages = tuple(lines[i] for i in (3, 10, 15, 19))
+    names = ("CHALLENGE(0x83)", "ERROR (ResponseNotReady, 0x7, 8, 4)",
+             "RESPOND_IF_READY(0x83, 0x7)", "CHALLENGE_AUTH( )")
+
+    if (tuple(row.fragment.raw_text for row in messages) != names
+            or any(not row.bbox[1] < table.bbox[3] < row.bbox[3] for table, row in zip(tables[2:], messages))):
+        return False
+
+    left = tuple(lines[i] for i in (5, 9, 12, 14, 16))
+    right = tuple(lines[i] for i in (2, 4, 6, 8, 11, 13, 17))
+    waits = (lines[7], lines[18])
+    before = ("RTT = 1", "Waits for more than", "WT = 2 ^ 8 μs but", "less than WTMax =", "((2 ^ 8) × 4) – μs")
+    after = ("Sends response in less than CT", "μs to meet the crypto timeout", "requirement.",
+             "ResponseNotReady with", "Token=0x7, RDTExponent = 8 and", "RDTM = 4", "Processing is complete")
+
+    return (tuple(row.fragment.raw_text.strip() for row in left) == before
+            and tuple(row.fragment.raw_text.strip() for row in right) == after
+            and all(row.bbox[2] < axes[0] for row in left) and all(row.bbox[0] > axes[1] for row in right)
+            and all(axes[0] < row.bbox[0] < row.bbox[2] < axes[1]
+                    and row.fragment.raw_text == "Less than  CT μs" for row in waits)
+            and _ready_arrows(axes, diagram.edges, messages))
+
+
 def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | None:
     """SPDM의 격자와 겹치는 한 도해에 대응하는 표제와 닫힌 외곽을 찾는다."""
 
@@ -545,7 +688,9 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
     checks = {"SPDM certificate chain models": _certificate_models,
               "Measurement Extension Log Example": _measurement_log,
               "Example for Verifying Measurement Extension Log Entries": _log_example,
-              "Event flow diagram": _event_flow}
+              "Event flow diagram": _event_flow,
+              "RESPOND_IF_READY flow leading to completion": _ready_flow,
+              "`RESPOND_IF_READY` flow leading to completion": _ready_flow}
     titles = [(line, checks[m[1]]) for owner in sources for line in owner.lines if line.caption and line.bold
               and (m := re.fullmatch(r"Figure [1-9][0-9]{0,3} — (.+)", line.text)) and m[1] in checks]
 
@@ -558,10 +703,19 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
         x, y, z, w = box
 
         if not (0 < x < z < page.width and 0 < y < w < page.height and z - x > .5 * page.width
-                and w - y > .15 * page.height and y < .2 * page.height):
+                and w - y > .15 * page.height):
             continue
 
         for title, check in titles:
+            if check is _ready_flow:
+                below = "`RESPOND_IF_READY`" in title.text
+
+                if (below != (title.fragment.page == page.number)
+                        or not (.4 < y / page.height < .5 if below else y < .2 * page.height)):
+                    continue
+            elif y >= .2 * page.height:
+                continue
+
             if not _caption_position(page, previous, box, title):
                 continue
 

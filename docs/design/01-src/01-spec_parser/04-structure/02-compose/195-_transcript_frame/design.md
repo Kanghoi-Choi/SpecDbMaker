@@ -21,6 +21,8 @@
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 글꼴과 원문 순번 계약을 따른다.
 - [../../../01-types/02-box/design.md](../../../01-types/02-box/design.md)의 위치와 크기 계약을 따른다.
 - [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md)의 각 선과 모서리 계약을 따른다.
+- [../14-_source_sequence/design.md](../14-_source_sequence/design.md)의 원문 순서 대조 계약을 따른다.
+- [../391-_consolas_frame/design.md](../391-_consolas_frame/design.md)의 자폭·배경 여덟 획 확인 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -65,15 +67,13 @@ def _transcript_frame(row: Line, edges: tuple[Edge, ...]) -> dict[Box, tuple[Edg
 | [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md) | 각 선과 모서리 | 계약·선언 | 구현 착수 전 |
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 배경 글자 원문 번호의 연속성 확인 | 계약·선언 | 호출부 작성 전 |
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 배경 글자 원문 번호의 연속성 확인 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
-| [../73-_rounded_frame/design.md](../73-_rounded_frame/design.md) | 네 모서리와 네 변 대조 | 계약·선언 | 호출부 작성 전 |
-| [../73-_rounded_frame/design.md](../73-_rounded_frame/design.md) | 네 모서리와 네 변 대조 | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../391-_consolas_frame/design.md](../391-_consolas_frame/design.md) | 한 줄 코드의 7.65포인트 자폭과 낮은 둥근 배경의 여백 및 네 모서리를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../391-_consolas_frame/design.md](../391-_consolas_frame/design.md) | 한 줄 코드의 7.65포인트 자폭과 낮은 둥근 배경의 여백 및 네 모서리를 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
 1. 굵은 9포인트의 Transcript for 뒤에 한 칸이 있고 첫 문자는 Arial-BoldMT여야 한다. 이름은 Consolas-Bold로 인쇄된 KEY_EXCHANGE_RSP·FINISH·FINISH_RSP 중 하나이며 두 서체만 사용한다. 표시에서는 앞 문구와 이름 뒤에 각각 한 칸이 있고 원문에서는 첫 14자 뒤에 코드가 바로 이어져야 한다. 코드 전체의 원문 번호가 연속하는지 확인한다.
-2. 기준 크기 S는 7.65포인트다. 한 글자씩 0도로 찍힌 크기 S의 코드는 위아래가 같고 높이 S, 자폭과 가로 진행 간격은 각각 0.549S여야 한다. 크기와 위치 비교에는 별도 명시가 없으면 0.001포인트와 10⁻⁹포인트의 반올림 오차를 허용한다.
-3. 코드 양끝에서 왼쪽으로 0.4S, 오른쪽으로 0.414S 확장한 가로 구간과 위아래 각각 0.2S에 0.004포인트를 더해 확장한 세로 구간에 닿거나 겹친 선 여덟 개가 있어야 한다. 세로 구간은 추가 오차 없이 검사한다. 외접 영역 안쪽 여백은 왼쪽 0.4S, 오른쪽 0.4~0.414S, 위아래 0.2S다. 위아래 여백의 허용차는 0.003포인트와 10⁻⁹포인트다.
-4. 높이가 1.4S이며 _rounded_frame에 외접 영역과 여덟 획을 전달해 통과하면 그 영역과 선을 반환한다. 나머지는 빈 사전을 반환한다.
+2. 확인한 코드 문자 묶음과 쪽의 모든 선을 [../391-_consolas_frame/design.md](../391-_consolas_frame/design.md)에 넘긴다. 여백·자폭과 실제 모서리가 확인된 배경 및 여덟 획을 반환한다. 판독 근거가 모자라면 빈 사전이다.
 
 ## 검증
 

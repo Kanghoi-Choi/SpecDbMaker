@@ -69,6 +69,9 @@
 | 15 `spec_parser.structure.spdm_figures._event_arrows` | 함수 | 이벤트 메시지 여덟 개에 대응하는 양쪽의 화살촉과 세로선을 확인한다. | [15-_event_arrows/design.md](15-_event_arrows/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 16 `spec_parser.structure.spdm_figures._event_flow` | 함수 | 두 참여자 사이의 이벤트 흐름과 세션 범례를 한 그림으로 확인한다. | [16-_event_flow/design.md](16-_event_flow/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 17 `spec_parser.structure.spdm_figures._event_notes` | 함수 | 두 이벤트의 설명과 응답 번호 위치가 모두 해당 메시지와 일치하는지 확인한다. | [17-_event_notes/design.md](17-_event_notes/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 18 `spec_parser.structure.spdm_figures._ready_lanes` | 함수 | 응답 준비 그림의 두 참여자와 번갈아 놓인 활동 구간을 인쇄된 상자·세로선과 대조한다. | [18-_ready_lanes/design.md](18-_ready_lanes/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 19 `spec_parser.structure.spdm_figures._ready_arrows` | 함수 | 응답 준비 흐름도에 인쇄된 네 메시지와 해당 화살표의 방향·끝점을 대조한다. | [19-_ready_arrows/design.md](19-_ready_arrows/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 20 `spec_parser.structure.spdm_figures._ready_flow` | 함수 | 응답 준비 요청과 응답이 오가는 네 화살표와 대기 조건이 같은 그림에 속하는지 확인한다. | [20-_ready_flow/design.md](20-_ready_flow/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 
 ## 사용 대상과 선행 조건
 

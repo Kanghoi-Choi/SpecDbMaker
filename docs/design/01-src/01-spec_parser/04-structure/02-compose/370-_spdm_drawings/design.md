@@ -22,6 +22,7 @@
 - [../../../01-types/09-headinghint/design.md](../../../01-types/09-headinghint/design.md)의 `HeadingHint` 미연결 제목 단서
 - [../../10-spdm_figures/01-diagram/design.md](../../10-spdm_figures/01-diagram/design.md)의 `Diagram` 그림과 표제의 원문 자료
 - [../14-_source_sequence/design.md](../14-_source_sequence/design.md)의 원본 문자 번호 연속 여부 대조
+- [../393-_ready_frames/design.md](../393-_ready_frames/design.md)의 굵은 표제 속 고정폭 이름과 배경 확인
 - [../../10-spdm_figures/07-page_diagram/design.md](../../10-spdm_figures/07-page_diagram/design.md)의 도형과 표제 위치 확인
 
 ## 사용 조건과 보장
@@ -88,12 +89,14 @@ def _spdm_drawings(
 | [../../10-spdm_figures/01-diagram/design.md](../../10-spdm_figures/01-diagram/design.md) | `Diagram` 그림과 표제의 원문 자료 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 원본 문자 번호 연속 여부 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 원본 문자 번호 연속 여부 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../393-_ready_frames/design.md](../393-_ready_frames/design.md) | 응답 준비 흐름과 요청 표의 여백 번호·문구·실제 코드 배경이 모두 맞는 한 줄을 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../393-_ready_frames/design.md](../393-_ready_frames/design.md) | 응답 준비 흐름과 요청 표의 여백 번호·문구·실제 코드 배경이 모두 맞는 한 줄을 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../10-spdm_figures/07-page_diagram/design.md](../../10-spdm_figures/07-page_diagram/design.md) | 배치·표제·선 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../10-spdm_figures/07-page_diagram/design.md](../../10-spdm_figures/07-page_diagram/design.md) | 배치·표제·선 대조 | 구현 완료·필수 검증 통과 | 실제 연결 검증 전 |
 
 ## 상세 동작
 
-1. 표 탐지 실패 쪽은 제외한다. 현재 쪽과, 직전 쪽이 없거나 실패한 경우는 None, 그렇지 않으면 직전 쪽을 [../../10-spdm_figures/07-page_diagram/design.md](../../10-spdm_figures/07-page_diagram/design.md)에 전달한다. 후보가 없으면 다음 쪽으로 간다.
+1. 표 탐지 실패 쪽은 제외한다. 현재 쪽과, 직전 쪽이 없거나 실패한 경우는 None, 그렇지 않으면 직전 쪽을 [../../10-spdm_figures/07-page_diagram/design.md](../../10-spdm_figures/07-page_diagram/design.md)에 전달한다. 후보가 없으면 다음 쪽으로 간다. 줄 표시와 원래 조각에 차이가 있는 표제는 표제 쪽과 줄을 [../393-_ready_frames/design.md](../393-_ready_frames/design.md)에 보내 코드 양옆의 삽입 공백과 실제 여덟 획을 추가 확인한다.
 2. 표제와 도해를 아우르는 처음과 끝을 (쪽, 세로 위치) 쌍으로 정한다. 시작 전에 끝나는 마지막 절이 확정된 직접 대상이어야 한다. 쪽이 없거나 그 절의 시작 쪽 다음부터 도해 쪽까지 미연결된 단서가 있거나, 표제·도형 범위에 닿는 절 제목이 있으면 보류한다.
 3. 내부 줄의 문자를 ID 길이와 ID 문자열 순으로 정렬한다. 이 열과 표제 원래 문자 열을 각각 [../14-_source_sequence/design.md](../14-_source_sequence/design.md)에 넘긴다. 모두 연속이고 첫 ID의 쪽 번호는 원래 영역의 쪽과 맞아야 한다. 문자가 중복되거나 절 제목, 관련 두 쪽의 여백 번호 또는 제외 문자와 겹치면 보류한다.
 4. 쪽별로 후보를 기록하고 원문 표제의 줄 ID가 둘 이상에 쓰이면 관련 후보를 모두 제외한다.
@@ -104,3 +107,4 @@ def _spdm_drawings(
 | --- | --- | --- | --- |
 | spdm-owners | 정상 제목·도해와 쪽 사이의 절 경계 | 같은 절에서만 연결 | 직전 쪽과 같은 쪽의 표제, 미연결 책갈피·제목과 겹친 입력을 대조한다. |
 | spdm-chars | 합자가 포함된 도해와 누락·중복 문자 | ID가 연속이고 별도인 경우만 반환 | 같은 글자의 서로 다른 ID, 표제·제외 문자와의 공유를 확인한다. |
+| spdm-title-code | 굵은 응답 준비 표제 안의 둥근 코드 배경 | 자리와 글꼴·획이 갖춰질 때만 연결 | 원문 번호와 표시 공백, 배경 한 획을 따로 바꿔 확인한다. |
