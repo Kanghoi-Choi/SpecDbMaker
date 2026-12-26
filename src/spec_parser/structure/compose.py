@@ -23,13 +23,14 @@ from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example
+from spec_parser.structure.mi_tables import udid_bits
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
     Box, Cell, Char, DocumentData, DocumentSpec, Edge, Element, Excluded, FigureContent, Fragment,
     HeadingHint, Hint, ImageBox, Issue, Layout, LayoutPage, Line, Merge, PageData, ParsingRules,
-    RegionRequest, ScopePolicy, Section, StructureError, TableContent, TextContent, TextMap, TextRun,
+    RegionRequest, ScopePolicy, Section, StructureError, TableCandidate, TableContent, TextContent, TextMap, TextRun,
 )
 
 
@@ -11477,6 +11478,63 @@ def _request_header(
     return proof[0] == proof[1]
 
 
+def _mi_frames(edges: tuple[Edge, ...]) -> tuple[Box, ...]:
+    """검출된 표에 걸친 모든 획을 네 변이 분명한 인쇄 사각형으로 묶는다."""
+
+    if not edges or len(edges) % 4:
+        return ()
+
+    parts = []
+
+    for i in range(0, len(edges), 4):
+        group = edges[i:i + 4]
+        rect = _revision_frame(group)
+
+        if (rect is None or tuple(e.orientation for e in group) != ("h", "h", "v", "v")
+                or abs(group[0].bbox[1] - rect[1]) > 1e-9 or abs(group[2].bbox[0] - rect[0]) > 1e-9):
+            return ()
+
+        parts.append(rect)
+
+    return tuple(parts)
+
+
+def _udid_insets(
+    page: LayoutPage, title: Line, tables: tuple[TableCandidate, ...], chars: dict[str, Char], blocked: set[str],
+) -> tuple[tuple[Box, ...], ...]:
+    """그림 이름과 출처를 확정한 뒤 UDID 필드와 비트 표의 원래 경계를 구한다."""
+
+    if (tuple(len(t.cells) for t in tables) != (46, 8)
+            or title.text != "Figure 17: SMBus/I2C Element UDID " or not _aligned_title(page, title, chars)):
+        return ()
+
+    x, y, z, w = tables[0].bbox
+    top = title.bbox[1]
+    nearby = tuple(t for t in page.table_candidates for a, b, c, d in (t.bbox,)
+                   if x - 1 <= c and a <= z + 4 and top <= d and b <= w + 4)
+    half = .30 if abs(title.chars[0].size - 10.20) < .001 else .36
+    size = 10.20 if half == .30 else 9.96
+
+    if (not x < title.bbox[0] < title.bbox[2] < z or not 5.9 + 1e-9 < y - title.bbox[3] < 6.7 - 1e-9
+            or len(nearby) != len(tables) or any(nearby.count(t) != 1 for t in tables)
+            or any(t.font != "Arial-BoldMT" or abs(t.size - size) > .001 for t in title.chars)):
+        return ()
+
+    native = _inset_source(replace(page, table_candidates=tables[:1]), tables[0].bbox, blocked)
+    involved = title.chars + native
+    used = {t.id for t in involved}
+
+    if (not native or not _source_sequence(involved) or any(t.id in blocked or chars.get(t.id) != t for t in involved)
+            or any(t.id not in used for t in chars.values() for a, b, c, d in (t.bbox,)
+                   if x - 1 <= c and a <= z + 4 and top <= d and b <= w + 4)):
+        return ()
+
+    edges = tuple(e for e in page.edges for a, b, c, d in (e.bbox,)
+                  if x - 1 <= c and a <= z + 4 and top <= d and b <= w + 4)
+
+    return udid_bits(tables, _mi_frames(edges), native, half)
+
+
 def _nested_bits(
     box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
 ) -> dict[Box, tuple[Box, ...]]:
@@ -20719,6 +20777,54 @@ def compose_document(
 
                 if fixed is not None:
                     outer["cells"], child["bbox"], child["cells"] = fixed
+
+        # UDID의 겹친 경계는 원래 표의 칸을 역으로 재현할 때만 따로 나눈다.
+        if spec.kind == "nvme_mi" and scope.target_prefixes is None and not table_failed and not note_areas:
+            for caption in captions:
+                if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                        or not caption["run"].text.rstrip().endswith(" UDID")
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                matches = [r for r in regions if len(r["cells"]) == 46 and 5 < r["bbox"][1] - title.bbox[3] < 7]
+
+                if len(matches) != 1 or title.bbox != caption["bbox"]:
+                    continue
+
+                outer = matches[0]
+                x, y, z, w = outer["bbox"]
+                group = [r for r in regions for a, b, c, d in (r["bbox"],)
+                         if x - 1 <= c and a <= z + 4 and title.bbox[1] <= d and b <= w + 4]
+                group.sort(key=lambda r: r["bbox"][1])
+
+                if (len(group) != 2 or group[0] is not outer or any(
+                    r["kind"] != "table" or r["unknown"] or r["uncertain"] or r["parent"] is not None
+                    or r.get("samples") or len(r["candidates"]) != 1 for r in group
+                )):
+                    continue
+
+                originals = tuple(t for r in group for t in page.table_candidates
+                               if t.bbox == r["bbox"] and t.cells == r["cells"])
+                others = [q["bbox"] for q in captions if q is not caption] + [i.bbox for i in page.image_boxes]
+                others += [s.anchor.bbox for s in section_records if s.anchor.page == page.number]
+
+                if len(originals) != len(group) or any(x - 1 <= c and a <= z + 4 and title.bbox[1] <= d and b <= w + 4
+                                                   for a, b, c, d in others):
+                    continue
+
+                restored = _udid_insets(page, title, originals, page_chars, excluded_ids)
+
+                for i, cells in enumerate(restored):
+                    if i >= len(group):
+                        regions.append({"kind": "table", "parent": None, "unknown": False, "uncertain": False,
+                                        "candidates": outer["candidates"]})
+                        region = regions[-1]
+                    else:
+                        region = group[i]
+
+                    region["bbox"] = cells[0][:2] + cells[-1][2:]
+                    region["cells"] = cells
 
         # 원래 표와 다른 영역의 충돌을 먼저 처리한 뒤 한 후보 안에서만 중첩 표를 나눈다.
         for region in tuple(regions):

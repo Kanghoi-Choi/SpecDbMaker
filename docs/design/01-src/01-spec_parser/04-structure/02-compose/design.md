@@ -29,6 +29,7 @@
 - [../08-headings/design.md](../08-headings/design.md)의 이미지 형태인 절 번호 위치 판정을 사용한다.
 - [../12-base_figures/design.md](../12-base_figures/design.md)의 NVMe Base 도해 판정을 사용한다.
 - [../13-mi_figures/design.md](../13-mi_figures/design.md)의 NVMe-MI 도해 판정을 사용한다.
+- [../14-mi_tables/design.md](../14-mi_tables/design.md)의 중첩 격자 판정을 사용한다.
 - [../11-nvm_figures/design.md](../11-nvm_figures/design.md)의 NVM 명령 집합 그림 판정을 사용한다.
 - [../10-spdm_figures/design.md](../10-spdm_figures/design.md)의 SPDM 그림과 표제 판정을 사용한다.
 
@@ -55,7 +56,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | datetime.date | Python 표준 라이브러리 | 항상·실행용 | 발행일의 실재 여부와 시간 순서 비교 |
 | copy, json, hashlib, dataclasses.asdict·fields·is_dataclass·replace | Python 표준 라이브러리 | 항상·실행용 | 후보의 독립 사본, 정규 JSON, 해시와 불변 값 구성 |
 | types.UnionType, typing.Literal·TypeAliasType·Union·get_args·get_origin·get_type_hints | Python 표준 라이브러리 | 항상·실행용 | 중첩 입력 타입 해석과 검사 |
-| Box, Char, Edge, DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, HeadingHint, Hint, ImageBox, Issue, Line, LayoutPage, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableContent, Cell, TextMap, TextRun, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| Box, Char, Edge, DocumentSpec, ScopePolicy, Fragment, Element, PageData, DocumentData, HeadingHint, Hint, ImageBox, Issue, Line, LayoutPage, Layout, StructureError, RegionRequest, Section, TextContent, FigureContent, TableCandidate, TableContent, Cell, TextMap, TextRun, Excluded, Merge | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -68,6 +69,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | number_image | [../08-headings/design.md](../08-headings/design.md) | 항상·실행용 | `from spec_parser.structure.headings import number_image`로 제목 바로 앞의 이미지 위치를 대조한다. |
 | admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write, migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation, placement_model | [../12-base_figures/design.md](../12-base_figures/design.md) | 항상·실행용 | `from spec_parser.structure.base_figures import admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write, migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation, placement_model`로 관리 컨트롤러·큐 정의·중재 예시·SGL 읽기·저장 계층·UTF-8 입력 처리·연속 쓰기·컨트롤러 이동·그림자가 있는 SGL·검색 서비스 순서도·내보낸 하위 시스템·설정 예시·큐 생성과 배치 모델 그림의 인쇄 위치를 확인한다. |
 | timing_example, event_example | [../13-mi_figures/design.md](../13-mi_figures/design.md) | 항상·실행용 | `from spec_parser.structure.mi_figures import timing_example, event_example`로 가동 시간 그림과 알림 예시의 시간축·번호·범례를 확인한다. |
+| udid_bits | [../14-mi_tables/design.md](../14-mi_tables/design.md) | 항상·실행용 | `from spec_parser.structure.mi_tables import udid_bits`로 UDID 원래 칸과 세 비트 표를 확인한다. |
 | atomic_region, namespace_region | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_figures import atomic_region, namespace_region`으로 쓰기 원자성과 이름공간 정렬 예시의 실제 인쇄 범위를 확인한다. |
 | Diagram, page_diagram | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_figures import Diagram, page_diagram`으로 그림의 인쇄 범위와 원문 근거를 참조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
@@ -546,6 +548,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 468 `spec_parser.structure.compose._objective_header` | 함수 | 다섯 열의 첫 칸과 마지막 칸 아래에 같은 세로 병합 두 개가 있을 때 끝 머리의 누락을 확인한다. | [468-_objective_header/design.md](468-_objective_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 469 `spec_parser.structure.compose._request_titles` | 함수 | 두 열에 반복된 Bytes와 Description의 글자 간격과 출처를 인쇄된 위치에서 대조한다. | [469-_request_titles/design.md](469-_request_titles/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 470 `spec_parser.structure.compose._request_header` | 함수 | PCIe 명령 요청 표의 일곱 행과 다음 쪽 네 행을 대조해 빠진 머리 한 칸을 확인한다. | [470-_request_header/design.md](470-_request_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 471 `spec_parser.structure.compose._mi_frames` | 함수 | NVMe-MI 표의 배경·선·모서리를 원래 순서의 네 변씩 묶는다. | [471-_mi_frames/design.md](471-_mi_frames/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 472 `spec_parser.structure.compose._udid_insets` | 함수 | SMBus UDID 앞부분의 표제와 두 후보 및 인쇄 원문을 대조해 하위 표를 구한다. | [472-_udid_insets/design.md](472-_udid_insets/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

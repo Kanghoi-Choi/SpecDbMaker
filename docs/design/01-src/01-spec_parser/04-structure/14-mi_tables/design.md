@@ -1,0 +1,72 @@
+# mi_tables.py 설계
+
+상위: [../design.md](../design.md)
+
+## 요약
+
+- 종류: 소스 파일
+- 이름: `mi_tables.py` (`spec_parser.structure.mi_tables`)
+- 구현 위치: [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py)
+- 역할: NVMe-MI의 중첩 표와 원래 후보를 칸별로 대조한다.
+- 직접 구현하는 범위: 타입 표기의 평가 연기와 원문 자료형 import 및 판독 함수 선언
+- 하위가 담당하는 범위: UDID 표의 인쇄 경계와 비트 필드 및 격자 후보 대조
+
+## 범위·전제·실행 환경
+
+[../design.md](../design.md)의 Python 3.12 가상환경과 가시 쪽의 포인트 좌표계를 적용한다.
+
+## 참조 계약
+
+- [../../01-types/design.md](../../01-types/design.md)의 원문 위치·문자·표 후보을 사용한다.
+
+## 사용 조건과 보장
+
+- 사용 전 조건: 해당 문서의 배치와 원래 표 후보를 읽을 수 있어야 한다.
+- 정상 완료 시 보장: 인쇄 경계와 원문에 맞는 안팎 표의 칸을 구하는 함수를 제공한다.
+- 실패 시 보장: import 실패를 호출자에게 알린다. 입력 자료를 변경하지 않는다.
+- 호출자 책임: 규격 종류·대상 절과 이웃 후보를 점검하고 원래 근거와 표의 중첩 관계을 보존한다.
+
+## 공개 인터페이스
+
+| 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
+| --- | --- | --- | --- |
+| `udid_bits` | UDID와 안쪽 세 비트 표의 격자 판독 | [08-udid_bits/design.md](08-udid_bits/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+
+## import·참조
+
+| 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
+| --- | --- | --- | --- |
+| annotations | Python 표준 `__future__` | 항상·컴파일 시 | 타입 표기 평가 연기 |
+| Box, Char, TableCandidate | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 칸 경계·원문과 원래 표 후보 |
+
+`from __future__ import annotations`, `from spec_parser.types import Box, Char, TableCandidate` 순서로 가져온다.
+
+## 초기화·진입점
+
+모듈 함수만 정의한다. 단독 실행 시 별도 처리가 없고 반복 import에는 Python의 모듈 캐시를 사용한다.
+
+## 하위 설계
+
+| 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
+| --- | --- | --- | --- | --- |
+| 01 `spec_parser.structure.mi_tables._inset_rules` | 함수 | 세 열의 상위 표와 두 열의 하위 표에서 각 모서리와 연결 획의 인쇄 순서를 구한다. | [01-_inset_rules/design.md](01-_inset_rules/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 02 `spec_parser.structure.mi_tables._inset_fills` | 함수 | 중첩된 각 표에서 열 이름을 받치는 두 겹의 사각형과 실제 머리행을 대조한다. | [02-_inset_fills/design.md](02-_inset_fills/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 03 `spec_parser.structure.mi_tables._inset_cells` | 함수 | 안팎 표 각각에서 독립적인 행과 열의 중심선을 찾아 원래 인쇄된 칸을 구한다. | [03-_inset_cells/design.md](03-_inset_cells/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 04 `spec_parser.structure.mi_tables._candidate_axis` | 함수 | 한 점으로 합쳐진 경계가 각 선분의 기여를 반영한 평균과 맞는지 확인한다. | [04-_candidate_axis/design.md](04-_candidate_axis/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 05 `spec_parser.structure.mi_tables._projected_tables` | 함수 | 여러 인쇄 격자를 다시 합쳐 기존 후보의 외곽 및 전체 칸과 일대일로 대조한다. | [05-_projected_tables/design.md](05-_projected_tables/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 06 `spec_parser.structure.mi_tables._written_fields` | 함수 | 한 격자에서 실제 문자 순서와 굵은 열 이름, 각 칸의 끝 공백을 확인한다. | [06-_written_fields/design.md](06-_written_fields/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 07 `spec_parser.structure.mi_tables._udid_labels` | 함수 | UDID의 일곱 비트 범위 및 세 설명의 작은 공백과 하위 표의 대응을 확인한다. | [07-_udid_labels/design.md](07-_udid_labels/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 08 `spec_parser.structure.mi_tables.udid_bits` | 함수 | UDID의 두 격자 후보에서 일곱 필드의 상위 표와 세 비트 표를 구한다. | [08-udid_bits/design.md](08-udid_bits/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+
+## 사용 대상과 선행 조건
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| [../../01-types/design.md](../../01-types/design.md) | 원문 문자·사각형·표 후보 | 계약·선언 준비 | 구현 착수 전 |
+
+## 검증
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| mi-tables-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
+| mi-tables-udid | UDID의 바깥 표와 안쪽 표의 경계가 합쳐짐 | 기존 검출 후보와 각 칸에 맞게 표를 분리 | 1.2 계열 판본에서 설명 세 곳의 비트 범위와 원문·칸 수를 대조한다. |
