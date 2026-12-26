@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py)
 - 역할: NVMe Base 도해에 속하는 글자·선·표제의 관계를 확인한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조
+- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인
 
 ## 범위·전제·실행 환경
 
@@ -31,6 +31,7 @@
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
 | `queue_definition` | 빈 큐와 가득 찬 큐의 인쇄 범위를 확인하는 함수 | [05-queue_definition/design.md](05-queue_definition/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `round_robin` | 네 제출 큐와 중재자의 이름·순환 표시를 확인하는 함수 | [09-round_robin/design.md](09-round_robin/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -55,6 +56,10 @@
 | 03 `spec_parser.structure.base_figures._queue_ink` | 함수 | 빈 큐와 가득 찬 큐의 겹친 상자, 세 화살표와 인쇄 횟수를 대조한다. | [03-_queue_ink/design.md](03-_queue_ink/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 04 `spec_parser.structure.base_figures._queue_print` | 함수 | 큐의 두 인쇄본에 동일한 글자가 놓이고 이름과 각 칸의 상태가 표제와 맞는지 확인한다. | [04-_queue_print/design.md](04-_queue_print/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 05 `spec_parser.structure.base_figures.queue_definition` | 함수 | 두 가지 큐 정의의 표제와 상태·선이 일치할 때 그림 안의 원문 문자를 정렬해 제공한다. | [05-queue_definition/design.md](05-queue_definition/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 06 `spec_parser.structure.base_figures._arbitration_rows` | 함수 | 라운드 로빈 그림에 나란히 놓인 큐 네 줄의 여덟 칸과 외곽을 대조한다. | [06-_arbitration_rows/design.md](06-_arbitration_rows/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 07 `spec_parser.structure.base_figures._arbitration_arrows` | 함수 | 중재 표시 타원으로 이어지는 네 선과 화살촉 및 순환 화살표를 인쇄 위치로 대조한다. | [07-_arbitration_arrows/design.md](07-_arbitration_arrows/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 08 `spec_parser.structure.base_figures._arbitration_labels` | 함수 | 왼쪽 네 큐의 이름과 오른쪽 타원의 RR이 같은 도해에 속하는지 확인한다. | [08-_arbitration_labels/design.md](08-_arbitration_labels/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 09 `spec_parser.structure.base_figures.round_robin` | 함수 | 라운드 로빈 중재의 네 큐와 화살표, 왼쪽 이름을 모두 담는 문자 집합을 얻는다. | [09-round_robin/design.md](09-round_robin/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -68,3 +73,4 @@
 | --- | --- | --- | --- |
 | base-figures-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
 | base-figures-queue | 큐 상태가 서로 다른 두 표제와 겹친 사각형 | 상태·선·두 인쇄본이 맞을 때만 원문 문자 전체를 얻는다. | 두 원문과 서로 바꾼 표제, 한 획 및 한 글자가 부족한 경우를 대조한다. |
+| base-figures-rr | 네 큐와 떨어진 이름 및 RR | 왼쪽 이름까지 모두 포함한 문자 | 원문 전체와 내부 화살표 또는 이름 하나가 달라진 경우를 비교한다. |

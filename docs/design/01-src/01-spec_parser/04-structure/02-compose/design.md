@@ -65,7 +65,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | example_region, mux_region | [../09-bus/design.md](../09-bus/design.md) | 항상·실행용 | `from spec_parser.structure.bus import example_region, mux_region`으로 전송 예제 및 다중화기의 쓰기와 읽기 그림을 확인한다. |
 | cell_frame | [../07-grid/design.md](../07-grid/design.md) | 항상·실행용 | `from spec_parser.structure.grid import cell_frame`으로 격자 칸에 대응하는 원문 선을 확인한다. |
 | number_image | [../08-headings/design.md](../08-headings/design.md) | 항상·실행용 | `from spec_parser.structure.headings import number_image`로 제목 바로 앞의 이미지 위치를 대조한다. |
-| queue_definition | [../12-base_figures/design.md](../12-base_figures/design.md) | 항상·실행용 | `from spec_parser.structure.base_figures import queue_definition`으로 큐 정의의 상태와 인쇄 위치를 확인한다. |
+| queue_definition, round_robin | [../12-base_figures/design.md](../12-base_figures/design.md) | 항상·실행용 | `from spec_parser.structure.base_figures import queue_definition, round_robin`으로 큐 정의·중재 표시의 상태와 인쇄 위치를 확인한다. |
 | atomic_region, namespace_region | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_figures import atomic_region, namespace_region`으로 쓰기 원자성과 이름공간 정렬 예시의 실제 인쇄 범위를 확인한다. |
 | Diagram, page_diagram | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_figures import Diagram, page_diagram`으로 그림의 인쇄 범위와 원문 근거를 참조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
