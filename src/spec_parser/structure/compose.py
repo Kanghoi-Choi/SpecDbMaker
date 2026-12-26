@@ -8786,6 +8786,200 @@ def _uid_text(page: int, cells: tuple[Box, ...], chars: tuple[Char, ...]) -> boo
                 and re.search(r"\b0 = [a-z-]+, 1 = [a-z-]+,", description))
 
 
+def _completion_border(gap: Box, edges: tuple[Edge, ...]) -> bool:
+    """명령 식별자 칸의 세 변과 오른쪽 끝에서 네 조각으로 나뉜 아랫변을 잇는다."""
+    x, y, z, w = gap
+    tol = .01 + 1e-9
+    reach = .36 + tol
+
+    if not 224 < z - x < 226 or not 11 < w - y < 11.2:
+        return False
+
+    breaks = (x + .36, z - 4.56, z - 3.84, z - 3.12, z - .36)
+    frames = [(x + .36, y - .36, z - .36, y + .36)]
+    frames.extend((a - .36, y + .36, a + .36, w - .36) for a in (x, z))
+    frames.extend((a, w - .36, b, w + .36) for a, b in zip(breaks, breaks[1:]))
+
+    for a in (x, z):
+        for b in (y, w):
+            frames.append((a - .36, b - .36, a + .36, b + .36))
+
+    frames.append(frames[-1])
+
+    for i, edge in enumerate(edges):
+        a, b, c, d = edge.bbox
+
+        if a < z - reach and c > x + reach and b < w - reach and d > y + reach:
+            return False
+
+        if edge.orientation != "h" or not x - reach <= a <= z or not y - reach <= b <= w:
+            continue
+
+        group = edges[i:i + 4]
+
+        if tuple(item.orientation for item in group) != ("h", "h", "v", "v"):
+            continue
+
+        rect = _revision_frame(group)
+
+        if rect and rect[2] <= z + reach and rect[3] <= w + reach:
+            for j, frame in enumerate(frames):
+                if all(abs(p - q) <= tol for p, q in zip(rect, frame)):
+                    frames.pop(j)
+                    break
+            else:
+                return False
+
+    return not frames
+
+
+def _completion_rows(box: Box, cells: tuple[Box | None, ...], edges: tuple[Edge, ...]) -> tuple[Box, ...]:
+    """완료 큐의 네 행에 인쇄한 병합과 마지막 식별자 칸을 원래 축에서 확인한다."""
+
+    if len(cells) not in (10, 11) or None in cells:
+        return ()
+
+    xs = sorted({a for cell in cells for a in cell[::2]})
+    low = 10.79 if len(cells) == 11 else 11
+    eps = 1e-9
+    ys = sorted({b for cell in cells for b in cell[1::2]})
+
+    if (len(xs) != 5 or len(ys) != 5 or box != (xs[0], ys[0], xs[4], ys[4])
+            or any(not low + eps < d - b < 11.4 - eps for b, d in zip(ys, ys[1:]))
+            or any(not a + eps < d - b < c - eps for b, d, (a, c) in zip(
+                xs, xs[1:], ((35, 37), (158, 159), (16, 17.5), (172, 226))
+            ))):
+        return ()
+
+    rows = []
+
+    for i, points in enumerate(((0, 1, 4), (0, 1, 4), (0, 1, 3, 4), (0, 1, 2, 3, 4))):
+        rows.extend((xs[a], ys[i], xs[b], ys[i + 1]) for a, b in zip(points, points[1:]))
+
+    if set(rows[:len(cells)]) != set(cells) or len(cells) == 10 and not _completion_border(rows[-1], edges):
+        return ()
+
+    return tuple(rows)
+
+
+def _completion_ticks(title: Line, rows: tuple[Box, ...], edges: tuple[Edge, ...]) -> tuple[Box, ...]:
+    """완료 큐의 비트 눈금 다섯 개를 같은 높이의 실제 선과 열 위치로 맞춘다."""
+
+    if len(rows) != 11:
+        return ()
+
+    x, y, middle, _ = rows[0]
+    right, _, z, _ = rows[-1]
+    targets = (middle, middle + 86.4, right, right + 86.4, z)
+    indices = [i for i, e in enumerate(edges) if e.bbox[3] > title.bbox[3] and e.bbox[1] < y - .51]
+    eps = 1e-9
+
+    if len(indices) != 15 or not 35 < middle - x < 37:
+        return ()
+
+    ticks = []
+
+    for offset, center in enumerate(targets):
+        i = indices[offset * 3]
+        group = edges[i:i + 4]
+        tick = _revision_frame(group)
+
+        if (not tick or indices[offset * 3:offset * 3 + 3] != [i, i + 2, i + 3]
+                or tuple(e.orientation for e in group) != ("h", "h", "v", "v")):
+            return ()
+
+        a, b, c, d = tick
+
+        if (abs(center - (a + c) / 2) > .2 + eps or abs(c - a - .72) > .001 + eps
+                or not 10.31 - eps <= d - b <= 10.45 + eps
+                or not (.35 - eps <= y - d <= .43 + eps or abs(y - d - .24) <= .001 + eps)
+                or not 4 - eps <= b - title.bbox[3] <= 8 + eps or ticks and tick[1::2] != ticks[0][1::2]):
+            return ()
+
+        ticks.append(tick)
+
+    return tuple(ticks)
+
+
+def _completion_fields(title: str, cells: tuple[Box, ...], chars: tuple[Char, ...]) -> bool:
+    """완료 큐의 표제, 비트 위치와 네 행의 문자를 원래 칸 및 인쇄 순서에 맞춘다."""
+    match = re.fullmatch(r"Figure [1-9][0-9]{0,3}: (.+) ", title)
+
+    if not match or len(cells) != 16:
+        return False
+
+    common = match[1] == "Common Completion Queue Entry Layout – Admin and All I/O Command Sets"
+
+    if not common and match[1] != "Completion Queue Entry Layout – Admin and NVM Command Set":
+        return False
+
+    short = common and "".join(c.text for c in chars).endswith("DW3 Status P Command Identifier ")
+    status = "Status " if short else "Status Field "
+    fields = (" ", "31 ", "23 ", "15 ", "7 0 ", "DW0 ", "Command Specific ", "DW1 ",
+              "Command Specific " if common else "Reserved ", "DW2 ", "SQ Identifier ", "SQ Head Pointer ",
+              "DW3 ", status, "P ", "Command Identifier ")
+    offset = 0
+    eps = 1e-9
+
+    for i, (field, (x, y, z, w)) in enumerate(zip(fields, cells)):
+        group = chars[offset:offset + len(field)]
+        offset += len(field)
+        font = "Arial-BoldMT" if i < 5 else "Arial-BoldItalicMT" if field.startswith("DW") else "ArialMT"
+
+        if ("".join(c.text for c in group) != field
+                or any(t.font != font or t.rotation != 0 or len(t.text) != 1 or not 9 - eps <= t.size <= 9.12 + eps
+                       or not x < a < (a + c) / 2 < z or not y < b < (b + d) / 2 < w or d > w + 1.11 + eps
+                       or abs(d - b - t.size) > .001 + eps or abs(b - group[0].bbox[1]) > .03 + eps
+                       for t in group for a, b, c, d in (t.bbox,))
+                or any(abs(a.bbox[2] - b.bbox[0]) > .3 + eps and not (i == 4 and a.text == " " and b.text == "0")
+                       for a, b in zip(group, group[1:]))):
+            return False
+
+    return (offset == len(chars) and 25 < chars[12].bbox[0] - chars[11].bbox[2] < 66
+            and (224 < cells[-1][2] - cells[-1][0] < 226 if common else 172 < cells[-1][2] - cells[-1][0] < 174))
+
+
+def _completion_header(
+    page: LayoutPage, title: Line, box: Box, cells: tuple[Box | None, ...], excluded: set[str],
+) -> tuple[tuple[Box, ...], tuple[Box, ...]] | None:
+    """표제와 비트 숫자, 완료 큐의 원문이 한 표로 이어지는 경우만 눈금과 칸을 돌려준다."""
+    x, y, z, w = box
+
+    if (page.failed or not title.caption or not title.bold or not title.chars or title.text != title.fragment.raw_text
+            or title.rotation != 0 or title.fragment.rotation != 0 or title.fragment.bbox != title.bbox
+            or title.fragment.role != "content" or [t.cells for t in page.table_candidates if t.bbox == box] != [cells]
+            or title not in page.lines or not title.chars[0].id.startswith(f"p{page.number}:c")
+            or title.fragment.page != page.number or abs(x + z - title.bbox[0] - title.bbox[2]) > 4
+            or not 0 < x < z < page.width or not 0 < title.bbox[1] < title.bbox[3] < y < w < page.height):
+        return None
+
+    bounds = (min(c.bbox[0] for c in title.chars), min(c.bbox[1] for c in title.chars),
+              max(c.bbox[2] for c in title.chars), max(c.bbox[3] for c in title.chars))
+
+    if bounds != title.bbox:
+        return None
+
+    rows = _completion_rows(box, cells, page.edges)
+    ticks = _completion_ticks(title, rows, page.edges)
+
+    if not ticks:
+        return None
+
+    top = ticks[0][1]
+    xs = (x, rows[0][2], sum(ticks[1][::2]) / 2, rows[-1][0], sum(ticks[3][::2]) / 2, z)
+    grid = tuple((a, top, b, y) for a, b in zip(xs, xs[1:])) + rows
+    native = (t for line in page.lines for t in line.chars if title.bbox[3] < (t.bbox[1] + t.bbox[3]) / 2 <= w)
+    group = tuple(sorted(native, key=lambda t: (len(t.id), t.id)))
+    source = title.chars + group
+
+    if (not _source_sequence(source) or any(c.id in excluded or c.rotation != 0 or len(c.text) != 1 for c in source)
+            or tuple(c.id for c in title.chars) != title.fragment.char_ids
+            or "".join(c.text for c in title.chars) != title.text or not _completion_fields(title.text, grid, group)):
+        return None
+
+    return ticks, grid
+
+
 def _prp_fields(title: str) -> tuple[str, ...]:
     """PRP 항목과 두 종류의 목록에서 표제와 대조할 본문 칸 값을 행 순서로 정한다."""
 
@@ -16808,10 +17002,11 @@ def compose_document(
                 if changed:
                     break
 
-        # PRP 머리행은 윗변이 열려 있어 세 눈금과 양쪽 비트 위치가 따로 검출될 수 있다.
+        # PRP와 완료 큐의 머리행은 윗변이 열려 있어 눈금과 양쪽 비트 위치가 따로 검출될 수 있다.
         if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
             titles = [q for q in captions if q["key"] and q["key"][0] == "figure" and len(q["lines"]) == 1
-                      and ": PRP " in q["lines"][0].text and " Layout" in q["lines"][0].text]
+                      and (": PRP " in q["lines"][0].text and " Layout" in q["lines"][0].text
+                           or "Completion Queue Entry Layout " in q["lines"][0].text)]
 
             for title in titles:
                 label = title["lines"][0]
@@ -16828,14 +17023,23 @@ def compose_document(
                         or region["candidates"][0].get("cells") != region["cells"]):
                     continue
 
-                ticks = _prp_header(page, label, body, region["cells"], excluded_ids)
+                completion = "Completion Queue Entry Layout " in label.text
 
-                if not ticks:
-                    continue
+                if completion:
+                    entry_layout = _completion_header(page, label, body, region["cells"], excluded_ids)
+
+                    if entry_layout is None:
+                        continue
+
+                    ticks, grid = entry_layout
+                else:
+                    ticks = _prp_header(page, label, body, region["cells"], excluded_ids)
+
+                    if not ticks:
+                        continue
 
                 x, y, z, w = body
                 top = ticks[0][1]
-                middle = min(c[2] for c in region["cells"])
                 ids = {c.id for c in page_chars.values() if top < (c.bbox[1] + c.bbox[3]) / 2 < y}
                 headings = [q for q in captions if q["key"] is None and len(q["lines"]) == 1
                             for row in q["lines"] if row.bold and row.fragment.char_ids
@@ -16857,8 +17061,14 @@ def compose_document(
                 caption_blocks = [q["lines"] for q in captions]
                 region["samples"] = (body, *ticks)
                 region["bbox"] = (x, top, z, w)
-                region["cells"] = ((x, top, middle, y), (middle, top, z, y), *region["cells"])
-                region["prp"] = label.text.strip()
+
+                if completion:
+                    region["cells"] = grid
+                    region["completion"] = True
+                else:
+                    middle = min(c[2] for c in region["cells"])
+                    region["cells"] = ((x, top, middle, y), (middle, top, z, y), *region["cells"])
+                    region["prp"] = label.text.strip()
 
         # 한 행의 열거형 표는 UID와 설명의 바깥선이 본체와 따로 검출되기도 한다.
         for region in regions:
@@ -19624,7 +19834,7 @@ def compose_document(
                                            and area[2] <= bounds[2] + 3 and area[3] <= bounds[3] + 3]
                             cell_lines = tuple(_inline_spacing(line, backgrounds, in_cell=True) for line in cell_lines)
 
-                        if region.get("prp") and cell["row"] == 0:
+                        if (region.get("prp") or region.get("completion")) and cell["row"] == 0:
                             cell_lines = (_restore_row(cell_lines),)
 
                         run = formatted or _join_content(cell_lines, forms, wrapped_ids)
@@ -19687,7 +19897,7 @@ def compose_document(
                         else:
                             break
 
-                if region.get("prp"):
+                if region.get("prp") or region.get("completion"):
                     header_rows = [0]
 
                 if region.get("atom"):
