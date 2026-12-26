@@ -12865,12 +12865,13 @@ def _menlo_series(
 
         if names.get(lead) != end:
             return False
-    elif (lead, end) == ("Subject", "Name"):
-        # 가운데 단어가 양끝보다 길어 같은 칸의 오른쪽 끝까지 확인한다.
+    elif (lead, end) in (("Subject", "Name"), ("32 +", "4*E")):
+        expected = "Alternative" if lead == "Subject" else "4*A +"
+        # 가운데 줄이 양끝보다 길어 같은 칸의 오른쪽 끝까지 확인한다.
         bounds = (first[0], first[1], cell[2], first[3])
         middle = _middle_text(bounds, last, edges, chars, size)
 
-        if ("".join(c.text for c in middle) != "Alternative"
+        if ("".join(c.text for c in middle) != expected
                 or any(c.font != "Menlo-Regular" or abs(c.size - 6.375) > eps for c in middle)):
             return False
 
@@ -12928,7 +12929,7 @@ def _label_backgrounds(
 def _folded_boxes(
     cells: tuple[Box | None, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
 ) -> dict[Box, tuple[Edge, ...]]:
-    """한 코드가 첫 행의 쉼표나 대입 기호 뒤에서 줄을 바꿨는지 확인한다."""
+    """한 코드가 연산 기호나 쉼표 뒤에서 줄을 바꿨는지 확인한다."""
 
     if len(cells) != 2 or None in cells:
         return {}
@@ -12970,6 +12971,8 @@ def _folded_boxes(
 
     if not (series and re.fullmatch(rf"{series[1]}\[1\], \.\.\.(?:, {series[1]}\[n\])?\)\)", back)
             or message and re.fullmatch(rf"{message[1]}_[A-Z]+\\[A-Z][A-Za-z]+\)", back)
+            or (front, back) == ("32 +", "4*A") and left[0].font == "Menlo-Regular"
+            and all(abs(c.size - 6.375) <= .001 + 1e-9 for c in left + right)
             or re.fullmatch(r"0x[0-9A-F]{2} =", front) and re.fullmatch(r"[A-Z]+(?:_[A-Z]+)+", back)):
         return {}
 
