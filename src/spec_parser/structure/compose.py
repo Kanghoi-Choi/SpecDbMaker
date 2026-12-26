@@ -16,7 +16,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
-    migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example,
+    migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -19379,6 +19379,65 @@ def compose_document(
                         region["kind"] = "figure"
                         region["bbox"] = area
                         region["diagram_caption"] = title.id
+
+            # 큐 생성 그림 양쪽의 굵은 이름은 전용 축과 화살표 위치를 대조한 뒤에만 그림에 넣는다.
+            for caption in tuple(captions):
+                if (len(caption["lines"]) != 1 or not caption["key"] or caption["key"][0] != "figure"
+                        or "Queue Creation Flow" not in caption["run"].text or note_areas
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                matches = [r for r in regions if 7.6 + 1e-9 < r["bbox"][1] - title.bbox[3] < 9.5 - 1e-9]
+
+                if len(matches) != 1 or title.bbox != caption["bbox"] or not _aligned_title(page, title, page_chars):
+                    continue
+
+                region = matches[0]
+                box = region["bbox"]
+
+                if (region["kind"] != "figure" or region["unknown"] or region["parent"] is not None
+                        or region["cells"] or len(region["candidates"]) != 1):
+                    continue
+
+                candidate = region["candidates"][0]
+                ids = candidate.get("image_ids", ())
+                covers = tuple(i for i in page.image_boxes if i.id in ids)
+                images = tuple(i.bbox for i in covers)
+                counts = len(candidate.get("edges", ()))
+
+                if (len(ids) != 2 or len(set(ids)) != 2 or len(images) != 2 or candidate["bbox"] != box
+                        or {i.id for i in covers} != set(ids) or counts not in (5977, 5979, 5985)
+                        or any(not k.startswith(f"p{page.number}:i") for k in ids)):
+                    continue
+
+                native = tuple(page_chars.values())
+                group = queue_creation(box, title.text, native, page.edges, images)
+
+                if not group or not _source_sequence(title.chars + group):
+                    continue
+
+                labels = [q for q in captions if not q["key"] and len(q["lines"]) == 1
+                          and q["lines"][0].chars in (group[26:30], group[30:40])]
+                framed = box[0] < group[26].bbox[0]
+                area = _drawing_extent(box, group, native, page.edges, .6 if framed else 1.25)
+                obstacles = tuple(r["bbox"] for r in regions if r is not region)
+                obstacles += tuple(i.bbox for i in page.image_boxes if i.id not in ids)
+                obstacles += tuple(t.bbox for t in page.table_candidates)
+                obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                obstacles += tuple(q["bbox"] for q in captions if q is not caption and q not in labels)
+
+                if (area is None or framed != (counts == 5985) or len(labels) != 2
+                        or len({q["lines"][0].text for q in labels}) != 2
+                        or any(not _aligned_title(page, q["lines"][0], page_chars)
+                               or q["bbox"] != q["lines"][0].bbox for q in labels)
+                        or not _drawing_space(area, title.bbox, page, native, obstacles)):
+                    continue
+
+                captions = [q for q in captions if q not in labels]
+                caption_blocks = [q["lines"] for q in captions]
+                region["bbox"] = box if framed else area
+                region["diagram_caption"] = title.id
 
         # 원자성 도해에서 세 하위 구간의 이름만 정렬된 두 행으로 검출되기도 한다.
         if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:

@@ -2033,3 +2033,191 @@ def personality_example(
         return ()
 
     return group
+
+
+def _creation_axes(box: Box, edges: tuple[Edge, ...], images: tuple[Box, ...]) -> tuple[float, ...]:
+    """큐 생성 도해의 두 축을 기준으로 그림자의 위치와 인쇄 범위를 확인한다."""
+
+    if len(edges) not in (5977, 5979, 5985) or len(images) != 2:
+        return ()
+
+    x, y, _, w = edges[9].bbox
+    z = edges[6].bbox[0]
+    eps = 1e-9
+
+    if not 186.6 + eps < z - x < 187.1 - eps or not 276.3 + eps < w - y < 278.6 - eps:
+        return ()
+
+    sx, sy = 187 / (z - x), 277 / (w - y)
+    framed = len(edges) == 5985
+    outer = (-92.94, -1.67, 302.95, 279.60) if framed else (-4.34, 0., 224.10, 277.)
+    samples = (outer, (-4.34, 99.63, 192.10, 132.63), (186.15, 142.37, 224.10, 260.87))
+
+    for (a, b, c, d), target in zip((box, *images), samples):
+        relative = ((a - x) * sx, (b - y) * sy, (c - x) * sx, (d - y) * sy)
+
+        if any(abs(p - q) > .08 + eps for p, q in zip(relative, target)):
+            return ()
+
+    if framed:
+        a, b, c, d = edges[10].bbox[0], edges[10].bbox[1], edges[10].bbox[2], edges[11].bbox[1]
+        delta = .03 if abs(edges[14].bbox[0] - a - .03) <= eps else .06
+        expected = _outlines((a, b, c, d)) + _outlines((a + delta, b + delta, c + delta, d + delta))
+
+        if not _same_ink(edges[10:18], expected) or any(
+            abs(p - q) > .07 + eps for p, q in zip(box, (a, b, c, d))
+        ):
+            return ()
+
+    return x, y, sx, sy
+
+
+def _creation_links(strokes: tuple[Edge, ...], math: bool) -> bool:
+    """큐 생성 그림에 나란한 양쪽 축, 여덟 빗선과 완료 상자 및 오른쪽 괄호가 있는지 확인한다."""
+
+    if len(strokes) != (5979 if math else 5977):
+        return False
+
+    lines = ((.245, 168.814, 186.783, 173.894), (0., 148.904, 187., 154.615),
+             (.245, 88.447, 186.783, 93.526), (0., 67.737, 187., 73.447),
+             (0., 19.989, 187., 25.699), (.464, 39.179, 187., 44.258), (187., 0., 187., 277.),
+             (.245, 237.348, 186.783, 242.430), (0., 216.728, 187., 222.440), (0., 0., 0., 277.))
+    brace = ((190.701, 242.88, 219.274, 253.679), (219.274, 156.485, 219.274, 242.88),
+             (190.701, 145.685, 219.274, 156.485))
+    kinds = tuple(t.orientation for t in strokes)
+    h, v = kinds.count("h"), kinds.count("v")
+
+    if kinds.count("other") + h + v != len(kinds) or kinds[:10] != ("v",) * 10:
+        return False
+
+    if math:
+        frames = _outlines((.057, 102.908, 187., 125.806)) + _outlines((-.015, 102.980, 187., 125.806))
+
+        if (h, v) != (131, 378) or not _same_ink(strokes[10:18], frames):
+            return False
+    else:
+        if (h, v) not in ((0, 10), (202, 10), (0, 430)):
+            return False
+
+        panel = _sequence_panel((0., 102.93, 186.995, 125.775))
+        directions = ("h" if h else "other", "v" if v > 10 else "other")
+
+        if kinds[10:18] != directions * 4 or any(
+            abs(p - q) > .01 + 1e-9 for t, box in zip(strokes[10:18], panel * 2) for p, q in zip(t.bbox, box)
+        ):
+            return False
+
+    if kinds[-3:] != ("other", "v" if v > 10 else "other", "other"):
+        return False
+
+    return all(abs(p - q) <= .04 + 1e-9 for t, box in zip(strokes[:10] + strokes[-3:], lines + brace)
+               for p, q in zip(t.bbox, box))
+
+
+def _creation_messages(strokes: tuple[Edge, ...], math: bool) -> bool:
+    """여덟 빗선마다 화살촉과 선 위의 윤곽선 글자가 함께 있는지 확인한다."""
+    counts = (392, 1145, 689, 650, 701, 885, 392, 1086)
+    marks = ((76.110, 156.555, 110.921, 167.354), (35.504, 136.965, 151.492, 147.764),
+             (60.069, 76.187, 126.958, 86.987), (58.758, 55.798, 128.234, 66.597),
+             (59.741, 8.049, 127.255, 18.849), (51.347, 26.919, 136.105, 37.719),
+             (76.110, 225.089, 110.921, 235.888), (37.090, 204.785, 149.905, 215.585))
+
+    if len(strokes) != (5979 if math else 5977):
+        return False
+
+    start = 18
+
+    for i, (size, label) in enumerate(zip(counts, marks)):
+        a, _, c, d = strokes[i if i < 6 else i + 1].bbox
+        stop = start + 2 + size + int(math and i in (1, 7))
+        first, second = strokes[start:start + 2]
+        ink = strokes[start + 2:stop]
+        start = stop
+
+        if i in (0, 2, 5, 6):
+            heads = ((a, d - 2.95, a + 5.478, d), (a, d, a + 5.629, d + 2.65))
+        else:
+            heads = ((c - 5.645, d, c, d + 2.63), (c - 5.476, d - 2.97, c, d))
+
+        if any(t.orientation != "other" or any(abs(p - q) > .03 + 1e-9 for p, q in zip(t.bbox, bounds))
+               for t, bounds in zip((first, second), heads)):
+            return False
+
+        outer = (min(t.bbox[0] for t in ink), min(t.bbox[1] for t in ink),
+                 max(t.bbox[2] for t in ink), max(t.bbox[3] for t in ink))
+
+        if any(abs(p - q) > .08 + 1e-9 for p, q in zip(outer, label)):
+            return False
+
+    return start == len(strokes) - 3
+
+
+def _creation_labels(chars: tuple[Char, ...], units: tuple[float, ...], math: bool) -> bool:
+    """두 축 좌우의 이름과 설명, 완료 표시와 수식 위치의 실제 문자를 확인한다."""
+
+    if len(chars) != 89 or len(units) != 4:
+        return False
+
+    x, y, sx, sy = units
+    labels = ("ADMIN OR I/O QUEUE CREATED", "HOST", "CONTROLLER", "⋮" if math else " ",
+              "Controller ID and ", "AUTHREQ returned", "If AUTHREQ ≠ 0" if math else "If AUTHREQ   0")
+    normal = ((35.593, 110.607, 151.937), (-31.004, 262.610, -8.339), (194.253, 262.610, 248.979),
+              (92.144, 183.050, 97.713), (-78.849, 82.896, -7.316), (-83.388, 94.915, -5.125),
+              (227.320, 195.174, 283.450))
+    dotted = ((35.361, 110.874, 151.644), (-31.117, 262.888, -8.471), (193.740, 262.888, 248.290),
+              (91.803, 222.948, 97.357), (-78.870, 83.267, -7.491), (-83.397, 95.270, -5.389),
+              (226.728, 195.222, 282.759))
+    heights = (9., 9.75, 18.) if math else (9.025, 9.774, 18.05)
+    tol = .01 + 1e-9
+    offset = 0
+
+    for i, (label, (a, b, c)) in enumerate(zip(labels, dotted if math else normal)):
+        part = chars[offset:offset + len(label)]
+        offset += len(label)
+        size = heights[0 if i in (0, 6) else 2 if i == 3 else 1]
+        font = "Calibri-Bold" if i in (1, 2) else "CambriaMath" if i == 3 else "Calibri"
+
+        if ("".join(t.text for t in part) != label or abs((part[0].bbox[0] - x) * sx - a) > tol
+                or abs((part[-1].bbox[2] - x) * sx - c) > tol
+                or any(len(t.text) != 1 or t.rotation != 0 or t.font.split("+")[-1] != font or r <= p
+                       or abs((q - y) * sy - b) > tol or abs(t.size * sy - size) > tol
+                       or abs(s - q - t.size) > .001 + 1e-9 for t in part for p, q, r, s in (t.bbox,))
+                or any(abs(v.bbox[0] - u.bbox[2]) * sx > .64 + 1e-9 for u, v in zip(part, part[1:]))):
+            return False
+
+    return offset == len(chars)
+
+
+def queue_creation(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...], images: tuple[Box, ...],
+) -> tuple[Char, ...]:
+    """큐 생성 순서도에서 두 축 좌우의 이름과 설명을 포함할 때의 모든 원문 문자를 돌려준다."""
+
+    if not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Queue Creation Flow ", title):
+        return ()
+
+    left, top, right, bottom = box
+    ink = tuple(t for t in edges for a, b, c, d in (t.bbox,)
+                if left - 85 < c and a < right + 65 and top - 2 < d and b < bottom + 2)
+    units = _creation_axes(box, ink, images)
+
+    if not units:
+        return ()
+
+    x, y, sx, sy = units
+    math = len(ink) == 5979
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if -85 < ((a + c) / 2 - x) * sx < 285 and top - 2 < (b + d) / 2 < bottom + 2),
+                         key=lambda t: (len(t.id), t.id)))
+
+    if not _creation_labels(group, units, math):
+        return ()
+
+    inner = ink[:10] + ink[18:] if len(ink) == 5985 else ink
+    strokes = tuple(Edge(((a - x) * sx, (b - y) * sy, (c - x) * sx, (d - y) * sy), t.orientation)
+                    for t in inner for a, b, c, d in (t.bbox,))
+
+    if _creation_links(strokes, math) and _creation_messages(strokes, math):
+        return group
+
+    return ()
