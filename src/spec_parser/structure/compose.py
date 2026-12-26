@@ -910,6 +910,49 @@ def _change_rows(bar: Box, marks: tuple[Fragment, ...]) -> bool:
     return abs(bottom - last) <= .18 + eps
 
 
+def _wrapped_change(page: LayoutPage, bar: Box, marks: tuple[Fragment, ...]) -> bool:
+    """한 그림 참조 쌍이 두 줄에 나뉘어 세 위치에 표시됐는지 원문까지 다시 대조한다."""
+    top, bottom = bar[1], bar[3]
+    group = tuple(f.bbox for f in marks if f.bbox[1] < bottom and top < f.bbox[3])
+    eps = 1e-9
+
+    if (len(group) != 3 or len(set(group)) != 3 or page.failed
+            or any(y < top - eps or w > bottom + eps for _, y, _, w in group)):
+        return False
+
+    letters = tuple(sorted((c for line in page.lines if line.bbox[1] < bottom and top < line.bbox[3]
+                            for c in line.chars if top < (c.bbox[1] + c.bbox[3]) / 2 < bottom),
+                           key=lambda c: (len(c.id), c.id)))
+
+    if any(len(c.text) != 1 for c in letters):
+        return False
+
+    text = "".join(c.text for c in letters)
+    pairs = list(re.finditer(r"(Figure [1-9][0-9]{0,4})\1", text))
+
+    if len(pairs) != 1:
+        return False
+
+    start, stop = pairs[0].span()
+    body = letters[start:stop]
+    actual = _reference_marks(body, page.edges)
+
+    if (tuple(box for box, _ in actual) != group or not body[0].id.startswith(f"p{page.number}:c")
+            or any(c.bbox[1] < top or c.bbox[3] > bottom for c in body)):
+        return False
+
+    size = body[0].size
+    small = abs(size - 9) <= .001 + eps
+    heights = (20.64, 20.76) if small else (22.92, 22.944, 23.04, 23.064)
+    rises = (10.32, 10.44) if small else (11.4, 11.52)
+    first, last = body[0].bbox, body[-1].bbox
+
+    return (min(abs(bottom - top - h) for h in heights) <= .001 + eps
+            and min(abs(last[1] - first[1] - h) for h in rises) <= .001 + eps
+            and abs(first[1] - top - (1.29 if small else 1.492)) <= .03 + eps
+            and bottom - last[3] <= (.15 if small else .188) + eps)
+
+
 def _table_bar(
     page: LayoutPage, edges: tuple[Edge, ...], table: Box, groups: tuple[tuple[Fragment, ...], ...],
     obstacles: tuple[Box, ...],
@@ -949,7 +992,8 @@ def _table_bar(
     return (len(near) == 4 and all(e in near for e in edges) and len(candidates) == 1
             and all(f.page == page.number and f.role == "evidence" and not f.char_ids
                     and left < f.bbox[0] < f.bbox[2] < right and top < f.bbox[1] < f.bbox[3] < bottom
-                    for f in candidates[0]) and _change_rows(area, candidates[0]))
+                    for f in candidates[0])
+            and (_change_rows(area, candidates[0]) or _wrapped_change(page, area, candidates[0])))
 
 
 def _printed_rule(cell: Box, bar: Box, edges: tuple[Edge, ...]) -> bool:
@@ -959,7 +1003,10 @@ def _printed_rule(cell: Box, bar: Box, edges: tuple[Edge, ...]) -> bool:
     top, bottom = bar[1], bar[3]
     eps = 1e-9
 
-    if (not .4 - eps <= bottom - w <= 1.5 + eps or not 10.3 - eps <= bottom - top <= 10.47 + eps
+    single = 10.3 - eps <= bottom - top <= 10.47 + eps
+    wrapped = min(abs(bottom - top - h) for h in (20.64, 20.76)) <= .001 + eps
+
+    if (not .4 - eps <= bottom - w <= 1.5 + eps or not (single or wrapped)
             or not x < z or not y < top + 1 or top >= w):
         return False
 
@@ -986,7 +1033,7 @@ def _printed_rule(cell: Box, bar: Box, edges: tuple[Edge, ...]) -> bool:
 def _border_changes(
     chars: tuple[Char, ...], run: TextRun, cell: Box, bar: Box, page: LayoutPage,
 ) -> tuple[Fragment, ...]:
-    """실제 밑변을 확인한 마지막 줄에서만 검출 경계에 잘린 변경 흔적 한 쌍을 다시 찾는다."""
+    """실제 밑변으로 확인한 한 줄과 두 줄 인용에서 검출 경계에 잘린 변경 근거를 찾는다."""
 
     if run.text.count("Figure ") < 2 or not _printed_rule(cell, bar, page.edges):
         return ()
@@ -1001,6 +1048,13 @@ def _border_changes(
 
     marks = _cell_changes(chars, run, (x, y, z, bottom - .001), page)
     group = tuple(f for f in marks if f.bbox[1] < bottom and top < f.bbox[3])
+
+    if bottom - top > 20:
+        if (len(group) != 3 or group[0].bbox[3] >= w or group[1].bbox[3] < w or group[2].bbox[3] >= w
+                or not _wrapped_change(page, bar, group)):
+            return ()
+
+        return group
 
     if len(group) != 2 or group[0].bbox[3] < w or group[1].bbox[3] >= w:
         return ()
