@@ -14,7 +14,7 @@ from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
-from spec_parser.structure.base_figures import queue_definition, round_robin, sgl_read
+from spec_parser.structure.base_figures import admin_controller, queue_definition, round_robin, sgl_read
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -5449,6 +5449,22 @@ def _command_diagram(box: Box, title: str, chars: tuple[Char, ...], edges: tuple
     return _drawing_extent(box, group, chars, edges, 1.5)
 
 
+def _aligned_title(page: LayoutPage, title: Line, chars: dict[str, Char]) -> bool:
+    """도해 안팎의 글자를 합치기 전에 한 줄 그림 표제의 출처를 확인한다."""
+    frag = title.fragment
+
+    if (page.failed or title not in page.lines or not title.caption or not title.bold
+            or title.rotation != 0 or frag.rotation != 0 or frag.role != "content" or title.text != frag.raw_text
+            or frag.bbox != title.bbox or frag.page != page.number or not _source_sequence(title.chars)
+            or not title.chars[0].id.startswith(f"p{page.number}:c")
+            or tuple(c.id for c in title.chars) != frag.char_ids or "".join(c.text for c in title.chars) != title.text
+            or any(chars.get(c.id) != c or c.rotation != 0 or len(c.text) != 1 for c in title.chars)):
+        return False
+
+    return title.bbox == (min(c.bbox[0] for c in title.chars), min(c.bbox[1] for c in title.chars),
+                          max(c.bbox[2] for c in title.chars), max(c.bbox[3] for c in title.chars))
+
+
 def _drawing_space(
     area: Box, caption: Box, page: LayoutPage, above: tuple[Char, ...], obstacles: tuple[Box, ...],
 ) -> bool:
@@ -5658,6 +5674,9 @@ def _drawing_label(title: str, lines: tuple[Line, ...]) -> bool:
 
     if not label:
         return False
+
+    if re.fullmatch(r"Figure [1-9][0-9]{0,3}: NVM Subsystem with One Administrative Controller", title):
+        return label == "Administrative controller"
 
     if "Telemetry Log Example" in title:
         return label in ("Block Number", "Telemetry Host-Initiated Data Areas")
@@ -19358,7 +19377,7 @@ def compose_document(
                 captions = [entry for entry in captions if entry["lines"][0].id not in body_refs]
                 original_lines = [replace(line, caption=False) if line.id in body_refs else line for line in original_lines]
 
-        # 셀과 선이 충돌한 후보 또는 단일 벡터로 남은 큐·열 관리 도해에서 위쪽 표제를 다시 확인한다.
+        # 셀과 선이 충돌한 후보 또는 단일 벡터로 남은 관리 컨트롤러·큐·열 관리 도해에서 위쪽 표제를 다시 확인한다.
         conflicts = []
         drawings = []
 
@@ -19408,6 +19427,9 @@ def compose_document(
                     normalized = " ".join(title.split())
 
                     if not (re.fullmatch(r"Figure [0-9]+: Queue Pair Example, (?:1|n):1 Mapping", normalized)
+                            or spec.kind == "nvme_base" and len(region["candidates"][0]["edges"]) == 43
+                            and re.fullmatch(r"Figure [0-9]+: NVM Subsystem with One Administrative Controller",
+                                             normalized)
                             or spec.kind == "nvme_base" and len(region["candidates"][0]["edges"]) == 133
                             and re.fullmatch(r"Figure [0-9]+: Round Robin Arbitration", normalized)
                             or spec.kind == "nvme_base" and len(region["candidates"][0]["edges"]) == 76
@@ -19487,6 +19509,16 @@ def compose_document(
 
                     if _source_sequence(printed):
                         area = _drawing_extent(region["bbox"], printed, native, page.edges, 1.5)
+
+                if (area is None and spec.kind == "nvme_base" and scope.target_prefixes is None and standalone
+                        and len(caption["lines"]) == 1 and len(region["candidates"][0]["edges"]) == 43
+                        and sum(q["key"] == caption["key"] for q in captions) == 1
+                        and caption["lines"][0].bbox == caption["bbox"]
+                        and _aligned_title(page, caption["lines"][0], page_chars)):
+                    printed = admin_controller(region["bbox"], caption["lines"][0].text, native, page.edges)
+
+                    if _source_sequence(printed) and printed[0].id.startswith(f"p{page.number}:c"):
+                        area = _drawing_extent(region["bbox"], printed, native, page.edges, 1.25)
 
                 if area is None:
                     continue

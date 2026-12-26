@@ -65,7 +65,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | example_region, mux_region | [../09-bus/design.md](../09-bus/design.md) | 항상·실행용 | `from spec_parser.structure.bus import example_region, mux_region`으로 전송 예제 및 다중화기의 쓰기와 읽기 그림을 확인한다. |
 | cell_frame | [../07-grid/design.md](../07-grid/design.md) | 항상·실행용 | `from spec_parser.structure.grid import cell_frame`으로 격자 칸에 대응하는 원문 선을 확인한다. |
 | number_image | [../08-headings/design.md](../08-headings/design.md) | 항상·실행용 | `from spec_parser.structure.headings import number_image`로 제목 바로 앞의 이미지 위치를 대조한다. |
-| queue_definition, round_robin, sgl_read | [../12-base_figures/design.md](../12-base_figures/design.md) | 항상·실행용 | `from spec_parser.structure.base_figures import queue_definition, round_robin, sgl_read`로 큐 정의·중재 예시와 SGL 읽기 그림의 인쇄 위치를 확인한다. |
+| admin_controller, queue_definition, round_robin, sgl_read | [../12-base_figures/design.md](../12-base_figures/design.md) | 항상·실행용 | `from spec_parser.structure.base_figures import admin_controller, queue_definition, round_robin, sgl_read`로 관리 컨트롤러·큐 정의·중재 예시와 SGL 읽기 그림의 인쇄 위치를 확인한다. |
 | atomic_region, namespace_region | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_figures import atomic_region, namespace_region`으로 쓰기 원자성과 이름공간 정렬 예시의 실제 인쇄 범위를 확인한다. |
 | Diagram, page_diagram | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_figures import Diagram, page_diagram`으로 그림의 인쇄 범위와 원문 근거를 참조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
@@ -509,6 +509,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 433 `spec_parser.structure.compose._dword_print` | 함수 | 명령과 안쪽 두 표의 실제 글자 순서를 확인해 마지막 값 뒤의 여백 한 글자를 구별한다. | [433-_dword_print/design.md](433-_dword_print/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 434 `spec_parser.structure.compose._dword_table` | 함수 | 원래 명령 표제와 두 후보의 전체 문자·격자가 하나의 명령과 두 값 표를 이루는지 확인한다. | [434-_dword_table/design.md](434-_dword_table/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 435 `spec_parser.structure.compose._dword_range` | 함수 | 명령 표의 비트 범위에서 줄바꿈으로 생긴 공백 하나만 제거해 원문 범위를 이어 읽는다. | [435-_dword_range/design.md](435-_dword_range/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 436 `spec_parser.structure.compose._aligned_title` | 함수 | 도해 안팎의 이름을 합치기 전에 한 줄 표제를 원래 쪽과 문자로 대조한다. | [436-_aligned_title/design.md](436-_aligned_title/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

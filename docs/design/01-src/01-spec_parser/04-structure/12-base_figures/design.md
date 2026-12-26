@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py)
 - 역할: NVMe Base 도해에 속하는 글자·선·표제의 관계를 확인한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조
+- 하위가 담당하는 범위: 중복 인쇄한 상자와 화살표의 위치, 큐 상태·머리·꼬리 표기와 표제 대조, 네 큐와 라운드 로빈 중재 표시 확인, SGL 구간·메모리·설명 및 화살표 대조, 단일 관리 컨트롤러의 포트와 내부 글자 대조
 
 ## 범위·전제·실행 환경
 
@@ -17,7 +17,7 @@
 
 ## 참조 계약
 
-- [../../01-types/design.md](../../01-types/design.md)의 원문 위치·문자·그림 선를 사용한다.
+- [../../01-types/design.md](../../01-types/design.md)의 원문 위치·문자·그림 선을 사용한다.
 
 ## 사용 조건과 보장
 
@@ -33,6 +33,7 @@
 | `queue_definition` | 빈 큐와 가득 찬 큐의 인쇄 범위를 확인하는 함수 | [05-queue_definition/design.md](05-queue_definition/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `round_robin` | 네 제출 큐와 중재자의 이름·순환 표시를 확인하는 함수 | [09-round_robin/design.md](09-round_robin/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `sgl_read` | SGL 읽기 예시의 문자와 인쇄 범위를 확인하는 함수 | [14-sgl_read/design.md](14-sgl_read/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `admin_controller` | 관리 컨트롤러 한 개를 그린 도해의 포트와 내부 이름을 확인하는 함수 | [18-admin_controller/design.md](18-admin_controller/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -67,6 +68,9 @@
 | 13 `spec_parser.structure.base_figures._sgl_arrows` | 함수 | 논리 블록과 SGL 구간 사이의 화살촉 열다섯 곳과 위쪽 사선을 확인한다. | [13-_sgl_arrows/design.md](13-_sgl_arrows/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 14 `spec_parser.structure.base_figures.sgl_read` | 함수 | SGL 읽기 예시의 인쇄 표제와 모든 상자·주변 이름·연결선이 대응하면 원문 문자를 돌려준다. | [14-sgl_read/design.md](14-sgl_read/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 | 15 `spec_parser.structure.base_figures._sgl_links` | 함수 | 화살촉 사이에 있는 39개 연결선의 위치와 꺾이는 경로를 원문 순서로 확인한다. | [15-_sgl_links/design.md](15-_sgl_links/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 16 `spec_parser.structure.base_figures._admin_links` | 함수 | 관리 컨트롤러의 단일 연결선과 둥근 상자 세 개, 양방향 화살표를 확인한다. | [16-_admin_links/design.md](16-_admin_links/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 17 `spec_parser.structure.base_figures._admin_names` | 함수 | 관리 컨트롤러와 서브시스템 및 위에 떨어진 포트의 글자 배치를 대조한다. | [17-_admin_names/design.md](17-_admin_names/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
+| 18 `spec_parser.structure.base_figures.admin_controller` | 함수 | 단일 관리 컨트롤러 표제와 연결선에 맞는 원문 글자를 포트부터 모은다. | [18-admin_controller/design.md](18-admin_controller/design.md) | [../../../../../../src/spec_parser/structure/base_figures.py](../../../../../../src/spec_parser/structure/base_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -82,3 +86,4 @@
 | base-figures-queue | 큐 상태가 서로 다른 두 표제와 겹친 사각형 | 상태·선·두 인쇄본이 맞을 때만 원문 문자 전체를 얻는다. | 두 원문과 서로 바꾼 표제, 한 획 및 한 글자가 부족한 경우를 대조한다. |
 | base-figures-rr | 네 큐와 떨어진 이름 및 RR | 왼쪽 이름까지 모두 포함한 문자 | 원문 전체와 내부 화살표 또는 이름 하나가 달라진 경우를 비교한다. |
 | base-figures-sgl | 메모리와 세 구간이 네 격자로도 읽힌 그림 | 위 화살표와 설명까지 같은 읽기 예시로 판독 | 연결선과 상자 한 변의 손실, 설명 위치와 제목 불일치 및 단독 그림을 대조한다. |
+| base-figures-admin | 포트가 위로 떨어져 있는 관리 컨트롤러 그림 | 장치명과 포트를 모두 포함한 원문 | 서로 다른 글꼴 표기와 경계, 상자와 화살촉의 누락 및 낱글자 추가를 대조한다. |

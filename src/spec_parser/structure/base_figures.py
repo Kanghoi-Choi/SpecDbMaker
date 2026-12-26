@@ -496,3 +496,105 @@ def sgl_read(
         return ()
 
     return group
+
+
+def _admin_links(box: Box, edges: tuple[Edge, ...]) -> bool:
+    """관리 컨트롤러 하나와 포트의 두 화살촉, 세 겹 구조의 둥근 모서리를 대조한다."""
+
+    if len(edges) != 43:
+        return False
+
+    x, y, z, w = box
+    u, v = (z - x) / 22.875, (w - y) / 22.5
+
+    eps = 1e-9
+
+    if not 4.5 + eps < u < 4.7 - eps or not 4.4 + eps < v < 4.7 - eps or edges[0].orientation != "v":
+        return False
+
+    first = ((edges[0].bbox[0] - x) / u, (edges[0].bbox[1] - y) / v,
+             (edges[0].bbox[2] - x) / u, (edges[0].bbox[3] - y) / v)
+    tol = .02 + eps
+
+    if any(abs(a - b) > tol for a, b in zip(first, (11.5, 1.4, 11.5, 4.6))):
+        return False
+
+    aligned = edges[1].orientation == "h"
+    expected = []
+
+    for a, b, c, d, copies in ((1.5, 6, 21.5, 8, 2), (0, 3.5, 22.875, 22.5, 1), (1.5, 8, 21.5, 18, 2)):
+        points = ((a + 1, b), (c - 1, b), (c, b + 1), (c, d - 1),
+                  (c - 1, d), (a + 1, d), (a, d - 1), (a, b + 1))
+        expected.extend([(p, q) for p, q in zip(points, points[1:] + points[:1]) if p != q] * copies)
+
+    for peak, base in ((0, 1.6), (6, 4.4)):
+        points = ((11.5, peak), (10.7, base), (12.3, base))
+        expected.extend(zip(points, points[1:] + points[:1]))
+
+    for edge in edges[1:]:
+        for i, ((a, b), (c, d)) in enumerate(expected):
+            target = (min(a, c), min(b, d), max(a, c), max(b, d))
+            direction = "h" if aligned and b == d else "v" if aligned and a == c else "other"
+
+            if edge.orientation == direction and all(
+                abs((s - start) / step - t) <= tol
+                for s, start, step, t in zip(edge.bbox, (x, y, x, y), (u, v, u, v), target)
+            ):
+                expected.pop(i)
+                break
+        else:
+            return False
+
+    return not expected
+
+
+def _admin_names(box: Box, chars: tuple[Char, ...], aligned: bool) -> bool:
+    """외곽 위의 Port와 안쪽 제목 두 줄, 아래쪽 서브시스템 이름을 원래 위치로 확인한다."""
+
+    if len(chars) != 42 or "".join(c.text for c in chars) != "PortNVM SubsystemAdministrative controller":
+        return False
+
+    x, y, z, w = box
+    u, v = (z - x) / 22.875, (w - y) / 22.5
+
+    if u <= 0 or v <= 0:
+        return False
+
+    plain = "ArialNarrow" if aligned else r"[A-Z]{6}\+ArialNarrow"
+    bold = "ArialNarrow-Bold" if aligned else r"[A-Z]{6}\+ARIAL NARROW,Bold"
+    labels = ((chars[:4], plain, 10.16, 12.83, -2.675 if aligned else -2.894, 1.74),
+              (chars[4:17], plain, 1.48, 12.29, 19.831 if aligned else 19.717, 1.74),
+              (chars[17:32], bold, 5.79, 17.62, 11.011 if aligned else 10.839, 2.006),
+              (chars[32:], bold, 7.71, 15.28, 13.412 if aligned else 13.245, 2.006))
+    eps = 1e-9
+
+    for part, font, left, right, top, size in labels:
+        if (not re.fullmatch(font, part[0].font) or abs((part[0].bbox[0] - x) / u - left) > .04 + eps
+                or abs((part[-1].bbox[2] - x) / u - right) > .04 + eps
+                or any(abs(a.bbox[2] - b.bbox[0]) > .55 + eps for a, b in zip(part, part[1:]))
+                or any(t.font != part[0].font or t.rotation != 0 or len(t.text) != 1 or a >= c
+                       or abs((b - y) / v - top) > .01 + eps or abs(t.size / v - size) > .01 + eps
+                       or abs(d - b - t.size) > .001 + eps for t in part for a, b, c, d in (t.bbox,))):
+            return False
+
+    return chars[0].font == chars[4].font and chars[17].font == chars[32].font
+
+
+def admin_controller(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> tuple[Char, ...]:
+    """관리 컨트롤러 한 개의 도해에서 포트 이름을 포함한 원문 범위를 확인한다."""
+
+    if not re.fullmatch(r"Figure [1-9][0-9]{0,3}: NVM Subsystem with One Administrative Controller ", title):
+        return ()
+
+    x, y, z, w = box
+    ink = tuple(e for e in edges for a, b, c, d in (e.bbox,) if x <= a <= c <= z and y - 14 <= b <= d <= w)
+
+    if not _admin_links(box, ink):
+        return ()
+
+    group = tuple(sorted((t for t in chars for a, b, c, d in (t.bbox,)
+                          if x <= (a + c) / 2 <= z and y - 14 <= (b + d) / 2 <= w), key=lambda t: (len(t.id), t.id)))
+
+    return group if _admin_names(box, group, ink[1].orientation == "h") else ()

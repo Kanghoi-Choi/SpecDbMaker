@@ -63,7 +63,7 @@ def _drawing_label(title: str, lines: tuple[Line, ...]) -> bool:
 1. 도해 제목의 양끝과 연속 공백을 정리해 한 칸씩만 남긴다. 모든 줄의 단어를 한 칸씩 띄워 잇는다. 문구가 비면 거짓이다.
 2. Expansion Connectors가 있는 제목이면 Carrier, M.2, NVMe, Storage, Device의 단어만 허용한다.
 3. Telemetry Log Example이 있으면 Block Number와 Telemetry Host-Initiated Data Areas 중 하나만 허용한다. Queue Pair Example, 1:1 Mapping으로 끝나는 제목이면 Host, Controller, Controller Mgmt, Core와 한 칸 뒤의 십진수 또는 N-1 중 하나만 허용한다. Queue Pair Example, n:1 Mapping으로 끝나면 Host, Controller, Controller Mgmt, Core A, Core B 중 하나만 허용한다. Single Root I/O Virtualization (SR-IOV)이 있으면 Physical Function 뒤의 정수나 Virtual Function 뒤의 괄호로 감싼 정수 쌍을 허용한다. 정수는 ASCII 십진수이며 쌍은 공백 없이 쉼표로 구분한다.
-4. Domain Structure가 있으면 PCI Function 뒤의 정수 또는 Fabric을 허용한다. NVM Express Controller 또는 NVM Subsystem with Two Controllers가 있으면 PCI Function 뒤의 정수만 허용한다.
+4. Domain Structure가 있으면 PCI Function 뒤의 정수 또는 Fabric을 허용한다. NVM Express Controller 또는 NVM Subsystem with Two Controllers가 있으면 PCI Function 뒤의 정수만 허용한다. Figure 뒤에 0으로 시작하지 않는 한 자리에서 네 자리까지의 ASCII 십진수와 `: NVM Subsystem with One Administrative Controller`가 이어진 제목이면 Administrative controller만 허용한다.
 5. 기능 이름은 한 개 이상이며 여러 개면 공백 한 칸으로 구분한다. 나열한 형식 외에는 거짓이다.
 
 ## 검증
@@ -71,4 +71,5 @@ def _drawing_label(title: str, lines: tuple[Line, ...]) -> bool:
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
 | drawing-name | 장치명·여러 가상 기능 이름·포트 도해의 PCI 기능 | 참 | MI 그림 6과 Base 그림 16~19·75·76의 줄을 비교한다. |
+| drawing-admin | 한 개의 관리 컨트롤러 그림과 내부 이름 | Administrative controller에만 참 | 단어와 대소문자, 번호, 주변 문구를 바꿔 확인한다. |
 | drawing-title | 비어 있는 줄, 다른 설명이나 제목, 잘못된 번호 형식 | 거짓 | 문구와 캡션을 바꾸어 확인한다. |
