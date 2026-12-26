@@ -473,6 +473,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 399 `spec_parser.structure.compose._encapsulated_lines` | 함수 | 두 쌍의 메시지명과 그 사이의 접속사 및 요청·응답 설명이 실제 원문 두 줄에 대응하는지 확인한다. | [399-_encapsulated_lines/design.md](399-_encapsulated_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 400 `spec_parser.structure.compose._timing_boxes` | 함수 | 높은 지수가 있는 SPDM 시간 표에서 다른 열의 코드 배경 후보를 독립적으로 확인할 수 있는지 판정한다. | [400-_timing_boxes/design.md](400-_timing_boxes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 401 `spec_parser.structure.compose._printed_grid` | 함수 | 모든 열과 행을 잇는 이중 테두리와 격자를 대조해 인쇄한 열 경계를 구한다. | [401-_printed_grid/design.md](401-_printed_grid/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 402 `spec_parser.structure.compose._transcript_lines` | 함수 | 요청 순서 표에서 세 줄에 걸친 대입식의 코드 배경과 원래 메시지명을 대조한다. | [402-_transcript_lines/design.md](402-_transcript_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

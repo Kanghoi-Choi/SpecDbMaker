@@ -12884,6 +12884,46 @@ def _menlo_series(
                         for x, y, z, w in obstacles))
 
 
+def _transcript_lines(
+    first: Box, last: Box, cell: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...],
+    obstacles: tuple[Box, ...],
+) -> bool:
+    """요청 순서 표 오른쪽에서 여러 줄에 걸친 식의 이름과 괄호를 인쇄된 그대로 대조한다."""
+
+    eps = .001 + 1e-9
+
+    if (abs(first[0] - last[0]) > eps or first[3] >= last[1]
+            or any(not (cell[0] < x < z < cell[2] and cell[1] < y < w < cell[3])
+                   for x, y, z, w in (first, last))
+            or any(cell[0] < z and x < cell[2] and cell[1] < w and y < cell[3] for x, y, z, w in obstacles)):
+        return False
+
+    head = _folded_text(first, chars, True)
+    tail = _folded_text(last, chars, False)
+
+    if not head or not tail:
+        return False
+
+    name = "".join(c.text for c in head)
+    end = "".join(c.text for c in tail)
+    expected = {
+        ("DejaVuSansMono", "A1=Concatenate(GET_VERSION, VERSION,", "NEGOTIATE_ALGORITHMS, ALGORITHMS)"):
+            "GET_CAPABILITIES, CAPABILITIES,",
+        ("Menlo-Regular", "B1=Concatenate(GET_DIGESTS,", "CERTIFICATE)"): "DIGESTS, GET_CERTFICATE,",
+        ("Menlo-Regular", "C1=Concatenate(CHALLENGE,", "Signature))"): "CHALLENGE_AUTH(excluding",
+    }.get((head[0].font, name, end))
+
+    if not expected:
+        return False
+
+    bounds = (first[0], first[1], cell[2], first[3])
+    middle = _middle_text(bounds, last, edges, chars, head[0].size)
+    group = head + middle + tail
+
+    return ("".join(c.text for c in middle) == expected and _source_sequence(group)
+            and all(c.font == head[0].font and abs(c.size - 6.375) <= eps for c in group))
+
+
 def _label_backgrounds(
     cells: tuple[Box, ...], areas: tuple[Box, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
     obstacles: tuple[Box, ...],
@@ -12915,7 +12955,8 @@ def _label_backgrounds(
                   or not any(min(a[0], b[0]) < z and x < max(a[2], b[2]) and a[1] < w and y < b[3]
                              for x, y, z, w in obstacles)
                   and _wrapped_series(a, b, edges, chars)
-                  or _menlo_series(a, b, owners[a], edges, chars, obstacles))]
+                  or _menlo_series(a, b, owners[a], edges, chars, obstacles)
+                  or _transcript_lines(a, b, owners[a], edges, chars, obstacles))]
     frames = {}
 
     for a, b in pairs:
