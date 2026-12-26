@@ -12427,6 +12427,54 @@ def _wrapped_series(first: Box, last: Box, edges: tuple[Edge, ...], chars: tuple
                 and _source_sequence(head + middle + tail) and "".join(c.text for c in middle) == name[1] + "[1], ...,")
 
 
+def _menlo_series(
+    first: Box, last: Box, cell: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...],
+    obstacles: tuple[Box, ...],
+) -> bool:
+    """같은 열에 줄을 바꿔 인쇄한 고정폭 이름과 계산식의 글자와 배경을 확인한다."""
+
+    eps = .001 + 1e-9
+
+    if (abs(first[0] - last[0]) > eps or first[3] >= last[1]
+            or any(not (cell[0] < x < z < cell[2] and cell[1] < y < w < cell[3])
+                   for x, y, z, w in (first, last))):
+        return False
+
+    head = _folded_text(first, chars, True)
+    tail = _folded_text(last, chars, False)
+
+    if not head or not tail or any(c.font != "Menlo-Regular" or abs(c.size - 6.375) > eps for c in head + tail):
+        return False
+
+    lead = "".join(c.text for c in head)
+    end = "".join(c.text for c in tail)
+    size = head[0].size
+    right = max(first[2], last[2])
+    middle = ()
+
+    if .15 * size + 1e-9 < last[1] - first[3] < .25 * size - 1e-9:
+        names = {"(RDT*RDTM)-": "RTT", "2 +": "FixedAlgCount", "Basic": "Constraints", "Encapsulated": "Request"}
+
+        if names.get(lead) != end:
+            return False
+    elif (lead, end) == ("Subject", "Name"):
+        # 가운데 단어가 양끝보다 길어 같은 칸의 오른쪽 끝까지 확인한다.
+        bounds = (first[0], first[1], cell[2], first[3])
+        middle = _middle_text(bounds, last, edges, chars, size)
+
+        if ("".join(c.text for c in middle) != "Alternative"
+                or any(c.font != "Menlo-Regular" or abs(c.size - 6.375) > eps for c in middle)):
+            return False
+
+        right = cell[2]
+    else:
+        return False
+
+    return (_source_sequence(head + middle + tail)
+            and not any(min(first[0], last[0]) < z and x < right and first[1] < w and y < last[3]
+                        for x, y, z, w in obstacles))
+
+
 def _label_backgrounds(
     cells: tuple[Box, ...], areas: tuple[Box, ...], edges: tuple[Edge, ...], chars: tuple[Char, ...],
     obstacles: tuple[Box, ...],
@@ -12457,7 +12505,8 @@ def _label_backgrounds(
              and (_wrapped_label(a, b, chars)
                   or not any(min(a[0], b[0]) < z and x < max(a[2], b[2]) and a[1] < w and y < b[3]
                              for x, y, z, w in obstacles)
-                  and _wrapped_series(a, b, edges, chars))]
+                  and _wrapped_series(a, b, edges, chars)
+                  or _menlo_series(a, b, owners[a], edges, chars, obstacles))]
     frames = {}
 
     for a, b in pairs:

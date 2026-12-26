@@ -459,6 +459,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 387 `spec_parser.structure.compose._identify_values` | 함수 | 함께 검출된 별도 비트 표와 값 표의 순서·설명 칸 소속 및 3비트 값을 대조한다. | [387-_identify_values/design.md](387-_identify_values/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 388 `spec_parser.structure.compose._identify_tables` | 함수 | 이름공간 식별 표제를 가진 네 열의 표에서 함께 잡힌 두 열 비트 표를 검증한 원래 칸으로 분리한다. | [388-_identify_tables/design.md](388-_identify_tables/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 389 `spec_parser.structure.compose._identify_edges` | 함수 | 대조한 바깥 칸의 겹선과 안쪽 머리행의 음영 끝을 비트 표 경계 대조에서만 제외한다. | [389-_identify_edges/design.md](389-_identify_edges/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 390 `spec_parser.structure.compose._menlo_series` | 함수 | 한 칸에서 같은 가로 위치로 줄을 바꾼 Menlo 이름과 식의 두세 줄 원문 및 배경을 확인한다. | [390-_menlo_series/design.md](390-_menlo_series/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
