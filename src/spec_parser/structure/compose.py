@@ -10410,6 +10410,142 @@ def _identify_tables(
     return grids if _identify_values(outer, inside, others, native, page.edges) else {}
 
 
+def _paired_floor(box: Box, edges: tuple[Edge, ...], inside: bool) -> tuple[float, float] | None:
+    """바깥 표 또는 안쪽 표의 마지막 칸에서 두 가로선과 그 위의 세로선 접점을 확인한다."""
+
+    x, y, z, w = box
+    low, high = (w - 4, w) if inside else (w, w + 2)
+    lines = sorted((b, a, c) for e in edges for a, b, c, d in (e.bbox,)
+                   if e.orientation == "h" and b == d and low < b < high and a < z - 1 and x + 1 < c)
+
+    if len(lines) != 2:
+        return None
+
+    (upper, first, last), (lower, start, end) = lines
+    tol = .01 + 1e-9
+
+    if (abs(lower - upper - .48) > tol or abs(first - start) > tol or abs(last - end) > tol
+            or not 0 < first - x < 1 or not 0 < abs(z - last) < 1
+            or inside and last >= z or not inside and not .7 < upper - w < .8):
+        return None
+
+    for bound in (first, last):
+        if not any(e.orientation == "v" and e.bbox[0] == e.bbox[2] and abs(e.bbox[0] - bound) <= tol
+                   and abs(e.bbox[1] - y) < .5 and abs(e.bbox[3] - upper) <= tol for e in edges):
+            return None
+
+    return upper, lower
+
+
+def _inset_bottom(
+    left: Box, right: Box, outer: tuple[Box, ...], edges: tuple[Edge, ...],
+) -> float | None:
+    """비트 표 끝의 가로 겹선과 세로선 접점을 대조해 바깥 셀과 다른 밑변을 구한다."""
+
+    x, y, middle, w = left
+
+    if (right[0] != middle or right[1::2] != (y, w) or min(middle - x, right[2] - middle, w - y) <= 4
+            or len(outer) != 5 or any(cell[3] != w for cell in outer)):
+        return None
+
+    inner = _paired_floor(left, edges, True)
+    parent = _paired_floor(outer[0], edges, False)
+
+    if (inner is None or _paired_floor(right, edges, True) != inner or parent is None
+            or any(_paired_floor(cell, edges, False) != parent for cell in outer[1:])):
+        return None
+
+    floor = sum(inner) / 2
+
+    return floor if 2 < w - floor < 3 and abs(sum(parent) / 2 - floor - 3.36) <= .01 + 1e-9 else None
+
+
+def _firmware_fields(
+    rows: tuple[tuple[Box, ...], ...], child: Box, chars: tuple[Char, ...], edges: tuple[Edge, ...],
+    bits: tuple[tuple[Box, ...], ...],
+) -> bool:
+    """컨트롤러 식별 표의 260바이트 위치와 갱신 능력 설명 안의 비트 표를 대조한다."""
+
+    if len(rows) != 2 or any(len(row) != 5 for row in rows) or not chars:
+        return False
+
+    x, y, z, w = child
+    fields = []
+    ordered = []
+
+    for row in rows:
+        for a, b, c, d in row:
+            end = y if (a, b, c, d) == rows[1][-1] else d
+            group = [t for t in chars if a < (t.bbox[0] + t.bbox[2]) / 2 < c and b < (t.bbox[1] + t.bbox[3]) / 2 < end]
+
+            if row == rows[0] and any(t.font != "Arial-BoldMT" for t in group if t.text.strip()):
+                return False
+
+            ordered.extend(group)
+            fields.append("".join(t.text for t in group))
+
+    nested = tuple(t for t in chars if x < (t.bbox[0] + t.bbox[2]) / 2 < z and y < (t.bbox[1] + t.bbox[3]) / 2 < w)
+    tail = chars[-1]
+    left, top, right, end = tail.bbox
+
+    if (tuple(ordered) + nested + (tail,) != chars or tail.text != " " or abs(tail.size - .48) > .001 + 1e-9
+            or not rows[-1][-1][0] < left < right < x or not y < top < end < rows[-1][-1][3]
+            or abs((top + end) / 2 - w) > .2 + 1e-9
+            or fields[:-1] != ["Bytes ", "I/O1 ", "Admin1 ", "Disc1 ", "Description ", "260 ", "M ", "M ", "R "]
+            or not fields[-1].startswith("Firmware Updates (FRMW): This field indicates capabilities regarding ")
+            or not fields[-1].endswith(" for more information on the firmware update process. ")):
+        return False
+
+    labels = _byte_cells(bits, nested, edges)
+
+    return (tuple(key for key, _ in labels) == ("Bits", "7:6", "5", "4", "3:1", "0")
+            and labels[0][1] == "Description" and labels[1][1] == "Reserved"
+            and all(value.startswith(name) for (_, value), name in zip(labels[2:], (
+                "Support Multiple Update Detection (SMUD): ", "Firmware Activation Without Reset (FAWR): ",
+                "Number Of Firmware Slots (NOFS): ", "First Firmware Slot Read Only (FFSRO): "))))
+
+
+def _firmware_inset(
+    page: LayoutPage, title: Line, table: TableCandidate, chars: dict[str, Char], excluded: set[str],
+) -> tuple[Box, tuple[Box, ...], Box, tuple[Box, ...]] | None:
+    """갱신 능력의 내부 비트 표에서 아래 겹선과 바깥쪽 밑변이 한 좌표로 잡힌 경우를 분리한다."""
+
+    box = table.bbox
+    cells = tuple(c for c in table.cells if c is not None)
+
+    if (len(table.cells) != 22 or len(cells) != 22 or table not in page.table_candidates
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Identify – Identify Controller Data Structure, "
+                                r"I/O Command Set Independent ", title.text)
+            or not 7 < box[1] - title.bbox[3] < 9 or not box[0] < title.bbox[0] < title.bbox[2] < box[2]
+            or not _aligned_title(page, title, chars)):
+        return None
+
+    outer = cells[:10]
+    rows = _plain_rows(box, outer)
+    raw = cells[10:]
+    border = (min(c[0] for c in raw), min(c[1] for c in raw), box[2], box[3])
+    inner = _plain_rows(border, raw)
+
+    if (len(rows) != 2 or len(inner) != 6 or not 5 < border[0] - rows[1][-1][0] < 6
+            or not 40 < border[1] - rows[1][-1][1] < 41):
+        return None
+
+    end = _inset_bottom(inner[-1][0], inner[-1][1], rows[1], page.edges)
+    native = _inset_source(page, box, excluded)
+
+    if (end is None or not native or not _source_sequence(title.chars + native)
+            or any(t.id in excluded or chars.get(t.id) != t for t in title.chars + native)):
+        return None
+
+    child = (*border[:3], end)
+    bits = (*inner[:-1], tuple((*c[:3], end) for c in inner[-1]))
+
+    if not _firmware_fields(rows, child, native, page.edges, bits):
+        return None
+
+    return box, outer, child, tuple(c for row in bits for c in row)
+
+
 def _nested_bits(
     box: Box, cells: tuple[Box | None, ...], chars: tuple[Char, ...], edges: tuple[Edge, ...],
 ) -> dict[Box, tuple[Box, ...]]:
@@ -19236,9 +19372,28 @@ def compose_document(
                 areas = next(iter(note_areas.values()))
                 inset = _noted_inset(page, box, region["cells"], areas, excluded_ids)
 
-                if inset is not None:
-                    box, outer, child, subset = inset
-                    parts = {child: subset}
+            if (not parts and spec.kind == "nvme_base" and scope.target_prefixes is None
+                    and not note_areas and len(region["cells"]) == 22 and len(region["candidates"]) == 1
+                    and not region.get("samples") and region["parent"] is None):
+                labels = [q for q in captions if q["key"] and q["key"][0] == "figure" and len(q["lines"]) == 1
+                          and 7 < box[1] - q["bbox"][3] < 9 and "Identify Controller Data Structure" in q["run"].text]
+                originals = [t for t in page.table_candidates if t.bbox == box and t.cells == region["cells"]]
+
+                if (len(labels) == len(originals) == 1 and labels[0]["bbox"] == labels[0]["lines"][0].bbox
+                        and sum(q["key"] == labels[0]["key"] for q in captions) == 1):
+                    title = labels[0]["lines"][0]
+                    others = [q["bbox"] for q in captions if q is not labels[0]] + [q.bbox for q in page.image_boxes]
+                    others += [s.anchor.bbox for s in section_records if s.anchor.page == page.number]
+                    others += [r["bbox"] for r in regions if r is not region]
+                    others += [e.bbox for e in page.edges if e.orientation == "other"]
+
+                    if not any(box[0] <= c and a <= box[2] and title.bbox[1] <= d and b <= box[3]
+                               for a, b, c, d in others):
+                        inset = _firmware_inset(page, title, originals[0], page_chars, excluded_ids)
+
+            if inset is not None:
+                box, outer, child, subset = inset
+                parts = {child: subset}
 
             if not parts:
                 continue
