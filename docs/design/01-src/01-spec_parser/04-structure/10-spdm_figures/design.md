@@ -65,6 +65,10 @@
 | 11 `spec_parser.structure.spdm_figures._inset_sequence` | 함수 | 한 열에서 큰 상자와 안쪽의 작은 상자, 밑의 비교 줄과 주석을 확인한다. | [11-_inset_sequence/design.md](11-_inset_sequence/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 12 `spec_parser.structure.spdm_figures._log_example` | 함수 | 측정 로그 확인 예시의 두 열과 표처럼 탐지된 안쪽 상자들을 함께 확인한다. | [12-_log_example/design.md](12-_log_example/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 13 `spec_parser.structure.spdm_figures._inset_grid` | 함수 | 큰 상자에 대응하는 가로 세 칸과 화살표가 닿은 내부 상자의 위치를 대조한다. | [13-_inset_grid/design.md](13-_inset_grid/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 14 `spec_parser.structure.spdm_figures._event_marks` | 함수 | 세션 띠의 기울어진 문자와 세로로 인쇄된 말줄임표를 원문 위치와 대조한다. | [14-_event_marks/design.md](14-_event_marks/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 15 `spec_parser.structure.spdm_figures._event_arrows` | 함수 | 이벤트 메시지 여덟 개에 대응하는 양쪽의 화살촉과 세로선을 확인한다. | [15-_event_arrows/design.md](15-_event_arrows/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 16 `spec_parser.structure.spdm_figures._event_flow` | 함수 | 두 참여자 사이의 이벤트 흐름과 세션 범례를 한 그림으로 확인한다. | [16-_event_flow/design.md](16-_event_flow/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 17 `spec_parser.structure.spdm_figures._event_notes` | 함수 | 두 이벤트의 설명과 응답 번호 위치가 모두 해당 메시지와 일치하는지 확인한다. | [17-_event_notes/design.md](17-_event_notes/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 
 ## 사용 대상과 선행 조건
 

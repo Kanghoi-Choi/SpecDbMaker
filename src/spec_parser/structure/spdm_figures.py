@@ -148,7 +148,10 @@ def _caption_position(page: LayoutPage, previous: LayoutPage | None, box: Box, t
                                            for left, top, right, end in _rectangles(tail))):
         return False
 
-    return (owner.number + 1 == page.number and b > owner.height / 3 and abs(a - x) < 1 and c < z
+    overflow = (b > .2 * owner.height and title.text.endswith(" — Event flow diagram") and bool(tail)
+                and w - y > min(e.bbox[1] for e in tail) - d > 0)
+
+    return (owner.number + 1 == page.number and (b > owner.height / 3 or overflow) and abs(a - x) < 1 and c < z
             and max(owner.margin_numbers, key=lambda f: f.bbox[1]) == numbers[0]
             and not any(line.bbox[1] >= d and line.text.strip() for line in owner.lines)
             and not any(line.text.strip() and line.bbox[1] < y for line in page.lines)
@@ -173,9 +176,11 @@ def _panel(page: LayoutPage, box: Box, title: Line) -> Diagram | None:
     if any(a < x or c > z or b < y or d > w for part in (*lines, *edges, *tables) for a, b, c, d in (part.bbox,)):
         return None
 
-    if (not lines or any(line.rotation != 0 or not line.chars
+    rotations = (0, 270, None) if title.text.endswith(" — Event flow diagram") else (0,)
+
+    if (not lines or any(line.rotation not in rotations or not line.chars
                          or line.fragment.raw_text != "".join(c.text for c in line.chars) for line in lines)
-            or any(c.rotation != 0 for line in lines for c in line.chars)):
+            or any(c.rotation != line.rotation for line in lines for c in line.chars)):
         return None
 
     for table in tables:
@@ -386,6 +391,150 @@ def _log_example(diagram: Diagram) -> bool:
     return True
 
 
+def _event_marks(lines: tuple[Line, ...], banner: Box, column: Box, messages: tuple[Line, ...]) -> bool:
+    """기울어진 한 글자씩의 띠와 세로 말줄임표 세 곳의 위치와 순서를 확인한다."""
+
+    letters = sorted((line for line in lines if line.rotation is None), key=lambda line: line.bbox[0])
+    ellipses = sorted((line for line in lines if line.rotation == 270), key=lambda line: line.bbox[1])
+    x, y, z, w = banner
+
+    if (len(letters) != 24 or len(ellipses) != 3
+            or any(len(line.chars) != 1 for line in letters + ellipses)
+            or "".join(line.fragment.raw_text for line in letters) != "Session-Secrets-Exchange"
+            or any(not (x < a < c < z and y < b < d < w) for line in letters for a, b, c, d in (line.bbox,))):
+        return False
+
+    for first, second in zip(letters, letters[1:]):
+        if (abs(first.bbox[2] - second.bbox[0]) > .1 or abs(first.bbox[1] - second.bbox[1]) > .1
+                or (len(first.chars[0].id), first.chars[0].id) >= (len(second.chars[0].id), second.chars[0].id)):
+            return False
+
+    x, _, z, bottom = column
+    stops = (messages[4].bbox[1], messages[6].bbox[1], bottom)
+
+    for mark, previous, end in zip(ellipses, messages[3::2], stops):
+        a, b, c, d = mark.bbox
+
+        if (mark.fragment.raw_text != "…" or not x < a < c < z or not previous.bbox[3] < b < d < end
+                or abs((a + c - x - z) / 2) > 10):
+            return False
+
+    return True
+
+
+def _event_arrows(column: Box, edges: tuple[Edge, ...], messages: tuple[Line, ...]) -> bool:
+    """두 세로선과 여덟 메시지의 화살촉이 각각 지정된 쪽에서 만나는지 확인한다."""
+
+    x, y, z, w = column
+    span = z - x
+    guides = sorted(a for e in edges if e.orientation == "v" for a, b, c, d in (e.bbox,)
+                    if x < a <= c < z and b < y and .9 * (w - y) < d - b and d < w and c - a < 4)
+
+    if (len(guides) != 2 or not 6 < guides[0] - x < 14 or not 6 < z - guides[1] < 14):
+        return False
+
+    points = set()
+    slants = {e.bbox for e in edges if e.orientation == "other" for a, b, c, d in (e.bbox,)
+              if x < a < c < z and y < b < d < w and .03 * span < c - a < .08 * span
+              and .2 * (c - a) < d - b < .5 * (c - a)}
+
+    for a, b, c, d in slants:
+        if any(p == a and q == c and top == d for p, top, q, bottom in slants):
+            points.add(((a + c) / 2, d))
+
+    if len(points) != len(messages):
+        return False
+
+    for line, side, (mid, tip) in zip(messages, (1, 0, 1, 0, 0, 1, 0, 1), sorted(points, key=lambda p: p[1])):
+        a, b, c, d = line.bbox
+
+        if not (guides[0] < a < c < guides[1] and b < tip < d and abs(mid - guides[side]) < .05 * span):
+            return False
+
+    return True
+
+
+def _event_notes(lines: tuple[Line, ...], column: Box, messages: tuple[Line, ...]) -> bool:
+    """두 이벤트의 설명과 응답 번호가 원래 메시지 아래의 흐름 영역에 있는지 확인한다."""
+
+    x, y, z, w = column
+    notes = [line for line in lines if line not in messages and x < line.bbox[0] < line.bbox[2] < z
+             and y < line.bbox[1] < line.bbox[3] < w]
+
+    if len(notes) != 9 or any(line.caption for line in lines):
+        return False
+
+    for index, send, ack in ((0, messages[4], messages[5]), (1, messages[6], messages[7])):
+        stop = messages[6].bbox[1] if index == 0 else w
+        body = [line for line in notes if send.bbox[3] < line.bbox[1] and line.bbox[3] < ack.bbox[1]]
+        replies = [line for line in notes if ack.bbox[3] < line.bbox[1] and line.bbox[3] < stop]
+        expected = ["Event Group ID indicates DMTF", f"Event Instance ID == {index}", "Measurement Event Details"]
+
+        if index == 1:
+            expected.insert(1, ",")
+
+        if ([line.fragment.raw_text for line in body] != expected
+                or [line.fragment.raw_text for line in replies] != [f"Ack-ed Event Instance ID == {index}"]):
+            return False
+
+    return True
+
+
+def _event_flow(diagram: Diagram) -> bool:
+    """참여자 두 명, 이벤트 흐름의 메시지와 선, 세션 범례가 한 그림에 있는지 확인한다."""
+
+    tables = sorted(diagram.tables, key=lambda q: q.bbox[1])
+
+    if (len(diagram.lines) != 50 or len(diagram.edges) != 249 or len(tables) != 6
+            or [len(q.cells) for q in tables] != [3, 2, 2, 2, 2, 2] or any(None in q.cells for q in tables)):
+        return False
+
+    origin, column, target = sorted(c for c in tables[0].cells if c is not None)
+    x, y, z, w = column
+
+    if not (origin[2] == x and target[0] == z and origin[3] == y == target[3] and w == tables[0].bbox[3]
+            and origin[1] == target[1] == tables[0].bbox[1]
+            and origin[0] == tables[0].bbox[0] and target[2] == tables[0].bbox[2] and tables[1].bbox[3] == y):
+        return False
+
+    for table in tables[1:]:
+        upper, lower = sorted(c for c in table.cells if c is not None)
+        left, top, right, bottom = table.bbox
+        cut = upper[3]
+
+        if not (upper == (left, top, right, cut) and lower == (left, cut, right, bottom)
+                and abs(cut - (top + bottom) / 2) < 1 and x < left < right < z):
+            return False
+
+    horizontal = sorted((line for line in diagram.lines if line.rotation == 0), key=lambda line: line.bbox[1])
+
+    for (left, top, right, bottom), name in ((origin, "Event Recipient"), (target, "Event Notifier")):
+        tags = [line.fragment.raw_text.strip() for line in horizontal for a, b, c, d in (line.bbox,)
+                if left < a < c < right and top < b < d < bottom]
+
+        if " ".join(tags) != name:
+            return False
+
+    legend = [line.fragment.raw_text for line in horizontal if line.bbox[2] < x and line.bbox[1] > y]
+    labels = ("GET_SUPPORTED_EVENTS", "SUPPORTED_EVENTS", "SUBSCRIBE_EVENTS", "SUBSCRIBE_EVENTS_ACK",
+              "SEND_EVENT", "EVENT_ACK", "SEND_EVENT", "EVENT_ACK")
+    messages = tuple(line for line in horizontal if line.fragment.raw_text in labels)
+
+    if legend != ["Legend:", "Secure Session"] or tuple(line.fragment.raw_text for line in messages) != labels:
+        return False
+
+    for table, line in zip(tables[2:], messages[4:]):
+        left, top, right, bottom = table.bbox
+        a, b, c, d = line.bbox
+
+        if not (left <= a < c <= right and top < b < d < bottom):
+            return False
+
+    return (_event_notes(tuple(horizontal), column, messages)
+            and _event_marks(diagram.lines, tables[1].bbox, column, messages)
+            and _event_arrows(column, diagram.edges, messages))
+
+
 def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | None:
     """SPDM의 격자와 겹치는 한 도해에 대응하는 표제와 닫힌 외곽을 찾는다."""
 
@@ -395,7 +544,8 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
     sources = (page,) if previous is None else (previous, page)
     checks = {"SPDM certificate chain models": _certificate_models,
               "Measurement Extension Log Example": _measurement_log,
-              "Example for Verifying Measurement Extension Log Entries": _log_example}
+              "Example for Verifying Measurement Extension Log Entries": _log_example,
+              "Event flow diagram": _event_flow}
     titles = [(line, checks[m[1]]) for owner in sources for line in owner.lines if line.caption and line.bold
               and (m := re.fullmatch(r"Figure [1-9][0-9]{0,3} — (.+)", line.text)) and m[1] in checks]
 
