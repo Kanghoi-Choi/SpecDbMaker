@@ -12247,6 +12247,93 @@ def _offset_pair(
     return shifted
 
 
+def _encapsulated_lines(groups: tuple[tuple[Char, ...], ...], owner: Box, chars: tuple[Char, ...]) -> bool:
+    """코드 배경 네 개 사이의 두 접속사와 요청·응답을 잇는 실제 설명을 확인한다."""
+
+    if len(groups) != 4 or not all(groups):
+        return False
+
+    left, upper, right, lower = owner
+    source = tuple(sorted((c for c in chars for a, b, r, d in (c.bbox,)
+                           if left < (a + r) / 2 < right and upper < (b + d) / 2 < lower),
+                          key=lambda c: (len(c.id), c.id)))
+    first, second, third, last = groups
+    start = next((i for i, c in enumerate(source) if c.id == first[0].id), None)
+
+    if start is None:
+        return False
+
+    body = source[start:]
+    n = len(first)
+    m = n + 3 + len(second)
+    tail = m + len("requests andreceiving")
+    k = tail + len(third)
+    end = k + 3 + len(last)
+
+    if (not _source_sequence(body) or body[:n] != first or body[n + 3:m] != second
+            or body[tail:k] != third or body[k + 3:end] != last
+            or any("".join(c.text for c in part) != word for part, word in (
+                (body[n:n + 3], "and"), (body[m:tail], "requests andreceiving"),
+                (body[k:k + 3], "and"), (body[end:], "response.")))):
+        return False
+
+    runs = (second[-1:] + body[m:m + 12], body[m + 12:tail] + third[:1], last[-1:] + body[end:])
+
+    if (any(len(c.text) != 1 or a >= r or b >= d for c in body for a, b, r, d in (c.bbox,))
+            or any(not -.001 - 1e-9 <= b.bbox[0] - a.bbox[2] <= 6 + 1e-9
+                   for run in runs for a, b in zip(run, run[1:]))):
+        return False
+
+    return (_field_row(body[n:n + 3], first, second, 7.5) and _field_row(body[k:k + 3], third, last, 7.5)
+            and abs(third[0].bbox[1] - first[0].bbox[1] - 11.25) <= .001 + 1e-9
+            and all(c.font == "Helvetica" and c.rotation == 0 and abs(c.size - 7.5) <= .01 + 1e-9
+                    and abs(c.bbox[1] - target) <= .001 + 1e-9 for run, target in (
+                        (body[m:m + 12], body[n].bbox[1]), (body[m + 12:tail] + body[end:], body[k].bbox[1]))
+                    for c in run))
+
+
+def _encapsulated_offset(
+    cells: tuple[Box, ...], owner: Box, frames: dict[Box, tuple[Edge, ...]], chars: tuple[Char, ...],
+) -> dict[Box, Box]:
+    """두 요청과 두 응답 이름 중 마지막 배경만 첫 글자에 걸린 세 칸 후보를 확인한다."""
+
+    if len(cells) != 3:
+        return {}
+
+    first, second, third = sorted(cells, key=lambda c: (c[1], c[0]))
+    left, top, right, bottom = owner
+    local = sorted((f for f in frames if left < f[0] < f[2] < right and top < f[1] < f[3] < bottom),
+                   key=lambda f: (f[1], f[0]))
+    eps = 1e-9
+
+    if (len(local) != 4 or first[3] != second[1] or second[1::2] != third[1::2]
+            or second[2] != first[0] or first[2] != third[2] or second[2] >= third[0]
+            or not 3 + eps < third[0] - local[3][0] <= 4 + eps
+            or any(abs(a - b) > 1 + eps for i, (c, f) in enumerate(zip((first, second, third), local[1:]))
+                   for a, b in zip(c[1:] if i == 2 else c, f[1:] if i == 2 else f))):
+        return {}
+
+    groups = []
+    names = ("GET_ENCAPSULATED_REQUEST", "DELIVER_ENCAPSULATED_RESPONSE",
+             "ENCAPSULATED_REQUEST", "ENCAPSULATED_RESPONSE_ACK")
+
+    for f, name in zip(local, names):
+        group = tuple(sorted((c for c in chars for a, b, r, s in (c.bbox,)
+                              if f[0] <= (a + r) / 2 <= f[2] and f[1] <= (b + s) / 2 <= f[3]), key=lambda c: c.bbox[0]))
+
+        if not _monospace_frame(f, frames[f], group) or "".join(c.text for c in group) != name:
+            return {}
+
+        groups.append(group)
+
+    x, _, z, _ = groups[-1][0].bbox
+
+    if not x < third[0] < (x + z) / 2 or not _encapsulated_lines(tuple(groups), owner, chars):
+        return {}
+
+    return {third: local[3]}
+
+
 def _stacked_boxes(
     box: Box, cells: tuple[Box | None, ...], outer: tuple[Box, ...],
     frames: dict[Box, tuple[Edge, ...]], edges: tuple[Edge, ...], chars: tuple[Char, ...],
@@ -12269,6 +12356,9 @@ def _stacked_boxes(
     linked = set()
     words = set()
     offsets = _offset_pair(cells, frames, chars)
+
+    if len(cells) == 3:
+        offsets.update(_encapsulated_offset(cells, owners[0], frames, chars))
 
     for cell in cells:
         a, b, c, d = cell
