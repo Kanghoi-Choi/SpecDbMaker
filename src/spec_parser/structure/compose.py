@@ -19,6 +19,7 @@ from spec_parser.structure.base_figures import (
     migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation,
     placement_model,
 )
+from spec_parser.structure.base_tables import ruled_fields, separate_fields
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -18853,6 +18854,13 @@ def compose_document(
                     for key, bar in bars.items():
                         note_areas[key] += (bar,)
 
+            if not note_areas:
+                repaired = ruled_fields(page, excluded_ids)
+
+                if repaired is not page:
+                    page = repaired
+                    original_lines = sorted(page.lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))
+
         # 실제 번호 제목과 한 행인 코드 배경이 그림에 들어가기 전에 원문 글자를 먼저 연결한다.
         label_edges = set()
         label_boxes = []
@@ -24360,6 +24368,13 @@ def compose_document(
                 match = None if normalized is None else caption_pattern.fullmatch(normalized)
                 normalized_captions.append(normalized)
                 keys.append(None if match is None else (match[1].casefold(), match[2]))
+
+            if (spec.kind == "nvme_base" and scope.target_prefixes is None and all(closed)
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and left_page.width == right_page.width and left_page.height == right_page.height
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
+                    and separate_fields(left, right, page_number)):
+                continue
 
             # 연속 주소와 비연속 주소 예시는 두 열을 같은 모양으로 그려도 서로 다른 번호의 완결된 표다.
             if (merge_allowed and header_count == 1 and all(closed) and not left.uncertain and not right.uncertain

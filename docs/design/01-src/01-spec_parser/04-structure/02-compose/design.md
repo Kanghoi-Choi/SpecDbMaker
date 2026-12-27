@@ -33,6 +33,7 @@
 - [../11-nvm_figures/design.md](../11-nvm_figures/design.md)의 NVM 명령 집합 그림 판정을 사용한다.
 - [../10-spdm_figures/design.md](../10-spdm_figures/design.md)의 SPDM 그림과 표제 판정을 사용한다.
 - [../15-spdm_tables/design.md](../15-spdm_tables/design.md)의 SPDM 칸·표제·연결 판정을 사용한다.
+- [../16-base_tables/design.md](../16-base_tables/design.md)의 NVMe Base 인쇄 격자 판정을 사용한다.
 
 ## 사용 조건과 보장
 
@@ -74,6 +75,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | atomic_region, namespace_region | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_figures import atomic_region, namespace_region`으로 쓰기 원자성과 이름공간 정렬 예시의 실제 인쇄 범위를 확인한다. |
 | Diagram, page_diagram | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_figures import Diagram, page_diagram`으로 그림의 인쇄 범위와 원문 근거를 참조한다. |
 | attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links, responder_start | [../15-spdm_tables/design.md](../15-spdm_tables/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_tables import attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links, responder_start`로 인쇄 판정을 가져온다. |
+| ruled_fields, separate_fields | [../16-base_tables/design.md](../16-base_tables/design.md) | 항상·실행용 | `from spec_parser.structure.base_tables import ruled_fields, separate_fields`로 인쇄 격자를 확인한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
@@ -612,6 +614,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | NVM 도해의 원문 외곽 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 도해와 표제 위치 및 원문 자료 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../15-spdm_tables/design.md](../15-spdm_tables/design.md) | SPDM 표의 열·표제와 쪽 경계 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../16-base_tables/design.md](../16-base_tables/design.md) | NVMe Base의 인쇄 칸과 검출 범위 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../07-grid/design.md](../07-grid/design.md) | 표 칸의 원문 테두리 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../08-headings/design.md](../08-headings/design.md) | 절 번호와 이미지 위치 | 계약 확정·선언 준비 | 구현 착수 전 |
 

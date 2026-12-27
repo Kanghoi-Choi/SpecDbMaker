@@ -1,0 +1,82 @@
+# base_tables.py 설계
+
+상위: [../design.md](../design.md)
+
+## 요약
+
+- 종류: 소스 파일
+- 이름: `spec_parser.structure.base_tables`
+- 구현 위치: [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py)
+- 역할: NVMe Base의 인쇄 격자와 필드 순서로 검출 후보의 누락과 중첩을 구별한다.
+- 직접 구현하는 범위: 타입 표기의 평가 연기, 표준 모듈·원문 자료형 참조와 함수 선언
+- 하위가 담당하는 범위: 겹선과 머리 배경, 문자 순서, 표제와 칸 및 원래 후보의 대응
+
+## 범위·전제·실행 환경
+
+[../design.md](../design.md)의 Python 3.12 가상환경에서 가시 쪽 기준 포인트 좌표와 원문 순서를 사용한다.
+
+## 참조 계약
+
+[../../01-types/design.md](../../01-types/design.md)의 배치 쪽, 검출 후보, 선과 문자, 조합한 표 요소를 사용한다.
+
+## 사용 조건과 보장
+
+- 사용 전 조건: NVMe Base의 전체 범위에서 표 후보 추출에 성공한 쪽만 전달한다.
+- 정상 완료 시 보장: 근거가 완전한 경우에 한해 조합용 사본에 인쇄 격자를 반영한다.
+- 실패 시 보장: 원본·외부 상태를 유지하고 불러오기 실패는 호출자에게 전달한다.
+- 사용자 책임: 규격과 절 범위, 머리·꼬리말 및 제목 제외 집합을 준비하고 소속·쪽 연결·검수 상태를 별도로 결정한다.
+
+## 공개 인터페이스
+
+| 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
+| --- | --- | --- | --- |
+| `ruled_fields` | 누락된 두 열 표나 왼쪽 열과 표제의 관계를 복구한다. | [08-ruled_fields/design.md](08-ruled_fields/design.md) | 직접 정의 |
+| `separate_fields` | 독립적으로 끝나고 다시 시작하는 명령과 예약 표를 구별한다. | [11-separate_fields/design.md](11-separate_fields/design.md) | 직접 정의 |
+
+## import·참조
+
+| 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
+| --- | --- | --- | --- |
+| `from __future__ import annotations` | Python 표준 | 항상·컴파일 시 | 타입 표기 평가 연기 |
+| `import re` | Python 표준 | 항상·실행용 | 표제와 원문 번호 판정 |
+| `from dataclasses import replace` | Python 표준 | 항상·실행용 | 배치 사본 생성 |
+| `from spec_parser.types import Box, Char, Edge, Element, LayoutPage, Line, TableCandidate` | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 인쇄 근거, 표 후보와 조합 요소 |
+
+## 초기화·진입점
+
+불러올 때 참조 대상을 준비하고 함수를 선언한다. 직접 실행해도 문서를 처리하지 않는다.
+
+## 하위 설계
+
+| 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
+| --- | --- | --- | --- | --- |
+| 01 `_printed_boxes` | 함수 | 원문 순서의 선 네 개를 닫힌 사각형 하나로 대조한다. | [01-_printed_boxes/design.md](01-_printed_boxes/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 02 `_field_band` | 함수 | 표제 아래에서 이어지는 첫 격자의 사각형을 모은다. | [02-_field_band/design.md](02-_field_band/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 03 `_field_axes` | 함수 | 각 행에 반복되는 세 세로선과 두 가로선을 대조해 열과 행 경계를 구한다. | [03-_field_axes/design.md](03-_field_axes/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 04 `_field_cells` | 함수 | 두 열의 머리 배경과 선 접점을 확인하고 열 우선으로 칸을 구성한다. | [04-_field_cells/design.md](04-_field_cells/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 05 `_field_names` | 함수 | 표제에 대응하는 머리와 각 행의 범위 및 필드명을 대조한다. | [05-_field_names/design.md](05-_field_names/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 06 `_field_letters` | 함수 | 표제 다음의 연속된 원문을 행·열 순서로 확인한다. | [06-_field_letters/design.md](06-_field_letters/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 07 `_field_candidate` | 함수 | 다른 요소와 충돌하지 않는 두 열 표와 대체할 후보를 결정한다. | [07-_field_candidate/design.md](07-_field_candidate/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 08 `ruled_fields` | 함수 | 두 열 표의 누락을 복구하고 칸 안의 잘못된 표제 표시를 해제한다. | [08-ruled_fields/design.md](08-ruled_fields/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 09 `_complete_fields` | 함수 | 호스트 메모리 버퍼 및 예약의 독립된 표에 대응하는 머리와 필드 순서를 확인한다. | [09-_complete_fields/design.md](09-_complete_fields/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 10 `_numbered_fields` | 함수 | 제자리에서 닫힌 독립 표가 갖춰야 할 표제와 원문, 두 열의 구조를 확인한다. | [10-_numbered_fields/design.md](10-_numbered_fields/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 11 `separate_fields` | 함수 | 호스트 메모리 버퍼와 예약의 서로 다른 두 표를 쪽 경계에서 구별한다. | [11-separate_fields/design.md](11-separate_fields/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+
+## 사용 대상과 선행 조건
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| [../../01-types/design.md](../../01-types/design.md) | 원문 순서·배치와 사본 생성 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../../01-types/design.md](../../01-types/design.md) | 배치 입력과 후보 생성 | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+
+## 상세 동작
+
+1. 타입 표기 평가를 연기하고 표준 모듈, 자료형을 선언 순서로 가져온다. 불러오기 실패는 그대로 전달한다.
+2. 함수를 정의한다. 입력을 읽거나 처리 결과를 공유 상태에 저장하지 않는다.
+
+## 검증
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| BASE-TABLE-01 선언 | 새 프로세스에서 모듈을 두 번 불러온다. | 공개 함수·소유 관계가 일치하고 순환 참조가 없다. | 선언과 참조 그래프를 대조한다. |
+| BASE-TABLE-02 연결 | 인쇄 표와 도해가 섞인 원문 | 복구 대상만 달라지고 그림, 표제와 원문은 각자 한 번 보존된다. | 입력과 결과의 문자 ID·칸·영역을 대조한다. |
