@@ -87,6 +87,7 @@ def _group_headings(
 2. 열 이름의 공백을 정리한다. Bits와 Description이면 마지막 분류명은 Command Dword와 한두 자리 숫자이고 선택적으로 앞에 비트 수와 Guard Protection Information이 온다. 비트 범위의 양 끝 값은 한두 자리이며 31 이하부터 같거나 작은 값으로 끝나야 한다.
 3. 이외에는 하나의 분류 행만 허용한다. Bytes와 Description 사이에는 I/O1·Admin1·Disc1 세 열을 함께 둘 수 있다. 분류명은 대문자로 시작하고 영문 단어 사이에는 공백이 하나씩 있어야 한다. Fields, Header 또는 Capabilities and Features로 끝나고 첫 데이터가 0이나 00 또는 00에서 시작하는 두 자리 바이트 범위여야 한다. `identify`가 참인 O/M 단일 지원 열에서 번호 1이 별도 줄이거나 세 지원 열의 번호 1이 모두 별도 줄이면 읽은 열 이름에 한 칸씩 공백이 있다. 이 형태는 Controller Capabilities and Features와 첫 바이트 01:00을 함께 확인한다.
    - 단독 Header가 전폭 한 칸이면 해당 표제에 맞는 첫 데이터 행의 모든 칸도 본다. Tracked Memory Change의 00과 Power Measurement의 0은 버전 설명의 첫 문장까지 구분한다. Discovery Information Management의 Data는 Bytes·O/M1·Description 다음 03:00·M과 Total Data Length를 대조한다. 표제·너비·번호·본문이 다르면 새로운 판정을 적용하지 않는다.
+   - Voltage Measurement Log Page의 첫 구획 Header에서는 0과 Voltage Measurement Generation Number (VMGN)을 대조한다. 뒤의 Overvoltage and Undervoltage 구획에서는 33:32와 Overvoltage (OVOL) 및 안표 하나를 확인한다. 두 구획 모두 반복되는 열 이름 아래에 본문으로 남긴다.
    - ANA Group Descriptor format의 Header와 Namespace Identifier List는 Bytes와 Description 아래의 본문 구획이다. 첫 바이트 03:00과 ANA Group ID, 35:32와 Namespace Identifier 0의 첫 설명을 각각 대조한다.
 4. CNS Value 표의 일곱 열은 O/M1, Definition, NSID2, CNTID3, CSI4와 Reference Section을 확인한다. 열 이름의 공백을 정리한 뒤 네 위첨자 앞에 모두 한 칸씩 있는 경우도 허용하되 원문에는 손대지 않는다. Active Namespace Management 뒤 첫값은 00h다. `identify`가 참인 여섯 열은 CSI가 없고 O/M 1에만 번호 앞 공백이 있는 경우에 같은 분류명과 첫값을 확인한다.
 5. Value와 Definition의 온도 전환 분류는 High Temperature Transitions와 1h를 확인한다. STS Value, LBST/ELBST Bit Size, ILBRT/EILBRT Bit Size는 16b Guard Protection Information과 0을 확인한다.
@@ -97,4 +98,5 @@ def _group_headings(
 | --- | --- | --- | --- |
 | group | 전체 폭 분류명과 비트·바이트·식별 값, 다단 제목 또는 일부 열만 합친 반례 | 열 이름만 머리행으로 남길 수 있는 경우를 구분한다. | 열 순서·범위·분류명·첫값과 병합 위치를 바꾸고 실제 쪽 경계에서 반복되는 열 이름을 대조한다. |
 | group-header | 2열·3열의 Header 분류명과 그 뒤의 버전 또는 길이 | 실제 열 이름 한 행만 반복한다. | 세 표제와 번호·설명을 엇바꾸고 안표나 미판독 셀이 있는 경우를 대조한다. |
+| voltage-header | 전압 측정 로그의 두 구획과 그 아래 세대 번호 또는 상한 측정값 | 각각 분류명을 보존하고 Bytes와 Description만 반복한다. | 앞쪽의 0과 뒤의 33:32 및 안표를 확인하고 표제가 다른 경우도 대조한다. |
 | group-ana | ANA의 전폭 구획과 식별자 목록 머리 | 구획은 남기고 Bytes와 Description만 반복으로 처리한다. | 두 구획의 번호나 명칭을 바꾼 경우와 별도 표제를 함께 확인한다. |

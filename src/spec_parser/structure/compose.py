@@ -975,6 +975,7 @@ def _wrapped_change(page: LayoutPage, bar: Box, marks: tuple[Fragment, ...]) -> 
 def _table_bar(
     page: LayoutPage, edges: tuple[Edge, ...], table: Box, groups: tuple[tuple[Fragment, ...], ...],
     obstacles: tuple[Box, ...], *, paragraph: bool = False, bits: Box | None = None,
+    timestamp: Box | None = None,
 ) -> bool:
     """쪽 바깥의 세로 표시와 한 표 안에서 바뀐 참조를 위치와 길이로 대조한다."""
 
@@ -1013,13 +1014,22 @@ def _table_bar(
     inset = (bits is not None and count == 4 and abs(w - y - 26.76) < .01 and abs(bits[1] - w - .24) < .01
              and left < bits[0] < bits[2] < right and w < bits[1] < bits[3] < bottom)
 
-    if (inset or paragraph and (count == 2 and abs(w - y - 16.32) < .01 or count == 3 and abs(w - y - 26.76) < .01)):
+    # 전압 측정의 문단 간격은 왼쪽 바이트 번호와 겹치므로 확인한 설명 칸의 폭에서 검사한다.
+    timing = (timestamp is not None and left < timestamp[0] < timestamp[2] <= right and timestamp[1] < y < w < timestamp[3]
+              and (count == 2 and abs(w - y - 16.32) < .01 - eps or count == 3 and abs(w - y - 26.64) < .01 - eps)
+              and all(timestamp[0] < f.bbox[0] < f.bbox[2] < timestamp[2] for f in candidates[0]))
+    spacing = paragraph and (count == 2 and abs(w - y - 16.32) < .01 or count == 3 and abs(w - y - 26.76) < .01)
+
+    if inset or timing or spacing:
+        start, end = timestamp[::2] if timing else (left, right)
         letters = [c for l in page.lines if l.bbox[1] < w + 2 and l.bbox[3] > w - 6
-                   for c in l.chars if c.text.strip() and left < c.bbox[0] < right]
+                   for c in l.chars if c.text.strip() and start < c.bbox[0] < end]
+
+        limit = eps if timing else 0
 
         if (not any(c.bbox[1] < w and c.bbox[3] > w - 6 for c in letters)
-                and any(abs(c.size - 9) < .01 and c.rotation == 0 and (
-                    1.2 < c.bbox[1] - w < 1.4 if not inset
+                and any(abs(c.size - 9) < .01 - limit and c.rotation == 0 and (
+                    1.2 + limit < c.bbox[1] - w < 1.4 - limit if not inset
                     else c.text == "B" and bits[0] < c.bbox[0] < bits[2] and 1.76 < c.bbox[1] - w < 1.78
                 ) for c in letters)):
             area = (x, y, z, w - 6)
@@ -4191,6 +4201,12 @@ def _group_headings(
                 or sections == ("Namespace Identifier List",) and value == "35:32"
                 and body[1].text.startswith("Namespace Identifier 0: "))
 
+    if (names == ("Bytes", "Description") and sections == ("Overvoltage and Undervoltage",)
+            and caption.endswith(": Voltage Measurement Log Page ")):
+        return (value == "33:32" and len(body) == 2 and body[1].column == body[1].rowspan == body[1].colspan == 1
+                and body[1].value_state == "present" and len(body[1].nested_table_ids) == 1
+                and bool(body[1].fragments) and (body[1].text or "").startswith("Overvoltage (OVOL): "))
+
     if (sections == ("Header",) and len(body) == columns and caption
             and all(c.column == i and c.rowspan == c.colspan == 1 and c.value_state == "present"
                     and c.text and c.fragments and not c.nested_table_ids for i, c in enumerate(body))):
@@ -4198,7 +4214,9 @@ def _group_headings(
             return (value == "00" and caption.endswith(": Tracked Memory Change Data Structure ")
                     and body[1].text.startswith("Version (VER): This field indicates the version of this data structure.")
                     or value == "0" and caption.endswith(": Power Measurement Log Page ")
-                    and body[1].text.startswith("Version (VER): This field indicates the version of this log page."))
+                    and body[1].text.startswith("Version (VER): This field indicates the version of this log page.")
+                    or value == "0" and caption.endswith(": Voltage Measurement Log Page ")
+                    and body[1].text.startswith("Voltage Measurement Generation Number (VMGN): "))
 
         return (names == ("Bytes", "O/M1", "Description") and value == "03:00" and body[1].text == "M "
                 and caption.endswith(": Discovery Information Management – Data ")
@@ -23189,7 +23207,7 @@ def compose_document(
                         and not region["unknown"] and not region["uncertain"] and box == sanitize_group[1].bbox):
                     marked_bits = True
 
-                # 전력 측정과 히스토그램의 비트 설명도 실제로 표시한 참조만 표의 근거로 남긴다.
+                # 전력과 전압 측정의 비트 설명도 실제로 표시한 참조만 표의 근거로 남긴다.
                 measure_grid = ()
 
                 if (spec.kind == "nvme_base" and scope.target_prefixes is None and host and host["caption"]
@@ -23206,6 +23224,15 @@ def compose_document(
                             label = "Maximum Interval Power Scale (MIPWRS): "
                     elif title_text.endswith(": Power Histogram Descriptor ") and location == (3, (2, 1), 4):
                         label = "Power Scale (PWRS): "
+                    elif title_text.endswith(": Voltage Measurement Log Page "):
+                        if location == (4, (3, 1), 6):
+                            label = "Voltage Sensor Measured (VSM): "
+                        elif (location == (10, (1, 1), 4)
+                              and all(any(part in line.text for line in original_lines)
+                                      for part in ("Voltage Sensor Supply Label (VSSL): ", "Voltage Sensor Supply Value (VSSV): "))):
+                            label = "Voltage Sensor Sample Scale (VSSS): "
+                    elif title_text.endswith(": Interval Voltage Measurement Descriptor ") and location == (2, (1, 1), 4):
+                        label = "Voltage Value (VOLV): "
 
                     if label and any(label in line.text and line.rotation == 0 for line in original_lines):
                         marked_bits = True
@@ -23325,6 +23352,7 @@ def compose_document(
                 row_bold = {}
                 cell_marks = []
                 format_box = None
+                timestamp_box = None
                 has_formats = (spec.kind == "nvme_base" and scope.target_prefixes is None and caption
                                and caption["run"].text.endswith(
                                    ": Identify – Identify Controller Data Structure, I/O Command Set Independent ")
@@ -23451,6 +23479,16 @@ def compose_document(
                                         and "Disassociate Namespace data" in run.text):
                                     format_box = child_regions[0]["bbox"]
 
+                                if (caption and caption["run"].text.endswith(": Voltage Measurement Log Page ")
+                                        and region["parent"] is None and region["columns"] == 2 and cell["column"] == 1
+                                        and "Timestamp data structure defined in" in run.text
+                                        and "If this field is cleared to 0h, then no time value is reported." in run.text
+                                        and (region["rows"] == 7 and cell["row"] == 5 and len(marks) == 2
+                                             and run.text.startswith("Overvoltage Timestamp (OVTS): ")
+                                             or region["rows"] == 5 and cell["row"] == 4 and len(marks) == 3
+                                             and run.text.startswith("Undervoltage Timestamp (UVTS): "))):
+                                    timestamp_box = cell["bbox"]
+
                             for _, item, _ in table_bars:
                                 area = item["bbox"]
                                 extra = _border_changes(chars, run, mark_box, area, page)
@@ -23500,7 +23538,7 @@ def compose_document(
                             bar_page = replace(page, lines=tuple(l for l in page.lines if l.id not in note_areas))
 
                         if _table_bar(bar_page, strokes, bounds, groups, obstacles + section_boxes,
-                                      paragraph=marked_info or marked_cap, bits=format_box):
+                                      paragraph=marked_info or marked_cap, bits=format_box, timestamp=timestamp_box):
                             if pending:
                                 i, pair = pending[0]
                                 cells[i] = replace(cells[i], fragments=cells[i].fragments + pair)
