@@ -1109,7 +1109,7 @@ def _inset_spaces(grids: tuple[TableCandidate, ...], chars: tuple[Char, ...]) ->
 def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
     """한 격자로 뭉친 바이트·비트·값 표를 원문 열과 일치할 때만 분리한다."""
 
-    if page.failed or not any(len(q.cells) in (5, 14, 16, 18, 19, 20, 21, 22, 34) for q in page.table_candidates):
+    if page.failed or not any(len(q.cells) in (5, 14, 16, 18, 19, 20, 21, 22, 24, 34) for q in page.table_candidates):
         return page
 
     for title in page.lines:
@@ -1119,6 +1119,7 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
         name = title.text.partition(": ")[2].strip()
 
         if name not in ("CDP Response Data Frame", "UUID List Entry", "ANA Group Descriptor format",
+                        "Identify – Primary Controller Capabilities Data Structure",
                         "Identify – Identify Controller Data Structure, I/O Command Set Independent",
                         "Connect Response – Dword 0 Value Based on Status Code"):
             continue
@@ -1141,13 +1142,17 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 
         sections = ana and len(original) == 3
 
-        if not grids or not sections and not (_ana_shape(original, grids) if ana else _inset_shape(name, original, grids)):
+        if not grids:
             continue
 
         chars = framed_chars(page, title, grids[0], excluded)
 
-        if sections:
+        if name == "Identify – Primary Controller Capabilities Data Structure":
+            accepted = _resource_grid(original, grids, chars)
+        elif sections:
             accepted = _ana_sections(original, grids, chars)
+        elif not (_ana_shape(original, grids) if ana else _inset_shape(name, original, grids)):
+            continue
         elif ana:
             accepted = _ana_columns(grids, chars)
         else:
@@ -1280,3 +1285,39 @@ def _ana_sections(
             and outer[14::2] == ("35:32 ", "39:36 ", "… ", "(((NNV-1)*4) + 35): (((NNV-1)*4) + 32) ")
             and outer[15].startswith("Namespace Identifier 0: ") and outer[17].startswith("Namespace Identifier 1: ")
             and outer[19] == "… " and outer[-1].startswith("Namespace Identifier NNV-1: "))
+
+
+def _resource_grid(
+    original: tuple[TableCandidate, ...], grids: tuple[TableCandidate, ...], chars: tuple[Char, ...],
+) -> bool:
+    """검출된 비트 0의 왼쪽·아래에서 겹친 바깥 설명의 공백 한 자를 확인한다."""
+
+    if (not chars or tuple(len(q.cells) for q in original) != (24, 8)
+            or tuple(len(q.cells) for q in grids) != (24, 8)
+            or any(c is None for q in original for c in q.cells)
+            or any(abs(v - u) > 1.3 + 1e-9 for group, grid in zip(original, grids)
+                   for actual, printed in zip(sorted(group.cells), sorted(grid.cells))
+                   for v, u in zip(actual, printed))):
+        return False
+
+    outer, bits = (framed_values(q, chars) for q in grids)
+    spaces = [c for c in chars if c.size < 1]
+
+    if (len(spaces) != 1 or spaces[0].text != " " or abs(spaces[0].size - .48) > .01 + 1e-9 or not bits or not outer
+            or outer[::2] != ("Bytes ", "01:00 ", "03:02 ", "04 ", "31:05 ", "35:32 ", "39:36 ", "41:40 ",
+                              "43:42 ", "45:44 ", "47:46 ", "63:48 ")
+            or outer[1] != "Description " or not outer[7].startswith("Controller Resource Types (CRT): ")
+            or not outer[7].endswith("".join(bits) + " ") or outer[9] != outer[-1] or outer[-1] != "Reserved "
+            or bits[:5] != ("Bits ", "Description ", "7:2 ", "Reserved ", "1 ") or bits[6] != "0 "
+            or not bits[5].startswith("VI Resources Support (VIRS): ")
+            or not bits[7].startswith("VQ Resources Support (VQRS): ")):
+        return False
+
+    x, y, z, w = grids[0].cells[7]
+    a, b, c, d = grids[1].bbox
+    left, top, right, bottom = spaces[0].bbox
+    old = original[1].bbox
+
+    return (x < left < right < a < c < z and y < b < top < d < bottom < w
+            and old[0] < (left + right) / 2 < old[2] and old[1] < (top + bottom) / 2 < old[3]
+            and 1.77 + 1e-9 < w - d < 1.83 - 1e-9)

@@ -8,6 +8,7 @@
 - 이름: `spec_parser.structure.base_tables.inset_grids`
 - 구현 위치: [../../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../../src/spec_parser/structure/base_tables.py)
 - 동작: 겹쳐 검출된 설명 칸과 그 안의 표를 인쇄 격자와 원문으로 분리한다.
+- 분해 검토: 표제에서 한 후보 묶음을 고르고 인쇄 격자와 각 형식별 판정을 거쳐 원래 순서에 넣는 한 흐름이다. 형식의 열과 원문 대조는 별도 함수에 두고 제외 문자와 원래 후보를 전달하는 반복은 함께 유지한다.
 - 호출 형태: 일반 함수
 - 실행 형태: 동기 호출
 
@@ -27,6 +28,7 @@
 - [../34-_ana_shape/design.md](../34-_ana_shape/design.md)에 따라 구판에서 비트 양옆에 검출된 조각과 전체 번호·설명 칸, 안쪽 세 열의 위치를 확인한다.
 - [../35-_ana_columns/design.md](../35-_ana_columns/design.md)에 따라 ANA의 바이트 16과 비트 03:00, 값 및 참조 열과 끝 공백의 순서를 대조한다.
 - [../36-_ana_sections/design.md](../36-_ana_sections/design.md)에 따라 전폭 구획이 있는 ANA 표에서 두 설명의 하위 격자와 끝 공백의 경계를 확인한다.
+- [../37-_resource_grid/design.md](../37-_resource_grid/design.md)에 따라 자원 종류 비트가 끝난 뒤의 작은 공백을 바이트 04의 설명에 남긴다.
 
 ## 사용 조건과 보장
 
@@ -89,6 +91,8 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 | [../35-_ana_columns/design.md](../35-_ana_columns/design.md) | ANA의 바이트 16과 비트 03:00, 값 및 참조 열과 끝 공백의 순서를 대조한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 | [../36-_ana_sections/design.md](../36-_ana_sections/design.md) | 전폭 구획이 있는 ANA 표에서 두 설명의 하위 격자와 끝 공백의 경계를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../36-_ana_sections/design.md](../36-_ana_sections/design.md) | 전폭 구획이 있는 ANA 표에서 두 설명의 하위 격자와 끝 공백의 경계를 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../37-_resource_grid/design.md](../37-_resource_grid/design.md) | 자원 종류 비트가 끝난 뒤의 작은 공백을 바이트 04의 설명에 남긴다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../37-_resource_grid/design.md](../37-_resource_grid/design.md) | 자원 종류 비트가 끝난 뒤의 작은 공백을 바이트 04의 설명에 남긴다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
@@ -96,6 +100,7 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
    - ANA 표에서 검출된 격자가 세 개이면 [../36-_ana_sections/design.md](../36-_ana_sections/design.md)에서 전폭 분류와 두 설명의 끝 공백을 대조한다. 원래 격자 수와 같은 인쇄 격자를 채택하여 표와 안표의 바깥 칸을 두 차례 각각 구분한다.
 2. 인접한 검출 조각을 모으고 인쇄선에서 분리한 격자와 대응하는지 확인한다.
 3. 문자 ID와 판독 순서, 필드 및 하위 표 열 이름, 주변의 작은 공백을 대조한다.
+   - 자원 종류의 비트 0 번호에 0.48포인트 공백까지 들어간 24칸과 8칸에서는 [../37-_resource_grid/design.md](../37-_resource_grid/design.md)로 인쇄선과 실제 바깥 설명의 끝을 대조한다.
 4. 근거가 모두 맞은 첫 묶음만 교체하며 이웃 표와 나머지 원문은 건드리지 않는다.
 
 ## 검증
@@ -105,3 +110,4 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 | inset-grids-01 정상 | CDP 값 표와 비트 열이 한 후보로 검출됨 | 바깥 표·비트 표·값 표 세 후보 | 셀의 값 및 원문 소속을 확인한다. |
 | inset-grids-02 경계·실패 | 다른 표제, 인쇄선 누락 또는 제외 ID | 원래 쪽 | 이웃 표와 미판독 근거가 보존되는지 확인한다. |
 | inset-grids-03 ANA | 본문 및 비트가 섞인 두 열과 별도 참조 열 | 16 설명 아래 비트 표, 03:00 설명 아래 상태 표가 놓인다. | 한 쪽 전체와 두 배치의 반복 머리 및 다음 바이트, 원문 ID·구판 열 판·신판 네 판의 마지막 열과 공백을 대조한다. |
+| inset-grids-04 CRT | 자원 종류 설명의 비트 표 왼쪽 아래에서 인쇄선과 검출선이 다름 | 공백은 바깥 04에만 남긴다. | 2.4의 428쪽과 이웃, 2.1~2.3의 대응 위치에서 원문 ID·단어·셀 소속과 다른 표를 대조한다. |
