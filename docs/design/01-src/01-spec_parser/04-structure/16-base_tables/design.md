@@ -32,6 +32,7 @@
 | --- | --- | --- | --- |
 | `ruled_fields` | 누락된 두 열 표나 왼쪽 열과 표제의 관계를 복구한다. | [08-ruled_fields/design.md](08-ruled_fields/design.md) | 직접 정의 |
 | `separate_fields` | 독립적으로 끝나고 다시 시작하는 명령과 예약 표를 구별한다. | [11-separate_fields/design.md](11-separate_fields/design.md) | 직접 정의 |
+| `speed_columns` | 회전 속도 값 표의 왼쪽 겹선과 설명 끝 공백을 확인한다. | [14-speed_columns/design.md](14-speed_columns/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -61,6 +62,9 @@
 | 09 `_complete_fields` | 함수 | 호스트 메모리 버퍼 및 예약의 독립된 표에 대응하는 머리와 필드 순서를 확인한다. | [09-_complete_fields/design.md](09-_complete_fields/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 10 `_numbered_fields` | 함수 | 제자리에서 닫힌 독립 표가 갖춰야 할 표제와 원문, 두 열의 구조를 확인한다. | [10-_numbered_fields/design.md](10-_numbered_fields/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 11 `separate_fields` | 함수 | 호스트 메모리 버퍼와 예약의 서로 다른 두 표를 쪽 경계에서 구별한다. | [11-separate_fields/design.md](11-separate_fields/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 12 `_speed_start` | 함수 | 회전 속도 값 표의 왼쪽 겹선과 각 행의 가로 접점을 대조한다. | [12-_speed_start/design.md](12-_speed_start/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 13 `_speed_space` | 함수 | Spinup Count의 쉼표 뒤 공백이 다음 줄의 첫 단어에 이어지는지 확인한다. | [13-_speed_space/design.md](13-_speed_space/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 14 `speed_columns` | 함수 | 회전식 매체 정보 로그의 안쪽 왼쪽 열과 바깥 설명의 줄 끝 공백을 대조한다. | [14-speed_columns/design.md](14-speed_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 
 ## 사용 대상과 선행 조건
 

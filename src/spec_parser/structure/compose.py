@@ -19,7 +19,7 @@ from spec_parser.structure.base_figures import (
     migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation,
     placement_model,
 )
-from spec_parser.structure.base_tables import ruled_fields, separate_fields
+from spec_parser.structure.base_tables import ruled_fields, separate_fields, speed_columns
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -19262,6 +19262,17 @@ def compose_document(
                 continue
 
             parts = _word_tables(region["bbox"], region["cells"], tuple(page_chars.values()), page.edges)
+
+            if (not parts and spec.kind == "nvme_base" and scope.target_prefixes is None and not note_areas
+                    and len(region["cells"]) == 22 and len(region["candidates"]) == 1 and not region.get("samples")):
+                originals = [t for t in page.table_candidates if t.bbox == region["bbox"] and t.cells == region["cells"]]
+                corrected = speed_columns(page, originals[0], excluded_ids) if len(originals) == 1 else None
+
+                if corrected is not None:
+                    cells, space = corrected
+                    # 오른쪽 겹선 안에서 이미 확인한 줄 끝 공백은 여백 검사에서만 뺀다.
+                    checked = tuple(t for t in page_chars.values() if t != space)
+                    parts = _word_tables(region["bbox"], cells, checked, page.edges)
 
             if not parts:
                 continue

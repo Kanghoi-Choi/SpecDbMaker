@@ -595,6 +595,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../16-base_tables/08-ruled_fields/design.md](../../16-base_tables/08-ruled_fields/design.md) | 두 열 표의 검출 누락과 내부 표제 표시를 복구한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../16-base_tables/11-separate_fields/design.md](../../16-base_tables/11-separate_fields/design.md) | 호스트 메모리 버퍼와 예약의 서로 다른 두 표를 쪽 경계에서 구별한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../16-base_tables/11-separate_fields/design.md](../../16-base_tables/11-separate_fields/design.md) | 호스트 메모리 버퍼와 예약의 서로 다른 두 표를 쪽 경계에서 구별한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../16-base_tables/14-speed_columns/design.md](../../16-base_tables/14-speed_columns/design.md) | 회전식 매체 정보 로그의 안쪽 왼쪽 열과 바깥 설명의 줄 끝 공백을 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../16-base_tables/14-speed_columns/design.md](../../16-base_tables/14-speed_columns/design.md) | 회전식 매체 정보 로그의 안쪽 왼쪽 열과 바깥 설명의 줄 끝 공백을 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
@@ -623,6 +625,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 - 해당 시간표의 단순한 칸에 주석 표시와 구조 불확실성이 없으면 [../477-_timing_run/design.md](../477-_timing_run/design.md)에 쪽 번호·열 번호·문자를 전달한다. 시간식의 원문 순서와 위·아래첨자가 확인될 때 그 매핑을 우선한다.
 - 전체 범위의 NVMe Base에서 표 후보 추출이 성공하고 여백 메모가 남지 않은 쪽은 번호 표제를 묶기 전 [../../16-base_tables/08-ruled_fields/design.md](../../16-base_tables/08-ruled_fields/design.md)에 쪽과 제외 ID를 전달한다. 새 배치가 반환되면 그 줄을 위·왼쪽·ID 순으로 다시 정렬한다. 격자의 원래 문자와 선을 사용해 일반 후보처럼 표제를 배정하고 반복 머리와 행을 연결한다.
 - 전체 범위 NVMe Base의 같은 크기인 두 쪽에서 표 추출에 성공하고 모호한 표제가 없으며 두 경계가 닫혀 있으면 [../../16-base_tables/11-separate_fields/design.md](../../16-base_tables/11-separate_fields/design.md)에 두 표와 첫 쪽 번호를 전달한다. 독립된 필드 전환이 확인되면 두 표를 분리하고 연결 지적을 추가하지 않는다.
+- 두 격자의 우변 분리가 실패한 전체 범위의 NVMe Base 22칸 후보에서는 여백 메모와 표본이 없고 검출 후보 하나가 원본과 같은 경우에만 [../../16-base_tables/14-speed_columns/design.md](../../16-base_tables/14-speed_columns/design.md)에 쪽, 원래 후보와 제외 ID를 전달한다. 왼쪽 겹선이 복원되면 해당 칸으로 [../124-_word_tables/design.md](../124-_word_tables/design.md)를 한 번 더 호출한다. 이미 확인한 바깥 설명 줄 끝 공백 한 개만 이 격자 검사에서 제외한다. 영역·문자 배정에는 원래 공백까지 모두 포함하고 이미지와 다른 후보·표제·절 제목·도형의 충돌은 일반 분리와 동일하게 검사한다.
 - 시간표 설명 열은 같은 조건 아래 표시를 만든 다음 [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md)에 인쇄 쪽·표시 결과·문자를 주어 둥근 코드 배경 뒤의 구두점 앞에서 합성된 공백만 뺀다.
 
 - SPDM의 여백 번호를 확인하고 표 후보 추출이 성공한 쪽에서, 10·12·16·34칸 원래 후보에 문자가 온전히 들어가지 않을 때 [../../15-spdm_tables/05-message_grid/design.md](../../15-spdm_tables/05-message_grid/design.md)에 쪽·원래 후보·제외 ID를 준다. 반환된 외곽과 칸에 모든 문자가 포함되고 다른 표·그림·절 시작점과 닿지 않아야 한다. 원래 후보는 그대로 기록하고 이후 모서리 판정과 문자 배정에 복원 경계를 사용한다.
@@ -1392,3 +1395,4 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | spdm-oid | 확장 정의와 인접 OID 예제 두 판 | 쪽마다 대응하는 표제와 독립 문단, 배경 근거 보존 | OID 숫자열과 실제 공백 차이, 배경 밖의 글자와 쪽을 넘는 인접 설명 및 재개봉 결과를 대조한다. |
 | base-fields | 두 열의 전체 누락, 예약 키 한 열 누락과 정상·인접 표 | 원문 범위와 필드가 일치하는 경우에만 두 열을 복원하고 반복 표제·머리를 한 번 출력한다. | 표제·행·열의 ID와 연결, HMB 목록과 뒤 문단, 쪽 전체 그림과 재개봉 결과를 대조한다. |
 | base-fields-boundary | Dword 11·12·13과 예약 획득·예약 형식의 쪽 전환 | 두 표의 원문은 각자 유지하며 독립 표 사이에 연결 지적이 없다. | 반복 표제의 실제 연결, 열린 경계와 번호 변경 반례를 확인한다. |
+| base-speed | 회전식 매체 정보 로그의 바이트 5:4 값 표와 다음 쪽 | 여섯 행의 설명과 다섯 행의 값 표를 분리하고 11:8의 줄 끝 공백도 보존한다. | 원문 ID·열 위치·연속 표제, 24칸과 별도 격자 대조판, 저장·재개봉을 확인한다. |

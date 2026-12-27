@@ -335,3 +335,121 @@ def separate_fields(left: Element, right: Element, page: int) -> bool:
         ("Host Memory Buffer – Command Dword 12", "Host Memory Buffer – Command Dword 13"),
         ("Reservation Acquire Data Structure", "Reservation Type Encoding"),
     )
+
+
+def _speed_start(cells: tuple[Box, ...], split: float, edges: tuple[Edge, ...]) -> float | None:
+    """회전 속도 값 표의 다섯 행에 공통인 왼쪽 겹선과 가로 접점을 확인한다."""
+
+    if len(cells) != 10 or len(set(cells)) != 10:
+        return None
+
+    old = min(c[0] for c in cells)
+    column = sorted(c for c in cells if c[0] == old)
+
+    if not 6 + 1e-9 < old - split < 6.2 - 1e-9 or len(column) != 5:
+        return None
+
+    if (len({c[2] for c in column}) != 1 or any(c[1] >= c[3] for c in column)
+            or any(a[3] != b[1] for a, b in zip(column, column[1:]))):
+        return None
+
+    left = None
+
+    for _, y, z, w in column:
+        sides = {x for e in edges for x, b, a, d in (e.bbox,)
+                 if e.orientation == "v" and x == a and abs(x - old) < 1 - 1e-9
+                 and abs(b - y) < .6 - 1e-9 and abs(d - w) < .6 - 1e-9}
+
+        if len(sides) != 2:
+            return None
+
+        a, b = sorted(sides)
+
+        if (abs(b - a - .48) > .01 + 1e-9 or left is not None and left != (a, b)
+                or not 5.5 + 1e-9 < (a + b) / 2 - split < 5.8 - 1e-9):
+            return None
+
+        for boundary in (y, w):
+            if not any(e.orientation == "h" and abs(x - b) < .02 - 1e-9 and abs(c - z) < 1 - 1e-9
+                       and abs(t - boundary) < .6 - 1e-9 and t == d for e in edges for x, t, c, d in (e.bbox,)):
+                return None
+
+        left = a, b
+
+    return sum(left) / 2 if left else None
+
+
+def _speed_space(page: LayoutPage, cell: Box, limit: float, char: Char) -> bool:
+    """검출 경계를 가로지르는 Spinup Count 줄 끝의 수평 공백을 다음 줄과 함께 대조한다."""
+
+    x, y, z, w = cell
+    a, b, c, d = char.bbox
+
+    if (char.text != " " or char.rotation != 0 or not x + 1e-9 < a < z - 1e-9 or not z + 1e-9 < c < limit - 1e-9
+            or not y + 1e-9 < b < d < w - 1e-9 or not -1e-9 <= (a + c) / 2 - z < .05 - 1e-9):
+        return False
+
+    parts = sorted((t for line in page.lines for t in line.chars for u, v, r, s in (t.bbox,)
+                    if x < (u + r) / 2 < limit and y < (v + s) / 2 < w), key=lambda t: (len(t.id), t.id))
+    text = "".join(t.text for t in parts)
+    prefix = "Spinup Count: "
+    end = "If the Spinup Count is less than FFFFFFFFh,"
+    after = "then the controller shall increment this count"
+
+    if not text.startswith(prefix) or text.count(end + " " + after) != 1 or len(text) != len(parts):
+        return False
+
+    i = text.index(end) + len(end)
+    before, current, following = parts[i - 1:i + 2]
+    first = re.fullmatch(rf"p{page.number}:c([0-9]+)", parts[0].id)
+
+    return (current == char and first is not None
+            and all(t.rotation == 0 and t.id == f"p{page.number}:c{n}" for n, t in enumerate(parts, int(first[1])))
+            and before.bbox[1::2] == (b, d) and abs(before.bbox[2] - a) < .2 - 1e-9
+            and abs(following.bbox[0] - x - 5.4) < .2 - 1e-9 and 1e-9 < following.bbox[1] - d < 2 - 1e-9)
+
+
+def speed_columns(
+    page: LayoutPage, table: TableCandidate, excluded: set[str],
+) -> tuple[tuple[Box, ...], Char | None] | None:
+    """회전식 매체 정보 로그 표의 안쪽 왼쪽 경계와 바깥 마지막 설명의 공백을 대조한다."""
+
+    cells = tuple(c for c in table.cells if c is not None)
+    x, y, z, w = table.bbox
+    labels = [l for l in page.lines if l.caption and l.bold and 7 + 1e-9 < y - l.bbox[3] < 9 - 1e-9
+              and re.fullmatch(r"Figure [1-9][0-9]{0,3}: Rotational Media Information Log Page ", l.text)]
+
+    if (len(cells) != 22 or len(table.cells) != 22 or len(labels) != 1 or page.failed
+            or table not in page.table_candidates or not labels[0].chars or labels[0].rotation != 0
+            or labels[0].text != labels[0].fragment.raw_text or labels[0].text != "".join(t.text for t in labels[0].chars)
+            or labels[0].fragment.char_ids != tuple(t.id for t in labels[0].chars)
+            or any(t.id in excluded for t in labels[0].chars) or not x < labels[0].bbox[0] < labels[0].bbox[2] < z):
+        return None
+
+    if any(t.id in excluded for l in page.lines for t in l.chars for a, b, c, d in (t.bbox,)
+           if x <= (a + c) / 2 < z + 5 - 1e-9 and y <= (b + d) / 2 <= w):
+        return None
+
+    split = cells[0][2]
+    left = _speed_start(cells[12:], split, page.edges)
+    last = cells[11]
+
+    if left is None or (last[0], last[2], last[3]) != (split, z, w):
+        return None
+
+    keys = tuple("".join(t.text for line in page.lines for t in line.chars for a, b, c, d in (t.bbox,)
+                         if x < (a + c) / 2 < split and top < (b + d) / 2 < bottom).strip()
+                 for _, top, _, bottom in cells[:6])
+
+    if keys != ("Bytes", "1:0", "3:2", "5:4", "7:6", "11:8"):
+        return None
+
+    old = min(c[0] for c in cells[12:])
+    inner = tuple((left if a == old else a, b, c, d) for a, b, c, d in cells[12:])
+    extra = [t for line in page.lines for t in line.chars for a, b, c, d in (t.bbox,)
+             if z - 1e-9 <= (a + c) / 2 < z + 5 - 1e-9 and y < (b + d) / 2 < w]
+
+    if extra and (len(extra) != 1 or extra[0].id in excluded or not _speed_space(page, last, z + 3, extra[0])):
+        return None
+
+    return cells[:12] + inner, extra[0] if extra else None

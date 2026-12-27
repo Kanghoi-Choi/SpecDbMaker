@@ -75,7 +75,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | atomic_region, namespace_region | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_figures import atomic_region, namespace_region`으로 쓰기 원자성과 이름공간 정렬 예시의 실제 인쇄 범위를 확인한다. |
 | Diagram, page_diagram | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_figures import Diagram, page_diagram`으로 그림의 인쇄 범위와 원문 근거를 참조한다. |
 | attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links, responder_start | [../15-spdm_tables/design.md](../15-spdm_tables/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_tables import attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links, responder_start`로 인쇄 판정을 가져온다. |
-| ruled_fields, separate_fields | [../16-base_tables/design.md](../16-base_tables/design.md) | 항상·실행용 | `from spec_parser.structure.base_tables import ruled_fields, separate_fields`로 인쇄 격자를 확인한다. |
+| ruled_fields, separate_fields, speed_columns | [../16-base_tables/design.md](../16-base_tables/design.md) | 항상·실행용 | `from spec_parser.structure.base_tables import ruled_fields, separate_fields, speed_columns`로 인쇄 격자를 확인한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
