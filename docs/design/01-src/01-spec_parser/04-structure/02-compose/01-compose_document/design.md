@@ -657,6 +657,12 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../24-base_examples/06-lba_examples/design.md](../../24-base_examples/06-lba_examples/design.md) | LBA 예시의 값 칸과 설명을 실제 인쇄 구획대로 나눈다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../21-base_logs/06-telemetry_note/design.md](../../21-base_logs/06-telemetry_note/design.md) | 원격 측정 로그의 382 설명과 다음 쪽 번호 없는 예약 문장을 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../21-base_logs/06-telemetry_note/design.md](../../21-base_logs/06-telemetry_note/design.md) | 원격 측정 로그의 382 설명과 다음 쪽 번호 없는 예약 문장을 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../249-_revision_frame/design.md](../249-_revision_frame/design.md) | 변경 표시 한 조각의 직사각형과 네 변이 정확히 대응하는지 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../249-_revision_frame/design.md](../249-_revision_frame/design.md) | 변경 표시 한 조각의 직사각형과 네 변이 정확히 대응하는지 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../489-_port_note/design.md](../489-_port_note/design.md) | 포트 생성 표의 여백 변경선과 실제 열을 대조해 판독할 격자를 구한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../489-_port_note/design.md](../489-_port_note/design.md) | 포트 생성 표의 여백 변경선과 실제 열을 대조해 판독할 격자를 구한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../490-_note_prose/design.md](../490-_note_prose/design.md) | 오른쪽 편집 메모와 함께 인쇄된 본문의 변경 막대와 인용을 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../490-_note_prose/design.md](../490-_note_prose/design.md) | 오른쪽 편집 메모와 함께 인쇄된 본문의 변경 막대와 인용을 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../60-_footer_box/design.md](../60-_footer_box/design.md) | 본문을 구별한 쪽의 꼬리선 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../60-_footer_box/design.md](../60-_footer_box/design.md) | 꼬리선과 인쇄 번호 및 이웃 본문 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../22-base_references/06-marked_item/design.md](../../22-base_references/06-marked_item/design.md) | 목록의 주 문장과 들여 쓴 줄에서 같은 번호가 두 번 인쇄된 인용의 문자를 찾는다. | 계약 확정·선언 준비 | 호출부 작성 전 |
@@ -729,6 +735,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 - NVMe Base 전체 범위에서 [../../24-base_examples/06-lba_examples/design.md](../../24-base_examples/06-lba_examples/design.md)로 LBA 상태 예시의 바깥 세 열과 값 칸의 안표를 대조한다. 두 줄 표제의 내부 참조 번호는 인쇄대로 두고 같은 예시의 반복 머리만 쪽 경계에서 연결한다. 앞뒤의 서로 다른 두 예시를 같은 표로 묶지 않는다.
 - NVMe Base 전체 범위의 원격 측정 표에서 [../../21-base_logs/06-telemetry_note/design.md](../../21-base_logs/06-telemetry_note/design.md)가 382의 0h·1h와 뒤쪽의 나머지 값 문장 및 383을 확인하면 닫힌 선 뒤 첫 행을 382와 잇는다. 앞쪽에서 예약 문장까지 끝난 판본에는 적용하지 않는다.
 - Voltage Measurement Log Page와 Interval Voltage Measurement Descriptor에서 전압 센서와 값 설명을 비트 표의 열·행 수 및 위치로 확인한다. VSM과 VSSS·VSSL·VSSV 및 VOLV의 변경선은 각각 안표의 직접 인용과 대조한다. OVTS·UVTS는 바깥 타임스탬프 설명에 속하므로 해당 칸에서 두 벌의 인용과 다음 문단을 확인한다. 구획 행을 보존하며 반복 머리만 제거하고 두 표와 인접 표제는 독립적으로 둔다.
+- NVMe Base 전체 범위에서 잘린 메모의 화살촉과 인용을 대조할 때 비트 표와 대응하지 않는 13칸은 [../489-_port_note/design.md](../489-_port_note/design.md)로 확인한다. 정확히 한 표의 주석과 대응하면 해당 쪽의 표 밖에 있는 별도 변경 표시를 [../490-_note_prose/design.md](../490-_note_prose/design.md)로 확인하고 본문의 인용과 막대 위치를 함께 보존한다. 여백의 문자, 잘림 지적, 실제 인용과 그 밑줄·취소선은 지우거나 보충하지 않는다.
 - NVMe Base의 전체 범위에서만 CC.EN 글머리표의 끝에 있는 인용과 바로 아래 꼬리선을 구분한다. 다른 쪽에서 이미 반복이 확인된 같은 모양의 구분선이 있어야 한다. 마지막 인용의 표제 속성만 해제한 쪽 사본을 [../60-_footer_box/design.md](../60-_footer_box/design.md)에 전달한다. 쪽 번호·네 변·다른 후보와의 분리를 다시 확인하고 실제 선은 제외 근거로 보존한다. 해당 인용은 본문 판정을 별도로 통과해야 한다.
 - 전체 범위에서 실제 목록에 변경선이 있을 때 [../../22-base_references/06-marked_item/design.md](../../22-base_references/06-marked_item/design.md)로 두 벌의 인용을 확인한다. [../320-_reference_marks/design.md](../320-_reference_marks/design.md)의 밑줄·취소선과 같은 문자에 대응한 여백 막대의 세로변만 항목을 가르는 선에서 제외한다. 줄바꿈으로 354)가 떨어져 나온 경우에도 실제 인용이고 연속 순번이 아니어야 한다. 독립된 절·문단 배경·단·선이나 다른 표지는 넘지 않는다.
 - 같은 조건에서 인쇄 표를 보완한 쪽과 제외 ID를 [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md)에 전달한다. 표제와 그림에 포함된 줄·선·격자 조각을 일반 조합에서 빼고 원문 문자와 표제를 가진 그림을 각각 한 번 생성한다. 표제 번호는 원문을 따른다. 본체는 표식의 문자 근거와 원래 선·검출 후보를 보존하고 종류 확인 지적을 남긴다. 그림 내부 글자를 별도 본문으로 읽지 않는다.
@@ -1530,6 +1537,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | lba-examples | 범위 2개와 상태 3개·1개를 표시한 예시 및 앞뒤 페이지 | 각 안표의 주소와 길이, 바깥 바이트와 표제·공백이 한 번씩 남는다. | 1.4~1.4b의 두 쪽 연결과 1.4c의 같은 쪽 및 인용 번호 차이를 대조한다. |
 | telemetry-382 | 382에서 0h와 1h를 설명한 뒤 다음 쪽에 번호 없이 한 문장만 남은 원격 측정 표 | 다음 383을 독립 필드로 유지하고 382의 원문을 보존한다. | 2.0~2.0e의 직접 ID·머리·빈칸·이웃 표제와 해당 문장이 이미 끝난 형식을 대조한다. |
 | voltage-log | 전압 측정 로그의 네 쪽 경계와 뒤의 별도 측정값 표 | Header 및 Overvoltage and Undervoltage를 보존하고 안표와 직접 바이트의 변경 근거를 구분한다. | 2.4의 333~337쪽과 이웃에서 비트 원문·바깥 공백·인용·변경선·단위와 개별 표제·머리의 순서를 대조한다. |
+| port-comment | 포트 생성의 좁은 빈칸 및 본문 인용에 겹친 편집 막대 | 실제 열만 남고 본문과 여백 메모에 속한 원문·표시를 구분한다. | 2.4의 435·575쪽 및 인접 쪽과 2.1~2.3의 대응 표, 기존 메모를 대조하고 변경선이 아닌 선은 유지하는지 확인한다. |
 | reference-bar | CC.EN 바로 뒤의 구분선, 목록 인용 두 벌의 변경선과 여백 막대 | 인용은 원문 위치의 항목으로 돌아가고 꼬리선 및 변경선 근거를 보존한다. | 실제 다른 그림과 표제·인접 원문, 숫자 순번, 닫는 괄호의 유무와 2.4의 양쪽 이웃을 대조한다. |
 | base-drawing | 두 큐 대응도, NSID와 앞쪽 표, 전송 그림의 숫자·해설·범례, 스트림, 여섯 비트 격자 | 내부 표식과 바깥 설명을 한 그림에 보존하며 표제는 원문 그대로 한 번만 사용한다. | 판본별 도형 및 문자 ID, 인접 표·연결·제목, 그림 자산과 재개봉, 잘못된 표제·선 반례를 확인한다. |
 | base-drawing-ends | 비트 눈금 절의 위로 이동한 번호, 큐·서브시스템 그림 전후 문단·목록과 외부 공백 | 표제·외부 문자를 중복 소비하지 않고 새 절·문단·목록의 경계를 유지한다. | 원문 문자 ID와 절 근거·인접 두 쪽 및 저장 결과를 대조한다. |

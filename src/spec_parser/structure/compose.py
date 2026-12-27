@@ -30,7 +30,8 @@ from spec_parser.structure.base_logs import log_grids, telemetry_note
 from spec_parser.structure.base_references import body_reference, event_tail, marked_item, metadata_lines
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_tables import (
-    framed_tables, inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns,
+    framed_chars, framed_tables, framed_values, inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields,
+    speed_columns,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -13012,7 +13013,7 @@ def _capability_caption(
             and _capability_break(page, following, box, cells) == (header, code))
 
 
-def _note_reference(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[Char, ...]:
+def _note_reference(page: LayoutPage, areas: tuple[Box, ...], *, port: bool = False) -> tuple[Char, ...]:
     """메모 화살촉 바로 위에서 밑줄과 취소선으로 표시된 같은 그림 참조 두 개를 찾는다."""
 
     if page.failed or len(areas) != 4:
@@ -13041,7 +13042,7 @@ def _note_reference(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[Char, ...
 
             x, y, _, w = chars[0].bbox
 
-            if (abs(chars[0].size - 9) <= .001 + 1e-9 and abs(x - pointer[0] - .12) <= tol
+            if (abs(chars[0].size - 9) <= .001 + 1e-9 and abs(x - pointer[0] - (0 if port else .12)) <= tol
                     and abs(y - frame[1] - 1.29) <= tol and abs(tip[3] - pointer[3] - .06) <= tol
                     and min(abs(pointer[3] - w - d) for d in (.03, .15)) <= tol
                     and len(_reference_marks(chars, page.edges)) == 2):
@@ -13050,7 +13051,7 @@ def _note_reference(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[Char, ...
     return found[0] if len(found) == 1 else ()
 
 
-def _note_bar(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[int, ...]:
+def _note_bar(page: LayoutPage, areas: tuple[Box, ...], *, port: bool = False) -> tuple[int, ...]:
     """오른쪽 편집 메모와 윗변을 공유하는 한 줄 또는 두 문단 길이의 변경 막대를 찾는다."""
 
     if page.failed or len(areas) != 4 or (page.width, page.height) != (612, 792) or page.number % 2 != 1:
@@ -13090,6 +13091,12 @@ def _note_bar(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[int, ...]:
         borders.append(b)
 
     expected = [pointer[3], pointer[3] + .48] if w - y > 11 else [y] if abs(w - y - 10.32) <= tol else []
+
+    if port:
+        if abs(w - y - 10.44) > tol:
+            return ()
+
+        expected = [y, w]
 
     if len(borders) != len(expected) or any(abs(b - t) > tol for b, t in zip(sorted(borders), expected)):
         return ()
@@ -18513,6 +18520,102 @@ def _responder_caption(
     return note, paired
 
 
+def _port_note(
+    page: LayoutPage, candidate: TableCandidate, notes: dict[str, tuple[Box, ...]], blocked: set[str],
+) -> tuple[Box, tuple[Box, ...], set[int], dict[str, Box]] | None:
+    """여백 막대가 한 행을 나눈 포트 생성 표의 표제와 두 열을 확인한다."""
+
+    if page.failed or len(notes) != 1 or len(candidate.cells) != 13 or None in candidate.cells:
+        return None
+
+    key, areas = next(iter(notes.items()))
+    reference = _note_reference(page, areas, port=True)
+    sides = _note_bar(page, areas, port=True)
+    labels = [l for l in page.lines if l.caption and l.text.endswith(": Create Data Structure ")
+              and 7 + 1e-9 < candidate.bbox[1] - l.bbox[3] < 9 - 1e-9]
+
+    if not reference or not sides or len(labels) != 1:
+        return None
+
+    clean = replace(page, edges=tuple(e for i, e in enumerate(page.edges) if i not in sides))
+    grids = framed_tables(clean, candidate.bbox)
+
+    if len(grids) != 1 or len(grids[0].cells) != 12:
+        return None
+
+    grid = grids[0]
+    body = framed_chars(clean, labels[0], grid, blocked)
+    values = framed_values(grid, body)
+    bar = _revision_frame(tuple(page.edges[i] for i in sides))
+
+    if (not bar or not values or values[::2] != ("Bytes ", "255:00 ", "257:256 ", "259:258 ", "291:260 ", "319:292 ")
+            or values[1] != "Description " or not values[3].startswith("Exported NVM Subsystem ")
+            or not values[5].startswith("Exported Port ID ") or values[-1] != "Reserved "
+            or values[7] != "Port ID of the Underlying Port (PIDUD): Refer to the PORTID field in "
+                            + "".join(c.text for c in reference) + ". "):
+        return None
+
+    x, y, z, w = grid.cells[7]
+    mid = (bar[0] + bar[2]) / 2
+    parts = grid.cells[:7] + ((x, y, mid, w), (mid, y, z, w)) + grid.cells[8:]
+
+    if (any(abs(a - b) > 1.2 + 1e-9 for u, v in zip(sorted(candidate.cells), sorted(parts)) for a, b in zip(u, v))
+            or any(c.bbox[2] >= mid - 1e-9 and c.bbox[0] <= z + 1e-9
+                   and c.bbox[3] >= y - 1e-9 and c.bbox[1] <= w + 1e-9 for c in body)
+            or any(c not in body or not (x < c.bbox[0] < c.bbox[2] < mid and y < c.bbox[1] < c.bbox[3] < w)
+                   for c in reference)):
+        return None
+
+    return grid.bbox, grid.cells, set(sides), {key: bar}
+
+
+def _note_prose(
+    page: LayoutPage, strokes: tuple[Edge, ...], excluded: set[str],
+) -> set[str]:
+    """오른쪽 편집 메모 때문에 본문 안으로 옮겨진 변경 막대와 두 벌의 인용을 대조한다."""
+
+    bar = _revision_frame(strokes)
+
+    if (not bar or page.failed or (page.width, page.height) != (612, 792) or page.number % 2 != 1
+            or abs(bar[0] - 535.54) > .001 + 1e-9 or abs(bar[2] - 536.26) > .001 + 1e-9
+            or min(abs(bar[3] - bar[1] - size) for size in (11.52, 40.56)) > .001 + 1e-9):
+        return set()
+
+    rows = sorted((l for l in page.lines if bar[1] < (l.bbox[1] + l.bbox[3]) / 2 < bar[3]), key=lambda l: l.bbox[1])
+
+    if (len(rows) != (1 if bar[3] - bar[1] < 12 else 3)
+            or any(line.bold or line.caption or not line.chars or line.rotation != 0 or abs(line.size - 9.96) > .001 + 1e-9
+                   or line.fragment.raw_text != line.text or line.text != "".join(c.text for c in line.chars)
+                   or not excluded.isdisjoint(line.fragment.char_ids) for line in rows)
+            or not _source_sequence(tuple(c for l in rows for c in l.chars))):
+        return set()
+
+    text = rows[-1].text
+    repeats = list(re.finditer(r"(Figure [1-9][0-9]{0,3})\1", text))
+
+    if len(repeats) != 1:
+        return set()
+
+    start, stop = repeats[0].span()
+    last = rows[-1].chars[start:stop]
+
+    if ((start and not text[:start].endswith(("refer to ", "defined in ")))
+            or text[stop:stop + 1] not in (".", ")", ",") or len(_reference_marks(last, page.edges)) != 2):
+        return set()
+
+    refs = {c.id for c in last}
+
+    if len(rows) == 3:
+        head = _broken_reference(rows[0], rows[1], page.width, excluded)
+
+        if not head or len(_reference_marks(head, page.edges)) != 3 or not text.startswith("(refer to "):
+            return set()
+
+        refs.update(c.id for c in head)
+
+    return _bar_text(page, bar, refs)
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -19188,6 +19291,7 @@ def compose_document(
         sanitize_group = ()
         log_group = ()
         info_group = ()
+        note_decorations = []
 
         if spec.kind == "nvme_base" and not table_failed and scope.target_prefixes is None:
             note_edges, note_areas = _margin_notes(page, layout.issues, excluded_ids)
@@ -19200,6 +19304,9 @@ def compose_document(
                 for candidate in page.table_candidates:
                     grid = _noted_grid(page, candidate.bbox, candidate.cells, note_areas, excluded_ids)
 
+                    if grid is None and len(candidate.cells) == 13:
+                        grid = _port_note(page, candidate, note_areas, excluded_ids)
+
                     if grid is not None:
                         matches.append((candidate.bbox, grid))
 
@@ -19210,6 +19317,30 @@ def compose_document(
 
                     for key, bar in bars.items():
                         note_areas[key] += (bar,)
+
+                    # 오른쪽 여백을 메모가 차지하면 막대가 본문의 인용 밑줄을 가로지를 수 있다.
+                    detached = set()
+
+                    for i, edge in enumerate(page.edges):
+                        if edge.orientation != "h" or abs(edge.bbox[0] - 535.54) > .001 + 1e-9:
+                            continue
+
+                        strokes = page.edges[i:i + 4]
+                        bar = _revision_frame(strokes)
+
+                        if (not bar or any(t.bbox[1] <= bar[3] and bar[1] <= t.bbox[3]
+                                           for t in (*page.table_candidates, *page.image_boxes,
+                                                     *(h.anchor for h in section_records if h.anchor.page == page.number)))):
+                            continue
+
+                        ids = _note_prose(page, strokes, excluded_ids)
+
+                        if ids:
+                            detached.update(range(i, i + 4))
+                            note_decorations.append((bar, ids))
+
+                    if detached:
+                        page = replace(page, edges=tuple(e for i, e in enumerate(page.edges) if i not in detached))
 
             if not note_areas:
                 repaired = ruled_fields(page, excluded_ids)
@@ -20374,8 +20505,8 @@ def compose_document(
                 if changed:
                     break
 
-        text_decorations = list(comment_areas)
-        revision_positions = []
+        text_decorations = list(comment_areas) + note_decorations
+        revision_positions = [(b[1], b[0]) for b, _ in note_decorations]
         wrapped_candidates = {}
         titled_marks = {}
         shared_candidates = {}

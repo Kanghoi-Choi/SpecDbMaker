@@ -35,11 +35,11 @@
 ## 호출 정의
 
 ```python
-def _note_reference(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[Char, ...]:
+def _note_reference(page: LayoutPage, areas: tuple[Box, ...], *, port: bool = False) -> tuple[Char, ...]:
     ...
 ```
 
-암묵적인 수신 객체와 기본값·가변 인자가 없다. 모든 인자는 위치 또는 이름으로 제공한다.
+암묵적인 수신 객체가 없다. 필수 인자는 위치 또는 이름으로 제공한다.
 
 ## 매개변수
 
@@ -53,6 +53,14 @@ def _note_reference(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[Char, ...
   - 타입: `tuple[Box, ...]`
   - 전달 방식: 위치 또는 이름. 선언 순서를 따른다.
   - 의미·제약: 한 메모의 외곽·연결선·화살촉·여백 위치
+
+### 선택 매개변수
+
+- `port`
+  - 타입: `bool`
+  - 전달 방식: 이름 전용
+  - 기본값: `False`
+  - 의미·제약: 포트 생성 표에서 한 행의 길이와 일치하는 13번째 조각을 대조할 때만 참이다.
 
 ## 반환값
 
@@ -82,6 +90,7 @@ def _note_reference(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[Char, ...
 
 1. 회전 없는 캡션 이외의 줄에서 똑같은 Figure 참조가 공백 없이 반복된 구간을 찾는다. 셀 인용 경계, 쪽 번호, 원문과 추출 글자 및 ID를 대조한다.
 2. 9pt 인용의 왼쪽은 연결선 시작보다 0.12pt 오른쪽, 위는 메모보다 1.29pt 아래에 있어야 한다. 화살촉 아래와 인용 아래의 연결선 높이 차가 각각 0.06pt와 0.03 또는 0.15pt인지 0.01pt 오차로 비교한다.
+   - 포트 생성 표의 한 행을 채우는 10.44포인트 막대의 경우에는 인용의 첫 글자가 수평선 시작과 같은 위치여야 한다.
 3. 원문 순서와 인쇄 위치에 맞는 밑줄·취소선 두 개를 모두 찾아야 한다. 전체 쪽에서 이렇게 확인된 인용이 하나여야 한다.
 
 ## 검증
@@ -90,3 +99,4 @@ def _note_reference(page: LayoutPage, areas: tuple[Box, ...]) -> tuple[Char, ...
 | --- | --- | --- | --- |
 | _note_reference-01 match | 여백 메모가 가리키는 9pt 반복 참조 | 두 표기의 모든 문자 | 인용 경계·위치·두 묶음의 획을 비교한다. |
 | _note_reference-02 hold | 불일치하는 참조·ID, 화살촉 이동, 같은 위치 중복 | 빈 튜플 | 원문과 대응 위치를 각각 변경한다. |
+| _note_reference-03 port | 포트 ID 설명 줄 양끝과 붙어 있는 한 행 막대와 메모 | 포트 전용 조건에서만 일치한다. | 기본 호출과 대조하고 인용 첫 글자와 메모·막대 위치를 바꿔 본다. |
