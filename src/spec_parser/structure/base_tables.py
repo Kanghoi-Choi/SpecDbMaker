@@ -861,9 +861,12 @@ def framed_chars(
     compact_log = (title.text.endswith((": Get Log Page – Endurance Group Log (Log Identifier 09h) ",
                                        ": Get Log Page – Predictable Latency Per NVM Set Log "))
                    and (4.54 < gap < 4.67 or 6.27 < gap < 6.30))
+    compact_ana = (title.text.endswith(": ANA Group Descriptor format ")
+                   and (4.55 + 1e-9 < gap < 4.67 - 1e-9 or 6.27 + 1e-9 < gap < 6.33 - 1e-9))
 
     if (page.failed or not title.caption or not title.bold or title.rotation != 0
-            or not title.chars or not (7 < gap < 9 or compact or compact_log) or not x < title.bbox[0] < title.bbox[2] < z
+            or not title.chars or not (7 < gap < 9 or compact or compact_log or compact_ana)
+            or not x < title.bbox[0] < title.bbox[2] < z
             or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: .+ ", title.text)
             or not title.text == title.fragment.raw_text == "".join(c.text for c in title.chars)
             or title.fragment.char_ids != tuple(c.id for c in title.chars)
@@ -1097,7 +1100,7 @@ def _inset_spaces(grids: tuple[TableCandidate, ...], chars: tuple[Char, ...]) ->
 def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
     """한 격자로 뭉친 바이트·비트·값 표를 원문 열과 일치할 때만 분리한다."""
 
-    if page.failed or not any(len(q.cells) in (5, 14, 16, 18, 20, 22, 34) for q in page.table_candidates):
+    if page.failed or not any(len(q.cells) in (5, 14, 16, 18, 19, 20, 21, 22, 34) for q in page.table_candidates):
         return page
 
     for title in page.lines:
@@ -1106,12 +1109,14 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 
         name = title.text.partition(": ")[2].strip()
 
-        if name not in ("CDP Response Data Frame", "UUID List Entry",
+        if name not in ("CDP Response Data Frame", "UUID List Entry", "ANA Group Descriptor format",
                         "Identify – Identify Controller Data Structure, I/O Command Set Independent",
                         "Connect Response – Dword 0 Value Based on Status Code"):
             continue
 
-        heads = [t for t in page.table_candidates if 7 < t.bbox[1] - title.bbox[3] < 9]
+        ana = name == "ANA Group Descriptor format"
+        heads = [t for t in page.table_candidates for gap in (t.bbox[1] - title.bbox[3],)
+                 if 7 < gap < 9 or ana and (4.55 + 1e-9 < gap < 4.67 - 1e-9 or 6.27 + 1e-9 < gap < 6.33 - 1e-9)]
 
         if len(heads) != 1:
             continue
@@ -1125,15 +1130,144 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 
         grids = framed_tables(page, heads[0].bbox)
 
-        if not _inset_shape(name, original, grids):
+        sections = ana and len(original) == 3
+
+        if not grids or not sections and not (_ana_shape(original, grids) if ana else _inset_shape(name, original, grids)):
             continue
 
         chars = framed_chars(page, title, grids[0], excluded)
-        values = tuple(framed_values(q, chars) for q in grids)
 
-        if all(values) and _inset_columns(values) and _inset_spaces(grids, chars):
+        if sections:
+            accepted = _ana_sections(original, grids, chars)
+        elif ana:
+            accepted = _ana_columns(grids, chars)
+        else:
+            values = tuple(framed_values(q, chars) for q in grids)
+            accepted = all(values) and _inset_columns(values) and _inset_spaces(grids, chars)
+
+        if accepted:
             other = tuple(t for t in page.table_candidates if t not in original)
 
             return replace(page, table_candidates=other + grids)
 
     return page
+
+
+def _ana_shape(original: tuple[TableCandidate, ...], grids: tuple[TableCandidate, ...]) -> bool:
+    """ANA 상태 비트 양옆의 조각과 실제 설명 칸 및 참조 열의 인쇄선을 맞춘다."""
+
+    counts = tuple(len(t.cells) for t in original)
+    shape = {(19, 21): (12, 6, 21), (21, 21): (14, 6, 21), (27, 21): (20, 6, 21)}
+
+    if (shape.get(counts) != tuple(len(t.cells) for t in grids)
+            or any(c is None for t in original for c in t.cells)):
+        return False
+
+    outer, bits, values = grids
+    index = 3 if counts[0] == 21 else 9
+    x, y, z, w = outer.cells[index]
+    a, b, c, d = bits.bbox
+    p, q, r, s = bits.cells[-1]
+    left, top, right, bottom = values.bbox
+
+    if (not (x < a < c < z and y <= b < d < w and p < left < right < r and q < top < bottom < s)
+            or not .4 < w - d < .6 or not .4 < s - bottom < .6
+            or any(abs(v - u) > .5 for group, grid in zip(original, (outer, values))
+                   for v, u in zip(group.bbox, grid.bbox))):
+        return False
+
+    # 검출 후보는 비트 표를 감싼 한 칸 대신 비트 두 열과 좌우의 빈 조각을 포함한다.
+    mixed = outer.cells[:index] + ((x, y, a, w), (c, y, z, w)) + bits.cells + outer.cells[index + 1:]
+
+    # 설명이 끝나는 곳은 두 개의 작은 공백 높이와 안표 밑변이 함께 검출돼 경계가 위로 밀린다.
+    return all(all(abs(v - u) < .5 - 1e-9 or target is mixed and i in (1, 3) and u == w and 0 < u - v < .55 - 1e-9
+                   for i, (v, u) in enumerate(zip(actual, printed)))
+               for candidate, target in zip(original, (mixed, values.cells))
+               for actual, printed in zip(sorted(candidate.cells), sorted(target), strict=True))
+
+
+def _ana_columns(
+    grids: tuple[TableCandidate, ...], chars: tuple[Char, ...],
+) -> bool:
+    """바이트 16과 비트 03:00의 상태·참조 열, 마지막 공백 칸과 두 단계의 끝을 대조한다."""
+
+    outer, bits, values = (framed_values(t, chars) for t in grids)
+    full = len(outer) == 20
+    final = "All others " if full else "All other values "
+    suffix = "through this controller.  " if full else "through this controller. "
+    prefix = "8.20.3." if full else "8.1.3."
+    references = ("Reference ",) + tuple(prefix + str(i) + " " for i in range(1, 6)) + (" ",)
+
+    if (not outer or not bits or not values or outer[:2] != ("Bytes ", "Description ")
+            or any(not text.strip() for text in outer + bits + values[:-1])
+            or bits[:5] != ("Bits ", "Definition ", "07:04 ", "Reserved ", "03:00 ")
+            or not bits[-1].startswith("Asymmetric Namespace Access State: ")
+            or not bits[-1].endswith(suffix + "".join(values) + " ")
+            or values[::3] != ("Value ", "01h ", "02h ", "03h ", "04h ", "0Fh ", final)
+            or values[1::3] != ("Description ", "ANA Optimized state ", "ANA Non-Optimized state ",
+                                "ANA Inaccessible state ", "ANA Persistent Loss state ", "ANA Change state ", "Reserved ")
+            or values[2::3] != references):
+        return False
+
+    index = 3 if len(outer) == 14 else 9
+    spaces = [c for c in chars if c.size < 1]
+
+    if (outer[index - 1:index + 3] != ("16 ", "".join(bits) + " ", "31:17 ", "Reserved ") or len(spaces) != 2
+            or any(c.text != " " or abs(c.size - .48) > .01 for c in spaces)
+            or chars[chars.index(spaces[0]) + 1] != spaces[1]):
+        return False
+
+    if index == 9 and not (outer[2:8:2] == ("03:00 ", "07:04 ", "15:08 ") and outer[3].startswith("ANA Group ID: ")
+                           and outer[5].startswith("Number of NSID Values: ") and outer[7].startswith("Change Count: ")):
+        return False
+
+    if len(outer) == 12:
+        return True
+
+    return (outer[-8::2] == ("35:32 ", "39:36 ", "… ", "((n*4) + 35): ((n*4) + 32) ")
+            and outer[-7].startswith("Namespace Identifier 0: ") and outer[-5].startswith("Namespace Identifier 1: ")
+            and outer[-3] == "… " and outer[-1].startswith("Namespace Identifier n: "))
+
+
+def _ana_sections(
+    original: tuple[TableCandidate, ...], grids: tuple[TableCandidate, ...], chars: tuple[Char, ...],
+) -> bool:
+    """전폭 구획이 있는 ANA 표에서 두 설명의 작은 끝 공백과 병합된 예약 행을 구별한다."""
+
+    shape = tuple(len(t.cells) for t in original)
+
+    if (not chars or shape not in ((13, 6, 20), (22, 6, 20)) or shape != tuple(len(t.cells) for t in grids)
+            or any(c is None for t in original for c in t.cells)):
+        return False
+
+    for candidate, grid in zip(original, grids):
+        if (max(abs(v - u) for v, u in zip(candidate.bbox, grid.bbox)) >= .5 - 1e-9
+                or any(max(abs(v - u) for v, u in zip(a, b)) >= .5 - 1e-9
+                       for a, b in zip(sorted(candidate.cells), sorted(grid.cells)))):
+            return False
+
+    outer, bits, values = (framed_values(t, chars) for t in grids)
+    spaces = [c for c in chars if c.size < 1]
+
+    if (not all((outer, bits, values)) or len(spaces) != 2
+            or any(c.text != " " or abs(c.size - .48) > .01 for c in spaces)
+            or any(not inner.bbox[3] < (c.bbox[1] + c.bbox[3]) / 2 < parent.cells[i][3]
+                   for c, inner, parent, i in ((spaces[0], grids[2], grids[1], 5), (spaces[1], grids[1], grids[0], 10)))
+            or outer[:4] != ("Bytes ", "Description ", "Header ", "03:00 ")
+            or not outer[4].startswith("ANA Group ID (AGID): ") or outer[5:10:2] != ("07:04 ", "15:08 ", "16 ")
+            or not outer[6].startswith("Number of NSID Values (NNV): ") or not outer[8].startswith("Change Count (CHGC): ")
+            or outer[10] != "Asymmetric Namespace Access State Attributes (ANASA): " + "".join(bits) + " "
+            or outer[11:13] != ("31:17 ", "Reserved ")
+            or bits[:5] != ("Bits ", "Description ", "07:04 ", "Reserved ", "03:00 ")
+            or not bits[-1].startswith("Asymmetric Namespace Access State (ANAS): ")
+            or not bits[-1].endswith("through this controller. " + "".join(values) + " ")
+            or values[::3] != ("Value ", "01h ", "02h ", "03h ", "04h ", "0Fh ", "All other values ")
+            or values[1::3] != ("Asymmetric Namespace Access State ", "ANA Optimized state ", "ANA Non-Optimized state ",
+                                "ANA Inaccessible state ", "ANA Persistent Loss state ", "ANA Change state ", "Reserved ")
+            or values[2::3] != ("Reference ", "8.1.1.4 ", "8.1.1.5 ", "8.1.1.6 ", "8.1.1.7 ", "8.1.1.8 ")):
+        return False
+
+    return (len(outer) == 13 or outer[13] == "Namespace Identifier List "
+            and outer[14::2] == ("35:32 ", "39:36 ", "… ", "(((NNV-1)*4) + 35): (((NNV-1)*4) + 32) ")
+            and outer[15].startswith("Namespace Identifier 0: ") and outer[17].startswith("Namespace Identifier 1: ")
+            and outer[19] == "… " and outer[-1].startswith("Namespace Identifier NNV-1: "))

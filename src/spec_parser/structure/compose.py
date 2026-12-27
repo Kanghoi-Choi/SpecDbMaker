@@ -4182,6 +4182,13 @@ def _group_headings(
     if count != 2:
         return False
 
+    if (names == ("Bytes", "Description") and caption.endswith(": ANA Group Descriptor format ")
+            and len(body) == 2 and body[1].column == body[1].rowspan == body[1].colspan == 1
+            and body[1].value_state == "present" and body[1].text and body[1].fragments and not body[1].nested_table_ids):
+        return (sections == ("Header",) and value == "03:00" and body[1].text.startswith("ANA Group ID (AGID): ")
+                or sections == ("Namespace Identifier List",) and value == "35:32"
+                and body[1].text.startswith("Namespace Identifier 0: "))
+
     if (sections == ("Header",) and len(body) == columns and caption
             and all(c.column == i and c.rowspan == c.colspan == 1 and c.value_state == "present"
                     and c.text and c.fragments and not c.nested_table_ids for i, c in enumerate(body))):

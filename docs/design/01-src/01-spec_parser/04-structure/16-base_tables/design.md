@@ -90,6 +90,9 @@
 | 31 `_inset_spaces` | 함수 | 안표 주변의 작은 공백이 올바른 바깥 칸에 남는지 확인한다. | [31-_inset_spaces/design.md](31-_inset_spaces/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 32 `inset_grids` | 함수 | 겹쳐 검출된 설명 칸과 그 안의 표를 인쇄 격자와 원문으로 분리한다. | [32-inset_grids/design.md](32-inset_grids/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 33 `_frame_contact` | 함수 | 짧은 인쇄 조각이 모든 세로선과 위 가로선 사이를 채우는지 대조한다. | [33-_frame_contact/design.md](33-_frame_contact/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 34 `_ana_shape` | 함수 | 구판에서 비트 양옆에 검출된 조각과 전체 번호·설명 칸, 안쪽 세 열의 위치를 확인한다. | [34-_ana_shape/design.md](34-_ana_shape/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 35 `_ana_columns` | 함수 | ANA의 바이트 16과 비트 03:00, 값 및 참조 열과 끝 공백의 순서를 대조한다. | [35-_ana_columns/design.md](35-_ana_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 36 `_ana_sections` | 함수 | 전폭 구획이 있는 ANA 표에서 두 설명의 하위 격자와 끝 공백의 경계를 확인한다. | [36-_ana_sections/design.md](36-_ana_sections/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 
 ## 사용 대상과 선행 조건
 

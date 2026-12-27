@@ -711,6 +711,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 - NVMe Base 전체 범위에서만 [../../21-base_logs/05-log_grids/design.md](../../21-base_logs/05-log_grids/design.md)로 양쪽의 같은 표제와 반복 머리, 끝과 첫 바이트를 확인한다. Endurance Group과 Predictable Latency의 두 방향 비트 순서, Reclaim Unit Handle의 두 형식과 2h의 문장 경계를 각각 대조한다. 다른 후보는 그대로 두고 원문에서 확인한 격자만 바꾼다. 머리가 없는 안표에는 새 머리를 추정하지 않는다.
 - 한 바이트에서 양쪽의 안표가 각각 하나인 로그는 [../../19-base_sanitize/11-log_child/design.md](../../19-base_sanitize/11-log_child/design.md)로 바이트별 비트·값의 마지막과 첫 행 및 후속 바이트를 확인한다. 같은 값의 설명이 나뉜 2h만 한 셀로 잇고 다른 번호의 행 순서는 유지한다. 안표를 연결하지 못하면 해당 바이트의 쪽 연결도 보류한다.
 - Tracked Memory Change·Power Measurement·Discovery Information Management의 데이터 표에서 전폭 Header는 첫 필드와 원문 표제가 일치할 때 본문으로 남긴다. 다음 쪽의 반복 머리로는 Bytes와 Description 및 필요한 O/M1만 대조한다. 같은 쪽의 Data Pointer 등 별도 표제와 후속 안표는 독립적으로 유지한다.
+- ANA Group Descriptor format에서는 바이트 16과 03:00의 설명 끝을 인쇄선 기준으로 확인한다. 신판의 Header와 Namespace Identifier List를 전폭 본문 행으로 지키고 쪽이 바뀔 때 실제 두 열 머리의 근거만 별도 유지한다.
 - Power Measurement Log Page의 3:2·47:44와 Power Histogram Descriptor의 7:4는 표제, 바깥 행과 열, 안쪽 비트 행 수 및 필드 문구를 대조한다. 원문에서 같은 인용의 밑줄과 취소선이 두 벌이고 실제 여백 막대와 위치가 맞으면 비트 표에만 그 근거를 남긴다. 대응하는 표시가 없는 43:40과 독립된 다음 표·문단은 원래의 소속을 유지한다.
 - 이 비트 설명에 한해 [../../16-base_tables/24-framed_tables/design.md](../../16-base_tables/24-framed_tables/design.md)의 인쇄 격자가 하나이고 전 칸의 행·열·경계 위치와 문자 소속이 검출 결과와 일치하면 밑줄과 취소선은 실제 인쇄선 안에서 검사한다. 검출된 칸의 좌표와 문자 배정은 바꾸지 않는다.
 - NVMe Base 전체 범위에서만 다른 표·그림에 배정되지 않은 한 줄 후보를 [../../22-base_references/03-body_reference/design.md](../../22-base_references/03-body_reference/design.md)로 확인한다. 한 문장 안에서 들여쓰기와 문자 ID가 일치하고 중간의 인쇄선 및 다른 줄이 없는 인용은 본문에 남긴다. [../../22-base_references/04-metadata_lines/design.md](../../22-base_references/04-metadata_lines/design.md)가 두 쪽의 Host Metadata 문장과 별도의 실제 표제를 확인하면 그 두 줄 사이에서만 대문자 Figure의 문단 연결을 허용한다. 쪽 실패·절·방향·목록·다단 배치·배경 경계의 기존 제약은 유지한다.
@@ -1507,6 +1508,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | log-grids | 첫 쪽에 분리되어 있고 다음 쪽에서 합쳐진 바이트와 비트·값 표 | 원문에 인쇄된 두 열의 안표만 같은 바이트 아래 둔다. | 첫 쪽 설명의 직접 공백과 끝쪽 작은 공백, 다음 바이트와 이웃 표제·원문 ID·자산을 대조한다. |
 | log-child | 로그 안표에서 첫 값의 빈 번호 또는 다음 비트 | 별도 앞선 값 표는 남기고 같은 바이트의 마지막 안표만 연결한다. | 병합 전 ID·계보·반복 머리와 앞뒤 설명의 문자 매핑을 확인한다. |
 | data-header | Header 아래의 첫 필드와 다음 쪽 바이트, 앞의 명령·뒤의 다른 표 | 첫 분류 행을 보존하고 각 쪽의 반복 열 이름은 한 번만 남긴다. | 2.1~2.4의 분할 위치별 원문 문자 소속·열·안표·반복 머리 및 앞뒤 절의 연결을 확인한다. |
+| ana-columns | 1.4~1.4c의 한 쪽, 2.0~2.0e의 두 쪽, 두 구획을 가진 2.1~2.4의 ANA Group Descriptor | 세 격자와 두 끝 공백, 구획·예약값·반복 제목이 원문의 위치에 대응한다. | 2.4의 31:17과 다음 쪽 35:32 사이의 구획·18자 머리와 앞뒤 다른 표도 확인한다. |
 | power-log-bits | 3:2의 PMT·47:44의 MIPWRS 및 7:4의 PWRS에 붙은 변경 표시 | 비트 표가 근거를 가지고 모표는 같은 표제의 다음 쪽과 이어진다. | 2.4의 329~332쪽과 양옆 및 2.3의 313~316쪽에서 전체 열·직접 공백·존재하지 않는 표시와 별도 표제의 독립성을 대조한다. |
 | base-reference | 목록의 번호·글머리표와 다음 줄 도입부, 본문 괄호, 다음 쪽 인용과 동일한 번호의 실제 표제 | 지시문과 인용은 같은 항목 또는 문단에 남고 표와 표제는 구분된다. | 닫지 않은 괄호·겹친 괄호를 포함한 구두점, 양쪽 문자 근거·열·표제와 다른 절·그림·표의 불변성을 확인한다. |
 | event-tail | 초기화 항목 12의 the host와 다음 쪽 should submit | 알림 요청의 395자를 목록 하나에 두고 다음 문단을 분리한다. | 2.0~2.0c 양쪽 ID·항목 및 후속 문단과 같은 쪽에서 완료되는 2.0d 이후 판본을 대조한다. |

@@ -24,6 +24,9 @@
 - [../28-_inset_shape/design.md](../28-_inset_shape/design.md)에 따라 검출 격자와 인쇄 격자 사이의 개수·위치 및 설명 칸의 포함 관계를 대조한다.
 - [../30-_inset_columns/design.md](../30-_inset_columns/design.md)에 따라 바깥 필드와 그 안의 비트·값 열이 원문에서 기대하는 순서인지 확인한다.
 - [../31-_inset_spaces/design.md](../31-_inset_spaces/design.md)에 따라 안표 주변의 작은 공백이 올바른 바깥 칸에 남는지 확인한다.
+- [../34-_ana_shape/design.md](../34-_ana_shape/design.md)에 따라 구판에서 비트 양옆에 검출된 조각과 전체 번호·설명 칸, 안쪽 세 열의 위치를 확인한다.
+- [../35-_ana_columns/design.md](../35-_ana_columns/design.md)에 따라 ANA의 바이트 16과 비트 03:00, 값 및 참조 열과 끝 공백의 순서를 대조한다.
+- [../36-_ana_sections/design.md](../36-_ana_sections/design.md)에 따라 전폭 구획이 있는 ANA 표에서 두 설명의 하위 격자와 끝 공백의 경계를 확인한다.
 
 ## 사용 조건과 보장
 
@@ -80,10 +83,17 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 | [../30-_inset_columns/design.md](../30-_inset_columns/design.md) | 바깥 필드와 그 안의 비트·값 열이 원문에서 기대하는 순서인지 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 | [../31-_inset_spaces/design.md](../31-_inset_spaces/design.md) | 안표 주변의 작은 공백이 올바른 바깥 칸에 남는지 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../31-_inset_spaces/design.md](../31-_inset_spaces/design.md) | 안표 주변의 작은 공백이 올바른 바깥 칸에 남는지 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../34-_ana_shape/design.md](../34-_ana_shape/design.md) | 구판에서 비트 양옆에 검출된 조각과 전체 번호·설명 칸, 안쪽 세 열의 위치를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../34-_ana_shape/design.md](../34-_ana_shape/design.md) | 구판에서 비트 양옆에 검출된 조각과 전체 번호·설명 칸, 안쪽 세 열의 위치를 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../35-_ana_columns/design.md](../35-_ana_columns/design.md) | ANA의 바이트 16과 비트 03:00, 값 및 참조 열과 끝 공백의 순서를 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../35-_ana_columns/design.md](../35-_ana_columns/design.md) | ANA의 바이트 16과 비트 03:00, 값 및 참조 열과 끝 공백의 순서를 대조한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../36-_ana_sections/design.md](../36-_ana_sections/design.md) | 전폭 구획이 있는 ANA 표에서 두 설명의 하위 격자와 끝 공백의 경계를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../36-_ana_sections/design.md](../36-_ana_sections/design.md) | 전폭 구획이 있는 ANA 표에서 두 설명의 하위 격자와 끝 공백의 경계를 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
-1. 선택 대상의 굵은 번호 표제 아래에 7 초과 9 미만 간격으로 나온 격자 하나를 찾는다.
+1. 선택 대상의 굵은 번호 표제 아래에 7 초과 9 미만 간격으로 나온 격자 하나를 찾는다. ANA Group Descriptor format에 한해 구판의 4.55 초과 4.67 미만 또는 6.27 초과 6.33 미만 간격도 대조한다.
+   - ANA 표에서 검출된 격자가 세 개이면 [../36-_ana_sections/design.md](../36-_ana_sections/design.md)에서 전폭 분류와 두 설명의 끝 공백을 대조한다. 원래 격자 수와 같은 인쇄 격자를 채택하여 표와 안표의 바깥 칸을 두 차례 각각 구분한다.
 2. 인접한 검출 조각을 모으고 인쇄선에서 분리한 격자와 대응하는지 확인한다.
 3. 문자 ID와 판독 순서, 필드 및 하위 표 열 이름, 주변의 작은 공백을 대조한다.
 4. 근거가 모두 맞은 첫 묶음만 교체하며 이웃 표와 나머지 원문은 건드리지 않는다.
@@ -94,3 +104,4 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 | --- | --- | --- | --- |
 | inset-grids-01 정상 | CDP 값 표와 비트 열이 한 후보로 검출됨 | 바깥 표·비트 표·값 표 세 후보 | 셀의 값 및 원문 소속을 확인한다. |
 | inset-grids-02 경계·실패 | 다른 표제, 인쇄선 누락 또는 제외 ID | 원래 쪽 | 이웃 표와 미판독 근거가 보존되는지 확인한다. |
+| inset-grids-03 ANA | 본문 및 비트가 섞인 두 열과 별도 참조 열 | 16 설명 아래 비트 표, 03:00 설명 아래 상태 표가 놓인다. | 한 쪽 전체와 두 배치의 반복 머리 및 다음 바이트, 원문 ID·구판 열 판·신판 네 판의 마지막 열과 공백을 대조한다. |
