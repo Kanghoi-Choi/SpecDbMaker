@@ -23,7 +23,7 @@ from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example
-from spec_parser.structure.mi_tables import udid_bits, udid_vendor
+from spec_parser.structure.mi_tables import event_tables, udid_bits, udid_vendor
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
@@ -11499,30 +11499,24 @@ def _mi_frames(edges: tuple[Edge, ...]) -> tuple[Box, ...]:
     return tuple(parts)
 
 
-def _udid_insets(
+def _mi_table_source(
     page: LayoutPage, title: Line, tables: tuple[TableCandidate, ...], chars: dict[str, Char], blocked: set[str],
-) -> tuple[tuple[Box, ...], ...]:
-    """그림 이름과 출처를 확정한 뒤 UDID 필드와 비트 표의 원래 경계를 구한다."""
+    size: float, bold: str,
+) -> tuple[tuple[Box, ...], tuple[Char, ...]]:
+    """관리 인터페이스 표의 표제·주변 후보·원문 번호와 인쇄 사각형을 확인한다."""
 
-    counts = tuple(len(t.cells) for t in tables)
-    vendor = counts == (22,)
-
-    if (counts not in ((46, 8), (22,)) or not _aligned_title(page, title, chars)
-            or not (title.text == "Figure 17: SMBus/I2C Element UDID "
-                    or vendor and title.text == "Figure 17: SMBus UDID ")):
-        return ()
+    if not tables or not _aligned_title(page, title, chars):
+        return (), ()
 
     x, y, z, w = tables[0].bbox
     top = title.bbox[1]
     nearby = tuple(t for t in page.table_candidates for a, b, c, d in (t.bbox,)
                    if x - 1 <= c and a <= z + 4 and top <= d and b <= w + 4)
-    half = .30 if abs(title.chars[0].size - 10.20) < .001 else .36
-    size = 10.20 if half == .30 else 9.96
 
     if (not x < title.bbox[0] < title.bbox[2] < z or not 5.9 + 1e-9 < y - title.bbox[3] < 6.7 - 1e-9
             or len(nearby) != len(tables) or any(nearby.count(t) != 1 for t in tables)
-            or any(t.font != "Arial-BoldMT" or abs(t.size - size) > .001 for t in title.chars)):
-        return ()
+            or any(t.font != bold or abs(t.size - size) > .001 for t in title.chars)):
+        return (), ()
 
     native = _inset_source(replace(page, table_candidates=tables[:1]), tables[0].bbox, blocked)
     involved = title.chars + native
@@ -11531,15 +11525,73 @@ def _udid_insets(
     if (not native or not _source_sequence(involved) or any(t.id in blocked or chars.get(t.id) != t for t in involved)
             or any(t.id not in used for t in chars.values() for a, b, c, d in (t.bbox,)
                    if x - 1 <= c and a <= z + 4 and top <= d and b <= w + 4)):
-        return ()
+        return (), ()
 
     edges = tuple(e for e in page.edges for a, b, c, d in (e.bbox,)
                   if x - 1 <= c and a <= z + 4 and top <= d and b <= w + 4)
 
-    if vendor:
-        return udid_vendor(tables[0], _mi_frames(edges), native) if half == .36 else ()
+    return _mi_frames(edges), native
 
-    return udid_bits(tables, _mi_frames(edges), native, half)
+
+def _udid_insets(
+    page: LayoutPage, title: Line, tables: tuple[TableCandidate, ...], chars: dict[str, Char], blocked: set[str],
+) -> tuple[tuple[Box, ...], ...]:
+    """그림 이름과 출처를 확정한 뒤 UDID 필드와 비트 표의 원래 경계를 구한다."""
+    counts = tuple(len(t.cells) for t in tables)
+    vendor = counts == (22,)
+
+    if (counts not in ((46, 8), (22,)) or not title.chars
+            or not (title.text == "Figure 17: SMBus/I2C Element UDID "
+                    or vendor and title.text == "Figure 17: SMBus UDID ")):
+        return ()
+
+    half = .30 if abs(title.chars[0].size - 10.20) < .001 else .36
+    size = 10.20 if half == .30 else 9.96
+    frames, native = _mi_table_source(page, title, tables, chars, blocked, size, "Arial-BoldMT")
+
+    if vendor:
+        return udid_vendor(tables[0], frames, native) if half == .36 else ()
+
+    return udid_bits(tables, frames, native, half)
+
+
+def _mi_response_insets(
+    page: LayoutPage, title: Line, table: TableCandidate, chars: dict[str, Char], blocked: set[str],
+) -> tuple[tuple[Box, ...], ...]:
+    """쪽 전체에서 열 위치가 합쳐진 관리 인터페이스 표의 원문과 격자를 대조한다."""
+
+    if (not title.chars or title.text != "Figure 65: AE Occurrence Specific Info Data Structure "
+            or len(table.cells) not in (7, 54)):
+        return ()
+
+    subset = title.chars[0].font == "BCDFEE+Arial-BoldMT"
+    bold = "BCDFEE+Arial-BoldMT" if subset else "Arial-BoldMT"
+    frames, native = _mi_table_source(page, title, (table,), chars, blocked, 9.96, bold)
+
+    if not frames:
+        return ()
+
+    return event_tables(table, frames, native, _mi_frames(page.edges), subset)
+
+
+def _event_id_header(lines: tuple[Line, ...], run: TextRun) -> TextRun:
+    """사건 ID 머리글의 한 단어 중간에 줄 연결로 생긴 공백만 제거한다."""
+
+    if (len(lines) != 2 or not all(line.bold and line.rotation == 0 and line.chars for line in lines)
+            or not _source_sequence(lines[0].chars + lines[1].chars)):
+        return run
+
+    left, right = lines[0].text, lines[1].text
+    cut = len(left)
+
+    if (left + right != "Asynchronous Event ID " or run.text != left + " " + right
+            or tuple(f.raw_text for f in run.fragments) != (left, right)
+            or not any(m.inserted and m.start == cut and m.end == cut + 1 for m in run.maps)):
+        return run
+
+    text, maps = _cut_spaces(run.text, run.maps, {cut})
+
+    return TextRun(text, run.fragments, maps)
 
 
 def _nested_bits(
@@ -20785,16 +20837,37 @@ def compose_document(
                 if fixed is not None:
                     outer["cells"], child["bbox"], child["cells"] = fixed
 
-        # UDID의 겹친 경계는 원래 표의 칸을 역으로 재현할 때만 따로 나눈다.
+        # 관리 인터페이스의 겹친 경계는 원래 후보의 칸을 역으로 재현할 때만 따로 나눈다.
         if spec.kind == "nvme_mi" and scope.target_prefixes is None and not table_failed and not note_areas:
             for caption in captions:
-                if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
-                        or not caption["run"].text.rstrip().endswith(" UDID")
-                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                if not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1:
                     continue
 
                 title = caption["lines"][0]
-                matches = [r for r in regions if len(r["cells"]) in (46, 22) and 5 < r["bbox"][1] - title.bbox[3] < 7]
+                udid = title.text.rstrip().endswith(" UDID")
+
+                if not udid and title.text != "Figure 65: AE Occurrence Specific Info Data Structure ":
+                    continue
+
+                # 표제 바로 앞 문장에서 줄바꿈한 그림 참조는 같은 번호의 두 번째 표제가 아니다.
+                same = [q for q in captions if q is not caption and q["key"] == caption["key"]]
+
+                if same:
+                    if udid or len(same) != 1 or title not in original_lines:
+                        continue
+
+                    pos = original_lines.index(title)
+
+                    if (pos < 2 or same[0]["lines"] != [original_lines[pos - 1]]
+                            or original_lines[pos - 1].text != "Figure 65. " or not title.chars
+                            or not _inline_reference(original_lines[pos - 2], original_lines[pos - 1], page.width)
+                            or not _source_sequence(original_lines[pos - 1].chars + title.chars)
+                            or any(not excluded_ids.isdisjoint(l.fragment.char_ids)
+                                   for l in original_lines[pos - 2:pos])):
+                        continue
+
+                counts = (46, 22) if udid else (7, 54)
+                matches = [r for r in regions if len(r["cells"]) in counts and 5 < r["bbox"][1] - title.bbox[3] < 7]
 
                 if len(matches) != 1 or title.bbox != caption["bbox"]:
                     continue
@@ -20822,7 +20895,10 @@ def compose_document(
                                                    for a, b, c, d in others):
                     continue
 
-                restored = _udid_insets(page, title, originals, page_chars, excluded_ids)
+                if udid:
+                    restored = _udid_insets(page, title, originals, page_chars, excluded_ids)
+                else:
+                    restored = _mi_response_insets(page, title, originals[0], page_chars, excluded_ids)
 
                 for i, cells in enumerate(restored):
                     if i >= len(group):
@@ -22307,6 +22383,13 @@ def compose_document(
                             cell_lines = (_restore_row(cell_lines),)
 
                         run = formatted or _join_content(cell_lines, forms, wrapped_ids)
+
+                        if (spec.kind == "nvme_mi" and scope.target_prefixes is None and not table_failed
+                                and not region["uncertain"] and not child_ids and region["parent"] is None
+                                and cell["row"] == cell["column"] == 0 and region["columns"] == 2
+                                and headings.get(1) == "Description" and caption
+                                and caption["run"].text == "Figure 65: AE Occurrence Specific Info Data Structure "):
+                            run = _event_id_header(cell_lines, run)
 
                         if simple and region.get("dword") and cell["column"] == 0:
                             run = _dword_range(run)

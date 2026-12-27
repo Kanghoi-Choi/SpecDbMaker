@@ -69,7 +69,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | number_image | [../08-headings/design.md](../08-headings/design.md) | 항상·실행용 | `from spec_parser.structure.headings import number_image`로 제목 바로 앞의 이미지 위치를 대조한다. |
 | admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write, migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation, placement_model | [../12-base_figures/design.md](../12-base_figures/design.md) | 항상·실행용 | `from spec_parser.structure.base_figures import admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write, migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation, placement_model`로 관리 컨트롤러·큐 정의·중재 예시·SGL 읽기·저장 계층·UTF-8 입력 처리·연속 쓰기·컨트롤러 이동·그림자가 있는 SGL·검색 서비스 순서도·내보낸 하위 시스템·설정 예시·큐 생성과 배치 모델 그림의 인쇄 위치를 확인한다. |
 | timing_example, event_example | [../13-mi_figures/design.md](../13-mi_figures/design.md) | 항상·실행용 | `from spec_parser.structure.mi_figures import timing_example, event_example`로 가동 시간 그림과 알림 예시의 시간축·번호·범례를 확인한다. |
-| udid_bits, udid_vendor | [../14-mi_tables/design.md](../14-mi_tables/design.md) | 항상·실행용 | `from spec_parser.structure.mi_tables import udid_bits, udid_vendor`로 UDID의 비트 표와 형식 값 표를 확인한다. |
+| event_tables, udid_bits, udid_vendor | [../14-mi_tables/design.md](../14-mi_tables/design.md) | 항상·실행용 | `from spec_parser.structure.mi_tables import event_tables, udid_bits, udid_vendor`로 비동기 사건 표와 UDID의 비트 표·값 표를 확인한다. |
 | atomic_region, namespace_region | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_figures import atomic_region, namespace_region`으로 쓰기 원자성과 이름공간 정렬 예시의 실제 인쇄 범위를 확인한다. |
 | Diagram, page_diagram | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_figures import Diagram, page_diagram`으로 그림의 인쇄 범위와 원문 근거를 참조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
@@ -550,6 +550,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 470 `spec_parser.structure.compose._request_header` | 함수 | PCIe 명령 요청 표의 일곱 행과 다음 쪽 네 행을 대조해 빠진 머리 한 칸을 확인한다. | [470-_request_header/design.md](470-_request_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 471 `spec_parser.structure.compose._mi_frames` | 함수 | NVMe-MI 표의 배경·선·모서리를 원래 순서의 네 변씩 묶는다. | [471-_mi_frames/design.md](471-_mi_frames/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 472 `spec_parser.structure.compose._udid_insets` | 함수 | SMBus UDID의 표제와 앞·뒷부분의 후보 및 인쇄 원문을 대조해 하위 표를 구한다. | [472-_udid_insets/design.md](472-_udid_insets/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 473 `spec_parser.structure.compose._mi_table_source` | 함수 | 관리 인터페이스 표의 표제·인접 후보·문자 번호와 인쇄 사각형을 함께 확인한다. | [473-_mi_table_source/design.md](473-_mi_table_source/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 474 `spec_parser.structure.compose._mi_response_insets` | 함수 | 쪽 전체의 열이 합쳐진 관리 인터페이스 응답 표를 인쇄 원문과 대조한다. | [474-_mi_response_insets/design.md](474-_mi_response_insets/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 475 `spec_parser.structure.compose._event_id_header` | 함수 | 두 줄에 나뉜 비동기 사건 ID 열 이름에서 줄 연결로 추가된 공백만 제거한다. | [475-_event_id_header/design.md](475-_event_id_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -595,6 +598,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | [../09-bus/design.md](../09-bus/design.md) | 버스 전송의 실제 그림 범위 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../12-base_figures/design.md](../12-base_figures/design.md) | NVMe Base 그림의 문자와 획 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../13-mi_figures/design.md](../13-mi_figures/design.md) | NVMe-MI 도해 문자와 원문 획 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../14-mi_tables/design.md](../14-mi_tables/design.md) | NVMe-MI 원래 인쇄 격자와 검출 후보·문자 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | NVM 도해의 원문 외곽 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 도해와 표제 위치 및 원문 자료 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../07-grid/design.md](../07-grid/design.md) | 표 칸의 원문 테두리 | 계약 확정·선언 준비 | 구현 착수 전 |

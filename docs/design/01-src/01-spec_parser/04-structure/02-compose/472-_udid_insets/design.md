@@ -23,10 +23,7 @@
 - [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md)의 `TableCandidate` 원문 격자와 표의 칸 후보
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 `Char` PDF에서 직접 읽은 문자와 배치
 - [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md)의 `Edge` 선 조각과 방향
-- [../436-_aligned_title/design.md](../436-_aligned_title/design.md)의 원문 표제의 문자와 위치 판정
-- [../352-_inset_source/design.md](../352-_inset_source/design.md)의 후보의 글자와 번호 표제 확인
-- [../14-_source_sequence/design.md](../14-_source_sequence/design.md)의 문자 번호의 연속성 판정
-- [../471-_mi_frames/design.md](../471-_mi_frames/design.md)의 인쇄 사각형 묶음
+- [../473-_mi_table_source/design.md](../473-_mi_table_source/design.md)의 관리 인터페이스 표의 출처와 인쇄 범위 대조
 - [../../14-mi_tables/08-udid_bits/design.md](../../14-mi_tables/08-udid_bits/design.md)의 UDID 앞부분과 세 비트 표 판독
 - [../../14-mi_tables/11-udid_vendor/design.md](../../14-mi_tables/11-udid_vendor/design.md)의 업체별 ID의 비트 표와 값 표 판독
 
@@ -93,14 +90,8 @@ def _udid_insets(
 | [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md) | `TableCandidate` 원문 격자와 표의 칸 후보 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md) | `Char` PDF에서 직접 읽은 문자와 배치 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md) | `Edge` 선 조각과 방향 | 계약 확정·선언 준비 | 구현 착수 전 |
-| [../436-_aligned_title/design.md](../436-_aligned_title/design.md) | 원문 표제의 문자와 위치 판정 | 계약 확정·선언 준비 | 호출부 작성 전 |
-| [../436-_aligned_title/design.md](../436-_aligned_title/design.md) | 원문 표제의 문자와 위치 판정 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
-| [../352-_inset_source/design.md](../352-_inset_source/design.md) | 후보의 글자와 번호 표제 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
-| [../352-_inset_source/design.md](../352-_inset_source/design.md) | 후보의 글자와 번호 표제 확인 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 문자 번호의 연속성 판정 | 계약 확정·선언 준비 | 호출부 작성 전 |
-| [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 문자 번호의 연속성 판정 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
-| [../471-_mi_frames/design.md](../471-_mi_frames/design.md) | 인쇄 사각형 묶음 | 계약 확정·선언 준비 | 호출부 작성 전 |
-| [../471-_mi_frames/design.md](../471-_mi_frames/design.md) | 인쇄 사각형 묶음 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../473-_mi_table_source/design.md](../473-_mi_table_source/design.md) | 관리 인터페이스 표의 출처와 인쇄 범위 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../473-_mi_table_source/design.md](../473-_mi_table_source/design.md) | 관리 인터페이스 표의 출처와 인쇄 범위 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../14-mi_tables/08-udid_bits/design.md](../../14-mi_tables/08-udid_bits/design.md) | UDID의 두 격자 후보에서 일곱 필드의 상위 표와 세 비트 표를 구한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../14-mi_tables/08-udid_bits/design.md](../../14-mi_tables/08-udid_bits/design.md) | UDID의 두 격자 후보에서 일곱 필드의 상위 표와 세 비트 표를 구한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../14-mi_tables/11-udid_vendor/design.md](../../14-mi_tables/11-udid_vendor/design.md) | 업체별 ID의 비트 표와 값 표 판독 | 계약 확정·선언 준비 | 호출부 작성 전 |
@@ -108,9 +99,9 @@ def _udid_insets(
 
 ## 상세 동작
 
-1. 46칸과 8칸 두 후보 또는 22칸 한 후보에 대해 `Figure 17: SMBus/I2C Element UDID ` 표제와 출처를 확인한다. 22칸은 `Figure 17: SMBus UDID `도 허용한다. 표제는 바깥 표의 가로 범위 안에 있고 표 바로 위 5.9 초과 6.7 미만 구간에서 양 끝보다 10억분의 1 이상 더 안쪽에 있어야 한다. 굵은 Arial 10.2·9.96과 선 두께 0.6·0.72의 조합만 허용한다. 크기 오차는 0.001이다.
-2. 왼쪽 1, 오른쪽 및 아래 4만큼 여유를 둔 표제부터의 범위에 지정한 후보만 하나씩 있는지 확인한다. 바깥 후보를 기준으로 원문과 표제부터의 연속성을 대조한다. 제외된 글자나 추가 글자가 걸치면 보류한다.
-3. 같은 영역의 모든 획을 모아 사각형을 만든다. 22칸은 반두께 0.36일 때만 `udid_vendor`에 단일 후보·사각형·문자를 전달한다. 두 후보는 `udid_bits`에 후보들·사각형·문자·반두께를 전달한다.
+1. 46칸과 8칸 두 후보 또는 22칸 한 후보에 대해 `Figure 17: SMBus/I2C Element UDID ` 표제와 문자가 있어야 한다. 22칸은 `Figure 17: SMBus UDID `도 허용한다.
+2. 표제 첫 글자 크기와 10.2의 차이가 0.001 미만이면 크기 10.2, 반두께 0.30을 사용하고 나머지는 크기 9.96, 반두께 0.36을 사용한다. `Arial-BoldMT`와 해당 크기를 지정해 표제, 인쇄 사각형과 원문을 확인한다.
+3. 22칸은 반두께 0.36일 때만 `udid_vendor`에 단일 후보·사각형·문자를 전달한다. 두 후보는 `udid_bits`에 후보들·사각형·문자·반두께를 전달한다.
 
 ## 검증
 

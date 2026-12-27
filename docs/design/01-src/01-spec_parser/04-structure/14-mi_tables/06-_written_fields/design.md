@@ -30,11 +30,13 @@
 ## 호출 정의
 
 ```python
-def _written_fields(cells: tuple[Box, ...], columns: int, chars: tuple[Char, ...]) -> tuple[str, ...]:
+def _written_fields(
+    cells: tuple[Box, ...], columns: int, chars: tuple[Char, ...], *, subset: bool = False,
+) -> tuple[str, ...]:
     ...
 ```
 
-모듈 함수이므로 암묵적인 수신 객체가 없다. 모든 인자는 선언 순서를 따르며 생략할 수 없다.
+암묵적인 수신 객체가 없다. 필수 인자는 선언 순서를 따르고 기본값이 있는 인자는 이름으로만 전달한다.
 
 ## 매개변수
 
@@ -52,6 +54,14 @@ def _written_fields(cells: tuple[Box, ...], columns: int, chars: tuple[Char, ...
   - 타입: `tuple[Char, ...]`
   - 전달 방식: 위치 또는 이름
   - 의미·제약: 상위 표 안쪽의 모든 원문 문자. 번호 순이며 작은 공백까지 포함한다.
+
+### 기본값이 있는 매개변수
+
+- `subset`
+  - 타입: `bool`
+  - 전달 방식: 이름 전용
+  - 의미·제약: 표제와 본문에서 사용한 부분 포함 Arial 글꼴을 대조할지 나타낸다.
+  - 기본값: `False`. 함수를 정의할 때 정한다.
 
 ## 반환값
 
@@ -73,7 +83,7 @@ def _written_fields(cells: tuple[Box, ...], columns: int, chars: tuple[Char, ...
 ## 상세 동작
 
 1. 폭과 높이가 양수인 가로쓰기 Arial 일반·굵은 글자만 허용한다. 조합 시 표에 배정되는 모든 문자를 대조하기 위해 중심이 외곽선에 있는 공백과 글자도 포함한다. 개별 칸은 중심이 경계 안쪽인 문자만 받으므로 외곽선이나 칸 경계에 중심이 있으면 마지막 대조에서 보류한다.
-2. 각 칸은 공백 이외의 내용이 있으며 공백으로 끝나야 한다. 열 이름은 끝 공백까지 굵게 인쇄되어야 한다.
+2. 각 칸은 공백 이외의 내용이 있으며 공백으로 끝나야 한다. 열 이름은 끝 공백까지 굵게 인쇄되어야 한다. 생략 또는 거짓이면 `ArialMT`와 `Arial-BoldMT`, 참이면 `BCDEEE+ArialMT`와 `BCDFEE+Arial-BoldMT`만 사용한다.
 3. 모은 글자가 원래 순서와 수량을 보존하고 주어진 원문 중 한 연속 구간인지 확인한다.
 
 ## 검증

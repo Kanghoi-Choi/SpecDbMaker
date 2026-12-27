@@ -5,7 +5,9 @@ from __future__ import annotations
 from spec_parser.types import Box, Char, TableCandidate
 
 
-def _inset_rules(xs: tuple[float, ...], ys: tuple[float, ...], half: float) -> tuple[Box, ...]:
+def _inset_rules(
+    xs: tuple[float, ...], ys: tuple[float, ...], half: float, *, outer: bool = False,
+) -> tuple[Box, ...]:
     """안팎 표가 공유하는 인쇄 순서에 따라 모서리와 선의 사각형을 구한다."""
     t = half
 
@@ -14,7 +16,7 @@ def _inset_rules(xs: tuple[float, ...], ys: tuple[float, ...], half: float) -> t
         return ()
 
     parts = []
-    outside = len(xs) == 4
+    outside = outer or len(xs) == 4
 
     for i, y in enumerate(ys):
         last = i == len(ys) - 1
@@ -47,7 +49,7 @@ def _inset_rules(xs: tuple[float, ...], ys: tuple[float, ...], half: float) -> t
 
 
 def _inset_fills(
-    header: tuple[Box, ...], fills: tuple[Box, ...], half: float,
+    header: tuple[Box, ...], fills: tuple[Box, ...], half: float, *, padding: float = 0.,
 ) -> bool:
     """각 열 이름 뒤의 칸 배경과 글자 배경 두 장을 순서대로 확인한다."""
 
@@ -62,22 +64,22 @@ def _inset_fills(
 
         if (abs(a - x - half) > .611 + 1e-9 or abs(c - z + half) > .151 + 1e-9
                 or abs(b - y - gap) > .02 + 1e-9 or abs(d - w + half) > .02 + 1e-9
-                or abs(top - b) > .02 + 1e-9 or abs(bottom - d) > .02 + 1e-9
+                or padding < 0 or abs(top - b - padding) > .02 + 1e-9 or abs(bottom - d + padding) > .02 + 1e-9
                 or abs(left - a - inset) > .341 + 1e-9 or abs(c - right - inset) > .341 + 1e-9
-                or not a < left < right < c or not b < d):
+                or not a < left < right < c or not top < bottom or not b < d):
             return False
 
     return True
 
 
-def _inset_cells(frames: tuple[Box, ...], columns: int, rows: int, half: float) -> tuple[Box, ...]:
+def _ruled_cells(
+    borders: tuple[Box, ...], columns: int, rows: int, half: float, outer: bool,
+) -> tuple[Box, ...]:
     """첫 행 세로선과 설명 열 가로선의 중심을 따로 구하고 표 전체의 테두리를 대조한다."""
 
-    if columns not in (2, 3) or not 2 <= rows <= 8 or half not in (.30, .36):
+    if columns not in (2, 3) or not 2 <= rows <= 9 or half not in (.30, .36):
         return ()
 
-    fills = frames[:2 * columns]
-    borders = frames[2 * columns:]
     first = tuple((x + z) / 2 for x, y, z, w in borders if z - x < 1 and w - y > 5)
     ys = tuple((y + w) / 2 for x, y, z, w in borders if z - x > 200 and w - y < 1)
     xs = first[:columns + 1]
@@ -85,16 +87,26 @@ def _inset_cells(frames: tuple[Box, ...], columns: int, rows: int, half: float) 
     if len(xs) != columns + 1 or len(ys) != rows + 1:
         return ()
 
-    rules = _inset_rules(xs, ys, half)
+    rules = _inset_rules(xs, ys, half, outer=outer)
 
     if not rules or len(rules) != len(borders) or any(
         abs(p - q) > .025 + 1e-9 for a, b in zip(rules, borders) for p, q in zip(a, b)
     ):
         return ()
 
-    cells = tuple((x, y, z, w) for y, w in zip(ys, ys[1:]) for x, z in zip(xs, xs[1:]))
+    return tuple((x, y, z, w) for y, w in zip(ys, ys[1:]) for x, z in zip(xs, xs[1:]))
 
-    return cells if _inset_fills(cells[:columns], fills, half) else ()
+
+def _inset_cells(frames: tuple[Box, ...], columns: int, rows: int, half: float) -> tuple[Box, ...]:
+    """각 열의 머리 배경과 그 뒤에 인쇄된 UDID 격자를 대조한다."""
+
+    if columns not in (2, 3) or not 2 <= rows <= 8:
+        return ()
+
+    fills = frames[:2 * columns]
+    cells = _ruled_cells(frames[2 * columns:], columns, rows, half, columns == 3)
+
+    return cells if cells and _inset_fills(cells[:columns], fills, half) else ()
 
 
 def _candidate_axis(printed: tuple[float, ...], detected: tuple[float, ...]) -> dict[float, float]:
@@ -164,7 +176,9 @@ def _projected_tables(
     return True
 
 
-def _written_fields(cells: tuple[Box, ...], columns: int, chars: tuple[Char, ...]) -> tuple[str, ...]:
+def _written_fields(
+    cells: tuple[Box, ...], columns: int, chars: tuple[Char, ...], *, subset: bool = False,
+) -> tuple[str, ...]:
     """한 격자 안의 문자를 모두 같은 순서로 각 칸에 대응시켜 원문을 읽는다."""
 
     if not cells or columns not in (2, 3) or len(cells) % columns:
@@ -172,6 +186,7 @@ def _written_fields(cells: tuple[Box, ...], columns: int, chars: tuple[Char, ...
 
     a, b = cells[0][:2]
     c, d = cells[-1][2:]
+    fonts = ("BCDEEE+ArialMT", "BCDFEE+Arial-BoldMT") if subset else ("ArialMT", "Arial-BoldMT")
 
     # 조합부는 외곽선의 문자도 이 표에 배정한다. 어느 칸의 안쪽에도 없으면 아래 수량 대조에서 보류한다.
     inside = [t for t in chars if a <= (t.bbox[0] + t.bbox[2]) / 2 <= c and b <= (t.bbox[1] + t.bbox[3]) / 2 <= d]
@@ -183,9 +198,9 @@ def _written_fields(cells: tuple[Box, ...], columns: int, chars: tuple[Char, ...
         value = "".join(t.text for t in group)
 
         if (not value.strip() or not value.endswith(" ")
-                or i < columns and any(t.font != "Arial-BoldMT" for t in group)
+                or i < columns and any(t.font != fonts[1] for t in group)
                 or any(t.rotation != 0 or len(t.text) != 1 or not t.bbox[0] < t.bbox[2]
-                       or not t.bbox[1] < t.bbox[3] or t.font not in ("ArialMT", "Arial-BoldMT") for t in group)):
+                       or not t.bbox[1] < t.bbox[3] or t.font not in fonts for t in group)):
             return ()
 
         used.extend(group)
@@ -357,3 +372,216 @@ def udid_vendor(
         return ()
 
     return outer, bits, tuple((x, y, min(z, right), w) for x, y, z, w in values)
+
+
+def _snapped_columns(frames: tuple[Box, ...], detected: set[float]) -> dict[float, float]:
+    """한 쪽의 세로획 양변이 연쇄적으로 합쳐지는 순서로 검출 열의 위치를 확인한다."""
+    vertical = [(a, c) for a, b, c, d in frames if 0 < c - a < 1 and d - b > 5]
+    groups: list[list[float]] = []
+
+    for edge in sorted(p for pair in vertical for p in pair):
+        if not groups or edge - groups[-1][-1] > 3 + 1e-9:
+            groups.append([])
+
+        groups[-1].append(edge)
+
+    positions = {}
+
+    for group in groups:
+        center = sum(group) / len(group)
+        matches = [x for x in detected if abs(x - center) <= .001 + 1e-9]
+
+        if len(matches) > 1:
+            return {}
+
+        if matches:
+            positions.update((v, matches[0]) for v in group)
+
+    return {(a + c) / 2: positions[a] for a, c in vertical if a in positions and positions.get(c) == positions[a]}
+
+
+def _response_projection(
+    table: TableCandidate, grids: tuple[tuple[Box, ...], ...], page_frames: tuple[Box, ...],
+) -> bool:
+    """쪽 전체의 열 병합과 행별 밑변을 반영해 응답 표의 원래 검출 칸을 재현한다."""
+
+    if len(grids) < 2 or not all(grids) or not table.cells or None in table.cells:
+        return False
+
+    found = tuple(c for c in table.cells if c is not None)
+    xs = _snapped_columns(page_frames, {p for c in found for p in (c[0], c[2])})
+    rows = tuple(c[1] for g in grids for c in g) + tuple(c[3] for g in grids for c in g if c[3] == g[-1][3])
+    ys = _candidate_axis(rows, tuple(sorted({p for c in found for p in (c[1], c[3])})))
+
+    if any(x not in xs or z not in xs or y not in ys or w not in ys
+           or xs[x] >= xs[z] or ys[y] >= ys[w] for g in grids for x, y, z, w in g):
+        return False
+
+    flat = [tuple((xs[x], ys[y], xs[z], ys[w]) for x, y, z, w in g) for g in grids]
+    cells = list(flat[0])
+
+    if len(cells) < 4 or cells[0][:2] + cells[-1][2:] != table.bbox:
+        return False
+
+    for grid, child in zip(grids[1:], flat[1:]):
+        # 두 세로선과 밑변을 공유한 첫 설명은 안쪽 윗변에서 잘리거나 설명 열만 검출된다.
+        x, y, z, w = cells[3]
+
+        if (child[0][0], child[-1][2], child[-1][3]) == (x, z, w) and y < child[0][1]:
+            if grid[0][0] - x > 3 + 1e-9:
+                child = child[1::2]
+            else:
+                cells[3] = (x, y, z, child[0][1])
+
+        cells.extend(child)
+
+    return len(cells) == len(found) == len(set(cells)) and set(cells) == set(found)
+
+
+def _event_header(header: tuple[Box, ...], fills: tuple[Box, ...]) -> bool:
+    """사건 ID 두 줄과 설명 한 줄의 배경을 상위 머리행에 대조한다."""
+
+    if len(header) != 2 or len(fills) != 5:
+        return False
+
+    x, y, middle, w = header[0]
+    right = header[1][2]
+    expected = (
+        (x + .36, y + .36, middle - .36, w - .36),
+        (x + 5.40, y + .36, middle - 5.40, y + 10.68),
+        (x + 5.40, y + 10.68, middle - 5.40, w - .36),
+        (middle + .36, y + .36, right - .36, w - .36),
+        (middle + 5.40, y + 5.52, right - 5.40, y + 15.84),
+    )
+
+    return (min(abs(w - y - h) for h in (21.36, 21.48)) <= .025 + 1e-9
+            and all(abs(a - b) <= .025 + 1e-9 for f, g in zip(fills, expected) for a, b in zip(f, g)))
+
+
+def _event_grids(frames: tuple[Box, ...]) -> tuple[tuple[Box, ...], ...]:
+    """사건별로 먼저 인쇄된 하위 표와 뒤따르는 바깥 행의 획을 나눈다."""
+
+    if len(frames) not in (67, 308):
+        return ()
+
+    counts = (3,) if len(frames) == 67 else (3, 3, 4, 4, 0, 0, 2, 2)
+    outer = frames[5:15]
+    children = []
+    start = 15
+
+    for i, rows in enumerate(counts):
+        if rows:
+            stop = start + rows * 8 + 13
+            child = _ruled_cells(frames[start + 4:stop], 2, rows, .36, False)
+            padding = (0., .84, .24, 0., 0., 0., .12, 0.)[i]
+
+            if not child or not _inset_fills(child[:2], frames[start:start + 4], .36, padding=padding):
+                return ()
+
+            children.append(child)
+            start = stop
+
+        end = start + (8 if i < len(counts) - 1 else 15)
+        outer += frames[start:end]
+        start = end
+
+    main = _ruled_cells(outer, 2, len(counts) + 1, .36, True)
+
+    if start != len(frames) or not _event_header(main[:2], frames[:5]):
+        return ()
+
+    return (main, *children)
+
+
+def _event_values(event: int, fields: tuple[str, ...]) -> bool:
+    """사건의 종류에 맞는 비트·바이트 범위와 각 값 설명의 이름을 확인한다."""
+    names = {
+        0: (("7:1", "0"), ("Reserved", "Ready Value (RV):")),
+        1: (("7:1", "0"), ("Reserved", "Controller Fatal Status Value (CFSV):")),
+        2: (("7:3", "2", "1:0"), ("Reserved", "Shutdown Type Value (STV):", "Shutdown Status Value (SSV):")),
+        3: (("7:2", "1", "0"), ("Reserved", "Controller Ready Independent of Media Enable (CRIME):",
+                                "Controller Enable Value (CEV):")),
+        6: (("0",), ("Composite Temperature Value (CTV):",)),
+        7: (("0",), ("Percentage Drive Life Used Value (PUV):",)),
+    }
+
+    if event not in names or fields[:2] != ("Bits " if event < 4 else "Bytes ", "Description "):
+        return False
+
+    keys, labels = names[event]
+
+    if fields[2::2] != tuple(k + " " for k in keys) or len(fields) != 2 + 2 * len(labels):
+        return False
+
+    for name, value in zip(labels, fields[3::2]):
+        if name == "Reserved":
+            if value != "Reserved ":
+                return False
+        elif not value.startswith(name + " This ") or not value.endswith(". "):
+            return False
+
+    return True
+
+
+def _event_fields(grids: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...], subset: bool) -> bool:
+    """사건 ID부터 설명의 작은 공백과 마지막 하위 표까지 원문 순서와 소속을 대조한다."""
+
+    if tuple(map(len, grids)) not in ((4, 6), (18, 6, 6, 8, 8, 4, 4)):
+        return False
+
+    names = ("Ready", "Controller Fatal Status", "Shutdown Status", "Controller Enable",
+             "Namespace Attribute Changed", "Firmware Activated", "Composite Temperature", "Percentage Drive Life Used")
+    tags = ("RI", "CFSI", "SSI", "CEI", "", "", "CTI", "PUI")
+    fields = _written_fields(grids[0], 2, chars, subset=subset)
+    gaps = [c for c in chars if abs(c.size - 9) > .001 + 1e-9]
+    bold = "BCDFEE+Arial-BoldMT" if subset else "Arial-BoldMT"
+
+    if (fields[:2] != ("Asynchronous Event ID ", "Description ") or "".join(fields) != "".join(c.text for c in chars)
+            or len(gaps) != len(grids) - 1 or any(c.text != " " or c.font != bold
+                                                or abs(c.size - .48) > .001 + 1e-9 for c in gaps)):
+        return False
+
+    child = 0
+
+    for i, label in enumerate(fields[2::2]):
+        if label != f"{i:02X}h ({names[i]}) ":
+            return False
+
+        description = fields[2 * i + 3]
+
+        if not tags[i]:
+            if description != "There shall be no AE Occurrence Specific Info field defined for this AE. ":
+                return False
+
+            continue
+
+        child += 1
+        grid, gap = grids[child], gaps[child - 1]
+        x, y, z, w = grids[0][2 * i + 3]
+        info = _written_fields(grid, 2, chars, subset=subset)
+        prefix = (f"{names[i]} Info ({tags[i]}): This field defines the contents of the "
+                  f"AE Occurrence Specific Info field for the {names[i]} AE.  ")
+
+        if (not x < grid[0][0] < grid[-1][2] < z or not x < gap.bbox[0] < gap.bbox[2] < z
+                or not y < gap.bbox[1] < gap.bbox[3] < grid[0][1] < grid[-1][3] < w
+                or not _event_values(i, info) or description != prefix + "".join(info)
+                or chars.index(gap) != len("".join(fields[:2 * i + 3])) + len(prefix) - 1):
+            return False
+
+    return True
+
+
+def event_tables(
+    table: TableCandidate, frames: tuple[Box, ...], chars: tuple[Char, ...], page_frames: tuple[Box, ...], subset: bool,
+) -> tuple[tuple[Box, ...], ...]:
+    """비동기 사건 표의 첫 부분과 실제로 정보 필드가 있는 설명의 하위 표를 복원한다."""
+
+    if (len(table.cells), len(frames)) not in ((7, 67), (54, 308)):
+        return ()
+
+    grids = _event_grids(frames)
+
+    if not _response_projection(table, grids, page_frames) or not _event_fields(grids, chars, subset):
+        return ()
+
+    return grids

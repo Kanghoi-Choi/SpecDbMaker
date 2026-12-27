@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py)
 - 역할: NVMe-MI의 중첩 표와 원래 후보를 칸별로 대조한다.
 - 직접 구현하는 범위: 타입 표기의 평가 연기와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: UDID 표의 인쇄 경계와 비트 필드, 형식별 값 및 격자 후보 대조
+- 하위가 담당하는 범위: UDID와 비동기 사건 표의 인쇄 경계, 비트·바이트·형식별 값 및 격자 후보 대조
 
 ## 범위·전제·실행 환경
 
@@ -32,6 +32,7 @@
 | --- | --- | --- | --- |
 | `udid_bits` | UDID와 안쪽 세 비트 표의 격자 판독 | [08-udid_bits/design.md](08-udid_bits/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `udid_vendor` | 업체별 ID의 비트 표와 형식 값 표 판독 | [11-udid_vendor/design.md](11-udid_vendor/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `event_tables` | 비동기 사건별 정보 표의 격자 판독 | [19-event_tables/design.md](19-event_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -50,7 +51,7 @@
 
 | 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
 | --- | --- | --- | --- | --- |
-| 01 `spec_parser.structure.mi_tables._inset_rules` | 함수 | 세 열의 상위 표와 두 열의 하위 표에서 각 모서리와 연결 획의 인쇄 순서를 구한다. | [01-_inset_rules/design.md](01-_inset_rules/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 01 `spec_parser.structure.mi_tables._inset_rules` | 함수 | 두 열 또는 세 열의 바깥 표와 두 열의 안쪽 표에서 모서리와 연결 획의 인쇄 순서를 구한다. | [01-_inset_rules/design.md](01-_inset_rules/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 | 02 `spec_parser.structure.mi_tables._inset_fills` | 함수 | 중첩된 각 표에서 열 이름을 받치는 두 겹의 사각형과 실제 머리행을 대조한다. | [02-_inset_fills/design.md](02-_inset_fills/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 | 03 `spec_parser.structure.mi_tables._inset_cells` | 함수 | 안팎 표 각각에서 독립적인 행과 열의 중심선을 찾아 원래 인쇄된 칸을 구한다. | [03-_inset_cells/design.md](03-_inset_cells/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 | 04 `spec_parser.structure.mi_tables._candidate_axis` | 함수 | 한 점으로 합쳐진 경계가 각 선분의 기여를 반영한 평균과 맞는지 확인한다. | [04-_candidate_axis/design.md](04-_candidate_axis/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
@@ -61,6 +62,14 @@
 | 09 `spec_parser.structure.mi_tables._vendor_fills` | 함수 | UDID 형식 설명과 값 표 본문의 배경을 격자와 대조한다. | [09-_vendor_fills/design.md](09-_vendor_fills/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 | 10 `spec_parser.structure.mi_tables._vendor_fields` | 함수 | 업체별 ID의 비트 범위와 형식별 값, 두 작은 공백의 소속을 확인한다. | [10-_vendor_fields/design.md](10-_vendor_fields/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 | 11 `spec_parser.structure.mi_tables.udid_vendor` | 함수 | UDID의 업체별 ID 안에서 비트 표와 형식 값 표의 겹친 경계를 복원한다. | [11-udid_vendor/design.md](11-udid_vendor/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 12 `spec_parser.structure.mi_tables._ruled_cells` | 함수 | 배경을 제외한 모서리와 선에서 인쇄된 행·열 중심과 칸을 판독한다. | [12-_ruled_cells/design.md](12-_ruled_cells/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 13 `spec_parser.structure.mi_tables._snapped_columns` | 함수 | 쪽 안의 세로획 양변을 가까운 순서로 묶어 각 인쇄 중심에 대응하는 검출 열을 구한다. | [13-_snapped_columns/design.md](13-_snapped_columns/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 14 `spec_parser.structure.mi_tables._response_projection` | 함수 | 여러 표가 같은 열이나 밑변을 공유해 잘린 검출 칸을 인쇄 격자에서 재현한다. | [14-_response_projection/design.md](14-_response_projection/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 15 `spec_parser.structure.mi_tables._event_header` | 함수 | 비동기 사건 ID 두 줄과 설명 한 줄에 해당하는 다섯 배경을 확인한다. | [15-_event_header/design.md](15-_event_header/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 16 `spec_parser.structure.mi_tables._event_grids` | 함수 | 비동기 사건별 설명에 먼저 인쇄된 하위 표와 바깥 표를 순서대로 분리한다. | [16-_event_grids/design.md](16-_event_grids/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 17 `spec_parser.structure.mi_tables._event_values` | 함수 | 사건별 비트·바이트 범위와 값 설명의 이름을 대조한다. | [17-_event_values/design.md](17-_event_values/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 18 `spec_parser.structure.mi_tables._event_fields` | 함수 | 사건 ID와 해당 설명의 작은 공백 및 하위 표가 차례로 대응하는지 확인한다. | [18-_event_fields/design.md](18-_event_fields/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 19 `spec_parser.structure.mi_tables.event_tables` | 함수 | 비동기 사건 정보 표의 첫 쪽에서 본표와 사건별 비트·바이트 표를 구한다. | [19-event_tables/design.md](19-event_tables/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -74,3 +83,4 @@
 | --- | --- | --- | --- |
 | mi-tables-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
 | mi-tables-udid | UDID의 바깥 표와 안쪽 표의 경계가 합쳐짐 | 기존 검출 후보와 각 칸에 맞게 표를 분리 | 1.2 계열 판본에서 앞의 세 비트 표와 뒤의 업체별 ID에 속하는 비트 표·값 표의 원문과 공백을 대조한다. |
+| mi-tables-events | 사건 ID별 하위 표의 왼쪽 열이나 설명이 잘린 후보 | 인쇄한 두 열 복원 | 이웃 세로선이 합쳐진 두 판형과 하위 표가 없는 설명 두 곳을 대조한다. |
