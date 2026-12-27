@@ -619,6 +619,12 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../484-_controller_note/design.md](../484-_controller_note/design.md) | Identify Controller의 지원 약호와 복구 수준에 붙은 주 번호를 원문 순서로 보존한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
 | [../486-_controller_range/design.md](../486-_controller_range/design.md) | 다음 줄로 내려간 바이트 범위 마지막 숫자 앞의 합성 공백만 제거한다. | 계약·선언 | 호출부 작성 전 |
 | [../486-_controller_range/design.md](../486-_controller_range/design.md) | 다음 줄로 내려간 바이트 범위 마지막 숫자 앞의 합성 공백만 제거한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../../19-base_sanitize/05-sanitize_grids/design.md](../../19-base_sanitize/05-sanitize_grids/design.md) | 표제를 반복하기 전후의 세 쪽에서 일치하는 인쇄 격자를 구한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../19-base_sanitize/05-sanitize_grids/design.md](../../19-base_sanitize/05-sanitize_grids/design.md) | 표제를 반복하기 전후의 세 쪽에서 일치하는 인쇄 격자를 구한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../19-base_sanitize/08-sanitize_children/design.md](../../19-base_sanitize/08-sanitize_children/design.md) | 연속된 바이트의 안표를 상태값부터 비트까지 차례로 연결한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../19-base_sanitize/08-sanitize_children/design.md](../../19-base_sanitize/08-sanitize_children/design.md) | 연속된 바이트의 안표를 상태값부터 비트까지 차례로 연결한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../19-base_sanitize/10-sanitize_info/design.md](../../19-base_sanitize/10-sanitize_info/design.md) | 바이트 36과 비트·상태값 표가 각각 끝나는 인쇄 경계를 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../19-base_sanitize/10-sanitize_info/design.md](../../19-base_sanitize/10-sanitize_info/design.md) | 바이트 36과 비트·상태값 표가 각각 끝나는 인쇄 경계를 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md) | 표제와 원문, 격자와 선이 일치하는 그림의 조합 근거를 쪽 안에서 모은다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md) | 표제와 원문, 격자와 선이 일치하는 그림의 조합 근거를 쪽 안에서 모은다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../17-base_drawings/11-scale_number/design.md](../../17-base_drawings/11-scale_number/design.md) | 비트 눈금 절의 번호 자리 이미지를 같은 쪽의 다른 절과 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
@@ -662,6 +668,9 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 - Controller Capabilities and Features가 열 이름 뒤의 전체 폭 행이고 세 지원 열의 주 번호가 모두 다음 줄에 있으면 반복 열 이름만 머리로 둔다. 첫 행을 실제 열 순서대로 확인한 다섯 열의 Disc 약호 또는 복구한 RRLS 비트 설명은 [../484-_controller_note/design.md](../484-_controller_note/design.md)로 글자 다음 주 번호와 원문 공백을 되돌린다. OAES와 마찬가지로 CRCAP의 편집된 인용과 여백 획도 비트 설명의 근거로 확인한다.
 - Identify Controller의 지원 주는 표제와 첫 행의 열 순서를 먼저 확인하고 해당 행 첫 열의 값과 실제 약호·주 번호 조합이 맞는 경우에만 적용한다. 23:04·63:24·99:96·259와 Fabric Specific의 1795:1792부터 1807까지 인쇄된 지원 열과 번호를 확인한다. 머리 없는 99:96은 다섯 칸과 CTRATT의 직접 비트 표를 함께 요구한다. 복구 수준은 세 열과 다섯 열 형식 모두에서 Bit 또는 Bits, Definition 또는 Description과 35칸을 대조한다. 지원 열 이름의 주 번호를 먼저 복구한 뒤 반복 머리를 판단한다.
 - 번호가 두 줄인 경우 지원 주 번호를 대조하기 전에 [../486-_controller_range/design.md](../486-_controller_range/design.md)로 바이트 범위 안쪽의 합성 공백을 대조한다. 원문에 인쇄된 끝 공백과 각 줄의 근거를 유지한다.
+- NVMe Base 전체 범위에서 Sanitize Status Log Page의 SPROG 뒤로 표제와 머리 없이 03:02 한 행이 한 쪽을 채우고 세 번째 쪽에 같은 번호와 머리가 돌아오면 [../../19-base_sanitize/05-sanitize_grids/design.md](../../19-base_sanitize/05-sanitize_grids/design.md)로 세 쪽의 격자를 확인한다. 실패한 쪽과 다른 보정·여백 주석이 있는 곳은 보정에서 제외한다. 앞 표는 유지하고 복귀한 쪽의 비트·상태값 계속 부분에 새 머리를 만들지 않는다. 03:02의 비트 설명에 있는 수정선과 인용은 그 안표에 남긴다.
+- 같은 절에서 바깥 두 열과 닫힌 선, 각 쪽의 역할과 원문 순서를 대조해 01:00과 03:02를 잇는다. 다음 쪽의 빈 바이트 칸을 확인한 뒤 [../../19-base_sanitize/08-sanitize_children/design.md](../../19-base_sanitize/08-sanitize_children/design.md)의 연결이 성립할 때만 열린 설명과 안표를 함께 병합한다. 반복 표제와 머리, 바깥 설명 및 비트 설명의 서로 다른 공백, 바뀐 참조와 각 층의 계보를 보존한다.
+- [../../19-base_sanitize/10-sanitize_info/design.md](../../19-base_sanitize/10-sanitize_info/design.md)로 바이트 36의 설명과 하위 상태 표를 확인한다. 바깥 예약 행과 각 층의 끝 공백을 인쇄선으로 구분한다. 7:4와 3:0에 같은 인용이 각각 두 번 인쇄되어 있으면 두 칸의 직접 문자만으로 변경 획을 대조한다. 3:0 안에 있는 세 열 표 자체를 장애물로 남겨 그 위 설명의 변경선만 연결한다. 이때만 여백 표시의 끝 6포인트가 비어 있고 다음 줄이 실제로 시작하는지 추가 대조한다.
 - 같은 조건에서 인쇄 표를 보완한 쪽과 제외 ID를 [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md)에 전달한다. 표제와 그림에 포함된 줄·선·격자 조각을 일반 조합에서 빼고 원문 문자와 표제를 가진 그림을 각각 한 번 생성한다. 표제 번호는 원문을 따른다. 본체는 표식의 문자 근거와 원래 선·검출 후보를 보존하고 종류 확인 지적을 남긴다. 그림 내부 글자를 별도 본문으로 읽지 않는다.
 - 전체 범위 NVMe Base의 번호 이미지 중 통상 정렬로 판정되지 않은 비트 눈금 절은 [../../17-base_drawings/11-scale_number/design.md](../../17-base_drawings/11-scale_number/design.md)에서 두 제목을 대조한다. 해당 번호 이미지는 절의 근거로만 남긴다. 그림의 여백 속에만 들어온 외부 공백은 내부 표식으로 배정하지 않는다. 인접한 두 쪽에서 [../../17-base_drawings/12-panel_boundary/design.md](../../17-base_drawings/12-panel_boundary/design.md)로 독립 문단이나 목록 항목의 시작을 확인하면 병합하거나 연결 의심을 추가하지 않는다.
 - 시간표 설명 열은 같은 조건 아래 표시를 만든 다음 [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md)에 인쇄 쪽·표시 결과·문자를 주어 둥근 코드 배경 뒤의 구두점 앞에서 합성된 공백만 뺀다.
@@ -1440,5 +1449,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | base-controller-notes | 위첨자를 한 줄 아래 쓴 열 이름·약호와 RRLS의 주, CRCAP 안표의 변경선 | 분류명은 본문에 한 번 남고 다음 쪽 열 이름은 반복 근거가 된다. 약호 및 설명 뒤의 번호와 변경선도 소속을 유지한다. | 이전 판의 열과 머리, 다른 번호·격자 및 이웃 쪽의 연결과 대조한다. |
 | controller-support | 줄을 바꾼 번호와 같은 줄에 올린 번호, 글꼴이나 크기가 다른 공백, 복구 수준의 두 순서 | 각 주는 원래 열과 끝 글자 뒤에 남고 일반 약호와 다른 행은 그대로다. | 14판의 필드·양쪽 머리·안표·인접 쪽을 원문 문자 ID와 대조한다. |
 | controller-bytes | 네 자리 바이트 범위의 마지막 숫자만 내려간 첫 칸 | 같은 번호로 읽되 두 줄의 원문과 직접 인쇄된 공백은 남는다. | 원문 ID, 판본별 지원 약호, 끝 숫자 위치와 다른 줄바꿈을 대조한다. |
+| sanitize-status | SPROG·SSTAT와 반복된 머리, 빈 바이트·비트·상태값 칸 또는 새 값 | 상태의 조건과 새 값의 경계를 다르게 보존하고 이전 판의 문단형 설명은 그대로 둔다. | 각 층의 원문 문자 ID와 순서·후속 바이트·변경선과 이웃·재개봉을 확인한다. |
+| sanitize-info | 바이트 36의 두 비트 인용, 3:0 안의 세 열 표와 여백 수정선 | 상태의 참조 칸과 설명에 속한 공백을 보존하고 실제 변경 표시는 비트 표에 속한다. | 세 열 표와 겹치는 반례, 인접 쪽과 원문 글자·인쇄선·재개봉을 확인한다. |
 | base-drawing | 두 큐 대응도, NSID와 앞쪽 표, 전송 그림의 숫자·해설·범례, 스트림, 여섯 비트 격자 | 내부 표식과 바깥 설명을 한 그림에 보존하며 표제는 원문 그대로 한 번만 사용한다. | 판본별 도형 및 문자 ID, 인접 표·연결·제목, 그림 자산과 재개봉, 잘못된 표제·선 반례를 확인한다. |
 | base-drawing-ends | 비트 눈금 절의 위로 이동한 번호, 큐·서브시스템 그림 전후 문단·목록과 외부 공백 | 표제·외부 문자를 중복 소비하지 않고 새 절·문단·목록의 경계를 유지한다. | 원문 문자 ID와 절 근거·인접 두 쪽 및 저장 결과를 대조한다. |

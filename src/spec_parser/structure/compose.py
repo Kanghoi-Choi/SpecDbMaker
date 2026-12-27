@@ -23,6 +23,7 @@ from spec_parser.structure.base_figures import (
 from spec_parser.structure.base_identify import (
     controller_area, controller_bits, controller_crossings, controller_field, controller_grids,
 )
+from spec_parser.structure.base_sanitize import sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_tables import inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -966,7 +967,7 @@ def _wrapped_change(page: LayoutPage, bar: Box, marks: tuple[Fragment, ...]) -> 
 
 def _table_bar(
     page: LayoutPage, edges: tuple[Edge, ...], table: Box, groups: tuple[tuple[Fragment, ...], ...],
-    obstacles: tuple[Box, ...],
+    obstacles: tuple[Box, ...], *, paragraph: bool = False,
 ) -> bool:
     """쪽 바깥의 세로 표시와 한 표 안에서 바뀐 참조를 위치와 길이로 대조한다."""
 
@@ -999,6 +1000,15 @@ def _table_bar(
     near = [e for e in page.edges if e.bbox[0] <= z + eps and e.bbox[2] >= x - eps
             and e.bbox[1] <= w + eps and e.bbox[3] >= y - eps]
     candidates = [marks for marks in groups if any(f.bbox[1] < w and y < f.bbox[3] for f in marks)]
+
+    # SSI의 인용 줄에 여백 표시가 문단 간격까지 이어지면 실제 공백과 다음 줄 시작을 대조한다.
+    if paragraph and len(candidates) == 1 and len(candidates[0]) == 2 and abs(w - y - 16.32) < .01:
+        letters = [c for l in page.lines if l.bbox[1] < w + 2 and l.bbox[3] > w - 6
+                   for c in l.chars if c.text.strip() and left < c.bbox[0] < right]
+
+        if (not any(c.bbox[1] < w and c.bbox[3] > w - 6 for c in letters)
+                and any(1.2 < c.bbox[1] - w < 1.4 and abs(c.size - 9) < .01 and c.rotation == 0 for c in letters)):
+            area = (x, y, z, w - 6)
 
     return (len(near) == 4 and all(e in near for e in edges) and len(candidates) == 1
             and all(f.page == page.number and f.role == "evidence" and not f.char_ids
@@ -18844,6 +18854,28 @@ def compose_document(
                 and any(e.bbox[1] > band[0][3] + .001 for e in page.edges)):
             del band_pairs[page.number], band_pairs[page.number + 1]
 
+    # Sanitize의 03:02는 머리 없는 쪽을 사이에 두고 같은 표제로 돌아온다.
+    sanitize_parts = {}
+
+    if spec.kind == "nvme_base" and scope.target_prefixes is None:
+        for page in layout.pages:
+            if (not page.table_candidates or len(page.table_candidates[-1].cells) != 4
+                    or not any(l.caption and l.text.endswith(": Sanitize Status Log Page ") for l in page.lines)):
+                continue
+
+            group = [pages_by_number.get(page.number + i) for i in range(3)]
+
+            if any(not p or p.number in table_failures or p.number in sanitize_parts for p in group):
+                continue
+
+            excluded = {i for p in group for skip in p.excluded for i in skip.fragment.char_ids}
+            excluded.update(i for p in group for mark in p.margin_numbers for i in mark.char_ids)
+            excluded.update(heading_char_ids)
+            triplet = sanitize_grids(*group, excluded)
+
+            for p, key, grids in zip(group, ("progress", "status", "rest"), triplet):
+                sanitize_parts[p.number] = (key, grids)
+
     # 첫 전력 예시가 실제 쪽 경계에서 양쪽 열로 나뉜 경우만 함께 대조한다.
     split_limits = {}
 
@@ -18994,6 +19026,8 @@ def compose_document(
                     for (x, y, z, w), _ in comment_areas)))
 
         controller_parts = ()
+        sanitize_group = ()
+        info_group = ()
 
         if spec.kind == "nvme_base" and not table_failed and scope.target_prefixes is None:
             note_edges, note_areas = _margin_notes(page, layout.issues, excluded_ids)
@@ -19027,6 +19061,17 @@ def compose_document(
                     if controller_parts:
                         controller_outer = controller_area(controller_parts)
                         repaired = replace(page, table_candidates=(controller_outer, *controller_parts[1:]))
+
+                if repaired is page and page.number in sanitize_parts:
+                    sanitize_role, sanitize_group = sanitize_parts[page.number]
+                    earlier = page.table_candidates[:-1] if sanitize_role == "progress" else ()
+                    repaired = replace(page, table_candidates=earlier + sanitize_group)
+
+                if repaired is page:
+                    info_group = sanitize_info(page, excluded_ids)
+
+                    if info_group:
+                        repaired = replace(page, table_candidates=info_group)
 
                 base_panels = printed_drawings(repaired, excluded_ids)
 
@@ -21951,6 +21996,13 @@ def compose_document(
                 region["xs"] = xs
                 region["ys"] = ys
 
+                if sanitize_group:
+                    if box == sanitize_group[0].bbox and region["cells"] == sanitize_group[0].cells:
+                        region["sanitize"] = sanitize_role
+                    elif sanitize_role == "rest" and box in (g.bbox for g in sanitize_group[1:]):
+                        if box == sanitize_group[1].bbox or len(sanitize_group[1].cells) == 2:
+                            region["continued_bits"] = True
+
                 if controller_parts:
                     if box == controller_outer.bbox and region["cells"] == controller_outer.cells:
                         region["controller"] = True
@@ -22919,6 +22971,19 @@ def compose_document(
                                    or len(host["cells"]) == 30 and any("Controller Reachability Capabilities (CRCAP)"
                                                                         in l.text for l in original_lines))))
 
+                if (host and host.get("sanitize") == "status" and not host["unknown"] and not host["uncertain"]
+                        and host["parent"] is None and region["parent_cell"] == (0, 1)
+                        and not region["unknown"] and not region["uncertain"] and box == sanitize_group[1].bbox):
+                    marked_bits = True
+
+                marked_info = (bool(info_group) and host is not None and host["parent"] is None
+                               and not host["unknown"] and not host["uncertain"] and not region["unknown"]
+                               and not region["uncertain"] and region["parent_cell"] == (1, 1)
+                               and box == info_group[1].bbox and region["cells"] == info_group[1].cells
+                               and len(child_regions) == 1 and child_regions[0]["parent_cell"] == (2, 1)
+                               and child_regions[0]["bbox"] == info_group[2].bbox)
+                marked_bits = marked_bits or marked_info
+
                 crossings = controller_crossings(controller_parts, box, region["chars"])
                 clipped = set()
 
@@ -23101,7 +23166,8 @@ def compose_document(
                             cell_fragments += (Fragment(page.number, mark.bbox, (mark.id,), mark.text, "evidence", 0),)
 
                         if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
-                                and not child_ids and (region["parent"] is None or marked_bits) and rotations == {0}
+                                and (not child_ids or marked_info and cell["row"] == 2 and cell["column"] == 1)
+                                and (region["parent"] is None or marked_bits) and rotations == {0}
                                 and mark is None and formatted is None):
                             marks = _cell_changes(chars, run, cell["bbox"], page)
                             cell_fragments += marks
@@ -23140,14 +23206,18 @@ def compose_document(
 
                         obstacles = tuple(r["bbox"] for r in regions if r is not region and r is not item
                                           and (not marked_bits or r is not host))
-                        obstacles += attached
+
+                        # SSI의 값 표 위에 인쇄된 설명은 값 표의 실제 범위로만 가린다.
+                        if not marked_info:
+                            obstacles += attached
+
                         area = item["bbox"]
                         pending = border_marks.get(area, ())
                         groups = tuple(cell_marks) + tuple(pair for _, pair in pending)
                         extent = host["bbox"] if marked_bits else box
                         bounds = (*extent[:3], max(extent[3], area[3])) if pending else extent
 
-                        if _table_bar(page, strokes, bounds, groups, obstacles + section_boxes):
+                        if _table_bar(page, strokes, bounds, groups, obstacles + section_boxes, paragraph=marked_info):
                             if pending:
                                 i, pair = pending[0]
                                 cells[i] = replace(cells[i], fragments=cells[i].fragments + pair)
@@ -23308,6 +23378,7 @@ def compose_document(
                                              "uid_grid": region.get("uid_grid", False),
                                              "split_limit": region.get("split_limit"),
                                              "controller": region.get("controller", False),
+                                             "sanitize": region.get("sanitize"),
                                              "prp": region.get("prp"),
                                              "reference": region.get("reference", False),
                                              "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
@@ -24875,6 +24946,25 @@ def compose_document(
                                                           pair[left_id], pair[right_id], page_number)
                             open_row = linked_bits is not None
 
+            status_links = ()
+
+            if (left_geometry.get("sanitize") == "progress" and right_geometry.get("sanitize") in ("status", "rest")
+                    and all(closed) and same_geometry and left.section_id and left.ownership == "section"
+                    and left.role == right.role == "target" and not left.uncertain and not right.uncertain
+                    and not left.related_ids and not right.related_ids and left.caption and not right.merge
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
+                    and left_table.columns == right_table.columns == 2 and left_table.header_rows == (0,)):
+                if right_geometry["sanitize"] == "status":
+                    merge_allowed = (not repeated and not left.merge and left_table.rows == 2
+                                     and not right.caption and not right.maps and not right_table.header_rows
+                                     and len(last_cells) == len(first_cells) == 2 and right_table.rows == 1
+                                     and last_cells[0].text == "01:00 " and first_cells[0].text == "03:02 "
+                                     and len(first_cells[1].nested_table_ids) == 1)
+                    open_row = False
+                elif header_count == 1 and merge_allowed and len(last_cells) == len(first_cells) == 2:
+                    status_links = sanitize_children(layout.doc_id, left, right, {e.id: e for e in elements}, page_number)
+                    merge_allowed = open_row = bool(status_links)
+
             power_content = None
 
             if (page_number in split_limits and left_geometry.get("split_limit") == "first"
@@ -24975,6 +25065,8 @@ def compose_document(
 
                         if linked_bits and a.column == 4:
                             child_ids = (linked_bits.id,)
+                        elif status_links and a.column == 1:
+                            child_ids = (status_links[0].id,)
 
                         cells.append(replace(a, value_state=state, text=cell_text, fragments=cell_fragments,
                                              maps=tuple(cell_maps), nested_table_ids=child_ids))
@@ -25121,6 +25213,13 @@ def compose_document(
             elements = [e for e in elements if e.id not in (left_id, right_id)] + [linked_bits]
             element_geometry[linked_bits.id] = {**prior, "end_bbox": element_geometry[right_id]["bbox"],
                                                 "end_xs": after}
+        elif left.kind == "table" and status_links:
+            for joined in status_links:
+                before_id, after_id = joined.merge.source_ids
+                replacements[before_id] = replacements[after_id] = (joined.id,)
+                elements = [e for e in elements if e.id not in (before_id, after_id)] + [joined]
+                tail = element_geometry[after_id]
+                element_geometry[joined.id] = {**element_geometry[before_id], "end_bbox": tail["bbox"], "end_xs": tail["xs"]}
 
     # 병합 계보를 끝까지 따라 최종 참조만 남긴다.
     final_elements = []
