@@ -16,6 +16,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 
 from spec_parser.structure.base_boundaries import register_bits, segment_start
 from spec_parser.structure.base_changes import change_label, value_interval
+from spec_parser.structure.base_descriptors import descriptor_child, descriptor_page, descriptor_pair
 from spec_parser.structure.base_drawings import panel_boundary, printed_drawings, scale_number
 from spec_parser.structure.base_examples import lba_examples
 from spec_parser.structure.base_figures import (
@@ -19267,7 +19268,7 @@ def compose_document(
             for p, key, grids in zip(group, ("progress", "status", "rest"), triplet):
                 sanitize_parts[p.number] = (key, grids)
 
-    # 같은 바이트 아래의 로그 표가 다음 쪽에서 본표와 섞인 경우 양쪽 격자를 먼저 확인한다.
+    # 로그나 식별 기술자에서 한 바이트 설명 안의 격자가 쪽을 넘으면 양쪽을 함께 확인한다.
     log_parts = {}
     metadata_turns = {}
 
@@ -19276,14 +19277,15 @@ def compose_document(
             following = pages_by_number.get(page.number + 1)
 
             if (not following or not following.table_candidates
-                    or len(following.table_candidates[0].cells) not in (11, 13, 24, 31, 33)
+                    or len(following.table_candidates[0].cells) not in (11, 13, 15, 24, 31, 33)
                     or any(p.number in table_failures or p.number in log_parts for p in (page, following))):
                 continue
 
             excluded = {i for p in (page, following) for skip in p.excluded for i in skip.fragment.char_ids}
             excluded.update(i for p in (page, following) for mark in p.margin_numbers for i in mark.char_ids)
             excluded.update(heading_char_ids)
-            pair = log_grids(page, following, excluded)
+            pair = (descriptor_pair(page, following, excluded) if len(following.table_candidates[0].cells) == 15
+                    else log_grids(page, following, excluded))
 
             if pair:
                 log_parts[page.number] = ("first", pair[0])
@@ -19497,6 +19499,9 @@ def compose_document(
             if not note_areas:
                 repaired = ruled_fields(page, excluded_ids)
                 repaired = inset_grids(repaired, excluded_ids)
+
+                if repaired is page and page.number not in log_parts:
+                    repaired = descriptor_page(page, excluded_ids)
                 repaired = lba_examples(repaired, excluded_ids)
 
                 if repaired is page:
@@ -19538,7 +19543,8 @@ def compose_document(
                     rest = page.table_candidates
 
                     if log_role == "first":
-                        repaired = replace(page, table_candidates=rest[:-len(log_group)] + log_group)
+                        original_count = 1 if len(rest) == 1 else len(log_group)
+                        repaired = replace(page, table_candidates=rest[:-original_count] + log_group)
                     else:
                         repaired = replace(page, table_candidates=log_group + rest[1:])
 
@@ -23806,6 +23812,25 @@ def compose_document(
                         if mark is not None:
                             cell_fragments += (Fragment(page.number, mark.bbox, (mark.id,), mark.text, "evidence", 0),)
 
+                        # 식별자 길이와 값이 실제 4h 행에 있는 경우에만 안표의 변경 인용을 확인한다.
+                        if (host and table_bars and not uncertain and host["parent"] is None and not host["unknown"]
+                                and not host["uncertain"] and host["caption"] and not child_ids and rotations == {0}
+                                and host["caption"]["run"].text.endswith(
+                                    ": Identify – Namespace Identification Descriptor ")
+                                and region["parent_cell"] == (1, 1) and (host["rows"], host["columns"]) == (5, 2)
+                                and region["columns"] == 3 and region["rows"] == 7
+                                and (cell["row"], cell["column"]) == (5, 2)
+                                and {(c.column, c.text) for c in cells if c.row == cell["row"] and c.column < 2
+                                     and c.rowspan == c.colspan == 1 and not c.nested_table_ids
+                                     and c.value_state == "present"} == {(0, "4h "), (1, "1h ")}
+                                and run.text.startswith("Command Set Identifier (CSI): ")):
+                            changes = _cell_changes(chars, run, cell["bbox"], page)
+
+                            if changes:
+                                linked_host = True
+                                cell_fragments += changes
+                                cell_marks.append(changes)
+
                         # 한 칸에 들어간 안표 앞의 인용 또는 안표에 직접 속한 인용만 바깥 표의 막대와 대조한다.
                         if (change_title and field_name and cell["column"] == 1
                                 and not marked_bits and not power_state and not endurance and not has_formats
@@ -25909,7 +25934,12 @@ def compose_document(
 
             if left_geometry.get("log_turn") == "first" and right_geometry.get("log_turn") == "last":
                 if merge_allowed and header_count == 1 and all(closed) and len(last_cells) == len(first_cells) == 2:
-                    status_links = log_child(layout.doc_id, left, right, {e.id: e for e in elements}, page_number)
+                    originals = {e.id: e for e in elements}
+
+                    if left.caption and left.caption.text.endswith(": Identify – Namespace Identification Descriptor "):
+                        status_links = descriptor_child(layout.doc_id, left, right, originals, page_number)
+                    else:
+                        status_links = log_child(layout.doc_id, left, right, originals, page_number)
 
                 merge_allowed = open_row = bool(status_links)
 

@@ -43,6 +43,7 @@
 - [25-base_support/design.md](25-base_support/design.md)는 NVMe Base의 Fabrics와 Common I/O 지원 표의 머리·배경·서로 다른 명령 집합을 구분한다.
 - [26-base_notes/design.md](26-base_notes/design.md)는 NVMe Base의 속성과 기능, 명령별 안표, 오프셋 머리의 주 번호와 공백을 구분한다.
 - [27-base_changes/design.md](27-base_changes/design.md)는 NVMe Base의 안표와 그 밖의 같은 설명 안에 놓인 변경 표시를 인용에 대응시킨다.
+- [28-base_descriptors/design.md](28-base_descriptors/design.md)는 NVMe Base에서 네임스페이스 식별 기술자의 본체와 식별자 종류·길이·정의를 구별한다.
 
 ## 사용 조건과 보장
 
@@ -118,6 +119,7 @@ structure/
 | 25 `spec_parser.structure.base_support` | 소스 파일 | NVMe Base의 명령 지원 표와 표제 배경 | [25-base_support/design.md](25-base_support/design.md) | [../../../../../src/spec_parser/structure/base_support.py](../../../../../src/spec_parser/structure/base_support.py) |
 | 26 `spec_parser.structure.base_notes` | 소스 파일 | NVMe Base 표 주 번호의 원문 순서 | [26-base_notes/design.md](26-base_notes/design.md) | [../../../../../src/spec_parser/structure/base_notes.py](../../../../../src/spec_parser/structure/base_notes.py) |
 | 27 `spec_parser.structure.base_changes` | 소스 파일 | NVMe Base 안표와 설명의 변경 표시 | [27-base_changes/design.md](27-base_changes/design.md) | [../../../../../src/spec_parser/structure/base_changes.py](../../../../../src/spec_parser/structure/base_changes.py) |
+| 28 `spec_parser.structure.base_descriptors` | 소스 파일 | 식별자 종류 값 표와 바이트 00의 쪽 경계 | [28-base_descriptors/design.md](28-base_descriptors/design.md) | [../../../../../src/spec_parser/structure/base_descriptors.py](../../../../../src/spec_parser/structure/base_descriptors.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -153,6 +155,7 @@ structure/
 | [25-base_support/design.md](25-base_support/design.md) | 명령 지원 표의 머리와 독립 표제 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [26-base_notes/design.md](26-base_notes/design.md) | 명칭과 주 번호의 인쇄 위치 및 순서 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [27-base_changes/design.md](27-base_changes/design.md) | 설명·인용·값 표의 위치 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [28-base_descriptors/design.md](28-base_descriptors/design.md) | 식별 기술자의 예약 행과 설명·인용·안표의 쪽 연결 | 계약 확정·선언 준비 | 호출부 작성 전 |
 
 ## 검증
 

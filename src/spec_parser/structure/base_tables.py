@@ -874,9 +874,12 @@ def framed_chars(
                    and (4.55 + 1e-9 < gap < 4.67 - 1e-9 or 6.27 + 1e-9 < gap < 6.33 - 1e-9))
     compact_lock = (title.text.endswith(": Get Log Page – Command and Feature Lockdown Log ")
                     and 6.42 + 1e-9 < gap < 6.44 - 1e-9)
+    compact_nid = (title.text.endswith(": Identify – Namespace Identification Descriptor ")
+                   and (4.55 + 1e-9 < gap < 4.65 - 1e-9 or 6.27 + 1e-9 < gap < 6.37 - 1e-9))
 
     if (page.failed or not title.caption or not title.bold or title.rotation != 0
-            or not title.chars or not (7 < gap < 9 or compact or compact_log or compact_ana or compact_lock)
+            or not title.chars or not (7 < gap < 9 or compact or compact_log or compact_ana or compact_lock
+                                       or compact_nid)
             or not x < title.bbox[0] < title.bbox[2] < z
             or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: .+ ", title.text)
             or not title.text == title.fragment.raw_text == "".join(c.text for c in title.chars)
