@@ -202,43 +202,80 @@ def controller_crossings(parts: tuple[TableCandidate, ...], box: Box, chars: tup
     return tuple(t for t in chars if t.text.strip() and t.bbox[2] > end - .24)
 
 
+def _field_labels(prior: tuple[Cell, ...], following: tuple[Cell, ...]) -> bool:
+    """바이트가 이어지는 두 행의 약호·필드명 및 각 설명이 직접 소유한 안표 수를 확인한다."""
+
+    prev, after = (" ".join(" ".join(c.text for c in row).split()) for row in (prior, following))
+    counts = (len(prior[-1].nested_table_ids), len(following[-1].nested_table_ids))
+
+    if len(prior) == 3:
+        return (counts == (0, 1) and prev.startswith("327:326 O Maximum Thermal Management Temperature (MXTMT): ")
+                and after.startswith("331:328 O Sanitize Capabilities (SANICAP): "))
+
+    if counts == (1, 1):
+        return (prev.startswith("260 M M R Firmware Updates (FRMW): ")
+                and after.startswith("261 M M M Log Page Attributes (LPA): ")
+                or prev.startswith("535:534 M R R Copy Descriptor Formats Supported (CDFS):")
+                and after.startswith("539:536 O O M SGL Support (SGLS): "))
+
+    if counts == (0, 1):
+        return (prev.startswith("95:92 M M M Optional Asynchronous Events Supported (OAES): ")
+                and after.startswith(("99:96 M M R Controller Attributes (CTRATT): ",
+                                      "99:96 M M O4 Controller Attributes (CTRATT): "))
+                or prev.startswith("327:326 O O R Maximum Thermal Management Temperature (MXTMT): ")
+                and after.startswith("331:328 O O R Sanitize Capabilities (SANICAP): ")
+                or prev.startswith("519:516 M M R Number of Namespaces (NN): ")
+                and after.startswith("521:520 M M R Optional NVM Command Support (ONCS): "))
+
+    return (counts == (0, 0) and prev.startswith("519:516 M M R Number of Namespaces (NN): ")
+            and after.startswith("521:520 M M R Optional NVM Command Support (ONCS): ")
+            and after.endswith("non-zero data size limit in the WUSL field."))
+
+
 def controller_field(left: Element, right: Element) -> bool:
     """머리가 생략된 한 바이트 행이 바로 앞의 Identify Controller 표에 이어지는지 확인한다."""
 
     a, b = left.content, right.content
 
-    if (not isinstance(a, TableContent) or not isinstance(b, TableContent) or a.columns != 5 or b.columns != 5
+    if (not isinstance(a, TableContent) or not isinstance(b, TableContent) or a.columns != b.columns or a.columns not in (3, 5)
             or not left.caption or left.caption.marker or right.caption or right.maps or right.merge
             or left.uncertain or right.uncertain or not left.section_id or left.section_id != right.section_id
             or left.ownership != "section" or right.ownership != "section" or left.role != "target" or right.role != "target"
-            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Identify – Identify Controller Data Structure, "
-                                r"I/O Command Set Independent ", left.caption.text)
-            or a.header_rows != (0,) or a.rows < 2 or b.header_rows or b.rows != 1 or len(b.cells) != 5):
+            or a.header_rows != (0,) or a.rows < 2 or b.header_rows or b.rows != 1 or len(b.cells) != a.columns):
         return False
+
+    name = r"Figure [1-9][0-9]{0,3}: Identify – Identify Controller Data Structure"
+    names = ("Bytes", "O/M1", "Description")
+
+    if a.columns == 5:
+        name += ", I/O Command Set Independent"
+        names = ("Bytes", "I/O1", "Admin1", "Disc1", "Description")
 
     prior = tuple(c for c in a.cells if c.row == a.rows - 1)
     heading = tuple((c.text or "").strip().replace(" ", "") for c in a.cells if c.row == 0)
 
-    if (heading != ("Bytes", "I/O1", "Admin1", "Disc1", "Description") or len(prior) != 5
-            or any(c.column != i or c.rowspan != 1 or c.colspan != 1 or c.value_state != "present"
-                   or len(c.nested_table_ids) != int(i == 4) for row in (prior, b.cells) for i, c in enumerate(row))):
+    if (not re.fullmatch(name + " ", left.caption.text) or heading != names or len(prior) != a.columns
+            or any(c.column != i or c.rowspan != 1 or c.colspan != 1 or c.value_state != "present" or not c.text
+                   or c.nested_table_ids and i < a.columns - 1 for row in (prior, b.cells) for i, c in enumerate(row))):
         return False
 
-    prev, after = (" ".join(" ".join(c.text for c in row).split()) for row in (prior, b.cells))
-
-    return (prev.startswith("260 M M R Firmware Updates (FRMW): ")
-            and after.startswith("261 M M M Log Page Attributes (LPA): ")
-            or prev.startswith("535:534 M R R Copy Descriptor Formats Supported (CDFS):")
-            and after.startswith("539:536 O O M SGL Support (SGLS): "))
+    return _field_labels(prior, b.cells)
 
 
 def _controller_turn(field: str, last: tuple[Cell, ...], first: tuple[Cell, ...]) -> bool:
     """비트 범위가 이어지거나 앞 설명 문장이 계속되는 경계만 확인한다."""
 
     end, start = (last[0].text or "").strip(), (first[0].text or "").strip()
+    pairs = {
+        "95:92": (("Bits", "31"), ("27", "26:23"), ("18", "17"), ("13", "12")),
+        "99:96": (("31:20", "19"), ("20", "19"), ("14", "13"), ("8", "7"), ("6", "5"), ("4", "3"), ("2", "1")),
+        "257:256": (("15:12", "11"), ("6", "5")),
+        "331:328": (("29", "28:03"), ("28:03", "02"), ("28:04", "03"), ("28:05", "04")),
+        "521:520": (("6", "5"),),
+        "539:536": (("02", "01:00"),),
+    }
 
-    if (field, end, start) in (("95:92", "27", "26:23"), ("95:92", "13", "12"), ("99:96", "20", "19"),
-                               ("257:256", "6", "5"), ("539:536", "02", "01:00")):
+    if (end, start) in pairs.get(field, ()):
         return True
 
     if start or first[0].value_state != "empty" or first[0].fragments or first[0].maps:
@@ -251,7 +288,15 @@ def _controller_turn(field: str, last: tuple[Cell, ...], first: tuple[Cell, ...]
             and after.startswith("on a per namespace basis.")
             or field == "99:96" and end == "14" and before.endswith("If") and after.startswith("this bit is cleared ")
             or field == "99:96" and end == "1" and before.endswith("whether")
-            and after.startswith("the controller may temporarily exceed "))
+            and after.startswith("the controller may temporarily exceed ")
+            or field == "99:96" and end == "16" and before.endswith("MDTS values do not include interleaved metadata.")
+            and after.startswith("• The controller reported VSL, WZSL, and WUSL ")
+            or field == "331:328" and end == "01" and before.endswith("Block Erase sanitize operation. If cleared to ‘0’, then")
+            and after.startswith("the controller does not support the Block Erase sanitize operation.")
+            or field == "331:328" and end == "05" and before.endswith("); and")
+            and after.startswith("c) the Purge Required (PREQ) bit in the Sanitize Namespace command ")
+            or field == "521:520" and end == "8" and before.endswith("supports the NVM Command Set Copy command.")
+            and after.startswith("If this bit is cleared to ‘0’, then the controller does not support the NVM "))
 
 
 def _bit_text(left: Cell, right: Cell) -> Cell | None:
@@ -273,14 +318,15 @@ def _bit_text(left: Cell, right: Cell) -> Cell | None:
 def _bit_rows(field: str, a: TableContent, b: TableContent) -> TableContent | None:
     """이어지는 안표의 비트와 설명을 보존하고 빈 비트 칸인 경우에만 앞 설명과 합친다."""
 
-    if (a.columns != 2 or b.columns != 2 or a.rows < 2 or b.rows < 1 or a.header_rows != (0,)
+    if (a.columns != 2 or b.columns != 2 or a.rows < 1 or b.rows < 1 or a.header_rows != (0,)
             or b.header_rows or len(a.cells) != 2 * a.rows or len(b.cells) != 2 * b.rows
             or any((c.row, c.column) != divmod(i, 2) or c.rowspan != 1 or c.colspan != 1
                    for t in (a, b) for i, c in enumerate(t.cells))
             or tuple((c.text or "").strip() for c in a.cells[:2]) != ("Bits", "Description")):
         return None
 
-    if not _controller_turn(field, a.cells[-2:], b.cells[:2]):
+    if (a.rows == 1 and field != "95:92" or a.rows > 1 and (a.cells[-2].text or "").strip() == "Bits"
+            or not _controller_turn(field, a.cells[-2:], b.cells[:2])):
         return None
 
     cells = a.cells

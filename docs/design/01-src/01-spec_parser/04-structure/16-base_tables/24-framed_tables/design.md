@@ -22,6 +22,7 @@
 - [../../../01-types/30-layoutpage/design.md](../../../01-types/30-layoutpage/design.md)의 `LayoutPage` 계약을 따른다.
 - [../21-_frame_bars/design.md](../21-_frame_bars/design.md)에 따라 표 주변에서 길게 인쇄된 가는 사각형의 네 변을 확인한다.
 - [../23-_frame_row/design.md](../23-_frame_row/design.md)에 따라 같은 높이로 인쇄된 세로선의 중심과 가로 접점을 맞춰 한 행의 칸을 구한다.
+- [../33-_frame_contact/design.md](../33-_frame_contact/design.md)에 따라 짧은 인쇄 조각이 모든 세로선과 위 가로선 사이를 채우는지 대조한다.
 
 ## 사용 조건과 보장
 
@@ -70,11 +71,13 @@ def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
 | [../21-_frame_bars/design.md](../21-_frame_bars/design.md) | 표 주변에서 길게 인쇄된 가는 사각형의 네 변을 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 | [../23-_frame_row/design.md](../23-_frame_row/design.md) | 같은 높이로 인쇄된 세로선의 중심과 가로 접점을 맞춰 한 행의 칸을 구한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../23-_frame_row/design.md](../23-_frame_row/design.md) | 같은 높이로 인쇄된 세로선의 중심과 가로 접점을 맞춰 한 행의 칸을 구한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../33-_frame_contact/design.md](../33-_frame_contact/design.md) | 짧은 인쇄 조각이 모든 세로선과 위 가로선 사이를 채우는지 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../33-_frame_contact/design.md](../33-_frame_contact/design.md) | 짧은 인쇄 조각이 모든 세로선과 위 가로선 사이를 채우는지 대조한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
 1. 가로선은 실제 모서리 조각과 함께 정렬하고 세로선은 소수점 세 자리의 양끝 높이로 묶는다. 세로선 두께가 행마다 다를 수 있으므로 맞닿은 가로선 중심을 경계로 삼는다.
-2. 두 개 이상 세로선이 있는 묶음마다 닫힌 행을 확인한다.
+2. 두 개 이상 세로선이 있는 묶음마다 닫힌 행을 확인한다. 직접 닿는 접점이 없으면 [../33-_frame_contact/design.md](../33-_frame_contact/design.md)로 원문에 짧은 조각이 있는지 각 세로선에서 확인한다.
 3. 좌우 외곽선이 일치하고 윗행의 아래와 새 행의 위가 0.025 미만 차이이면 윗행 끝에 맞춘다. 두 후보가 동시에 맞으면 전체 분리를 중지한다.
 4. 같은 외곽의 중간 가로 병합 칸을 유지한다. 안쪽 표는 외곽선이 별개인 후보로 둔다.
 
@@ -84,3 +87,4 @@ def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
 | --- | --- | --- | --- |
 | framed-tables-01 정상 | CDP 바깥의 명칭 행, 비트 표, 값 표 | 각각 19칸, 4칸, 14칸 | 가로 병합과 안표 순서 및 너비를 대조한다. |
 | framed-tables-02 경계·실패 | 비트 열의 세로선들이 서로 다른 높이에서 끝남 | 일치하지 않는 행으로 분리하지 않는다. | 정상 격자와 변형 격자를 대조한다. |
+| framed-tables-03 모서리 | 모든 세로선 위의 0.06 또는 0.78 조각과 누락된 조각 | 네 획부터 맞는 경우에만 분리 | 이전 판의 인쇄 경계 및 원문 순서와 비교한다. |

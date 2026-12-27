@@ -79,6 +79,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | panel_boundary, printed_drawings, scale_number | [../17-base_drawings/design.md](../17-base_drawings/design.md) | 항상·실행용 | `from spec_parser.structure.base_drawings import panel_boundary, printed_drawings, scale_number`로 표와 본문에 나뉜 그림을 구별한다. |
 | controller_area, controller_bits, controller_crossings, controller_field, controller_grids | [../18-base_identify/design.md](../18-base_identify/design.md) | 항상·실행용 | `from spec_parser.structure.base_identify import controller_area, controller_bits, controller_crossings, controller_field, controller_grids`로 바이트 설명의 하위 격자와 쪽 경계를 대조한다. |
 | sanitize_children, sanitize_grids, sanitize_info | [../19-base_sanitize/design.md](../19-base_sanitize/design.md) | 항상·실행용 | `from spec_parser.structure.base_sanitize import sanitize_children, sanitize_grids, sanitize_info`로 상태값과 비트의 연결 및 바이트 36의 인용 소속을 대조한다. |
+| field_grids, oacs_start, oncs_note, power_states, voltage_boundary | [../20-base_fields/design.md](../20-base_fields/design.md) | 항상·실행용 | `from spec_parser.structure.base_fields import field_grids, oacs_start, oncs_note, power_states, voltage_boundary`로 비트 표의 이어지는 구간과 그 뒤에 놓인 주석을 대조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계

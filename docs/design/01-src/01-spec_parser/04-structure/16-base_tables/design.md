@@ -89,6 +89,7 @@
 | 30 `_inset_columns` | 함수 | 바깥 필드와 그 안의 비트·값 열이 원문에서 기대하는 순서인지 확인한다. | [30-_inset_columns/design.md](30-_inset_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 31 `_inset_spaces` | 함수 | 안표 주변의 작은 공백이 올바른 바깥 칸에 남는지 확인한다. | [31-_inset_spaces/design.md](31-_inset_spaces/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 32 `inset_grids` | 함수 | 겹쳐 검출된 설명 칸과 그 안의 표를 인쇄 격자와 원문으로 분리한다. | [32-inset_grids/design.md](32-inset_grids/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 33 `_frame_contact` | 함수 | 짧은 인쇄 조각이 모든 세로선과 위 가로선 사이를 채우는지 대조한다. | [33-_frame_contact/design.md](33-_frame_contact/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 
 ## 사용 대상과 선행 조건
 

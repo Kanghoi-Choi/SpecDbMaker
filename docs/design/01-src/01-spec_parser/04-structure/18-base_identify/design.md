@@ -68,6 +68,7 @@
 | 10 `_bit_text` | 함수 | 쪽을 넘은 한 비트 설명의 문자와 매핑을 잇는다. | [10-_bit_text/design.md](10-_bit_text/design.md) | [../../../../../../src/spec_parser/structure/base_identify.py](../../../../../../src/spec_parser/structure/base_identify.py) |
 | 11 `_bit_rows` | 함수 | 비트와 설명 칸의 순서를 유지하고 이어지는 행을 연결한다. | [11-_bit_rows/design.md](11-_bit_rows/design.md) | [../../../../../../src/spec_parser/structure/base_identify.py](../../../../../../src/spec_parser/structure/base_identify.py) |
 | 12 `controller_bits` | 함수 | 같은 바이트 안의 비트 표 조각을 계보와 함께 연결한다. | [12-controller_bits/design.md](12-controller_bits/design.md) | [../../../../../../src/spec_parser/structure/base_identify.py](../../../../../../src/spec_parser/structure/base_identify.py) |
+| 13 `_field_labels` | 함수 | 머리가 생략되는 두 바이트 사이의 지원 열과 필드 이름, 안표 수를 확인한다. | [13-_field_labels/design.md](13-_field_labels/design.md) | [../../../../../../src/spec_parser/structure/base_identify.py](../../../../../../src/spec_parser/structure/base_identify.py) |
 
 ## 사용 대상과 선행 조건
 

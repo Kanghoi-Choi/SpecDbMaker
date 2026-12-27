@@ -35,6 +35,7 @@
 - [17-base_drawings/design.md](17-base_drawings/design.md)는 NVMe Base의 격자 조각과 도해의 인쇄 범위를 대조한다.
 - [18-base_identify/design.md](18-base_identify/design.md)는 NVMe Base Identify Controller의 바깥 필드·비트·값 격자와 쪽 경계를 대조한다.
 - [19-base_sanitize/design.md](19-base_sanitize/design.md)는 NVMe Base에서 Sanitize Status의 쪽을 넘는 상태값·비트·바이트와 안표 소속을 확인한다.
+- [20-base_fields/design.md](20-base_fields/design.md)는 NVMe Base Identify Controller의 반복 열과 필드 안에서 이어지는 비트 표·주석을 대조한다.
 
 ## 사용 조건과 보장
 
@@ -102,6 +103,7 @@ structure/
 | 17 `spec_parser.structure.base_drawings` | 소스 파일 | NVMe Base 도해의 격자 조각·범위 대조 | [17-base_drawings/design.md](17-base_drawings/design.md) | [../../../../../src/spec_parser/structure/base_drawings.py](../../../../../src/spec_parser/structure/base_drawings.py) |
 | 18 `spec_parser.structure.base_identify` | 소스 파일 | NVMe Base Identify Controller의 안표·행 연결 | [18-base_identify/design.md](18-base_identify/design.md) | [../../../../../src/spec_parser/structure/base_identify.py](../../../../../src/spec_parser/structure/base_identify.py) |
 | 19 `spec_parser.structure.base_sanitize` | 소스 파일 | NVMe Base Sanitize Status의 쪽 연결 | [19-base_sanitize/design.md](19-base_sanitize/design.md) | [../../../../../src/spec_parser/structure/base_sanitize.py](../../../../../src/spec_parser/structure/base_sanitize.py) |
+| 20 `spec_parser.structure.base_fields` | 소스 파일 | NVMe Base Identify Controller의 계속 행 판독 | [20-base_fields/design.md](20-base_fields/design.md) | [../../../../../src/spec_parser/structure/base_fields.py](../../../../../src/spec_parser/structure/base_fields.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -129,6 +131,7 @@ structure/
 | [17-base_drawings/design.md](17-base_drawings/design.md) | NVMe Base의 도해 범위 판정 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [18-base_identify/design.md](18-base_identify/design.md) | NVMe Base Identify Controller의 계층별 원문과 비트 경계 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [19-base_sanitize/design.md](19-base_sanitize/design.md) | 단독 바이트와 상태값 안표의 원문 경계 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [20-base_fields/design.md](20-base_fields/design.md) | 계속 행과 주석의 소속 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 
 ## 검증
 

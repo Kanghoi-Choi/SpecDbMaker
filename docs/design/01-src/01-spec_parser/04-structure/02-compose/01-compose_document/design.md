@@ -627,6 +627,16 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../19-base_sanitize/10-sanitize_info/design.md](../../19-base_sanitize/10-sanitize_info/design.md) | 바이트 36과 비트·상태값 표가 각각 끝나는 인쇄 경계를 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../487-_cns_note/design.md](../487-_cns_note/design.md) | CNS의 지원 여부와 명령 세트 식별자 열에서 주 번호와 끝 공백의 소속을 확인한다. | 계약·선언 | 호출부 작성 전 |
 | [../487-_cns_note/design.md](../487-_cns_note/design.md) | CNS의 지원 여부와 명령 세트 식별자 열에서 주 번호와 끝 공백의 소속을 확인한다. | 구현 완료·개별 검증 통과 | 실제 연결 검증 전 |
+| [../../20-base_fields/08-field_grids/design.md](../../20-base_fields/08-field_grids/design.md) | 이전 쪽의 설명이 이어지는 세 열·다섯 열 격자와 머리 없는 두 형식을 구분한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../20-base_fields/08-field_grids/design.md](../../20-base_fields/08-field_grids/design.md) | 이전 쪽의 설명이 이어지는 세 열·다섯 열 격자와 머리 없는 두 형식을 구분한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../20-base_fields/09-oncs_note/design.md](../../20-base_fields/09-oncs_note/design.md) | ONCS 끝의 비트 설명 문단이나 주석이 바깥 칸에 이어지는지 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../20-base_fields/09-oncs_note/design.md](../../20-base_fields/09-oncs_note/design.md) | ONCS 끝의 비트 설명 문단이나 주석이 바깥 칸에 이어지는지 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../20-base_fields/10-oacs_start/design.md](../../20-base_fields/10-oacs_start/design.md) | 앞선 세 비트 표보다 좁게 인쇄된 OACS의 두 행을 원래 선으로 구분한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../20-base_fields/10-oacs_start/design.md](../../20-base_fields/10-oacs_start/design.md) | 앞선 세 비트 표보다 좁게 인쇄된 OACS의 두 행을 원래 선으로 구분한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../20-base_fields/11-power_states/design.md](../../20-base_fields/11-power_states/design.md) | 전력 상태 0·1·2·31의 마지막 설명과 다음 전폭 분류를 인쇄선으로 구분한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../20-base_fields/11-power_states/design.md](../../20-base_fields/11-power_states/design.md) | 전력 상태 0·1·2·31의 마지막 설명과 다음 전폭 분류를 인쇄선으로 구분한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../20-base_fields/12-voltage_boundary/design.md](../../20-base_fields/12-voltage_boundary/design.md) | 컨트롤러 자료의 마지막 바이트와 주석 뒤에 시작하는 전압 센서 표를 구분한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../20-base_fields/12-voltage_boundary/design.md](../../20-base_fields/12-voltage_boundary/design.md) | 컨트롤러 자료의 마지막 바이트와 주석 뒤에 시작하는 전압 센서 표를 구분한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md) | 표제와 원문, 격자와 선이 일치하는 그림의 조합 근거를 쪽 안에서 모은다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md) | 표제와 원문, 격자와 선이 일치하는 그림의 조합 근거를 쪽 안에서 모은다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../17-base_drawings/11-scale_number/design.md](../../17-base_drawings/11-scale_number/design.md) | 비트 눈금 절의 번호 자리 이미지를 같은 쪽의 다른 절과 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
@@ -674,6 +684,14 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 - 같은 절에서 바깥 두 열과 닫힌 선, 각 쪽의 역할과 원문 순서를 대조해 01:00과 03:02를 잇는다. 다음 쪽의 빈 바이트 칸을 확인한 뒤 [../../19-base_sanitize/08-sanitize_children/design.md](../../19-base_sanitize/08-sanitize_children/design.md)의 연결이 성립할 때만 열린 설명과 안표를 함께 병합한다. 반복 표제와 머리, 바깥 설명 및 비트 설명의 서로 다른 공백, 바뀐 참조와 각 층의 계보를 보존한다.
 - [../../19-base_sanitize/10-sanitize_info/design.md](../../19-base_sanitize/10-sanitize_info/design.md)로 바이트 36의 설명과 하위 상태 표를 확인한다. 바깥 예약 행과 각 층의 끝 공백을 인쇄선으로 구분한다. 7:4와 3:0에 같은 인용이 각각 두 번 인쇄되어 있으면 두 칸의 직접 문자만으로 변경 획을 대조한다. 3:0 안에 있는 세 열 표 자체를 장애물로 남겨 그 위 설명의 변경선만 연결한다. 이때만 여백 표시의 끝 6포인트가 비어 있고 다음 줄이 실제로 시작하는지 추가 대조한다.
 - NVMe Base 전체 범위에서 Identify – CNS Values의 여섯 열 또는 일곱 열을 확인한다. 첫 열의 값을 [../118-_raised_note/design.md](../118-_raised_note/design.md)에 전달해 Definition 문장의 끝과 주 번호를 대조한다. 일곱 열의 00h·11h·1Fh·16h는 [../487-_cns_note/design.md](../487-_cns_note/design.md)로 지원 여부 및 CSI의 주와 원래 공백까지 확인한다. CNS 여섯 열과 Identify Controller 세 열의 최상위 표에서는 표제와 머리, 각각 Active Namespace Management와 00h 또는 Controller Capabilities and Features와 01:00이 확인되면 분류를 본문에 남긴다.
+- NVMe Base 전체 범위에서 앞의 Identify Controller 형식에 맞지 않으면 [../../20-base_fields/08-field_grids/design.md](../../20-base_fields/08-field_grids/design.md)로 세 열 또는 다섯 열의 반복 머리·빈 바이트와 뒤의 인쇄 격자를 대조한다. 자동 검출에서 본표와 비트 표가 한 격자가 된 경우에만 겹친 부분을 다시 나눈다. ONCS의 다음 필드인 FUSES와 열이 섞이거나 SANICAP이 표제 없이 인쇄된 경우에는 원래 후보 수와 독립된 외곽선까지 확인한다.
+- 머리 없는 독립 필드에는 앞쪽의 OAES·MXTMT·NN과 이어지는 CTRATT·SANICAP·ONCS 및 각 열을 대조한다. ONCS의 마지막 비트 설명과 주석은 [../../20-base_fields/09-oncs_note/design.md](../../20-base_fields/09-oncs_note/design.md)로 확인한다. 안쪽 비트 격자가 이어지는 경우에는 다음 쪽의 실제 안표와 앞쪽 마지막 안표의 세 세로선이 일치하고 원문 번호·문장 연결이 확인되어야 바이트를 한 행으로 잇는다. 표제 없이 한 행을 채운 비트 8의 뒷부분과 그 다음 0번 비트 아래의 주석도 구분한다.
+- SANICAP의 비트·값 표와 두 쪽에 걸친 05 설명에도 수정선 판독을 적용한다. 해당 설명의 글자와 직접 인용의 획, 다음 문단의 공백 및 실제 시작 위치와 값 표의 범위를 대조한 뒤 맞는 표시만 연결한다. 머리만 있던 OAES 비트 표는 다음 쪽의 31과 연결하며, 오름차순 RRLS와 내림차순 RRLS는 원래 순서를 유지한다.
+- 다섯 열의 253·254·255 뒤에서 시작하는 OACS는 [../../20-base_fields/10-oacs_start/design.md](../../20-base_fields/10-oacs_start/design.md)로 마지막 두 행의 폭을 따로 대조한다. 그 격자만 바꾸고 다음 쪽의 11과 실제로 같은 세로선일 때만 연결한다.
+- 편집 메모의 테두리·지시선·화살촉 및 비트 칸 안의 수정 전후 참조가 모두 대응하는 TRATTR에서는 본문 45칸과 안표 10칸을 유지한다. 2의 MRTLL 설명에 찍힌 두 참조를 여백선과 대조할 때만 독립된 메모 줄을 제외한다. 메모의 잘린 문자와 지적은 그대로 두고 두 참조의 효력은 선택하지 않는다.
+- [../../20-base_fields/11-power_states/design.md](../../20-base_fields/11-power_states/design.md)로 DCTYPE의 값 열과 전력 상태 0·1·2·31의 실제 끝을 확인한다. 31의 밑줄과 취소선은 Vendor Specific 분류가 시작하는 원문 가로선을 기준으로 대조하고 마지막 주석이 끝난 다음의 독립 공백은 밖에 둔다.
+- 하나의 비트 안표를 가진 ENDSFS의 설명에서 두 인용 쌍과 인쇄 획을 각각 대조한다. 비트 머리가 시작하는 위치를 기준으로 설명의 마지막 두 줄과 여백 변경 표시를 묶고 비트 표 안의 설명은 그 표시의 대상에서 뺀다.
+- Identify Controller의 마지막 바이트와 전폭 주석 뒤에 독립된 전압 센서 표가 시작하는 경우 [../../20-base_fields/12-voltage_boundary/design.md](../../20-base_fields/12-voltage_boundary/design.md)로 양쪽 표제의 인쇄 위치·번호·필드 및 안표를 대조한다. 원문에서 두 표가 완결된 경우 연결을 시도하지 않는다.
 - 같은 조건에서 인쇄 표를 보완한 쪽과 제외 ID를 [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md)에 전달한다. 표제와 그림에 포함된 줄·선·격자 조각을 일반 조합에서 빼고 원문 문자와 표제를 가진 그림을 각각 한 번 생성한다. 표제 번호는 원문을 따른다. 본체는 표식의 문자 근거와 원래 선·검출 후보를 보존하고 종류 확인 지적을 남긴다. 그림 내부 글자를 별도 본문으로 읽지 않는다.
 - 전체 범위 NVMe Base의 번호 이미지 중 통상 정렬로 판정되지 않은 비트 눈금 절은 [../../17-base_drawings/11-scale_number/design.md](../../17-base_drawings/11-scale_number/design.md)에서 두 제목을 대조한다. 해당 번호 이미지는 절의 근거로만 남긴다. 그림의 여백 속에만 들어온 외부 공백은 내부 표식으로 배정하지 않는다. 인접한 두 쪽에서 [../../17-base_drawings/12-panel_boundary/design.md](../../17-base_drawings/12-panel_boundary/design.md)로 독립 문단이나 목록 항목의 시작을 확인하면 병합하거나 연결 의심을 추가하지 않는다.
 - 시간표 설명 열은 같은 조건 아래 표시를 만든 다음 [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md)에 인쇄 쪽·표시 결과·문자를 주어 둥근 코드 배경 뒤의 구두점 앞에서 합성된 공백만 뺀다.
@@ -1455,5 +1473,11 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | sanitize-status | SPROG·SSTAT와 반복된 머리, 빈 바이트·비트·상태값 칸 또는 새 값 | 상태의 조건과 새 값의 경계를 다르게 보존하고 이전 판의 문단형 설명은 그대로 둔다. | 각 층의 원문 문자 ID와 순서·후속 바이트·변경선과 이웃·재개봉을 확인한다. |
 | sanitize-info | 바이트 36의 두 비트 인용, 3:0 안의 세 열 표와 여백 수정선 | 상태의 참조 칸과 설명에 속한 공백을 보존하고 실제 변경 표시는 비트 표에 속한다. | 세 열 표와 겹치는 반례, 인접 쪽과 원문 글자·인쇄선·재개봉을 확인한다. |
 | cns-support | CNS의 O·M·Y에 붙은 주와 설명 끝 주 6·7, 3열 Identify Controller의 전체 폭 분류 | 원문 문자 순서와 약호·주 번호 및 공백을 유지하고 반복 머리에서 분류를 제외한다. | 7열·6열 대조판과 이전 판의 3열 표에서 값과 이어지는 필드·표제·매핑 및 인접 쪽을 확인한다. |
+| controller-fields | 3열·5열의 계속 행, 표제 생략, OAES·CTRATT·OACS·SANICAP·ONCS의 머리·비트·문장 경계 | 인쇄된 열과 번호에 따라 같은 필드만 연결하고 바깥 주석과 내부 값 표를 보존한다. | 14판 원문 ID와 실제 접점·설명·주석·표제·변경선·안표 참조·계보 및 이웃과 재개봉을 대조한다. |
+| controller-oacs | 처음 세 안표의 너비로 추정된 네 번째 격자 | 실제로 더 좁은 OACS의 비트 15:12와 다음 쪽 11을 잇는다. | 세 판본에서 인접 안표와 바깥 분류명, 각 쪽의 세로선 중심과 문자 ID를 대조한다. |
+| controller-note | TRATTR 576의 메모, 2의 이중 참조, 여백 변경 표시와 다음 쪽 1023:768 | 인용과 변경 표시는 안표 근거에, 잘린 문구는 별도 메모에 남긴다. | 화살촉·격자·원문 ID와 쪽 경계, 메모가 어긋난 반례를 확인한다. |
+| controller-psd | 31번 설명의 밑줄이 검출 경계 아래, 인쇄선 위에 있음 | 전력 상태 네 곳의 참조와 변경선이 한 쌍씩 남는다. | 바깥 지원 열·DCTYPE 안표·주석 뒤 공백, 다음 표제와 회귀를 확인한다. |
+| controller-endsfs | 바이트 405의 본문, 직접 안표와 인용 두 쌍 및 바로 뒤의 전압 감지기 | 바깥 설명에 네 인용 획, 표 근거에 여백 표시, 비트 머리와 나머지는 각각 자기 표에 둔다. | 표시를 누락한 반례와 원문의 모든 문자 ID, 다음 네 변경 표시와 이웃을 비교한다. |
+| controller-voltage | 컨트롤러의 전폭 주석 뒤에 전압 센서 표제와 세 비트 행이 이어진다. | 두 표를 독립적으로 유지한다. | 전력 상태 표시를 분리했던 경계와 인접 세 쪽의 원문 및 반례를 대조한다. |
 | base-drawing | 두 큐 대응도, NSID와 앞쪽 표, 전송 그림의 숫자·해설·범례, 스트림, 여섯 비트 격자 | 내부 표식과 바깥 설명을 한 그림에 보존하며 표제는 원문 그대로 한 번만 사용한다. | 판본별 도형 및 문자 ID, 인접 표·연결·제목, 그림 자산과 재개봉, 잘못된 표제·선 반례를 확인한다. |
 | base-drawing-ends | 비트 눈금 절의 위로 이동한 번호, 큐·서브시스템 그림 전후 문단·목록과 외부 공백 | 표제·외부 문자를 중복 소비하지 않고 새 절·문단·목록의 경계를 유지한다. | 원문 문자 ID와 절 근거·인접 두 쪽 및 저장 결과를 대조한다. |

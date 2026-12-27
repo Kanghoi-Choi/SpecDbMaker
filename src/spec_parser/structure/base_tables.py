@@ -764,6 +764,47 @@ def _frame_row(
     return tuple((a, top, b, bottom) for a, b in zip(xs, xs[1:]))
 
 
+def _frame_contact(
+    page: LayoutPage, strokes: tuple[Box, ...], horizontal: tuple[Box, ...],
+) -> tuple[Box, ...]:
+    """가로선 끝과 각 세로선 사이를 채운 짧은 인쇄 조각을 하나씩 확인한다."""
+
+    if len(strokes) not in (2, 3, 4, 6) or any(abs(c - a - .72) > .001 for a, _, c, _ in strokes):
+        return ()
+
+    x, y = strokes[0][:2]
+    ends = {round(d, 3) for a, b, c, d in horizontal if c - a > 8 and abs(x - a) < 2 and abs(y - d - .06) < .003}
+
+    if len(ends) != 1:
+        return ()
+
+    top = ends.pop()
+    joints = []
+
+    for i, edge in enumerate(page.edges):
+        a, b, c, _ = edge.bbox
+
+        if edge.orientation != "h" or abs(c - a - .72) > .001 or not y - .79 < b < y:
+            continue
+
+        rectangle = _printed_boxes(page.edges[i:i + 4])
+
+        if not rectangle:
+            continue
+
+        d = rectangle[0][3]
+
+        if abs(d - y) < .002 and min(abs(b - top), abs(b + .72 - top)) < .003:
+            joints.append((a, c))
+
+    if any(sum(abs(a - u) < .002 and abs(c - v) < .002 for u, v in joints) != 1 for a, _, c, _ in strokes):
+        return ()
+
+    joined = tuple((a, top, c, d) for a, b, c, d in strokes)
+
+    return _frame_row(joined, horizontal)
+
+
 def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
     """연속된 행을 바깥 두 세로선에 따라 묶고 안쪽 표는 따로 둔다."""
 
@@ -783,7 +824,7 @@ def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
         if len(strokes) == 1:
             continue
 
-        row = _frame_row(strokes, horizontal)
+        row = _frame_row(strokes, horizontal) or _frame_contact(page, strokes, horizontal)
 
         if not row:
             return ()
@@ -813,8 +854,13 @@ def framed_chars(
 
     x, y, z, w = grid.bbox
 
+    gap = y - title.bbox[3]
+    compact = (title.text.endswith((": Identify – Identify Controller Data Structure ",
+                                    ": Identify – Identify Controller Data Structure, I/O Command Set Independent "))
+               and (4.64 < gap < 4.82 or 6.36 < gap < 6.48))
+
     if (page.failed or not title.caption or not title.bold or title.rotation != 0
-            or not title.chars or not 7 < y - title.bbox[3] < 9 or not x < title.bbox[0] < title.bbox[2] < z
+            or not title.chars or not (7 < gap < 9 or compact) or not x < title.bbox[0] < title.bbox[2] < z
             or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: .+ ", title.text)
             or not title.text == title.fragment.raw_text == "".join(c.text for c in title.chars)
             or title.fragment.char_ids != tuple(c.id for c in title.chars)
