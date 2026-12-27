@@ -568,6 +568,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 482 `spec_parser.structure.compose._oid_paragraph` | 함수 | 정의 예제를 검색 가능한 본문으로 만들고 줄별 원문 위치·배경과 한 줄짜리 표제를 함께 둔다. | [482-_oid_paragraph/design.md](482-_oid_paragraph/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 483 `spec_parser.structure.compose._oid_blocks` | 함수 | 확정된 한 절에서 표제와 연속한 인증서 OID 정의만 독립된 본문으로 구분한다. | [483-_oid_blocks/design.md](483-_oid_blocks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 484 `spec_parser.structure.compose._controller_note` | 함수 | Identify Controller의 지원 약호와 복구 수준에 붙은 주 번호를 원문 순서로 보존한다. | [484-_controller_note/design.md](484-_controller_note/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 485 `spec_parser.structure.compose._controller_digit` | 함수 | 주 번호와 뒤따르는 공백의 기준선을 서체 및 크기에 따라 확인한다. | [485-_controller_digit/design.md](485-_controller_digit/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 486 `spec_parser.structure.compose._controller_range` | 함수 | 다음 줄로 내려간 바이트 범위 마지막 숫자 앞의 합성 공백만 제거한다. | [486-_controller_range/design.md](486-_controller_range/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

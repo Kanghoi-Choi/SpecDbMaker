@@ -7773,35 +7773,117 @@ def _script_text(
     return TextRun(text, tuple(fragments), tuple(maps))
 
 
-def _controller_note(cell: Cell, lines: tuple[Line, ...], levels: bool) -> Cell:
-    """Disc의 지원 약호와 복구 수준 설명에서 끝 글자 바로 위에 붙은 주 번호를 되돌린다."""
+def _controller_range(cell: Cell, lines: tuple[Line, ...]) -> Cell:
+    """바이트 범위의 마지막 숫자 하나가 다음 줄로 내려간 칸만 원문 순서로 읽는다."""
 
-    if (len(lines) != 2 or cell.value_state != "present" or cell.nested_table_ids or cell.rowspan != 1
-            or cell.colspan != 1 or cell.column != (1 if levels else 3) or cell.row == 0
-            or cell.fragments != tuple(l.fragment for l in lines)):
+    if (cell.column != 0 or cell.row == 0 or cell.rowspan != 1 or cell.colspan != 1 or cell.nested_table_ids
+            or cell.value_state != "present" or len(lines) != 2 or len(cell.maps) != 11
+            or cell.fragments != tuple(l.fragment for l in lines)
+            or cell.maps[8] != TextMap("text", 8, 9, None, None, None, True)
+            or any(m != TextMap("text", i, i + 1, int(i > 8), j, j + 1, False)
+                   for i, m in enumerate(cell.maps) if i != 8 for j in (i if i < 8 else i - 9,))):
         return cell
 
-    mark, body = lines
-    allowed = ("Read Recovery Level 15 (RRL15): Fast Fail ", "Read Recovery Level 4 (RRL4): Default ")
+    first, second = lines
+    chars = first.chars + second.chars
+    span = re.fullmatch(r"([1-4][0-9]{3}):([1-4][0-9]{3}) ", first.text + second.text)
 
-    if (len(mark.chars) != 1 or mark.text not in ("1" if levels else "345")
-            or body.text not in (allowed if levels else ("O ", "M "))
-            or any(l.rotation != 0 or f.rotation != 0 or f.role != "content" or f.page != mark.fragment.page
+    if (not span or not 1024 <= int(span[2]) <= int(span[1]) < 4096
+            or len(first.chars) != 8 or len(second.chars) != 2 or not _source_sequence(chars)
+            or cell.text != first.text + " " + second.text
+            or any(l.rotation != 0 or f.role != "content" or f.rotation != 0 or f.page != first.fragment.page
                    or f.char_ids != tuple(c.id for c in l.chars) or l.text != f.raw_text
                    or l.text != "".join(c.text for c in l.chars) for l in lines for f in (l.fragment,))):
         return cell
 
-    digit = mark.chars[0]
-    sequence = body.chars[:-1] + (digit, body.chars[-1])
+    height = chars[0].size
 
-    if (not _source_sequence(sequence) or not _raised_digit(body.chars[-2], digit, body.chars[-1])
-            or any(len(c.text) != 1 or c.rotation != 0 or not c.id.startswith(f"p{mark.fragment.page}:c")
-                   or not re.fullmatch(r"(?:[A-Z]{6}\+)?Arial(?:-Bold)?MT", c.font) for c in sequence)):
+    if (any(len(c.text) != 1 or c.rotation != 0 or not c.id.startswith(f"p{first.fragment.page}:c")
+            or abs(c.size - height) > .01 or c.font != chars[0].font for c in chars)
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?ArialMT", chars[0].font)
+            or not 1.1 * height < second.bbox[1] - first.bbox[1] < 1.2 * height
+            or abs(sum(first.bbox[::2]) - sum(second.bbox[::2])) > .4 * height):
         return cell
 
-    run = _header_text((body,), body, len(body.chars) - 1, digit)
+    text, maps = _cut_spaces(cell.text, cell.maps, {8})
 
-    return replace(cell, text=run.text, fragments=run.fragments, maps=run.maps)
+    return replace(cell, text=text, maps=maps)
+
+
+def _controller_digit(before: Char, digit: Char, space: Char) -> bool:
+    """주 번호의 높이와 글꼴 또는 크기가 달라진 끝 공백의 인쇄 기준선을 대조한다."""
+
+    if _raised_digit(before, digit, space):
+        return True
+
+    size = before.size
+
+    if (space.text != " " or not re.fullmatch("[1-5]", digit.text) or size <= 0
+            or before.font != digit.font or abs(digit.size - size) > .01
+            or not .54 * size <= digit.matrix[5] - before.matrix[5] <= .57 * size
+            or abs(before.bbox[1] - digit.bbox[1] - (digit.matrix[5] - before.matrix[5])) > .01
+            or abs(digit.bbox[0] - before.bbox[2]) > .2 or abs(space.bbox[0] - digit.bbox[2]) > .2):
+        return False
+
+    if abs(space.size - size) < .01:
+        shift = .051 * size * (1 if before.text == "c" else -1)
+
+        return (digit.text == "1" and before.text in ("c", "t") and abs(space.matrix[5] - before.matrix[5]) < .01
+                and ("-Bold" in before.font) == (before.text == "c")
+                and ("-Bold" in space.font) == (before.text == "t")
+                and abs(before.bbox[1] - space.bbox[1] - shift) < .01)
+
+    return ((before.text, digit.text) in (("O", "4"), ("M", "3"))
+            and before.font == space.font and "-Bold" not in before.font
+            and abs(space.size - size * 2 / 3) < .01 and abs(space.matrix[5] - before.matrix[5] - size / 3) < .01
+            and abs(before.bbox[1] - space.bbox[1] - .07 * size) < .01)
+
+
+def _controller_note(cell: Cell, lines: tuple[Line, ...], levels: bool, field: str) -> Cell:
+    """지원 열과 복구 수준 설명 끝의 주 번호와 공백을 원문 차례로 놓는다."""
+
+    if (len(lines) not in (2, 3) or cell.value_state != "present" or cell.nested_table_ids
+            or cell.rowspan != 1 or cell.colspan != 1 or cell.fragments != tuple(l.fragment for l in lines)
+            or any(l.rotation != 0 or f.rotation != 0 or f.role != "content" or f.page != lines[0].fragment.page
+                   or f.char_ids != tuple(c.id for c in l.chars) or l.text != f.raw_text or not l.chars
+                   or l.text != "".join(c.text for c in l.chars) for l in lines for f in (l.fragment,))):
+        return cell
+
+    page = lines[0].fragment.page
+    chars = tuple(sorted((c for l in lines for c in l.chars), key=lambda c: (len(c.id), c.id)))
+
+    if (len(chars) < 3 or not _source_sequence(chars)
+            or any(len(c.text) != 1 or c.rotation != 0 or not c.id.startswith(f"p{page}:c")
+                   or not re.fullmatch(r"(?:[A-Z]{6}\+)?Arial(?:-Bold)?MT", c.font) for c in chars)
+            or lines[0].chars != (chars[-2],)
+            or not any(l.chars in (chars[:-2], chars[:-2] + chars[-1:]) for l in lines[1:])
+            or not _controller_digit(*chars[-3:])):
+        return cell
+
+    raw = "".join(c.text for c in chars)
+
+    if levels:
+        if cell.row == 0 or cell.column != 1 or (field, raw) not in (
+            ("15", "Read Recovery Level 15 (RRL15): Fast Fail1 "), ("4", "Read Recovery Level 4 (RRL4): Default1 "),
+            ("15", "Read Recovery Level 15 – Fast Fail1 "), ("4", "Read Recovery Level 4 – Default1 "),
+        ):
+            return cell
+    elif raw == "M2 ":
+        if (cell.row == 0 or cell.column not in (1, 2, 3) or cell.column == 3 and field != "1807"
+                or field not in ("1795:1792", "1799:1796", "1801:1800", "1802", "1803", "1805:1804", "1807")):
+            return cell
+    elif cell.column != 3 or not (
+        field == "Bytes" and cell.row == 0 and raw == "Disc1 "
+        or field == "99:96" and raw == "O4 " and (cell.row > 0 or chars[-1].size < chars[-2].size)
+        or field == "259" and cell.row > 0 and raw == "M3 "
+        or field in ("23:04", "63:24") and cell.row > 0 and raw == "O5 "
+    ):
+        return cell
+
+    mark = len(chars) - 2
+    run = _script_text(page, chars, [0, mark, mark + 1, mark + 2], set(), {mark})
+
+    return replace(cell, text=run.text, fragments=run.fragments, maps=run.maps) if run.text == raw else cell
 
 
 def _note_label(lead: str, column: int, headers: tuple[Cell, ...]) -> bool:
@@ -23096,6 +23178,33 @@ def compose_document(
                     cells = [_header_cell(cell, lines_by_cell[i]) if cell.row in header_rows else cell
                              for i, cell in enumerate(cells)]
 
+                if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
+                        and not region["unknown"] and (header_rows or region["rows"] == 1)):
+                    label = (host or region)["caption"]
+                    title = label["run"].text if label else ""
+                    controller = title.endswith(": Identify – Identify Controller Data Structure, I/O Command Set Independent ")
+                    heads = tuple((c.text or "").strip() for c in sorted(
+                        (item for item in cells if item.row == 0), key=lambda item: item.column))
+                    disc = (host is None and controller and len(heads) == 5 and heads[0] == "Bytes"
+                            and heads[-1] == "Description" and heads[1:4] in (
+                                ("I/O1", "Admin1", "Disc1"), ("I/O1", "Admin1", "1 Disc"), ("I/O 1", "Admin 1", "Disc 1")))
+                    bare = (host is None and not label and not header_rows and region["columns"] == 5
+                            and len(cells) == len(heads) == 5 and heads[:3] == ("99:96", "M", "M")
+                            and heads[4].startswith("Controller Attributes (CTRATT): ")
+                            and len(child_regions) == 1 and child_regions[0]["parent_cell"] == (0, 4))
+                    levels = (host and host["parent"] is None and region["columns"] == 2 and len(cells) == 35
+                              and (controller or title.endswith(": Identify – Identify Controller Data Structure "))
+                              and heads in (("Bit", "Definition"), ("Bits", "Definition"), ("Bits", "Description"))
+                              and any("Read Recovery Levels Supported (RRLS)" in l.text for l in original_lines))
+
+                    if disc:
+                        cells = [_controller_range(c, lines_by_cell[i]) for i, c in enumerate(cells)]
+
+                    if disc or bare or levels:
+                        byte_labels = {c.row: (c.text or "").strip() for c in cells if c.column == 0 and c.colspan == 1}
+                        cells = [_controller_note(c, lines_by_cell[i], bool(levels), byte_labels.get(c.row, ""))
+                                 for i, c in enumerate(cells)]
+
                 if (not table_failed and region["columns"] == 9 and header_rows == [0, 1, 2]
                         and not child_regions and region["parent"] is None and _reservation_header(cells, command_group)):
                     header_rows = [0, 1]
@@ -23108,19 +23217,6 @@ def compose_document(
                     headers = tuple(c for c in cells if c.row in header_rows)
                     cells = [_raised_note(cell, lines_by_cell[i], forms, headers) if cell.row not in header_rows else cell
                              for i, cell in enumerate(cells)]
-
-                if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
-                        and header_rows == [0] and not region["unknown"]):
-                    disc = (host is None and region["columns"] == 5 and caption and caption["run"].text.endswith(
-                        ": Identify – Identify Controller Data Structure, I/O Command Set Independent ")
-                        and tuple((c.text or "").strip() for c in sorted(
-                            (item for item in cells if item.row == 0), key=lambda item: item.column
-                        )) == ("Bytes", "I/O 1", "Admin 1", "Disc 1", "Description"))
-                    levels = (marked_bits and host.get("controller") and len(region["cells"]) == 35
-                              and any("Read Recovery Levels Supported (RRLS)" in l.text for l in original_lines))
-
-                    if disc or levels:
-                        cells = [_controller_note(c, lines_by_cell[i], bool(levels)) for i, c in enumerate(cells)]
 
                 if region.get("split_limit") == "last" or region.get("continued_bits"):
                     header_rows = []

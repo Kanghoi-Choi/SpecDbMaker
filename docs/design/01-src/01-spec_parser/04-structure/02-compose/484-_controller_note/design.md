@@ -20,12 +20,12 @@
 - [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md)의 `Line` 계약을 따른다.
 - [../../../01-types/21-cell/design.md](../../../01-types/21-cell/design.md)의 `Cell` 계약을 따른다.
 - [../14-_source_sequence/design.md](../14-_source_sequence/design.md)에 따라 같은 쪽의 원문 문자 ID가 연속적인지 확인한다.
-- [../109-_raised_digit/design.md](../109-_raised_digit/design.md)에 따라 앞글자와 공백 사이에서 위로 올라간 숫자를 확인한다.
-- [../110-_header_text/design.md](../110-_header_text/design.md)에 따라 숫자와 앞뒤 원문을 나누고 문자 매핑을 작성한다.
+- [../485-_controller_digit/design.md](../485-_controller_digit/design.md)에 따라 주 번호와 뒤따르는 공백의 기준선을 서체 및 크기에 따라 확인한다.
+- [../54-_script_text/design.md](../54-_script_text/design.md)에 따라 주 번호와 끝 공백을 분리한 원문 조각과 문자 매핑을 작성한다.
 
 ## 사용 조건과 보장
 
-- 사용 전 조건: Identify Controller의 다섯 열과 Disc 머리 또는 같은 표의 복구 수준 안표를 확인했다.
+- 사용 전 조건: Identify Controller의 실제 열 이름과 해당 바이트 또는 표제 없는 단일 CTRATT 행, 복구 수준 안표를 구별했다.
 - 정상 완료 시 보장: 약호나 복구 수준 설명의 주 번호와 공백을 원래 순서로 놓은 칸을 반환한다.
 - 실패 시 보장: 문자나 글꼴·간격 및 위치가 맞지 않으면 원래 칸을 반환한다. 예기치 않은 내부 예외는 호출자에게 전달한다.
 - 호출자 책임: 근거가 부족하면 원래 자료와 지적을 유지한다.
@@ -33,7 +33,7 @@
 ## 호출 정의
 
 ```python
-def _controller_note(cell: Cell, lines: tuple[Line, ...], levels: bool) -> Cell:
+def _controller_note(cell: Cell, lines: tuple[Line, ...], levels: bool, field: str) -> Cell:
     ...
 ```
 
@@ -46,15 +46,19 @@ def _controller_note(cell: Cell, lines: tuple[Line, ...], levels: bool) -> Cell:
 - `cell`
   - 타입: `Cell`
   - 전달 방식: 위치 또는 이름
-  - 의미·제약: Disc 열 또는 복구 수준 안표의 설명 한 칸이다.
+  - 의미·제약: 지원 열 이름이나 약호 또는 복구 수준 안표의 설명 한 칸이다.
 - `lines`
   - 타입: `tuple[Line, ...]`
   - 전달 방식: 위치 또는 이름
-  - 의미·제약: 칸에 최초로 배정된 두 줄을 읽은 순서대로 전달한다.
+  - 의미·제약: 숫자가 별도 줄로 검출된 최초 두세 줄이다.
 - `levels`
   - 타입: `bool`
   - 전달 방식: 위치 또는 이름
-  - 의미·제약: Read Recovery Levels Supported 비트 설명이면 참, 바깥 Disc 열이면 거짓이다.
+  - 의미·제약: Read Recovery Levels Supported 비트 설명이면 참, 지원 열이면 거짓이다.
+- `field`
+  - 타입: `str`
+  - 전달 방식: 위치 또는 이름
+  - 의미·제약: 해당 행 첫 칸의 양끝 공백을 뺀 열 이름·바이트 또는 비트 번호다. 찾지 못하면 빈 문자열이다.
 
 ## 반환값
 
@@ -72,20 +76,21 @@ def _controller_note(cell: Cell, lines: tuple[Line, ...], levels: bool) -> Cell:
 | --- | --- | --- | --- |
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 같은 쪽의 원문 문자 ID가 연속적인지 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../14-_source_sequence/design.md](../14-_source_sequence/design.md) | 같은 쪽의 원문 문자 ID가 연속적인지 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
-| [../109-_raised_digit/design.md](../109-_raised_digit/design.md) | 앞글자와 공백 사이에서 위로 올라간 숫자를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
-| [../109-_raised_digit/design.md](../109-_raised_digit/design.md) | 앞글자와 공백 사이에서 위로 올라간 숫자를 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
-| [../110-_header_text/design.md](../110-_header_text/design.md) | 숫자와 앞뒤 원문을 나누고 문자 매핑을 작성한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
-| [../110-_header_text/design.md](../110-_header_text/design.md) | 숫자와 앞뒤 원문을 나누고 문자 매핑을 작성한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../485-_controller_digit/design.md](../485-_controller_digit/design.md) | 주 번호와 뒤따르는 공백의 기준선을 서체 및 크기에 따라 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../485-_controller_digit/design.md](../485-_controller_digit/design.md) | 주 번호와 뒤따르는 공백의 기준선을 서체 및 크기에 따라 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../54-_script_text/design.md](../54-_script_text/design.md) | 주 번호와 끝 공백을 분리한 원문 조각과 문자 매핑을 작성한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../54-_script_text/design.md](../54-_script_text/design.md) | 주 번호와 끝 공백을 분리한 원문 조각과 문자 매핑을 작성한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
-1. 머리행이나 병합·중첩 칸을 제외한다. Disc 열의 O·M과 3~5번 주 또는 RRL15·RRL4 설명과 1번 주가 별개 수평 줄 두 개로 나온 경우만 본다.
-2. 같은 쪽의 문자 번호, 서체, 원문 조각과 대응하는지 확인한다. 끝 글자와 공백 사이에서 솟은 숫자 하나를 원래 문자 순서에 넣어 전체 연속 여부를 확인한다.
-3. 정확한 번호 위치와 마지막 공백을 서로 다른 조각으로 구성하고 본문과 문자 매핑을 함께 바꾼다.
+1. 병합·중첩 칸을 제외한다. 수평 줄의 문자 ID·서체·위치·원문 조각이 서로 대응하고 번호만 첫 줄, 본문과 공백은 한 줄 또는 따로여야 한다.
+2. ID 순서가 연속되고 끝 글자와 공백 사이의 숫자가 위첨자일 때만 열별 표시를 확인한다. Bytes의 Disc에는 주 1, 23:04·63:24에는 Disc의 O와 주 5, 99:96에는 O와 주 4, 259에는 M과 주 3을 확인한다. 99:96 단독 행이면 작은 끝 공백까지 요구한다. 1795:1792·1799:1796·1801:1800·1802·1803·1805:1804에는 I/O·Admin의 M과 주 2, 1807에는 Disc까지 같은 조합을 허용한다.
+3. 복구 수준 안표의 실제 비트 번호와 대조해 15의 Fast Fail과 4의 Default 뒤 주 1만 허용한다. 수준 번호 다음에 대시가 있는 문구와 괄호 속 약호가 있는 문구를 구분한다.
+4. 숫자와 공백을 별도 조각으로 두고 입력한 문자 그대로의 텍스트와 매핑을 돌려준다.
 
 ## 검증
 
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
-| controller-note-01 정상 | O 뒤의 4, M 뒤의 3과 Read Recovery Level 15 뒤의 주 1 | 문자 번호와 같은 순서로 마지막 공백 앞에 숫자를 놓는다. | 원문 좌표·문자 ID·본문과 매핑을 대조한다. |
+| controller-note-01 정상 | Disc 머리, O 뒤의 주 4·5, M 뒤의 주 2·3, 두 형태의 Read Recovery Level 주 1 | 번호가 본문과 마지막 공백 사이에 놓인다. | 서체가 다른 공백·작은 공백·실제 열별로 원문 ID와 매핑을 확인한다. |
 | controller-note-02 경계·실패 | 다른 열·비정상 크기·누락된 문자·일반 숫자 | 기존 칸을 반환한다. | 표시 방향·번호·거리를 각각 바꿔 확인한다. |
