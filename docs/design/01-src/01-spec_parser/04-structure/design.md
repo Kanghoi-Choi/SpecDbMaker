@@ -30,6 +30,7 @@
 - [12-base_figures/design.md](12-base_figures/design.md)는 NVMe Base 도해 안에 겹친 선과 문자 및 표제의 일치를 확인한다.
 - [13-mi_figures/design.md](13-mi_figures/design.md)는 NVMe-MI 도해의 전원 표시와 범례·시간 구간을 대조한다.
 - [14-mi_tables/design.md](14-mi_tables/design.md)는 NVMe-MI 중첩 표의 인쇄 경계와 원문을 대조한다.
+- [15-spdm_tables/design.md](15-spdm_tables/design.md)는 SPDM의 인쇄 열과 원문 필드, 쪽 경계를 확인한다.
 
 ## 사용 조건과 보장
 
@@ -55,7 +56,8 @@ structure/
 ├─ nvm_figures.py
 ├─ base_figures.py
 ├─ mi_figures.py
-└─ mi_tables.py
+├─ mi_tables.py
+└─ spdm_tables.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -90,6 +92,7 @@ structure/
 | 12 `spec_parser.structure.base_figures` | 소스 파일 | NVMe Base 도해 안의 표기와 선 판정 | [12-base_figures/design.md](12-base_figures/design.md) | [../../../../../src/spec_parser/structure/base_figures.py](../../../../../src/spec_parser/structure/base_figures.py) |
 | 13 `spec_parser.structure.mi_figures` | 소스 파일 | NVMe-MI 도해의 문자·획·표기 확인 | [13-mi_figures/design.md](13-mi_figures/design.md) | [../../../../../src/spec_parser/structure/mi_figures.py](../../../../../src/spec_parser/structure/mi_figures.py) |
 | 14 `spec_parser.structure.mi_tables` | 소스 파일 | NVMe-MI의 중첩 표와 칸 판정 | [14-mi_tables/design.md](14-mi_tables/design.md) | [../../../../../src/spec_parser/structure/mi_tables.py](../../../../../src/spec_parser/structure/mi_tables.py) |
+| 15 `spec_parser.structure.spdm_tables` | 소스 파일 | SPDM 표의 인쇄 칸과 쪽 연결 | [15-spdm_tables/design.md](15-spdm_tables/design.md) | [../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../src/spec_parser/structure/spdm_tables.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -112,6 +115,7 @@ structure/
 | [12-base_figures/design.md](12-base_figures/design.md) | NVMe Base 도해의 인쇄 근거 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [13-mi_figures/design.md](13-mi_figures/design.md) | NVMe-MI 도해의 원문 배치 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [14-mi_tables/design.md](14-mi_tables/design.md) | NVMe-MI 중첩 표와 인쇄 근거 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [15-spdm_tables/design.md](15-spdm_tables/design.md) | SPDM의 열 복원 및 쪽 경계 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 
 ## 검증
 

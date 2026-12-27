@@ -569,6 +569,16 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../407-_transcript_grid/design.md](../407-_transcript_grid/design.md) | 요청 순서 표에서 나란한 두 열과 실제 테두리를 따라 세 조각으로 갈라진 끝 열의 복원안을 만든다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../415-_algorithm_continues/design.md](../415-_algorithm_continues/design.md) | SPDM 협상 요청의 앞쪽 마지막 필드와 뒤쪽 첫 행의 바이트 위치, 두 표의 실제 여백을 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../415-_algorithm_continues/design.md](../415-_algorithm_continues/design.md) | SPDM 협상 요청의 앞쪽 마지막 필드와 뒤쪽 첫 행의 바이트 위치, 두 표의 실제 여백을 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../15-spdm_tables/05-message_grid/design.md](../../15-spdm_tables/05-message_grid/design.md) | 원래 칸이 문자를 자를 때만 인쇄 경계와 공통 메시지의 원문을 대조해 새 격자를 구한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../15-spdm_tables/05-message_grid/design.md](../../15-spdm_tables/05-message_grid/design.md) | 원래 칸이 문자를 자를 때만 인쇄 경계와 공통 메시지의 원문을 대조해 새 격자를 구한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../15-spdm_tables/08-attribute_turn/design.md](../../15-spdm_tables/08-attribute_turn/design.md) | 요청 뒤의 속성 표제가 바로 다음 쪽의 세 열과 비트 값에 대응하는지 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../15-spdm_tables/08-attribute_turn/design.md](../../15-spdm_tables/08-attribute_turn/design.md) | 요청 뒤의 속성 표제가 바로 다음 쪽의 세 열과 비트 값에 대응하는지 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../476-_responder_caption/design.md](../476-_responder_caption/design.md) | 기능 표와 같은 절에 있는 무번호 표제 한 줄만 떼어 내고 뒤의 설명과 코드 배경을 보존한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../476-_responder_caption/design.md](../476-_responder_caption/design.md) | 기능 표와 같은 절에 있는 무번호 표제 한 줄만 떼어 내고 뒤의 설명과 코드 배경을 보존한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../15-spdm_tables/11-message_continues/design.md](../../15-spdm_tables/11-message_continues/design.md) | 같은 절의 메시지·기능 표가 쪽 아래 여백과 무관하게 인쇄 열과 필드 순서로 이어지는지 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../15-spdm_tables/11-message_continues/design.md](../../15-spdm_tables/11-message_continues/design.md) | 같은 절의 메시지·기능 표가 쪽 아래 여백과 무관하게 인쇄 열과 필드 순서로 이어지는지 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../255-_error_label/design.md](../255-_error_label/design.md) | 요청 표 아래에 있는 속성 표제와 여백 번호·문자 매핑을 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../255-_error_label/design.md](../255-_error_label/design.md) | 요청 표 아래에 있는 속성 표제와 여백 번호·문자 매핑을 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
@@ -589,6 +599,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 6. 접두어 p는 number==p 또는 number.startswith(p+".")로 일치한다. target_prefixes=null이면 모든 섹션이 target, 아니면 target 일치→auxiliary 일치 순으로 분류한다. 선택된 섹션의 실제 조상은 ancestor로 남긴다. 어느 쪽에도 해당하지 않는 Section은 최종 sections에서 빼되 앵커를 PageData.hints에 보존한다. 그 내용은 out_of_scope로 보존하고 요소를 만들지 않는다. frontmatter는 include_frontmatter일 때 auxiliary다. 소속 불명 내용은 제외하지 않고 target+unresolved로 남긴다.
 
 ### 2. 표·그림 후보
+
+- SPDM의 여백 번호를 확인하고 표 후보 추출이 성공한 쪽에서, 10·12·16·34칸 원래 후보에 문자가 온전히 들어가지 않을 때 [../../15-spdm_tables/05-message_grid/design.md](../../15-spdm_tables/05-message_grid/design.md)에 쪽·원래 후보·제외 ID를 준다. 반환된 외곽과 칸에 모든 문자가 포함되고 다른 표·그림·절 시작점과 닿지 않아야 한다. 원래 후보는 그대로 기록하고 이후 모서리 판정과 문자 배정에 복원 경계를 사용한다.
 
 다음 단계는 페이지순으로 처리한다. 후보 배열은 (top,left,bottom,right)순, 같은 영역은 원래 후보 순서로 대조한다. Figure·Table 표기와 규격 종류는 요소 kind의 선택 조건이 아니다. 지역 변수 consumed_caption_ids·consumed_region_ids는 빈 문자 ID 집합으로 시작한다.
 
@@ -789,6 +801,9 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 
 ### 3. 텍스트 요소
 
+- 무번호 표제를 허용한 SPDM에서 쪽 경계 처리 전에 인접한 두 표를 확인한다. 앞의 요청 표에만 GET_MEASUREMENTS request attributes가 붙고 모호한 연결·추출 실패·다른 참조가 없으면 [../255-_error_label/design.md](../255-_error_label/design.md)로 인쇄 표제를, [../../15-spdm_tables/08-attribute_turn/design.md](../../15-spdm_tables/08-attribute_turn/design.md)으로 두 표의 순서와 여백을 확인한다. 둘 다 맞으면 표제 원문과 매핑을 다음 쪽 속성 표로 옮기고 이 표를 새 표의 시작으로 기록한다.
+- 확정한 같은 절의 문단·표에 다른 참조나 다단·목록 충돌이 없으면 [../476-_responder_caption/design.md](../476-_responder_caption/design.md)에 문단·표·줄·쪽·문서 ID를 전달한다. 분리한 설명 ID가 기존 요소와 다를 때만 설명과 표제 있는 표로 바꾸고 첫 줄을 제외한 원문 줄과 새 위치를 연결한다. 두 경우 모두 변경된 표의 머리 검토 근거도 갱신한다.
+
 1. 표에 배정하거나 evidence로 보존한 문자, consumed_caption_ids·consumed_region_ids, 제목·제외 문자를 빼고 남은 Line을 원문 위치순으로 처리한다. 후보 표시만으로 문자를 빼지 않는다. Line 일부만 남으면 남은 문자에 build_lines를 다시 호출한다. 원문 방향·문자열·좌표를 보존한다.
    소비되지 않은 원래 수평 비캡션 줄 중 확정된 section 소속의 비공백 줄마다 [../../05-text/03-inline_neighbors/design.md](../../05-text/03-inline_neighbors/design.md)에 해당 줄과 페이지의 남은 전체 줄을 전달한다. 반환한 줄도 모두 같은 확정 섹션·소속의 원래 수평 비캡션 본문이어야 한다. 결과가 비었거나 그 행의 문자 중 하나라도 이미 본문 배경 또는 다른 식별자 복원 대상이면 추가로 합치지 않는다.
 
@@ -886,6 +901,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - 7~8단계의 갱신 대상은 최종 상태를 ID별로 보관한다. 지적 초안을 순회해 단일 후보가 그 표 ID를 가진 TABLE_HEADER_CONFIRM의 근거도 갱신한다. 제목을 반영한 표에서 기존 후보와 같은 키의 값만 뽑고, 표의 모든 조각 뒤에 셀 순서대로 각 조각을 더해 근거로 삼는다. 지적 코드·추가 대상·기타 후보는 유지한다.
 
 ### 4. 페이지 간 병합
+
+- 쪽을 넘겨 붙인 측정 요청 속성 표 앞에서는 병합하지 않는다. 닫힌 머리 한 행을 반복하는 같은 절의 SPDM 표가 통상적인 쪽 끝 위치 조건에 못 미치면 메시지·로그 항목 판정 후 무번호 표제 허용 여부를 확인한다. [../../15-spdm_tables/11-message_continues/design.md](../../15-spdm_tables/11-message_continues/design.md)에 양쪽 요소·쪽·맞닿은 외곽을 전달해 참이면 위치 조건을 보완한다. 표제의 호환성·반복 머리 인용과 열 정렬 조건은 유지한다.
 
 1. 페이지 k의 마지막 대상 요소와 k+1의 첫 대상 요소를 순서대로 비교한다. 번호·표제·머리말·꼬리말·목차는 비교에서 제외한다. 실패 페이지 또는 서로 다른 소속은 병합하지 않는다. 공백뿐인 TextContent 요소는 출력·원문 매핑을 유지하되 이 경계 후보에서 제외한다. 캡션·이미지·남은 native 비공백 문자가 없는 수평/수직 도형 figure도 다음 조건을 모두 만족하면 반복 페이지 장식으로서 경계 후보에서만 제외한다: 폭≥0.5W, 높이≤0.1H, top≤0.1H 또는 bottom≥0.85H이며 구성하는 원래 선 각각이 전체 페이지 또는 해당 홀짝 페이지 모집단에서 max(3,ceil(0.6×모집단크기))회 이상 같은 위치·방향으로 나타난다. 선 비교 키는 페이지 W/H와 bbox 각 좌표를 Python round(value,3)으로 비교한 값 및 orientation이다. 원문 좌표와 figure·영역 요청·지적은 수정하거나 삭제하지 않는다. 빈 도형 근거·래스터 이미지·캡션·본문 문자·other선·비반복 선·큰 본문 그림은 이 예외에 포함하지 않는다. 표의 위치·열·소속·확정성·캡션·반복 머리글 등의 기존 병합 조건은 이후 그대로 적용한다.
    - 위의 번호 목록과 독립 식 또는 그 식과 변수 설명이 쪽 경계에 놓이면 소속과 두 ID를 확인하고 해당 쌍의 CONTINUATION_CONFIRM만 생략한다.
@@ -1338,3 +1355,4 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-contents-pair | 한 장에 목차 행과 실제 본문 북마크가 각각 있음 | 장 하나와 본문 근거를 보존하고 목차 북마크는 해당 쪽의 보조 단서로 둔다. | Core 목차에서 여섯 북마크를 대조하고 본문과 인쇄 번호가 다른 경우 위치 미확인 지적과 소속을 유지하는지 본다. |
 | compose-number-image | 번호 이미지와 제목을 함께 확인한 절 | 절의 마지막 보조 근거에 원래 이미지가 있고 별도 그림·캡션 누락 지적은 없다. | 세 규격의 절·텍스트·표·다른 그림·저장 좌표와 ID를 비교하고 표 실패·반복 부족 및 원문 간섭을 대조한다. |
 | compose-letter | 숫자 항목 한가운데 있는 이탤릭 변수와 작은 대문자, 다음 행의 인자명 및 다음 순번 | 첨자가 본문에 한 번만 나타나고 원래 위치를 보존하며 다음 순번은 나눈다. | Core 218쪽 목록 1~5의 문자와 소속·참조, 표 및 다른 여섯 규격의 첨자를 대조한다. |
+| compose-spdm-fields | 공통 필드·측정 요청·속성과 기능 표 및 서명 | 공통 필드 7×5, 요청 7×4, 속성 4×3, 응답자 기능 18×4와 서명 포함 응답 12×4 | 여백 번호·앞 설명·인접 표제·행 순서·반복 머리 ID·다른 역할 표 분리를 원본과 대조한다. |

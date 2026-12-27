@@ -26,6 +26,7 @@ from spec_parser.structure.mi_figures import timing_example, event_example
 from spec_parser.structure.mi_tables import event_tables, frequency_tables, udid_bits, udid_vendor
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
+from spec_parser.structure.spdm_tables import attribute_turn, message_continues, message_grid, responder_start
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
     Box, Cell, Char, DocumentData, DocumentSpec, Edge, Element, Excluded, FigureContent, Fragment,
@@ -13343,6 +13344,10 @@ def _attribute_title(title: str, rows: tuple[tuple[str, ...], ...]) -> bool:
 
     header, values = rows
 
+    if header == ("Byte", "Bits", "Length(bits)", "Field", "Description"):
+        return (title == "Generic SPDM message field definitions" and values[:4] == ("0", "[7:4]", "4", "SPDMMajorVersion")
+                and values[4].startswith("The major version of the SPDM Specification."))
+
     if header == ("Offset", "Field", "Size (bytes)", "Value"):
         if title == "Measurement block format":
             return values[:3] == ("0", "Index", "1") and values[3].startswith("Index. Shall represent the index ")
@@ -15314,13 +15319,14 @@ def _menlo_series(
 
         if names.get(lead) != end:
             return False
-    elif (lead, end) in (("Subject", "Name"), ("32 +", "4*E")):
-        expected = "Alternative" if lead == "Subject" else "4*A +"
+    elif (lead, end) in (("Subject", "Name"), ("32 +", "4*E"), ("SPDM", "Version"), ("Request", "Code")):
+        expected = {"Subject": ("Alternative",), "32 +": ("4*A +",),
+                    "SPDM": ("Major", "Minor"), "Request": ("Response",)}
         # 가운데 줄이 양끝보다 길어 같은 칸의 오른쪽 끝까지 확인한다.
         bounds = (first[0], first[1], cell[2], first[3])
         middle = _middle_text(bounds, last, edges, chars, size)
 
-        if ("".join(c.text for c in middle) != expected
+        if ("".join(c.text for c in middle) not in expected[lead]
                 or any(c.font != "Menlo-Regular" or abs(c.size - 6.375) > eps for c in middle)):
             return False
 
@@ -17947,6 +17953,50 @@ def _spdm_drawings(
             if sum(t.title.id == item.title.id for t in proposed.values()) == 1}
 
 
+def _responder_caption(
+    paragraph: Element, table: Element, lines: tuple[Line, ...], page: LayoutPage, doc_id: str,
+) -> tuple[Element, Element] | None:
+    """기능 표와 같은 절에 있는 무번호 표제 한 줄만 떼어 내고 뒤의 설명과 코드 배경을 보존한다."""
+
+    if (len(lines) < 2 or lines[0].text != "Responder flag fields definitions" or paragraph.caption or table.caption
+            or paragraph.content.marker or table.maps or not paragraph.section_id or table.section_id != paragraph.section_id
+            or any(e.uncertain or e.merge or e.related_ids or e.role != "target" or e.ownership != "section"
+                   for e in (paragraph, table)) or any(r.caption or r.bold for r in lines[1:])
+            or not lines[1].text.startswith("Unless otherwise stated, if a Responder indicates support")
+            or not responder_start(table.content) or len(page.margin_numbers) < 2):
+        return None
+
+    title, first = lines[:2]
+    size = len(title.text)
+    prior, following = page.margin_numbers[-2:]
+    label = replace(paragraph, content=TextContent(title.text, None), maps=paragraph.maps[:size],
+                    fragments=paragraph.fragments[:1])
+
+    if (not _printed_table_label(label, title, page) or not _error_margin(title.fragment, page)
+            or not _error_margin(first.fragment, page) or not prior.raw_text.isdecimal()
+            or following.raw_text != str(int(prior.raw_text) + 1)
+            or paragraph.fragments[:len(lines)] != tuple(r.fragment for r in lines)
+            or any(f.role != "evidence" or f.char_ids for f in paragraph.fragments[len(lines):])
+            or not title.bbox[3] < first.bbox[1] < lines[-1].bbox[3] < table.fragments[0].bbox[1]
+            or not paragraph.content.text.startswith(title.text + " ") or len(paragraph.maps) <= size
+            or paragraph.maps[size] != TextMap("text", size, size + 1, None, None, None, True)):
+        return None
+
+    identifier = "element:" + hashlib.sha256(json.dumps(
+        {"doc_id": doc_id, "kind": paragraph.kind, "first_page": page.number,
+         "first_bbox": first.bbox, "first_char_ids": first.fragment.char_ids}, ensure_ascii=False,
+        sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+    maps = tuple(replace(m, start=m.start - size - 1, end=m.end - size - 1,
+                         fragment=None if m.inserted else m.fragment - 1) for m in paragraph.maps[size + 1:])
+    note = replace(paragraph, id=identifier, content=TextContent(paragraph.content.text[size + 1:], None),
+                   maps=maps, fragments=paragraph.fragments[1:])
+    title_maps = tuple(replace(m, field="caption.text", fragment=len(table.fragments)) for m in label.maps)
+    paired = replace(table, caption=label.content, fragments=table.fragments + (replace(title.fragment, role="caption"),),
+                     maps=title_maps)
+
+    return note, paired
+
+
 def compose_document(
     layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rules: ParsingRules,
 ) -> DocumentData:
@@ -18641,6 +18691,22 @@ def compose_document(
 
             seen_tables.add(key)
             area, cells = note_grids.get(candidate.bbox, key)
+
+            if (spec.kind == "spdm" and rules.detect_margin_numbers and not table_failed
+                    and (area, cells) == key and len(cells) in (10, 12, 16, 34)
+                    and not _monospace_cells(area, cells, tuple(page_chars.values()))):
+                repaired = message_grid(page, candidate, excluded_ids)
+
+                if repaired and _monospace_cells(*repaired, tuple(page_chars.values())):
+                    bounds = repaired[0]
+                    others = [q.bbox for q in page.table_candidates if q is not candidate]
+                    others.extend(i.bbox for i in page.image_boxes)
+                    others.extend(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                    if not any(bounds[0] <= c and a <= bounds[2] and bounds[1] <= d and b <= bounds[3]
+                               for a, b, c, d in others):
+                        area, cells = repaired
+
             regions.append({"bbox": area, "cells": cells, "kind": "table",
                             "unknown": False, "uncertain": False, "parent": None,
                             "candidates": [{"page": page.number, "bbox": candidate.bbox, "cells": candidate.cells}]})
@@ -23533,6 +23599,8 @@ def compose_document(
             draft_issues.append(("FIGURE_REGION", tuple(row.fragment for row in remaining),
                                  tuple(asdict(row) for row in remaining), ()))
 
+    attribute_starts = set()
+
     # 뒤쪽의 표제를 먼저 연결하면 그 앞의 표제가 붙을 자리도 다시 드러난다.
     if rules.detect_margin_numbers:
         indices = [i for i, element in enumerate(elements) if element.kind == "table"]
@@ -23548,8 +23616,15 @@ def compose_document(
             first, last = before["page"], after["page"]
 
             if (first in table_failures or last in table_failures
-                    or any(g.get("unknown") or g.get("caption_ambiguous") for g in (before, after))
-                    or not _error_pair(source, target, tuple(elements[i + 1:j]), pages_by_number[first], pages_by_number[last])):
+                    or any(g.get("unknown") or g.get("caption_ambiguous") for g in (before, after))):
+                continue
+
+            if (spec.kind == "spdm" and rules.allow_unnumbered_caption and j == i + 1
+                    and source.caption.text == "GET_MEASUREMENTS request attributes"
+                    and _error_label(source, pages_by_number[first])
+                    and attribute_turn(source, target, pages_by_number[first], pages_by_number[last])):
+                attribute_starts.add(target.id)
+            elif not _error_pair(source, target, tuple(elements[i + 1:j]), pages_by_number[first], pages_by_number[last]):
                 continue
 
             maps = tuple(replace(m, fragment=len(target.fragments)) for m in source.maps)
@@ -23624,6 +23699,19 @@ def compose_document(
             first, last = label.fragments[0].page, target.fragments[0].page
             rows = element_lines.get(label.id, ())
             geometry = element_geometry[target.id]
+
+            if (first == last and first not in table_failures and len(rows) > 1
+                    and not geometry.get("unknown") and not geometry.get("caption_ambiguous")
+                    and not any(r.id in column_line_ids or r.id in list_blocked_lines for r in rows)):
+                split = _responder_caption(label, target, rows, pages_by_number[first], layout.doc_id)
+
+                if split and split[0].id not in element_geometry:
+                    note, paired = split
+                    element_lines[note.id] = rows[1:]
+                    element_geometry[note.id] = {"page": first, "bbox": note.fragments[0].bbox}
+                    changed_headers[paired.id] = paired
+                    elements[j - 1:j + 1] = [note, paired]
+                    continue
 
             if (first + 1 != last or first in table_failures or last in table_failures
                     or len(rows) != 1 or rows[0].id in column_line_ids or rows[0].id in list_blocked_lines
@@ -23910,6 +23998,9 @@ def compose_document(
                 draft_issues.append(("PARAGRAPH_CONTINUATION" if zero_direction and not closing_item else "CONTINUATION_CONFIRM",
                                      pair_fragments, snapshots, ()))
         elif left.kind == right.kind == "table":
+            if right.id in attribute_starts:
+                continue
+
             left_table, right_table = left.content, right.content
             left_xs = left_geometry.get("end_xs", left_geometry["xs"])
             right_xs = right_geometry["xs"]
@@ -24057,6 +24148,9 @@ def compose_document(
 
                 if not long_row:
                     long_row = _entry_continues(left, right, left_page, right_page, left_box[3], right_geometry["ys"])
+
+                if not long_row and rules.allow_unnumbered_caption:
+                    long_row = message_continues(left, right, left_page, right_page, left_box, right_box)
 
                 if not long_row and left.caption and left.caption.text == "NEGOTIATE_ALGORITHMS request message format":
                     long_row = _algorithm_continues(left, right, left_page, right_page, left_box[3], right_geometry["ys"])
