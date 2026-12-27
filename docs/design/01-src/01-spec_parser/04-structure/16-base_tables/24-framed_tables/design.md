@@ -34,11 +34,11 @@
 ## 호출 정의
 
 ```python
-def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
+def framed_tables(page: LayoutPage, box: Box, *, lba: bool = False) -> tuple[TableCandidate, ...]:
     ...
 ```
 
-암묵적인 수신 객체는 없다. 매개변수는 선언 순서대로 사용하며 생략할 수 없다.
+암묵적인 수신 객체는 없다. 필수 매개변수는 선언 순서대로 주며 선택 매개변수는 이름으로만 전달한다.
 
 ## 매개변수
 
@@ -52,6 +52,14 @@ def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
   - 타입: `Box`
   - 전달 방식: 위치 또는 이름
   - 의미·제약: 중첩 표들을 포함하는 바깥 후보의 영역이다.
+
+### 선택 매개변수
+
+- `lba`
+  - 타입: `bool`
+  - 전달 방식: 이름 전용
+  - 기본값: `False`
+  - 의미·제약: LBA Status의 예시 표제와 검출 격자를 먼저 구분한 호출자가 바깥 세 열을 확인할 때만 참이다.
 
 ## 반환값
 
@@ -77,7 +85,7 @@ def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
 ## 상세 동작
 
 1. 가로선은 실제 모서리 조각과 함께 정렬하고 세로선은 소수점 세 자리의 양끝 높이로 묶는다. 세로선 두께가 행마다 다를 수 있으므로 맞닿은 가로선 중심을 경계로 삼는다.
-2. 두 개 이상 세로선이 있는 묶음마다 닫힌 행을 확인한다. 직접 닿는 접점이 없으면 [../33-_frame_contact/design.md](../33-_frame_contact/design.md)로 원문에 짧은 조각이 있는지 각 세로선에서 확인한다.
+2. 두 개 이상 세로선이 있는 묶음마다 닫힌 행을 확인한다. 직접 닿는 접점이 없으면 [../33-_frame_contact/design.md](../33-_frame_contact/design.md)로 원문에 짧은 조각이 있는지 각 세로선에서 확인한다. LBA 예시의 네 세로선에만 혼합 굵기를 사용하며 안쪽 두 열과 다른 표는 기존의 같은 굵기를 대조한다.
 3. 좌우 외곽선이 일치하고 윗행의 아래와 새 행의 위가 0.025 미만 차이이면 윗행 끝에 맞춘다. 두 후보가 동시에 맞으면 전체 분리를 중지한다.
 4. 같은 외곽의 중간 가로 병합 칸을 유지한다. 안쪽 표는 외곽선이 별개인 후보로 둔다.
 
@@ -88,3 +96,4 @@ def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
 | framed-tables-01 정상 | CDP 바깥의 명칭 행, 비트 표, 값 표 | 각각 19칸, 4칸, 14칸 | 가로 병합과 안표 순서 및 너비를 대조한다. |
 | framed-tables-02 경계·실패 | 비트 열의 세로선들이 서로 다른 높이에서 끝남 | 일치하지 않는 행으로 분리하지 않는다. | 정상 격자와 변형 격자를 대조한다. |
 | framed-tables-03 모서리 | 모든 세로선 위의 0.06 또는 0.78 조각과 누락된 조각 | 네 획부터 맞는 경우에만 분리 | 이전 판의 인쇄 경계 및 원문 순서와 비교한다. |
+| framed-tables-lba | LBA 예시의 세 열과 두 열, 서로 다른 선 굵기 | 바깥의 가는 양끝과 굵은 중간선 및 각 모서리가 맞을 때만 채택한다. | 같은 입력의 기본 호출 및 선택 호출에서 가운데와 양끝 굵기, 한 모서리 누락과 이웃 표를 확인한다. |

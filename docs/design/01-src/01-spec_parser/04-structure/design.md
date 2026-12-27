@@ -39,6 +39,7 @@
 - [21-base_logs/design.md](21-base_logs/design.md)는 NVMe Base 로그의 바이트 설명 안에서 쪽을 넘는 비트 및 값의 실제 인쇄 격자를 대조한다.
 - [22-base_references/design.md](22-base_references/design.md)는 NVMe Base의 본문 인용과 독립된 표제를 구분한다.
 - [23-base_boundaries/design.md](23-base_boundaries/design.md)는 NVMe Base에서 쪽 경계의 실제 열과 필드 순서, 표제의 관계를 확인한다.
+- [24-base_examples/design.md](24-base_examples/design.md)는 NVMe Base의 LBA 상태 예시에서 번호와 값 표를 대조한다.
 
 ## 사용 조건과 보장
 
@@ -110,6 +111,7 @@ structure/
 | 21 `spec_parser.structure.base_logs` | 소스 파일 | NVMe Base 로그의 비트와 값 표 경계 | [21-base_logs/design.md](21-base_logs/design.md) | [../../../../../src/spec_parser/structure/base_logs.py](../../../../../src/spec_parser/structure/base_logs.py) |
 | 22 `spec_parser.structure.base_references` | 소스 파일 | NVMe Base의 줄 첫머리 Figure 인용 | [22-base_references/design.md](22-base_references/design.md) | [../../../../../src/spec_parser/structure/base_references.py](../../../../../src/spec_parser/structure/base_references.py) |
 | 23 `spec_parser.structure.base_boundaries` | 소스 파일 | NVMe Base의 쪽 경계와 필드 순서 | [23-base_boundaries/design.md](23-base_boundaries/design.md) | [../../../../../src/spec_parser/structure/base_boundaries.py](../../../../../src/spec_parser/structure/base_boundaries.py) |
+| 24 `spec_parser.structure.base_examples` | 소스 파일 | NVMe Base의 LBA 예시와 안표 | [24-base_examples/design.md](24-base_examples/design.md) | [../../../../../src/spec_parser/structure/base_examples.py](../../../../../src/spec_parser/structure/base_examples.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -141,6 +143,7 @@ structure/
 | [21-base_logs/design.md](21-base_logs/design.md) | 두 쪽의 표제·직접 공백·격자와 행 순서 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [22-base_references/design.md](22-base_references/design.md) | 들여쓰기·문장과 표제 원문 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [23-base_boundaries/design.md](23-base_boundaries/design.md) | 이웃 쪽의 인쇄선·필드와 안표 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [24-base_examples/design.md](24-base_examples/design.md) | 두 줄 표제와 각 값의 범위 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 
 ## 검증
 

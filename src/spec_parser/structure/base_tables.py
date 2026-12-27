@@ -732,7 +732,7 @@ def _frame_edge(bars: tuple[Box, ...], x: float, y: float, z: float) -> bool:
 
 
 def _frame_row(
-    strokes: tuple[Box, ...], horizontal: tuple[Box, ...],
+    strokes: tuple[Box, ...], horizontal: tuple[Box, ...], *, mixed: bool = False,
 ) -> tuple[Box, ...]:
     """같은 높이로 놓인 세로선의 중심에서 각 칸의 양쪽 끝과 위아래 접점을 구한다."""
 
@@ -740,7 +740,7 @@ def _frame_row(
         return ()
 
     x, y, z, w = strokes[0]
-    half = (z - x) / 2
+    widths = (.48, .72, .72, .48) if mixed else (z - x,) * len(strokes)
     levels = []
 
     for side, edge in ((3, y), (1, w)):
@@ -756,7 +756,9 @@ def _frame_row(
     top, bottom = levels
     xs = tuple(round((a + c) / 2, 3) for a, b, c, d in strokes)
 
-    if (any(max(abs(c - a - half * 2), abs(b - y), abs(d - w)) > .025 for a, b, c, d in strokes)
+    if (len(widths) != len(strokes)
+            or any(max(abs(c - a - width), abs(b - y), abs(d - w)) > .025 + (1e-9 if mixed else 0)
+                   for (a, b, c, d), width in zip(strokes, widths))
             or any(b - a < 10 for a, b in zip(xs, xs[1:]))
             or not all(_frame_edge(horizontal, xs[0], h, xs[-1]) for h in (top, bottom))):
         return ()
@@ -765,11 +767,16 @@ def _frame_row(
 
 
 def _frame_contact(
-    page: LayoutPage, strokes: tuple[Box, ...], horizontal: tuple[Box, ...],
+    page: LayoutPage, strokes: tuple[Box, ...], horizontal: tuple[Box, ...], *, mixed: bool = False,
 ) -> tuple[Box, ...]:
     """가로선 끝과 각 세로선 사이를 채운 짧은 인쇄 조각을 하나씩 확인한다."""
 
-    if len(strokes) not in (2, 3, 4, 6) or any(abs(c - a - .72) > .001 for a, _, c, _ in strokes):
+    if mixed:
+        widths = (.48, .72, .72, .48)
+
+        if len(strokes) != 4 or any(abs(c - a - width) > .002 + 1e-9 for (a, _, c, _), width in zip(strokes, widths)):
+            return ()
+    elif len(strokes) not in (2, 3, 4, 6) or any(abs(c - a - .72) > .001 for a, _, c, _ in strokes):
         return ()
 
     x, y = strokes[0][:2]
@@ -784,7 +791,8 @@ def _frame_contact(
     for i, edge in enumerate(page.edges):
         a, b, c, _ = edge.bbox
 
-        if edge.orientation != "h" or abs(c - a - .72) > .001 or not y - .79 < b < y:
+        if (edge.orientation != "h" or not y - .79 < b < y
+                or (min(abs(c - a - u) for u in (.48, .72)) > .002 + 1e-9 if mixed else abs(c - a - .72) > .001)):
             continue
 
         rectangle = _printed_boxes(page.edges[i:i + 4])
@@ -802,10 +810,10 @@ def _frame_contact(
 
     joined = tuple((a, top, c, d) for a, b, c, d in strokes)
 
-    return _frame_row(joined, horizontal)
+    return _frame_row(joined, horizontal, mixed=mixed)
 
 
-def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
+def framed_tables(page: LayoutPage, box: Box, *, lba: bool = False) -> tuple[TableCandidate, ...]:
     """연속된 행을 바깥 두 세로선에 따라 묶고 안쪽 표는 따로 둔다."""
 
     bars = _frame_bars(page, box)
@@ -824,7 +832,8 @@ def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
         if len(strokes) == 1:
             continue
 
-        row = _frame_row(strokes, horizontal) or _frame_contact(page, strokes, horizontal)
+        mixed = lba and len(strokes) == 4
+        row = _frame_row(strokes, horizontal, mixed=mixed) or _frame_contact(page, strokes, horizontal, mixed=mixed)
 
         if not row:
             return ()

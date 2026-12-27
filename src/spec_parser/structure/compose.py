@@ -16,6 +16,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 
 from spec_parser.structure.base_boundaries import register_bits, segment_start
 from spec_parser.structure.base_drawings import panel_boundary, printed_drawings, scale_number
+from spec_parser.structure.base_examples import lba_examples
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
     migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation,
@@ -19195,6 +19196,7 @@ def compose_document(
             if not note_areas:
                 repaired = ruled_fields(page, excluded_ids)
                 repaired = inset_grids(repaired, excluded_ids)
+                repaired = lba_examples(repaired, excluded_ids)
 
                 if repaired is page:
                     controller_parts = controller_grids(page, excluded_ids)
