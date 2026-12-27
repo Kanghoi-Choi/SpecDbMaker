@@ -14,6 +14,7 @@ from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
+from spec_parser.structure.base_drawings import panel_boundary, printed_drawings, scale_number
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
     migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation,
@@ -18604,6 +18605,11 @@ def compose_document(
     for index, section in enumerate(section_records):
         image = numbered.get(section.id)
 
+        if (image is None and spec.kind == "nvme_base" and scope.target_prefixes is None
+                and section.number == "1.4.3" and not any(e.code == "TABLE_CANDIDATE_FAILED" and any(
+                    t.get("page") == section.anchor.page for t in e.targets) for e in layout.issues)):
+            image = scale_number(pages_by_number[section.anchor.page], section)
+
         if image is None:
             continue
 
@@ -18773,6 +18779,7 @@ def compose_document(
 
         note_areas = {}
         note_grids = {}
+        base_panels = ()
         comment_areas = []
         comment_prose = set()
 
@@ -18856,6 +18863,17 @@ def compose_document(
 
             if not note_areas:
                 repaired = ruled_fields(page, excluded_ids)
+
+                base_panels = printed_drawings(repaired, excluded_ids)
+
+                if base_panels:
+                    inside = {l.id for p in base_panels for l in (p.title, *p.lines)}
+                    strokes = {e for p in base_panels for e in p.edges}
+                    covered = [t for p in base_panels for t in p.tables]
+                    repaired = replace(repaired, lines=tuple(l for l in repaired.lines if l.id not in inside),
+                                       edges=tuple(e for e in repaired.edges if e not in strokes),
+                                       table_candidates=tuple(t for t in repaired.table_candidates if t not in covered))
+                    page_chars = {c.id: c for l in repaired.lines for c in l.chars if c.id not in excluded_ids}
 
                 if repaired is not page:
                     page = repaired
@@ -22370,6 +22388,16 @@ def compose_document(
                 ):
                     region["bbox"] = enlarged
 
+        for panel in base_panels:
+            box, label = panel.box, panel.title
+            page_chars.update((c.id, c) for line in panel.lines for c in line.chars)
+            run = join_lines((label,), "caption", "caption.text")
+            caption = {"lines": [label], "run": run, "bbox": label.bbox, "key": ("figure", label.text.split()[1][:-1])}
+            sources = [{"page": page.number, "bbox": q.bbox, "cells": q.cells} for q in panel.tables]
+            sources.append({"page": page.number, "bbox": box, "image_ids": [], "edges": [asdict(e) for e in panel.edges]})
+            regions.append({"bbox": box, "cells": (), "kind": "figure", "unknown": True, "parent": None,
+                            "uncertain": True, "caption": caption, "candidates": sources, "panel": panel})
+
         if diagram:
             page_chars.update((c.id, c) for line in diagram.lines for c in line.chars)
             label = diagram.title
@@ -22501,6 +22529,11 @@ def compose_document(
             native = tuple(char for char in page_chars.values() if char.id not in consumed_caption_ids
                            and box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
                            and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3])
+
+            if panel := region.get("panel"):
+                keys = {c.id for l in panel.lines for c in l.chars}
+                native = tuple(c for c in native if c.id in keys)
+
             region["chars"] = native
             caption = region["caption"]
 
@@ -24181,6 +24214,10 @@ def compose_document(
             continue
 
         if left.id == right.id or left.section_id != right.section_id or left.ownership != right.ownership:
+            continue
+
+        if (spec.kind == "nvme_base" and scope.target_prefixes is None and page_number not in table_failures
+                and page_number + 1 not in table_failures and panel_boundary(left, right, left_page, right_page)):
             continue
 
         snapshots = tuple({key: values[key] for key in (

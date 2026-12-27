@@ -32,6 +32,7 @@
 - [14-mi_tables/design.md](14-mi_tables/design.md)는 NVMe-MI 중첩 표의 인쇄 경계와 원문을 대조한다.
 - [15-spdm_tables/design.md](15-spdm_tables/design.md)는 SPDM의 인쇄 열과 원문 필드, 쪽 경계를 확인한다.
 - [16-base_tables/design.md](16-base_tables/design.md)는 NVMe Base의 인쇄 경계와 표제, 필드 순서를 대조한다.
+- [17-base_drawings/design.md](17-base_drawings/design.md)는 NVMe Base의 격자 조각과 도해의 인쇄 범위를 대조한다.
 
 ## 사용 조건과 보장
 
@@ -96,6 +97,7 @@ structure/
 | 14 `spec_parser.structure.mi_tables` | 소스 파일 | NVMe-MI의 중첩 표와 칸 판정 | [14-mi_tables/design.md](14-mi_tables/design.md) | [../../../../../src/spec_parser/structure/mi_tables.py](../../../../../src/spec_parser/structure/mi_tables.py) |
 | 15 `spec_parser.structure.spdm_tables` | 소스 파일 | SPDM 표의 인쇄 칸과 쪽 연결 | [15-spdm_tables/design.md](15-spdm_tables/design.md) | [../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../src/spec_parser/structure/spdm_tables.py) |
 | 16 `spec_parser.structure.base_tables` | 소스 파일 | NVMe Base 표의 격자·필드 대조 | [16-base_tables/design.md](16-base_tables/design.md) | [../../../../../src/spec_parser/structure/base_tables.py](../../../../../src/spec_parser/structure/base_tables.py) |
+| 17 `spec_parser.structure.base_drawings` | 소스 파일 | NVMe Base 도해의 격자 조각·범위 대조 | [17-base_drawings/design.md](17-base_drawings/design.md) | [../../../../../src/spec_parser/structure/base_drawings.py](../../../../../src/spec_parser/structure/base_drawings.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -120,6 +122,7 @@ structure/
 | [14-mi_tables/design.md](14-mi_tables/design.md) | NVMe-MI 중첩 표와 인쇄 근거 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [15-spdm_tables/design.md](15-spdm_tables/design.md) | SPDM의 열 복원 및 쪽 경계 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [16-base_tables/design.md](16-base_tables/design.md) | NVMe Base의 인쇄 격자 판정 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [17-base_drawings/design.md](17-base_drawings/design.md) | NVMe Base의 도해 범위 판정 | 계약 확정·선언 준비 | 호출부 작성 전 |
 
 ## 검증
 
