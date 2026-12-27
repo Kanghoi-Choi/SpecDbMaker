@@ -20,7 +20,7 @@ from spec_parser.structure.base_figures import (
     migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation,
     placement_model,
 )
-from spec_parser.structure.base_tables import limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns
+from spec_parser.structure.base_tables import inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -18898,6 +18898,7 @@ def compose_document(
 
             if not note_areas:
                 repaired = ruled_fields(page, excluded_ids)
+                repaired = inset_grids(repaired, excluded_ids)
 
                 base_panels = printed_drawings(repaired, excluded_ids)
 

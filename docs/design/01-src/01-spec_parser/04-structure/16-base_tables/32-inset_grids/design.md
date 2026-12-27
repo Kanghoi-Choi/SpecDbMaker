@@ -1,0 +1,96 @@
+# spec_parser.structure.base_tables.inset_grids 설계
+
+상위: [../design.md](../design.md)
+
+## 요약
+
+- 종류: 함수
+- 이름: `spec_parser.structure.base_tables.inset_grids`
+- 구현 위치: [../../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../../src/spec_parser/structure/base_tables.py)
+- 동작: 겹쳐 검출된 설명 칸과 그 안의 표를 인쇄 격자와 원문으로 분리한다.
+- 호출 형태: 일반 함수
+- 실행 형태: 동기 호출
+
+## 범위·전제·실행 환경
+
+[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. 가시 쪽의 좌표와 거리는 포인트 단위다.
+
+## 참조 계약
+
+- [../../../01-types/30-layoutpage/design.md](../../../01-types/30-layoutpage/design.md)의 `LayoutPage` 계약을 따른다.
+- [../24-framed_tables/design.md](../24-framed_tables/design.md)에 따라 같은 외곽선에서 이어지는 행을 모아 안쪽 격자와 바깥 격자를 분리한다.
+- [../25-framed_chars/design.md](../25-framed_chars/design.md)에 따라 표제와 인쇄 본체의 수평 원문과 쪽 내 문자 ID 순서를 대조한다.
+- [../26-framed_values/design.md](../26-framed_values/design.md)에 따라 안쪽 원문까지 포함해 각 격자의 행·열 순서로 칸별 문자열을 대조한다.
+- [../28-_inset_shape/design.md](../28-_inset_shape/design.md)에 따라 검출 격자와 인쇄 격자 사이의 개수·위치 및 설명 칸의 포함 관계를 대조한다.
+- [../30-_inset_columns/design.md](../30-_inset_columns/design.md)에 따라 바깥 필드와 그 안의 비트·값 열이 원문에서 기대하는 순서인지 확인한다.
+- [../31-_inset_spaces/design.md](../31-_inset_spaces/design.md)에 따라 안표 주변의 작은 공백이 올바른 바깥 칸에 남는지 확인한다.
+
+## 사용 조건과 보장
+
+- 사용 전 조건: 같은 원문에서 얻은 자료를 원래 순서와 좌표로 전달한다.
+- 정상 완료 시 보장: 표제와 인쇄선 및 원문이 모두 맞으면 해당 후보만 분리한 새 쪽을 반환한다.
+- 실패 시 보장: 다른 유형, 충돌 또는 근거 부족이면 원래 쪽을 반환한다. 예기치 않은 내부 예외는 호출자에게 전달한다.
+- 호출자 책임: 근거가 부족하면 원래 자료와 지적을 유지한다.
+
+## 호출 정의
+
+```python
+def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
+    ...
+```
+
+암묵적인 수신 객체는 없다. 매개변수는 선언 순서대로 사용하며 생략할 수 없다.
+
+## 매개변수
+
+### 필수 매개변수
+
+- `page`
+  - 타입: `LayoutPage`
+  - 전달 방식: 위치 또는 이름
+  - 의미·제약: 가시 쪽의 표제·글자·인쇄선과 검출 후보를 함께 둔다.
+- `excluded`
+  - 타입: `set[str]`
+  - 전달 방식: 위치 또는 이름
+  - 의미·제약: 머리말과 표 밖 제목 등에 이미 쓰인 원문 문자 ID다.
+
+## 반환값
+
+- 정확한 타입: `LayoutPage`
+- 표제와 인쇄선 및 원문이 모두 맞으면 해당 후보만 분리한 새 쪽을 반환한다.
+- 다른 유형, 충돌 또는 근거 부족이면 원래 쪽을 반환한다.
+
+## 상태·외부 변화
+
+입력과 하위 객체를 변경하지 않는다. 호출별 지역 자료만 사용하고 외부에 저장하지 않는다.
+
+## 사용 대상과 선행 조건
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| [../24-framed_tables/design.md](../24-framed_tables/design.md) | 같은 외곽선에서 이어지는 행을 모아 안쪽 격자와 바깥 격자를 분리한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../24-framed_tables/design.md](../24-framed_tables/design.md) | 같은 외곽선에서 이어지는 행을 모아 안쪽 격자와 바깥 격자를 분리한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../25-framed_chars/design.md](../25-framed_chars/design.md) | 표제와 인쇄 본체의 수평 원문과 쪽 내 문자 ID 순서를 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../25-framed_chars/design.md](../25-framed_chars/design.md) | 표제와 인쇄 본체의 수평 원문과 쪽 내 문자 ID 순서를 대조한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../26-framed_values/design.md](../26-framed_values/design.md) | 안쪽 원문까지 포함해 각 격자의 행·열 순서로 칸별 문자열을 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../26-framed_values/design.md](../26-framed_values/design.md) | 안쪽 원문까지 포함해 각 격자의 행·열 순서로 칸별 문자열을 대조한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../28-_inset_shape/design.md](../28-_inset_shape/design.md) | 검출 격자와 인쇄 격자 사이의 개수·위치 및 설명 칸의 포함 관계를 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../28-_inset_shape/design.md](../28-_inset_shape/design.md) | 검출 격자와 인쇄 격자 사이의 개수·위치 및 설명 칸의 포함 관계를 대조한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../30-_inset_columns/design.md](../30-_inset_columns/design.md) | 바깥 필드와 그 안의 비트·값 열이 원문에서 기대하는 순서인지 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../30-_inset_columns/design.md](../30-_inset_columns/design.md) | 바깥 필드와 그 안의 비트·값 열이 원문에서 기대하는 순서인지 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../31-_inset_spaces/design.md](../31-_inset_spaces/design.md) | 안표 주변의 작은 공백이 올바른 바깥 칸에 남는지 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../31-_inset_spaces/design.md](../31-_inset_spaces/design.md) | 안표 주변의 작은 공백이 올바른 바깥 칸에 남는지 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+
+## 상세 동작
+
+1. 선택 대상의 굵은 번호 표제 아래에 7 초과 9 미만 간격으로 나온 격자 하나를 찾는다.
+2. 인접한 검출 조각을 모으고 인쇄선에서 분리한 격자와 대응하는지 확인한다.
+3. 문자 ID와 판독 순서, 필드 및 하위 표 열 이름, 주변의 작은 공백을 대조한다.
+4. 근거가 모두 맞은 첫 묶음만 교체하며 이웃 표와 나머지 원문은 건드리지 않는다.
+
+## 검증
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| inset-grids-01 정상 | CDP 값 표와 비트 열이 한 후보로 검출됨 | 바깥 표·비트 표·값 표 세 후보 | 셀의 값 및 원문 소속을 확인한다. |
+| inset-grids-02 경계·실패 | 다른 표제, 인쇄선 누락 또는 제외 ID | 원래 쪽 | 이웃 표와 미판독 근거가 보존되는지 확인한다. |

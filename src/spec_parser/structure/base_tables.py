@@ -682,3 +682,396 @@ def limit_rows(first: TableContent, last: TableContent) -> TableContent | None:
     cells += tuple(replace(c, row=c.row + first.rows) for c in last.cells if c.column not in joined)
 
     return TableContent(10, 8, first.header_rows, cells)
+
+
+def _frame_bars(page: LayoutPage, box: Box) -> tuple[Box, ...]:
+    """표 주변에서 가는 인쇄선의 네 변을 각각 확인한다."""
+
+    x, y, z, w = box
+    bars = []
+
+    for i, edge in enumerate(page.edges):
+        a, b, c, _ = edge.bbox
+
+        if (edge.orientation != "h" or i + 4 > len(page.edges) or not x - 2 < a < c < z + 2
+                or not y - 2 < b < w + 2 or page.edges[i + 1].orientation != "h"):
+            continue
+
+        height = page.edges[i + 1].bbox[1] - b
+
+        if not (.46 < c - a < .745 and height > 8 or .46 < height < .745 and c - a > 8):
+            continue
+
+        rectangles = _printed_boxes(page.edges[i:i + 4])
+
+        if rectangles and rectangles[0][3] < w + 2:
+            bars.append(rectangles[0])
+
+    return tuple(bars)
+
+
+def _frame_edge(bars: tuple[Box, ...], x: float, y: float, z: float) -> bool:
+    """인쇄된 가로선들이 두 세로선의 중심 사이를 빈틈없이 잇는지 확인한다."""
+
+    end = x
+
+    for a, b, c, d in bars:
+        if abs((b + d) / 2 - y) > .025 or c <= end:
+            continue
+
+        if a - end > (1.1 if end == x else .75) + 1e-9:
+            return False
+
+        end = c
+
+        if end >= z - .5:
+            return True
+
+    return False
+
+
+def _frame_row(
+    strokes: tuple[Box, ...], horizontal: tuple[Box, ...],
+) -> tuple[Box, ...]:
+    """같은 높이로 놓인 세로선의 중심에서 각 칸의 양쪽 끝과 위아래 접점을 구한다."""
+
+    if len(strokes) < 2:
+        return ()
+
+    x, y, z, w = strokes[0]
+    half = (z - x) / 2
+    top, bottom = round(y - half, 3), round(w + half, 3)
+    xs = tuple(round((a + c) / 2, 3) for a, b, c, d in strokes)
+
+    if (any(max(abs(c - a - half * 2), abs(b - y), abs(d - w)) > .025 for a, b, c, d in strokes)
+            or any(b - a < 10 for a, b in zip(xs, xs[1:]))
+            or not all(_frame_edge(horizontal, xs[0], h, xs[-1]) for h in (top, bottom))):
+        return ()
+
+    return tuple((a, top, b, bottom) for a, b in zip(xs, xs[1:]))
+
+
+def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
+    """연속된 행을 바깥 두 세로선에 따라 묶고 안쪽 표는 따로 둔다."""
+
+    bars = _frame_bars(page, box)
+    horizontal = tuple(sorted(b for b in bars if b[2] - b[0] > 8))
+    bands = {}
+
+    for bar in bars:
+        if bar[3] - bar[1] > 8:
+            bands.setdefault((round(bar[1], 3), round(bar[3], 3)), []).append(bar)
+
+    grids = []
+
+    for band in sorted(bands):
+        strokes = tuple(sorted(bands[band]))
+
+        if len(strokes) == 1:
+            continue
+
+        row = _frame_row(strokes, horizontal)
+
+        if not row:
+            return ()
+
+        x, y = row[0][:2]
+        z, w = row[-1][2:]
+        previous = [q for q in grids if (x, z) == q.bbox[::2] and abs(q.bbox[3] - y) < .025]
+
+        if len(previous) > 1:
+            return ()
+
+        if previous:
+            prior = previous[0]
+            grids.remove(prior)
+            y = prior.bbox[1]
+            row = prior.cells + tuple((a, prior.bbox[3], c, d) for a, b, c, d in row)
+
+        grids.append(TableCandidate((x, y, z, w), row))
+
+    return tuple(sorted(grids, key=lambda q: (q.bbox[0], q.bbox[1])))
+
+
+def framed_chars(
+    page: LayoutPage, title: Line, grid: TableCandidate, excluded: set[str],
+) -> tuple[Char, ...]:
+    """표제와 본체 사이의 간격, 글자 방향, 실제 원문 문자 ID의 연속성을 확인한다."""
+
+    x, y, z, w = grid.bbox
+
+    if (page.failed or not title.caption or not title.bold or title.rotation != 0
+            or not title.chars or not 7 < y - title.bbox[3] < 9 or not x < title.bbox[0] < title.bbox[2] < z
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: .+ ", title.text)
+            or not title.text == title.fragment.raw_text == "".join(c.text for c in title.chars)
+            or title.fragment.char_ids != tuple(c.id for c in title.chars)
+            or any(i.bbox[0] <= z and x <= i.bbox[2] and i.bbox[1] <= w and title.bbox[1] <= i.bbox[3]
+                   for i in page.image_boxes)):
+        return ()
+
+    body = tuple(sorted((c for l in page.lines for c in l.chars for a, b, h, k in (c.bbox,)
+                         if x <= (a + h) / 2 <= z and y <= (b + k) / 2 <= w), key=lambda c: (len(c.id), c.id)))
+    start = re.fullmatch(rf"p{page.number}:c([0-9]+)", title.chars[0].id)
+
+    if (not start or not body or any(c.id != f"p{page.number}:c{i}" or c.id in excluded
+                                   or c.rotation != 0 or len(c.text) != 1
+                                   for i, c in enumerate(title.chars + body, int(start[1])))):
+        return ()
+
+    return body
+
+
+def framed_values(grid: TableCandidate, chars: tuple[Char, ...]) -> tuple[str, ...]:
+    """안표의 문자도 포함한 칸별 원문이 행 우선으로 한 번씩 이어지는지 본다."""
+
+    x, y, z, w = grid.bbox
+    inside = tuple(c for c in chars for a, b, h, k in (c.bbox,) if x <= (a + h) / 2 <= z and y <= (b + k) / 2 <= w)
+    selected = []
+    values = []
+
+    for left, top, right, bottom in grid.cells:
+        group = [c for c in inside for a, b, h, k in (c.bbox,)
+                 if left < (a + h) / 2 < right and top < (b + k) / 2 < bottom]
+        values.append("".join(c.text for c in group))
+        selected.extend(group)
+
+    return tuple(values) if inside and tuple(selected) == inside else ()
+
+
+def _inset_positions(originals: tuple[TableCandidate, ...], grids: tuple[TableCandidate, ...]) -> bool:
+    """검출된 조각의 양끝을 인쇄 격자의 해당 행·열과 대조한다."""
+
+    outer, mid, child = grids[0], grids[1], grids[-1]
+    expected = [outer.bbox]
+
+    if len(grids) == 6:
+        second, last, success = grids[2:5]
+
+        if len(originals) == 4:
+            expected.extend((mid.bbox, success.bbox, child.bbox))
+        else:
+            expected.extend(((*second.cells[2][:2], *second.cells[5][2:]),
+                             (*last.cells[2][:2], *last.cells[3][2:]),
+                             (*success.bbox[:2], *success.cells[7][2:]), child.bbox))
+    elif len(originals) == 3:
+        expected.extend((mid.bbox, (*child.cells[1][:2], *child.bbox[2:])))
+    elif len(grids) == 4:
+        expected.append(child.bbox)
+    else:
+        expected.append(mid.bbox)
+
+    return all(max(abs(a - b) for a, b in zip(t.bbox, bounds)) < 3.5
+               and all(t.bbox[0] <= x < z <= t.bbox[2] and t.bbox[1] <= y < w <= t.bbox[3] for x, y, z, w in t.cells)
+               for t, bounds in zip(originals, expected, strict=True))
+
+
+def _inset_shape(
+    name: str, originals: tuple[TableCandidate, ...], grids: tuple[TableCandidate, ...],
+) -> bool:
+    """겹쳐 추출된 후보와 인쇄된 표의 개수, 겉선 및 내부 격자의 위치를 대조한다."""
+
+    layouts = {
+        "CDP Response Data Frame": {(19, 18): (19, 4, 14)},
+        "UUID List Entry": {(8, 16): (8, 6, 10), (8, 6, 5): (8, 6, 10)},
+        "Identify – Identify Controller Data Structure, I/O Command Set Independent": {(15, 34): (15, 24, 10)},
+        "Connect Response – Dword 0 Value Based on Status Code": {
+            (4, 16): (4, 6, 10), (20, 6): (6, 8, 4, 6),
+            (22, 6, 10, 6): (8, 6, 8, 4, 10, 6), (14, 4, 2, 8, 6): (8, 6, 8, 4, 10, 6),
+        },
+    }
+    counts = tuple(len(q.cells) for q in originals)
+    expected = layouts.get(name, {}).get(counts)
+
+    if (not expected or tuple(len(q.cells) for q in grids) != expected
+            or any(c is None for t in originals for c in t.cells)
+            or any(len(set(q.cells)) != len(q.cells) for q in originals)):
+        return False
+
+    outer = grids[0]
+
+    if max(abs(a - b) for a, b in zip(originals[0].bbox, outer.bbox)) > 1.8:
+        return False
+
+    if len(grids) == 6:
+        pairs = ((grids[1], grids[4]), (grids[2], grids[5]))
+        middle = grids[1:4]
+    else:
+        pairs = ((grids[1], grids[-1]),)
+        middle = grids[1:-1]
+
+    for mid, child in pairs:
+        if (not 5.4 < child.bbox[0] - mid.cells[1][0] < 6
+                or not 1.8 < mid.bbox[2] - child.bbox[2] < (14 if counts == (8, 6, 5) else 6)):
+            return False
+
+    for parent, sub in [(outer, q) for q in middle] + list(pairs):
+        hosts = [c for c in parent.cells if c[0] < sub.bbox[0] and c[1] <= sub.bbox[1]
+                 and sub.bbox[2] < c[2] and sub.bbox[3] < c[3]]
+
+        if len(hosts) != 1 or hosts[0][2] != parent.bbox[2] or not .4 < hosts[0][3] - sub.bbox[3] < 5:
+            return False
+
+    return _inset_positions(originals, grids)
+
+
+def _connect_columns(values: tuple[tuple[str, ...], ...], left: tuple[str, ...], codes: tuple[str, ...]) -> bool:
+    """응답 상태에 따라 바이트와 비트 열이 놓이는 순서를 구별한다."""
+
+    outer, middle, inner = values[0], values[1], values[-1]
+
+    if middle[1] != "Description ":
+        return False
+
+    if len(values) == 6:
+        first = values[4]
+        second = values[2]
+        extra = (outer[:2] + outer[4:], second, values[3], inner)
+
+        return (_connect_columns((outer[:4], middle, first), left, tuple(t.strip() for t in first[::2]))
+                and _connect_columns(extra, tuple(t.strip() for t in second[::2]), codes))
+
+    if len(outer) == 4:
+        return (outer[2] == "Successful Completion " and left == ("Bytes", "01:00", "03:02")
+                and middle[3].startswith("Controller ID (CNTLID): ")
+                and middle[5].startswith("Authentication and Security Requirements (AUTHREQ): ")
+                and codes == ("Bits", "15:03", "02", "01", "00")
+                and inner[1] == "Description " and inner[-1] == "Obsolete. ")
+
+    return (len(values) == 4 and outer[2] == "Connect Invalid Parameters "
+            and outer[4] == "All Other Status Values " and left == ("Bytes", "01:00", "02", "03")
+            and middle[3].startswith("Invalid Parameter Offset (IPO): ")
+            and middle[5].startswith("Invalid Attributes (IATTR): ")
+            and values[2] == ("Bytes ", "Description ", "03:00 ", "Reserved ")
+            and codes == ("Bits", "7:1", "0") and inner[1] == "Description "
+            and inner[-1].startswith("Invalid Parameter Start (IPS): "))
+
+
+def _inset_columns(values: tuple[tuple[str, ...], ...]) -> bool:
+    """열 이름과 필드 순서로 값 표, 성공 응답과 오류 응답을 구분한다."""
+
+    outer, middle, inner = values[0], values[1], values[-1]
+    binary = ("Value", "00b", "01b", "10b", "11b")
+    left = tuple(t.strip() for t in middle[::2])
+    codes = tuple(t.strip() for t in inner[::2])
+
+    if not all(t.strip() for row in values for t in row) or middle[1] != "Description ":
+        return False
+
+    if outer[:2] == ("Status Code  ", "Definition of Dword 0 "):
+        return _connect_columns(values, left, codes)
+
+    if len(outer) in (8, 19) and outer[:2] != ("Bytes ", "Description "):
+        return False
+
+    if len(outer) == 8 and outer[::2] != ("Bytes ", "00 ", "15:01 ", "31:16 "):
+        return False
+
+    if len(outer) == 8 and inner[1] == "Description ":
+        return (outer[2] == "00 " and outer[3].startswith("UUID Lists Entry Header: ")
+                and left == ("Bits", "7:2", "1:0") and middle[-1].startswith("Identifier Association: ")
+                and codes == binary and inner[-1] == "Reserved ")
+
+    if inner[1] != "Definition " or inner[-1] != "Reserved ":
+        return False
+
+    if len(outer) == 19:
+        sections = (outer[9], outer[16])
+        labels = tuple(outer[i] for i in (2, 3, 5, 7, 10, 12, 14, 17))
+
+        return (labels == ("Header ", "00 ", "01 ", "03:02 ", "04 ", "05 ", "06 ", "(RESPDS+6):07 ")
+                and sections in (("Request Common Payload ", "CDP Request Data "),
+                                 ("Response Common Payload ", "CDP Response Data "))
+                and outer[13].startswith("Result Code (RC): ")
+                and left == ("Bits", "7:0") and middle[3].startswith("Result Code: ")
+                and codes == ("Value", "00h", "01h", "02h", "03h", "04h", "05h to FFh"))
+
+    if len(outer) == 8:
+        return (outer[2] == "00 " and outer[3].startswith("UUID Lists Entry Header (ULEH): ")
+                and left == ("Bits", "7:2", "1:0") and middle[-1].startswith("Identifier Association (IDASSOC): ")
+                and codes == binary)
+
+    return (len(outer) == 15 and outer[:5] == ("Bytes ", "I/O1 ", "Admin1 ", "Disc1 ", "Description ")
+            and outer[5:9] == ("539:536 ", "O ", "O ", "M ") and outer[11:14] == ("O ", "O ", "R ")
+            and outer[9].startswith("SGL Support (SGLS): ") and outer[10] == "543:540 "
+            and left == ("Bits", "31:22", "21", "20", "19", "18", "17", "16", "15:08", "07:03", "02", "01:00")
+            and middle[-1].startswith("This field is used to determine the SGL support.") and codes == binary)
+
+
+def _inset_spaces(grids: tuple[TableCandidate, ...], chars: tuple[Char, ...]) -> bool:
+    """각 안표 바로 전이나 뒤에 인쇄된 작은 공백과 그 소속을 확인한다."""
+
+    padding = [c for c in chars if c.size < 1]
+
+    if len(padding) != len(grids) - 1 or any(c.text != " " or abs(c.size - .48) > .02 + 1e-9 for c in padding):
+        return False
+
+    for q in grids[1:]:
+        x, y, z, w = q.bbox
+        indices = [i for i, c in enumerate(chars) for a, b, h, k in (c.bbox,)
+                   if x <= (a + h) / 2 <= z and y <= (b + k) / 2 <= w]
+
+        if not indices or indices != list(range(indices[0], indices[-1] + 1)):
+            return False
+
+        before = len(grids) == 3 and len(grids[0].cells) == 8 and q is grids[-1]
+        index = indices[0] - 1 if before else indices[-1] + 1
+
+        if not 0 <= index < len(chars) or chars[index] not in padding:
+            return False
+
+        a, b, c, d = chars[index].bbox
+        gap = (y if before else w) - (b + d) / 2
+
+        aligned = 0 < x - c < 1.3 or len(grids) == 6 and q is grids[3] and 11.8 < x - c < 12.2
+
+        if not aligned or not (9 < gap < 12 if before else -1 < gap < .5):
+            return False
+
+        padding.remove(chars[index])
+
+    return not padding
+
+
+def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
+    """한 격자로 뭉친 바이트·비트·값 표를 원문 열과 일치할 때만 분리한다."""
+
+    if page.failed or not any(len(q.cells) in (5, 14, 16, 18, 20, 22, 34) for q in page.table_candidates):
+        return page
+
+    for title in page.lines:
+        if not title.caption or not title.bold or not title.text.startswith("Figure "):
+            continue
+
+        name = title.text.partition(": ")[2].strip()
+
+        if name not in ("CDP Response Data Frame", "UUID List Entry",
+                        "Identify – Identify Controller Data Structure, I/O Command Set Independent",
+                        "Connect Response – Dword 0 Value Based on Status Code"):
+            continue
+
+        heads = [t for t in page.table_candidates if 7 < t.bbox[1] - title.bbox[3] < 9]
+
+        if len(heads) != 1:
+            continue
+
+        x, y, z, w = heads[0].bbox
+        original = tuple(sorted((t for t in page.table_candidates for a, b, c, d in (t.bbox,)
+                                 if x - 2 < c and a < z + 2 and y - 2 < d and b < w + 2), key=lambda t: t.bbox))
+
+        if not 2 <= len(original) <= 5 or original[0] != heads[0]:
+            continue
+
+        grids = framed_tables(page, heads[0].bbox)
+
+        if not _inset_shape(name, original, grids):
+            continue
+
+        chars = framed_chars(page, title, grids[0], excluded)
+        values = tuple(framed_values(q, chars) for q in grids)
+
+        if all(values) and _inset_columns(values) and _inset_spaces(grids, chars):
+            other = tuple(t for t in page.table_candidates if t not in original)
+
+            return replace(page, table_candidates=other + grids)
+
+    return page
