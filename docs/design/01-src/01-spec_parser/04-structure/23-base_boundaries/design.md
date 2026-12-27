@@ -31,6 +31,7 @@
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
 | `register_bits` | 앞쪽 머리 뒤에 다음 쪽의 무제 필드와 단위 표가 이어지는지 대조한다. | [03-register_bits/design.md](03-register_bits/design.md) | 직접 정의 |
+| `segment_start` | 구간 6에만 세로로 인쇄한 표시를 보존하며 앞쪽의 첫 열을 다음 쪽 공통 너비에 맞춘다. | [05-segment_start/design.md](05-segment_start/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -38,6 +39,7 @@
 | --- | --- | --- | --- |
 | `from __future__ import annotations` | Python 표준 | 항상·컴파일 시 | 타입 평가를 연기한다. |
 | `import re` | Python 표준 | 항상·실행용 | 레지스터 표제의 번호와 항목 도입부를 확인한다. |
+| `from dataclasses import replace` | Python 표준 | 항상·실행용 | 구간 표의 같은 칸을 공통 열 너비로 나타낸다. |
 | `from spec_parser.types import Element, LayoutPage, TableContent` | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 쪽과 표 및 필드의 내용을 표현한다. |
 
 ## 초기화·진입점
@@ -51,6 +53,8 @@
 | 01 `_register_lines` | 함수 | 네 열을 이루는 다섯 세로선의 실제 두께와 중심을 계산한다. | [01-_register_lines/design.md](01-_register_lines/design.md) | [../../../../../../src/spec_parser/structure/base_boundaries.py](../../../../../../src/spec_parser/structure/base_boundaries.py) |
 | 02 `_register_rows` | 함수 | 두 레지스터의 비트·읽기 유형·초기값·설명 및 단위값의 순서를 대조한다. | [02-_register_rows/design.md](02-_register_rows/design.md) | [../../../../../../src/spec_parser/structure/base_boundaries.py](../../../../../../src/spec_parser/structure/base_boundaries.py) |
 | 03 `register_bits` | 함수 | 앞쪽 머리 뒤에 다음 쪽의 무제 필드와 단위 표가 이어지는지 대조한다. | [03-register_bits/design.md](03-register_bits/design.md) | [../../../../../../src/spec_parser/structure/base_boundaries.py](../../../../../../src/spec_parser/structure/base_boundaries.py) |
+| 04 `_segment_rows` | 함수 | 자가 시험 예시의 구간 번호와 각 칸의 폭 및 세로 표식의 방향을 확인한다. | [04-_segment_rows/design.md](04-_segment_rows/design.md) | [../../../../../../src/spec_parser/structure/base_boundaries.py](../../../../../../src/spec_parser/structure/base_boundaries.py) |
+| 05 `segment_start` | 함수 | 구간 6에만 세로로 인쇄한 표시를 보존하며 앞쪽의 첫 열을 다음 쪽 공통 너비에 맞춘다. | [05-segment_start/design.md](05-segment_start/design.md) | [../../../../../../src/spec_parser/structure/base_boundaries.py](../../../../../../src/spec_parser/structure/base_boundaries.py) |
 
 ## 사용 대상과 선행 조건
 

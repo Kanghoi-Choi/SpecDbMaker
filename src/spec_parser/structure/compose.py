@@ -14,7 +14,7 @@ from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
-from spec_parser.structure.base_boundaries import register_bits
+from spec_parser.structure.base_boundaries import register_bits, segment_start
 from spec_parser.structure.base_drawings import panel_boundary, printed_drawings, scale_number
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
@@ -25101,6 +25101,18 @@ def compose_document(
             left_table, right_table = left.content, right.content
             left_xs = left_geometry.get("end_xs", left_geometry["xs"])
             right_xs = right_geometry["xs"]
+
+            if (spec.kind == "nvme_base" and scope.target_prefixes is None
+                    and left_table.columns == 3 and right_table.columns == 4
+                    and left_page.width == right_page.width and left_page.height == right_page.height
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))):
+                segments = segment_start(left, right, right_page, tuple(left_xs), tuple(right_xs), tuple(right_geometry["ys"]))
+
+                if segments:
+                    left_table = segments
+                    left_xs = (left_xs[0], right_xs[1], *left_xs[1:])
+
             same_geometry = len(left_xs) == len(right_xs) and all(abs(a / left_page.width - b / right_page.width) <= .005
                                                                                for a, b in zip(left_xs, right_xs))
             merge_allowed = left.section_id is not None and left.ownership == "section" and left_table.columns == right_table.columns

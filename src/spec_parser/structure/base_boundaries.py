@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from spec_parser.types import Element, LayoutPage, TableContent
 
@@ -103,3 +104,70 @@ def register_bits(
 
     return (len(origins) == len(ends) == 5 and all(abs(x - y) < .025 - 1e-9 for x, y in zip(origins, ends))
             and _register_rows(left.caption.text, a, b, c))
+
+
+def _segment_rows(a: TableContent, b: TableContent, page: int) -> bool:
+    """자가 시험 예시의 구간 번호와 세로 표식이 놓인 칸을 확인한다."""
+
+    names = ("Segment ", "Test Performed ", "Failure Criteria ")
+
+    if ((a.rows, a.columns, len(a.cells)) != (4, 3, 12) or (b.rows, b.columns, len(b.cells)) != (7, 4, 21)
+            or a.header_rows != (0,) or b.header_rows != (0,) or tuple(c.text for c in a.cells[:3]) != names
+            or tuple(c.text for c in b.cells[:3]) != names):
+        return False
+
+    for n, table in enumerate((a, b)):
+        for row in range(table.rows):
+            cells = [c for c in table.cells if c.row == row]
+            spans = (1, 1, 1) if n == 0 else (2, 1, 1)
+
+            if n == 1 and row in (3, 6):
+                spans = (1, 1, 1, 1) if row == 3 else (2, 2)
+
+            if tuple(c.colspan for c in cells) != spans:
+                return False
+
+            for i, cell in enumerate(cells):
+                direction = 90 if (n, row, i) == (1, 3, 0) else 0
+
+                if (cell.column != sum(spans[:i]) or cell.rowspan != 1 or cell.nested_table_ids
+                        or cell.value_state != "present" or not cell.text or not cell.fragments
+                        or any(f.page != page + n or f.rotation != direction for f in cell.fragments)):
+                    return False
+
+    labels = tuple(c.text.strip() for table in (a, b) for c in table.cells if c.row and c.column == 0)
+
+    return (labels == ("1 – RAM Check", "2 – SMART Check", "3 – Volatile memory backup", "4 – Metadata validation",
+                       "5 – NVM integrity", "Extended only", "7 – Media Check", "8 – Drive Life", "9 – SMART Check")
+            and b.cells[10].text == "6 – Data Integrity " and b.cells[-1].text == "Same as 2 – SMART Check ")
+
+
+def segment_start(
+    left: Element, right: Element, page: LayoutPage,
+    before: tuple[float, ...], after: tuple[float, ...], heights: tuple[float, ...],
+) -> TableContent | None:
+    """여섯째 구간에만 세로 표식이 인쇄된 예시에서 앞쪽 Segment 칸의 공통 폭을 구한다."""
+
+    if (not left.caption or left.caption != right.caption or not left.section_id or page.failed
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Example Device Self-test Operation \(Informative\) ",
+                                left.caption.text)
+            or any(t.merge or t.uncertain or t.related_ids or t.role != "target" or t.ownership != "section"
+                   or t.section_id != left.section_id or not isinstance(t.content, TableContent) for t in (left, right))
+            or len(before) != 4 or len(after) != 5 or len(heights) != 8
+            or any(abs(x - y) > .03 + 1e-9 for x, y in zip(before, (after[0], *after[2:])))
+            or not 25 + 1e-9 < after[1] - after[0] < 27 - 1e-9
+            or not _segment_rows(left.content, right.content, page.number - 1)):
+        return None
+
+    lines = sorted((e.bbox for e in page.edges if e.orientation == "v" and abs(e.bbox[0] - after[1]) < .5 - 1e-9
+                    and e.bbox[3] - e.bbox[1] > 2 + 1e-9 and e.bbox[1] < heights[-1] and e.bbox[3] > heights[0]))
+
+    if (len(lines) != 2 or abs(lines[1][0] - lines[0][0] - .48) >= .01 - 1e-9
+            or abs((lines[0][0] + lines[1][0]) / 2 - after[1]) >= .01 - 1e-9
+            or any(abs(y - heights[3]) > .5 + 1e-9 or abs(w - heights[4]) > .5 + 1e-9 for _, y, _, w in lines)):
+        return None
+
+    cells = tuple(replace(c, colspan=2) if c.column == 0 else replace(c, column=c.column + 1)
+                  for c in left.content.cells)
+
+    return replace(left.content, columns=4, cells=cells)
