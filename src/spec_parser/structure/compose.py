@@ -17955,6 +17955,170 @@ def _spdm_drawings(
             if sum(t.title.id == item.title.id for t in proposed.values()) == 1}
 
 
+def _oid_definitions(title: str, rows: tuple[str, ...]) -> bool:
+    """인증서 OID 예제의 표제와 인쇄 줄별 정의·필드·괄호의 순서를 대조한다."""
+
+    if title == "Definition of DMTF SPDM Extension Format":
+        return rows == (
+            "id-DMTF-spdm-extension Extension ::=", "{", "extnID { id-DMTF-spdm 6 }", "critical FALSE",
+            "extnValue id-spdm-cert-oids", "}", "id-spdm-cert-oids ::= SEQUENCE SIZE (1..MAX) OF id-spdm-cert-oid",
+            "id-spdm-cert-oid ::= SEQUENCE", "{", "spdmOID OBJECT IDENTIFIER", "spdmOIDdefinition OCTET STRING OPTIONAL", "}",
+        )
+
+    if title == "Definition of otherName using the DMTF OID":
+        return (len(rows) == 19 and rows[0] == "id-DMTF OBJECT IDENTIFIER ::= { 1 3 6 1 4 1 412 }"
+                and rows[1] == "id-DMTF-spdm OBJECT IDENTIFIER ::= { id-DMTF 274 }"
+                and rows[2:6] == ("DMTFOtherName ::= SEQUENCE {", "type-id DMTF-oid",
+                                   "value [0] EXPLICIT ub-DMTF-device-info", "}")
+                and all(re.fullmatch(r"-- [^{}]+ --", rows[n]) for n in (6, 9, 11, 13, 15, 17))
+                and re.fullmatch(r"id-DMTF-device-info OBJECT IDENTIFIER ::= \{ 1 3 6 1 4 1 412 (?:274 )?1 \}", rows[7]) is not None
+                and rows[8] == "DMTF-oid ::= OBJECT IDENTIFIER (id-DMTF-device-info)"
+                and rows[10] == 'DMTF-device-string ::= UTF8String (ALL EXCEPT ":")'
+                and rows[12:17:2] == tuple(f"DMTF-{s} ::= DMTF-device-string" for s in ("manufacturer", "product", "serialNumber"))
+                and rows[-1] == 'ub-DMTF-device-info ::= UTF8String({DMTF-manufacturer":"DMTF-product":"DMTF-serialNumber})')
+
+    if title == "Hardware identity OID format":
+        name, index = "hardware-identity", "2"
+    elif title == "Mutable certificate OID format":
+        name, index = "mutable-certificate", "5"
+    else:
+        return False
+
+    return (len(rows) == 4 and re.fullmatch(rf"id-DMTF-{name} id-spdm-cert-oid :: ?= \{{", rows[0]) is not None
+            and rows[1:] == (f"spdmOID {{ id-DMTF-spdm {index} }}", "spdmOIDdefinition ABSENT", "}"))
+
+
+def _oid_frame(page: LayoutPage, title: Line) -> tuple[Box, tuple[Edge, ...]] | None:
+    """OID 표제의 여백 번호와 본문 바로 위아래에서 같은 폭으로 닫힌 둥근 배경을 찾는다."""
+    a, b, _, d = title.bbox
+    marks = [m for m in page.margin_numbers if m.bbox[1] < d and b < m.bbox[3]]
+    bars = sorted((e.bbox for e in page.edges if e.orientation == "h" and d < e.bbox[1]
+                   and e.bbox[2] - e.bbox[0] > .7 * page.width), key=lambda bounds: bounds[1])
+
+    if (len(marks) != 1 or marks[0].bbox[2] >= a or not re.fullmatch(r"[1-9][0-9]{0,5}", marks[0].raw_text)
+            or len(bars) < 2 or bars[0][::2] != bars[1][::2] or not title.size < bars[0][1] - d < 2 * title.size
+            or not title.chars or any(c.font != "Helvetica-Bold" or c.rotation != 0 for c in title.chars)
+            or title.fragment.raw_text != title.text or title.fragment.page != page.number
+            or tuple(c.id for c in title.chars) != title.fragment.char_ids or "".join(c.text for c in title.chars) != title.text):
+        return None
+
+    top, end = bars[0][1], bars[1][1]
+    edges = tuple(e for e in page.edges if e.bbox[1] <= end and e.bbox[3] >= b)
+    sides = sorted(e.bbox[0] for e in edges if e.orientation == "v")
+
+    if len(sides) != 2 or abs(a - sides[0]) > .01:
+        return None
+
+    box = sides[0], top, sides[1], end
+
+    if (not _rounded_frame(box, edges) or any(m is not marks[0] and m.bbox[1] < end and d < m.bbox[3]
+                                               for m in page.margin_numbers)
+            or any(t.bbox[1] < end and b < t.bbox[3] for t in (*page.table_candidates, *page.image_boxes))
+            or any(r.id != title.id and b < r.bbox[3] and r.bbox[1] < top for r in page.lines)):
+        return None
+
+    return box, edges
+
+
+def _oid_lines(page: LayoutPage, title: Line, box: Box, excluded: set[str]) -> tuple[Line, ...]:
+    """한 배경의 고정폭 문자를 인쇄 줄로 나누고 배경 밖에 인쇄된 마지막 정의의 끝까지 보존한다."""
+    x, y, z, w = box
+    lines = tuple(r for r in page.lines if r.bbox[1] < w and y < r.bbox[3])
+    chars = tuple(c for r in lines for c in r.chars)
+    size = chars[0].size if chars else 0
+
+    if (not title.chars or not 7 < size < 8 or not _source_sequence(title.chars + chars)
+            or not title.chars[0].id.startswith(f"p{page.number}:c")
+            or any(c.id in excluded or c.rotation != 0 or len(c.text) != 1 for c in title.chars + chars)
+            or any(c.font not in ("Menlo-Regular", "Menlo-Bold", "Menlo-Italic") or abs(c.size - size) > .01
+                   or not .6 * size < c.bbox[2] - c.bbox[0] < .61 * size for c in chars)
+            or not 1.7 * size < lines[0].bbox[1] - y < 3.5 * size or not 1.5 * size < w - lines[-1].bbox[3] < 2 * size):
+        return ()
+
+    rows = []
+
+    for i, line in enumerate(lines):
+        a, b, c, d = line.bbox
+        prev = lines[i - 1]
+        overflow = (i == len(lines) - 1 and title.text == "Definition of otherName using the DMTF OID"
+                    and line.text.startswith("::= UTF8String({") and line.text.endswith("})") and c <= page.width)
+
+        if (line.rotation != 0 or not line.chars or not (x < a < c and y < b < d < w) or c > z and not overflow
+                or line.fragment.raw_text != "".join(ch.text for ch in line.chars)
+                or any(p.bbox[0] >= q.bbox[0] for p, q in zip(line.chars, line.chars[1:]))
+                or line.bold and line.text != "FALSE"
+                or line.fragment.char_ids != tuple(ch.id for ch in line.chars)):
+            return ()
+
+        if i and abs(b - prev.bbox[1]) < .01:
+            if a < prev.bbox[2] + size:
+                return ()
+
+            rows[-1] += " " + line.text
+        elif i and not any(abs(b - prev.bbox[1] - n * size) < .02 for n in (1.45, 2.9)):
+            return ()
+        else:
+            rows.append(line.text)
+
+    return lines if _oid_definitions(title.text, tuple(" ".join(row.split()) for row in rows)) else ()
+
+
+def _oid_paragraph(doc_id: str, section: Section, title: Line, lines: tuple[Line, ...], box: Box) -> Element:
+    """정의 예제를 검색 가능한 본문으로 만들고 줄별 원문 위치·배경과 한 줄짜리 표제를 함께 둔다."""
+    page = title.fragment.page
+    run = join_lines(lines, "content", "text")
+    caption = join_lines((title,), "caption", "caption.text")
+    fragments = run.fragments + (Fragment(page, box, (), "", "evidence", None),)
+    maps = tuple(replace(m, fragment=None if m.inserted else len(fragments)) for m in caption.maps)
+    identifier = "element:" + hashlib.sha256(json.dumps(
+        {"doc_id": doc_id, "kind": "paragraph", "first_page": page,
+         "first_bbox": lines[0].bbox, "first_char_ids": lines[0].fragment.char_ids}, ensure_ascii=False,
+        sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+
+    return Element(identifier, "paragraph", section.id, "section", "target", TextContent(run.text, None),
+                   TextContent(caption.text, None), fragments + caption.fragments, run.maps + maps, (), None, False)
+
+
+def _oid_blocks(
+    page: LayoutPage, sections: list[Section], unlocated: list[HeadingHint], excluded: set[str], doc_id: str,
+) -> tuple[tuple[Element, tuple[Line, ...], tuple[Edge, ...]], ...]:
+    """확정된 한 절에서 표제와 연속한 인증서 OID 정의만 독립된 본문으로 구분한다."""
+
+    if page.failed or page.printed_label != str(page.number):
+        return ()
+
+    names = {"Definition of otherName using the DMTF OID", "Definition of DMTF SPDM Extension Format",
+             "Hardware identity OID format", "Mutable certificate OID format"}
+    titles = [r for r in page.lines if r.caption and r.bold and r.text in names and r.rotation == 0]
+    result = []
+
+    for title in titles:
+        if sum(r.text == title.text for r in titles) != 1:
+            continue
+
+        found = _oid_frame(page, title)
+
+        if not found:
+            continue
+
+        box, edges = found
+        start = page.number, title.bbox[1]
+        topic = next((s for s in reversed(sections) if (s.anchor.page, s.anchor.bbox[3]) < start), None)
+
+        if (not topic or topic.uncertain or topic.scope != "target"
+                or any(h.page is None or topic.anchor.page < h.page <= page.number for h in unlocated)
+                or any(s.anchor.page == page.number and s.anchor.bbox[1] <= box[3] and title.bbox[1] <= s.anchor.bbox[3]
+                       for s in sections)):
+            continue
+
+        lines = _oid_lines(page, title, box, excluded)
+
+        if lines:
+            result.append((_oid_paragraph(doc_id, topic, title, lines, box), (title, *lines), edges))
+
+    return tuple(result)
+
+
 def _timing_run(number: int, column: int, chars: tuple[Char, ...]) -> TextRun | None:
     """시간표 값의 밑과 위첨자, 식의 실제 공백 및 설명 안의 아래첨자를 인쇄 순서로 보존한다."""
     ordered = tuple(sorted(chars, key=lambda ch: (len(ch.id), ch.id)))
@@ -18496,6 +18660,7 @@ def compose_document(
     background_starts = set()
     background_ends = set()
     complete_comments = set()
+    oid_paragraphs = set()
     page_targets = {}
     edge_pages = {}
     forms = {word for line in lines_by_id.values() if line.rotation is not None
@@ -18582,10 +18747,22 @@ def compose_document(
             page = replace(page, lines=tuple(line for line in page.lines if line.id not in diagram_titles),
                            edges=tuple(e for e in page.edges if e not in frames))
 
-        original_lines = sorted(page.lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))
         excluded_ids = {char_id for excluded in page.excluded for char_id in excluded.fragment.char_ids}
         excluded_ids.update(char_id for fragment in page.margin_numbers for char_id in fragment.char_ids)
         excluded_ids.update(heading_char_ids)
+        oid_blocks = ()
+
+        if (spec.kind == "spdm" and rules.detect_margin_numbers and rules.allow_unnumbered_caption
+                and page.number not in table_failures):
+            oid_blocks = _oid_blocks(page, sections, unlocated, excluded_ids, layout.doc_id)
+
+        if oid_blocks:
+            inside = {line.id for _, rows, _ in oid_blocks for line in rows}
+            strokes = {e for _, _, edges in oid_blocks for e in edges}
+            page = replace(page, lines=tuple(line for line in page.lines if line.id not in inside),
+                           edges=tuple(e for e in page.edges if e not in strokes))
+
+        original_lines = sorted(page.lines, key=lambda line: (line.bbox[1], line.bbox[0], line.id))
         page_chars = {char.id: char for line in original_lines for char in line.chars if char.id not in excluded_ids}
         consumed_caption_ids = set()
         consumed_region_ids = set()
@@ -22398,6 +22575,13 @@ def compose_document(
 
         page_elements = []
 
+        # 제목과 본문 글자를 배경·표로 중복 배정하지 않고 경계에서 다른 문단과 섞이지 않게 한다.
+        for block, rows, _ in oid_blocks:
+            page_elements.append(block)
+            element_lines[block.id] = rows[1:]
+            element_geometry[block.id] = {"page": page.number, "bbox": rows[1].bbox}
+            oid_paragraphs.add(block.id)
+
         for region_index, region in enumerate(regions):
             if region["skip"] or region["bbox"] in confirmed_marks:
                 continue
@@ -23969,6 +24153,9 @@ def compose_document(
                    for fragment in element.fragments if fragment.page == page_number and fragment.role != "caption"))
         right = min(right_candidates, key=lambda element: min((fragment.bbox[1], fragment.bbox[0], element.id)
                     for fragment in element.fragments if fragment.page == page_number + 1 and fragment.role != "caption"))
+
+        if left.id in oid_paragraphs or right.id in oid_paragraphs:
+            continue
 
         if complete_comments and any(not complete_comments.isdisjoint(f.char_ids)
                                      for element in (left, right) for f in element.fragments):

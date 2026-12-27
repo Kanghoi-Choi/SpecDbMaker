@@ -589,6 +589,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md) | 시간표 설명에서 코드의 오른쪽 둥근 배경에 붙은 구두점 앞 합성 공백만 제거한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../15-spdm_tables/21-encapsulated_turn/design.md](../../15-spdm_tables/21-encapsulated_turn/design.md) | 최적화 도해 뒤에 남은 요청 표제와 다음 쪽의 네 필드 및 후속 응답 표제를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../15-spdm_tables/21-encapsulated_turn/design.md](../../15-spdm_tables/21-encapsulated_turn/design.md) | 최적화 도해 뒤에 남은 요청 표제와 다음 쪽의 네 필드 및 후속 응답 표제를 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../483-_oid_blocks/design.md](../483-_oid_blocks/design.md) | 확정된 한 절에서 표제와 연속한 인증서 OID 정의만 독립된 본문으로 구분한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../483-_oid_blocks/design.md](../483-_oid_blocks/design.md) | 확정된 한 절에서 표제와 연속한 인증서 OID 정의만 독립된 본문으로 구분한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
@@ -609,6 +611,9 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 6. 접두어 p는 number==p 또는 number.startswith(p+".")로 일치한다. target_prefixes=null이면 모든 섹션이 target, 아니면 target 일치→auxiliary 일치 순으로 분류한다. 선택된 섹션의 실제 조상은 ancestor로 남긴다. 어느 쪽에도 해당하지 않는 Section은 최종 sections에서 빼되 앵커를 PageData.hints에 보존한다. 그 내용은 out_of_scope로 보존하고 요소를 만들지 않는다. frontmatter는 include_frontmatter일 때 auxiliary다. 소속 불명 내용은 제외하지 않고 target+unresolved로 남긴다.
 
 ### 2. 표·그림 후보
+
+- 여백 번호·무번호 표제를 사용하는 SPDM에서 표 후보 추출이 성공한 쪽은 도해와 그 표제를 구분한 뒤 [../483-_oid_blocks/design.md](../483-_oid_blocks/design.md)에 쪽·절·미연결 제목·제외 문자 ID와 문서 ID를 전달한다. 정해진 OID 예제의 제목과 정의가 같은 절에서 인쇄 배경과 대응하면 그 줄과 여덟 획만 지역 사본에서 뺀다. 원래 배치와 다른 요소는 유지한다.
+- 확인한 예제는 배치 순서를 정렬하기 전에 각 쪽의 독립 문단으로 넣는다. 실제 예제 표제는 caption.text로, FALSE와 선언은 본문으로 보존한다. 원문의 물리적 줄과 공백은 문자 조각과 매핑에 남긴다. 첫 본문 줄로 식별자와 위치를 정하고 이 문단의 ID만 따로 기록한다.
 
 - 여백 번호와 무번호 표제를 허용한 SPDM은 [../../15-spdm_tables/19-continued_parts/design.md](../../15-spdm_tables/19-continued_parts/design.md)에 쪽·표 추출 실패와 절 제목 ID를 준다. 온전한 연속 표에서만 머리 한 행짜리 후보의 외곽과 칸을 인쇄 행으로 확장하고 원래 후보는 따로 보관한다. 시간표 설명 열 안에 모두 속한 회전 없는 비굵은 Table 번호 참조는 별도 표제 후보에서 제외한다.
 - 해당 시간표의 단순한 칸에 주석 표시와 구조 불확실성이 없으면 [../477-_timing_run/design.md](../477-_timing_run/design.md)에 쪽 번호·열 번호·문자를 전달한다. 시간식의 원문 순서와 위·아래첨자가 확인될 때 그 매핑을 우선한다.
@@ -917,6 +922,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - 7~8단계의 갱신 대상은 최종 상태를 ID별로 보관한다. 지적 초안을 순회해 단일 후보가 그 표 ID를 가진 TABLE_HEADER_CONFIRM의 근거도 갱신한다. 제목을 반영한 표에서 기존 후보와 같은 키의 값만 뽑고, 표의 모든 조각 뒤에 셀 순서대로 각 조각을 더해 근거로 삼는다. 지적 코드·추가 대상·기타 후보는 유지한다.
 
 ### 4. 페이지 간 병합
+
+- 확인한 OID 예제는 해당 쪽에서 정의가 완결된다. 경계 양쪽 중 하나가 이 문단이면 병합과 연결 검토를 모두 건너뛴다. 그 앞뒤의 일반 설명끼리 경계를 넘는 경우 기존 연결 규칙을 적용한다.
 
 - 병합 전에 [../../15-spdm_tables/20-part_links/design.md](../../15-spdm_tables/20-part_links/design.md)에 전체 요소와 쪽별 인쇄 구획을 전달한다. 원문과 일치하는 연속 표의 경계에서 앞 표의 마지막 원본 ID와 뒤 표 ID를 대조한다. 머리가 한 행 반복되고 표제는 앞에만 있으며 양쪽 구조와 기존 병합 조건이 맞을 때 쪽 끝 여백과 관계없이 연결한다. 분할로 확인한 경계에서만 마지막 설명과 첫 본문 설명을 같은 행에 넣는다.
 
@@ -1376,3 +1383,4 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-spdm-fields | 공통 필드·측정 요청·속성과 기능 표 및 서명 | 공통 필드 7×5, 요청 7×4, 속성 4×3, 응답자 기능 18×4와 서명 포함 응답 12×4 | 여백 번호·앞 설명·인접 표제·행 순서·반복 머리 ID·다른 역할 표 분리를 원본과 대조한다. |
 | spdm-timing | 시간표의 CT·WTMax 및 알고리즘 요청의 BaseAsymAlgo | 반복 머리 근거와 식을 보존한 10행 5열 및 17행 4열 | 원문 전체 ID와 열 순서·설명 경계·표제·인접 요소를 저장 후 재개봉해 대조한다. |
 | spdm-exchange | 무번호 상호 인증 쌍, 세션 도해와 요청·응답 표, Key schedule 그림과 동명 표 | 각각 한 표제와 별도 원문 | 여러 판의 원문 ID·그림 범위·자산 및 표별 머리 검토를 재개봉해 확인한다. |
+| spdm-oid | 확장 정의와 인접 OID 예제 두 판 | 쪽마다 대응하는 표제와 독립 문단, 배경 근거 보존 | OID 숫자열과 실제 공백 차이, 배경 밖의 글자와 쪽을 넘는 인접 설명 및 재개봉 결과를 대조한다. |
