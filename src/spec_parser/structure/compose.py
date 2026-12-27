@@ -29,6 +29,7 @@ from spec_parser.structure.base_identify import (
 from spec_parser.structure.base_logs import log_grids, telemetry_note
 from spec_parser.structure.base_references import body_reference, event_tail, marked_item, metadata_lines
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
+from spec_parser.structure.base_support import separate_support, support_frame, support_header
 from spec_parser.structure.base_tables import (
     framed_chars, framed_tables, framed_values, inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields,
     speed_columns,
@@ -23276,6 +23277,31 @@ def compose_document(
                         revision_bars.append((box, ids))
                         revision_positions.append((box[1], box[0]))
 
+        if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
+            for target in regions:
+                if (target["kind"] != "table" or target["parent"] is not None or not target["caption"]
+                        or target["skip"] or target["uncertain"] or target["unknown"] or target["columns"] != 7
+                        or target["owner"][1:3] != ("section", "target") or target["owner"][3]
+                        or len(target["caption"]["lines"]) != 1
+                        or not target["caption"]["run"].text.endswith(": Fabrics Command Support Requirements ")):
+                    continue
+
+                # 가로선이 인접한 표의 테두리로 분류되면 배경의 양옆 두 부분만 그림 후보에 남는다.
+                sides = [r for i, r in enumerate(regions) if r["kind"] == "figure" and r["unknown"]
+                         and not r["caption"] and not r["skip"] and r["parent"] is None and not r["chars"]
+                         and r["owner"] == target["owner"] and i not in proposal_owners
+                         and r["bbox"] not in confirmed_marks and len(r["candidates"]) == 1
+                         and not r["candidates"][0].get("image_ids") and not r["candidates"][0].get("cells")
+                         and r["bbox"] == r["candidates"][0]["bbox"] and 0 < target["bbox"][1] - r["bbox"][3] < 1]
+                boxes = tuple(sorted(r["bbox"] for r in sides))
+                strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"])
+                                for r in sides for e in r["candidates"][0].get("edges", ()))
+                frames = support_frame(page, target["caption"]["lines"][0], target["bbox"], boxes, strokes)
+
+                if frames:
+                    confirmed_marks.update(boxes)
+                    target["support_frames"] = frames
+
         # 일반 그림으로 처리하기 전에 표의 변경 근거와 대조할 독립된 여백 표시만 따로 둔다.
         table_bars = []
 
@@ -23349,6 +23375,9 @@ def compose_document(
 
             for sample in region.get("samples", ()):
                 fragments.append(Fragment(page.number, sample, (), "", "evidence", None))
+
+            for background in region.get("support_frames", ()):
+                fragments.append(Fragment(page.number, background, (), "", "evidence", None))
 
             maps = []
             uncertain = region["uncertain"] or ownership_uncertain
@@ -23807,6 +23836,28 @@ def compose_document(
                 base_title = (caption["run"].text if spec.kind == "nvme_base" and scope.target_prefixes is None
                               and region["parent"] is None and not region["unknown"] and not region["uncertain"]
                               and caption else "")
+
+                if (not table_failed and base_title and region["columns"] in (6, 7) and not child_regions
+                        and header_rows in ([0], [0, 1])
+                        and base_title.endswith(("Fabrics Command Support Requirements ",
+                                                 "Common I/O Command Support Requirements "))):
+                    support_offset = region["columns"] - 4
+                    support_slots = [i for i, cell in enumerate(cells)
+                                     if cell.row == 0 and cell.column == support_offset]
+
+                    if len(support_slots) == 1:
+                        support_index = support_slots[0]
+                        chars = tuple(sorted(assignments[support_index], key=lambda c: (len(c.id), c.id)))
+
+                        if support_header(base_title, tuple(cells), region["columns"], chars):
+                            # 지원 구분 아래의 세 열도 머리다. 올라간 번호와 끝 공백은 직접 인쇄한 차례로 둔다.
+                            mark = 31 if region["columns"] == 7 else 32
+                            cuts = [0, mark, len(chars) - 1, len(chars)]
+                            support_run = _script_text(page.number, chars, cuts, set(), set())
+                            cells[support_index] = replace(cells[support_index], text=support_run.text,
+                                                           fragments=support_run.fragments, maps=support_run.maps)
+                            header_rows = [0, 1]
+
                 cns_title = base_title.endswith(": Identify – CNS Values ")
                 identify = (region["columns"] == 6 and cns_title or region["columns"] == 3
                             and base_title.endswith(": Identify – Identify Controller Data Structure "))
@@ -25402,7 +25453,8 @@ def compose_document(
                     and page_number not in table_failures and page_number + 1 not in table_failures
                     and left_page.width == right_page.width and left_page.height == right_page.height
                     and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
-                    and (separate_fields(left, right, page_number) or voltage_boundary(left, right, page_number))):
+                    and (separate_fields(left, right, page_number) or voltage_boundary(left, right, page_number)
+                         or separate_support(left, right, page_number))):
                 continue
 
             # 연속 주소와 비연속 주소 예시는 두 열을 같은 모양으로 그려도 서로 다른 번호의 완결된 표다.

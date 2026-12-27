@@ -84,6 +84,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | body_reference, event_tail, marked_item, metadata_lines | [../22-base_references/design.md](../22-base_references/design.md) | 항상·실행용 | `from spec_parser.structure.base_references import body_reference, event_tail, marked_item, metadata_lines`로 본문의 Figure 인용과 실제 표제를 대조한다. |
 | register_bits, segment_start | [../23-base_boundaries/design.md](../23-base_boundaries/design.md) | 항상·실행용 | `from spec_parser.structure.base_boundaries import register_bits, segment_start`로 레지스터의 단위 표와 자가 시험 예시의 세로 구분선 및 다음 쪽의 열 순서를 확인한다. |
 | lba_examples | [../24-base_examples/design.md](../24-base_examples/design.md) | 항상·실행용 | `from spec_parser.structure.base_examples import lba_examples`로 LBA 범위 및 상태의 값 칸에 있는 안표와 실제 열을 대조한다. |
+| separate_support, support_frame, support_header | [../25-base_support/design.md](../25-base_support/design.md) | 항상·실행용 | `from spec_parser.structure.base_support import separate_support, support_frame, support_header`로 명령 지원 표의 두 행과 배경, 표제 및 명령 집합별 경계를 대조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
