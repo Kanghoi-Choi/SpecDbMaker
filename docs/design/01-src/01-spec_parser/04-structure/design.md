@@ -41,6 +41,7 @@
 - [23-base_boundaries/design.md](23-base_boundaries/design.md)는 NVMe Base에서 쪽 경계의 실제 열과 필드 순서, 표제의 관계를 확인한다.
 - [24-base_examples/design.md](24-base_examples/design.md)는 NVMe Base의 LBA 상태 예시에서 번호와 값 표를 대조한다.
 - [25-base_support/design.md](25-base_support/design.md)는 NVMe Base의 Fabrics와 Common I/O 지원 표의 머리·배경·서로 다른 명령 집합을 구분한다.
+- [26-base_notes/design.md](26-base_notes/design.md)는 NVMe Base의 속성과 기능, 명령별 안표, 오프셋 머리의 주 번호와 공백을 구분한다.
 
 ## 사용 조건과 보장
 
@@ -114,6 +115,7 @@ structure/
 | 23 `spec_parser.structure.base_boundaries` | 소스 파일 | NVMe Base의 쪽 경계와 필드 순서 | [23-base_boundaries/design.md](23-base_boundaries/design.md) | [../../../../../src/spec_parser/structure/base_boundaries.py](../../../../../src/spec_parser/structure/base_boundaries.py) |
 | 24 `spec_parser.structure.base_examples` | 소스 파일 | NVMe Base의 LBA 예시와 안표 | [24-base_examples/design.md](24-base_examples/design.md) | [../../../../../src/spec_parser/structure/base_examples.py](../../../../../src/spec_parser/structure/base_examples.py) |
 | 25 `spec_parser.structure.base_support` | 소스 파일 | NVMe Base의 명령 지원 표와 표제 배경 | [25-base_support/design.md](25-base_support/design.md) | [../../../../../src/spec_parser/structure/base_support.py](../../../../../src/spec_parser/structure/base_support.py) |
+| 26 `spec_parser.structure.base_notes` | 소스 파일 | NVMe Base 표 주 번호의 원문 순서 | [26-base_notes/design.md](26-base_notes/design.md) | [../../../../../src/spec_parser/structure/base_notes.py](../../../../../src/spec_parser/structure/base_notes.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -147,6 +149,7 @@ structure/
 | [23-base_boundaries/design.md](23-base_boundaries/design.md) | 이웃 쪽의 인쇄선·필드와 안표 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [24-base_examples/design.md](24-base_examples/design.md) | 두 줄 표제와 각 값의 범위 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [25-base_support/design.md](25-base_support/design.md) | 명령 지원 표의 머리와 독립 표제 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [26-base_notes/design.md](26-base_notes/design.md) | 명칭과 주 번호의 인쇄 위치 및 순서 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 
 ## 검증
 

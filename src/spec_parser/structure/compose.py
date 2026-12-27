@@ -27,6 +27,7 @@ from spec_parser.structure.base_identify import (
     controller_area, controller_bits, controller_crossings, controller_field, controller_grids,
 )
 from spec_parser.structure.base_logs import log_grids, telemetry_note
+from spec_parser.structure.base_notes import note_cuts
 from spec_parser.structure.base_references import body_reference, event_tail, marked_item, metadata_lines
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_support import separate_support, support_frame, support_header
@@ -23882,6 +23883,25 @@ def compose_document(
 
                     if cns_values and len(headers) == 7:
                         cells = [_cns_note(c, lines_by_cell[i], cns_values.get(c.row, "")) for i, c in enumerate(cells)]
+
+                if (not table_failed and not region["unknown"] and not region["uncertain"] and header_rows
+                        and spec.kind == "nvme_base" and scope.target_prefixes is None and not child_regions
+                        and (base_title or host and host["parent"] is None and host["caption"]
+                             and not host["unknown"] and not host["uncertain"] and region["parent_cell"] == (3, 1))):
+                    note_title = base_title or host["caption"]["run"].text
+
+                    for i, cell in enumerate(cells):
+                        if len(cell.fragments) < 2 or len(assignments[i]) > 32:
+                            continue
+
+                        ordered_chars = tuple(sorted(assignments[i], key=lambda c: (len(c.id), c.id)))
+                        bounds = note_cuts(note_title, cell, region["columns"], host is not None, ordered_chars)
+
+                        if bounds:
+                            # 마지막 공백과 위첨자의 원래 순서를 유지하고 두 줄 명칭의 첫 줄도 따로 보존한다.
+                            limits = set(range(bounds[-3], bounds[-2]))
+                            run = _script_text(page.number, ordered_chars, list(bounds), set(), limits)
+                            cells[i] = replace(cell, text=run.text, fragments=run.fragments, maps=run.maps)
 
                 if region.get("split_limit") == "last" or region.get("continued_bits"):
                     header_rows = []
