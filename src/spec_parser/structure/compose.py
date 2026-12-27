@@ -1012,11 +1012,104 @@ def _power_interval(
             and "".join(k.text for k in sorted(letters, key=lambda k: k.bbox[0])) == "ValueDefinition")
 
 
+def _field_interval(
+    page: LayoutPage, bar: Box, marks: tuple[Fragment, ...], cell: Box,
+) -> Box | None:
+    """비트 설명의 문단 앞 또는 뒤에 함께 인쇄된 여백을 제외한 줄 위치를 확인한다."""
+
+    left, top, right, bottom = cell
+    x, y, z, w = bar
+    marks = tuple(f for f in marks if f.bbox[1] < w and y < f.bbox[3])
+    leading = len(marks) == 2 and min(abs(w - y - h) for h in (16.32, 16.44)) < .001 - 1e-9
+
+    if (page.failed or not top < y < w < bottom
+            or not leading and (len(marks) != 3 or min(abs(w - y - h) for h in (26.64, 26.76)) >= .001 - 1e-9)
+            or any(not (left < f.bbox[0] < f.bbox[2] < right and y < f.bbox[1] < f.bbox[3] < w) for f in marks)):
+        return None
+
+    a, b = (y, y + 6) if leading else (w - 6, w)
+    nearby = sorted((c for l in page.lines if l.bbox[1] < b + 2 and l.bbox[3] > a - .3 for c in l.chars
+                     if c.text.strip() and left < c.bbox[0] < right and c.bbox[1] < b + 2 and c.bbox[3] > a - .3),
+                    key=lambda c: (len(c.id), c.id))
+
+    if (not nearby or any(c.rotation != 0 or abs(c.size - 9) > .01 + 1e-9
+                          or c.bbox[1] < b and c.bbox[3] > a for c in nearby)):
+        return None
+
+    before = [c for c in nearby if c.bbox[3] <= a]
+    after = [c for c in nearby if c.bbox[1] >= b]
+
+    if not before or not after:
+        return None
+
+    if leading:
+        prior = "".join(c.text for c in before)
+        first = "".join(c.text for c in after)
+
+        if (abs(a - before[-1].bbox[3] - .03) < .01 - 1e-9 and abs(after[0].bbox[1] - b - 1.29) < .01 - 1e-9
+                and (prior == "command." and first.startswith("IftheNRGfield(refertoFigure")
+                     or prior == "Acontrollershallnotsendthiseventif:" and first.startswith("a)theNamespaceStatusfield")
+                     or prior == "CC.ENfrom‘0’to‘1’." and first.startswith("RefertoFigure"))):
+            return x, b, z, w
+    elif (before[-1].text == ":" and after[0].text == "•" and abs(after[0].bbox[1] - b - 1.944) < .01 - 1e-9
+          and (abs(a - before[-1].bbox[3] - .15) < .01 - 1e-9
+               and "".join(c.text for c in after[1:]).startswith("ahostshallclearthisfield")
+               or abs(a - before[-1].bbox[3] - .03) < .01 - 1e-9
+               and "".join(c.text for c in after[1:]).startswith("a01bCRDvalueselects"))):
+        return x, y, z, a
+
+    return None
+
+
+def _feature_tail(
+    page: LayoutPage, chars: tuple[Char, ...], run: TextRun, cell: Box, bar: Box, confirmed: set[str],
+) -> tuple[tuple[Fragment, ...], set[str]]:
+    """Set Features의 마지막 설명과 별도의 다음 문단에 함께 걸친 변경 표시를 대조한다."""
+
+    x, y, z, w = bar
+    upper = (x, y, z, y + 10.44)
+    lower = (x, w - 11.52, z, w)
+
+    if (abs(w - y - 34.32) > .001 + 1e-9 or not confirmed or page.failed
+            or not re.fullmatch(r"UUID Index \(UIDX\): Refer to (Figure [1-9][0-9]{2})\1\. ", run.text)):
+        return (), set()
+
+    marks = _border_changes(chars, run, cell, upper, page)
+
+    if len(marks) != 2:
+        return (), set()
+
+    rows = [l for l in page.lines if upper[3] < l.bbox[3] and l.bbox[1] < w and l.text.strip()]
+
+    if len(rows) != 1:
+        return (), set()
+
+    row = rows[0]
+    link = re.fullmatch(r"(Figure [1-9][0-9]{2})\1 defines the Features that are able to be configured "
+                        r"with a Set Features command ", row.text)
+    ordered = tuple(sorted(chars, key=lambda c: (len(c.id), c.id)))
+
+    if (not link or row.fragment.page != page.number or row.fragment.role != "content"
+            or not _source_sequence(ordered + row.chars) or row.fragment.raw_text != row.text
+            or row.text != "".join(c.text for c in row.chars) or abs(row.bbox[1] - lower[1] - 1.4916) > .01 + 1e-9
+            or any(e.bbox[1] < lower[1] and e.bbox[3] > upper[3] + .51 and e.bbox[0] < cell[2]
+                   and e.bbox[2] > row.bbox[0] for e in page.edges)):
+        return (), set()
+
+    ids = _bar_text(page, lower, confirmed)
+
+    if not ids or ids != set(row.fragment.char_ids[:2 * len(link[1])]):
+        return (), set()
+
+    return marks, ids
+
+
 def _table_bar(
     page: LayoutPage, edges: tuple[Edge, ...], table: Box, groups: tuple[tuple[Fragment, ...], ...],
     obstacles: tuple[Box, ...], *, paragraph: bool = False, bits: Box | None = None,
     timestamp: Box | None = None,
     power: tuple[Box, ...] = (),
+    field: Box | None = None, shared: bool = False,
 ) -> bool:
     """쪽 바깥의 세로 표시와 한 표 안에서 바뀐 참조를 위치와 길이로 대조한다."""
 
@@ -1052,7 +1145,8 @@ def _table_bar(
 
     # 인용 뒤에 남는 문단 간격과 그 다음 설명 또는 비트 머리의 실제 시작 위치를 확인한다.
     count = len(candidates[0]) if len(candidates) == 1 else 0
-    inset = (bits is not None and count == 4 and abs(w - y - 26.76) < .01 and abs(bits[1] - w - .24) < .01
+    inset = (bits is not None and count in (3, 4) and abs(w - y - 26.76) < .01 - 1e-9
+             and abs(bits[1] - w - .24) < .01 - 1e-9
              and left < bits[0] < bits[2] < right and w < bits[1] < bits[3] < bottom)
 
     # 전압 측정의 문단 간격은 왼쪽 바이트 번호와 겹치므로 확인한 설명 칸의 폭에서 검사한다.
@@ -1061,7 +1155,11 @@ def _table_bar(
               and all(timestamp[0] < f.bbox[0] < f.bbox[2] < timestamp[2] for f in candidates[0]))
     spacing = paragraph and (count == 2 and abs(w - y - 16.32) < .01 or count == 3 and abs(w - y - 26.76) < .01)
 
-    if power and count and _power_interval(page, area, candidates[0], power):
+    if shared and count == 2 and abs(w - y - 34.32) < .001 - 1e-9:
+        area = (x, y, z, y + 10.44)
+    elif field is not None and count:
+        area = _field_interval(page, area, candidates[0], field) or area
+    elif power and count and _power_interval(page, area, candidates[0], power):
         area = (x, y, z, w - 6)
     elif inset or timing or spacing:
         start, end = timestamp[::2] if timing else (left, right)
@@ -1081,7 +1179,12 @@ def _table_bar(
             and all(f.page == page.number and f.role == "evidence" and not f.char_ids
                     and left < f.bbox[0] < f.bbox[2] < right and top < f.bbox[1] < f.bbox[3] < bottom
                     for f in candidates[0])
-            and (_change_rows(area, candidates[0]) or _wrapped_change(page, area, candidates[0])))
+            and (_change_rows(area, candidates[0]) or _wrapped_change(page, area, candidates[0])
+                 or field is not None and count == 6 and abs(w - y - 34.44) < .001 - 1e-9
+                 and field[1] < y < w < field[3] and all(field[0] < f.bbox[0] < f.bbox[2] < field[2]
+                                                        for f in candidates[0])
+                 and _wrapped_change(page, (x, y, z, y + 23.04), candidates[0][:3])
+                 and _wrapped_change(page, (x, w - 22.92, z, w), candidates[0][3:])))
 
 
 def _printed_rule(cell: Box, bar: Box, edges: tuple[Edge, ...]) -> bool:
@@ -23555,6 +23658,13 @@ def compose_document(
                 format_box = None
                 timestamp_box = None
                 power_gaps = []
+                field_box = None
+                feature_ids = {}
+                command_title = (caption["run"].text if not uncertain and not child_regions and caption
+                                 and region["parent"] is None and region["columns"] == 2 else "")
+                endurance = (caption and not uncertain and region["parent"] is None and region["columns"] == 2
+                             and region["rows"] == 10 and len(child_regions) == 2
+                             and caption["run"].text.endswith(": Endurance Group Information Log Page "))
                 power_state = (spec.kind == "nvme_base" and scope.target_prefixes is None and caption
                                and caption["run"].text.endswith(": Identify – Power State Descriptor Data Structure ")
                                and region["parent"] is None and not region["unknown"] and not region["uncertain"]
@@ -23569,9 +23679,25 @@ def compose_document(
                                and any(l.text.startswith("Bits Description ") for l in original_lines))
                 border_marks = {}
 
+                # 원래의 후보가 열 우선일 수도 있으므로 왼쪽 필드를 같은 행 번호에서 찾는다.
+                field_names = {}
+
+                if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
+                        and not region["unknown"] and region["columns"] == 2 and table_bars):
+                    field_names = {
+                        q["row"]: "".join(l.text for l in lines_by_cell[i])
+                        for i, q in enumerate(region["grid"])
+                        if q["column"] == 0 and q["rowspan"] == q["colspan"] == 1 and not q["missing"]
+                        and i not in ambiguous_cells and len(lines_by_cell[i]) in (1, 2)
+                        and all(l.rotation == 0 for l in lines_by_cell[i])
+                        and not any(h["parent_cell"] == (q["row"], 0) for h in child_regions)
+                        and not (clipped and any(c.id in clipped for c in assignments[i]))
+                    }
+
                 for cell_index, cell in enumerate(region["grid"]):
                     chars = tuple(assignments[cell_index])
                     cell_bold = sum("bold" in char.font.lower() for char in chars) * 2 > len(chars)
+                    field_name = field_names.get(cell["row"], "")
                     cell_lines = lines_by_cell[cell_index]
                     rotations = {char.rotation for char in chars}
                     child_ids = tuple(child["id"] for child in child_regions
@@ -23669,6 +23795,7 @@ def compose_document(
                         if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
                                 and (not child_ids or has_formats and (cell["row"], cell["column"]) == (1, 4)
                                      or power_state and cell["column"] == 1 and cell["row"] in (1, 2, 3)
+                                     or endurance and cell["row"] == cell["column"] == 1
                                      or cell["column"] == 1 and (marked_info and cell["row"] == 2
                                                                  or marked_cap and cell["row"] == 1))
                                 and (region["parent"] is None or marked_bits) and rotations == {0}
@@ -23679,6 +23806,40 @@ def compose_document(
 
                             if marks:
                                 cell_marks.append(marks)
+
+                                if (endurance and cell["row"] == cell["column"] == 1
+                                        and field_name == "00 " and len(child_ids) == 1 and len(marks) == 3
+                                        and run.text.startswith("Endurance Group Critical Warning (EGCW): ")):
+                                    description = next(r for r in child_regions if r["id"] == child_ids[0])
+
+                                    if description["rows"] == 6 and description["columns"] == 2:
+                                        format_box = description["bbox"]
+
+                                if (cell["row"] == 1 and cell["column"] == 1 and (
+                                    command_title.endswith(": Asynchronous Event Information – Notice ")
+                                    and region["rows"] == 4 and len(marks) == 6 and field_name == "00h "
+                                    and run.text.startswith("Attached Namespace Attribute Changed: ")
+                                    or command_title.endswith(": Placement Identifier Format with a non-zero RGIF ")
+                                    and region["rows"] == 3 and len(marks) == 2 and field_name == "15:(16-RGIF) "
+                                    and run.text.startswith("Reclaim Group Identifier (RGID): ")
+                                    or command_title.endswith(": Identify – Command Dword 10 ")
+                                    and region["rows"] == 4 and len(marks) == 3 and field_name == "31:16 "
+                                    and run.text.startswith("Controller Identifier (CNTID): ")
+                                )):
+                                    field_box = cell["bbox"]
+                                elif (cell["row"] == 1 and cell["column"] == 1 and len(marks) == 3
+                                      and command_title.endswith(": Completion Queue Entry: Status Field ")
+                                      and region["rows"] == 4 and field_name == "29:28 "
+                                      and run.text.startswith("Command Retry Delay (CRD): ")):
+                                    field_box = cell["bbox"]
+                                elif (cell["row"] == 10 and cell["column"] == 1 and len(marks) == 6
+                                      and caption and caption["run"].text.endswith(": Discovery Log Page ")
+                                      and not uncertain and region["parent"] is None and region["columns"] == 2
+                                      and region["rows"] == 13 and field_name == "(TEL – 1) + 1024: 1024 "
+                                      and run.text.startswith(
+                                          "Entry 0: Contains either the first Discovery Log Page Entry ")
+                                      and "or the first Extended Discovery Log Page Entry " in run.text):
+                                    field_box = cell["bbox"]
 
                                 if (has_formats and child_ids and len(marks) == 4
                                         and run.text.startswith("Exported Namespace Data Structure Formats Supported (ENDSFS): ")
@@ -23721,6 +23882,30 @@ def compose_document(
                             for _, item, _ in table_bars:
                                 area = item["bbox"]
                                 extra = _border_changes(chars, run, mark_box, area, page)
+
+                                if (not extra and not marks and cell["row"] == cell["column"] == 1
+                                        and command_title.endswith(": NVM Subsystem Hardware Error Event Codes ")
+                                        and region["rows"] == 3 and field_name == "0Bh "
+                                        and run.text.startswith("Controller Ready Timeout Exceeded: ")
+                                        and abs(area[3] - area[1] - 16.32) < .001 - 1e-9):
+                                    portion = (area[0], area[1] + 6, area[2], area[3])
+                                    extra = _border_changes(chars, run, cell["bbox"], portion, page)
+
+                                    if extra:
+                                        field_box = (*cell["bbox"][:3], area[3] + .001)
+
+                                if (not extra and not marks and cell["row"] == 2 and cell["column"] == 1
+                                        and command_title.endswith(": Set Features – Command Dword 14 ")
+                                        and region["rows"] == 3 and field_name == "06:00 "):
+                                    extra, peer_ids = _feature_tail(page, chars, run, cell["bbox"], area, revision_ids)
+
+                                    if extra and any(set(line.fragment.char_ids).issuperset(peer_ids)
+                                                     and ownership.get(line.bbox) == region["owner"]
+                                                     and excluded_ids.isdisjoint(line.fragment.char_ids)
+                                                     for line in original_lines):
+                                        feature_ids[area] = peer_ids
+                                    else:
+                                        extra = ()
 
                                 if extra:
                                     border_marks.setdefault(area, []).append((cell_index, extra))
@@ -23771,7 +23956,10 @@ def compose_document(
 
                         if _table_bar(bar_page, strokes, bounds, groups, obstacles + section_boxes,
                                       paragraph=marked_info or marked_cap, bits=format_box, timestamp=timestamp_box,
-                                      power=power):
+                                      power=power, field=field_box, shared=area in feature_ids):
+                            if area in feature_ids:
+                                revision_bars.append((area, feature_ids[area]))
+
                             if pending:
                                 i, pair = pending[0]
                                 cells[i] = replace(cells[i], fragments=cells[i].fragments + pair)
