@@ -579,6 +579,14 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../15-spdm_tables/11-message_continues/design.md](../../15-spdm_tables/11-message_continues/design.md) | 같은 절의 메시지·기능 표가 쪽 아래 여백과 무관하게 인쇄 열과 필드 순서로 이어지는지 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../255-_error_label/design.md](../255-_error_label/design.md) | 요청 표 아래에 있는 속성 표제와 여백 번호·문자 매핑을 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../255-_error_label/design.md](../255-_error_label/design.md) | 요청 표 아래에 있는 속성 표제와 여백 번호·문자 매핑을 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../15-spdm_tables/19-continued_parts/design.md](../../15-spdm_tables/19-continued_parts/design.md) | 시간표나 알고리즘 요청의 실제 표제부터 마지막 필드까지 인쇄 증거가 완전한 구획을 모은다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../15-spdm_tables/19-continued_parts/design.md](../../15-spdm_tables/19-continued_parts/design.md) | 시간표나 알고리즘 요청의 실제 표제부터 마지막 필드까지 인쇄 증거가 완전한 구획을 모은다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../477-_timing_run/design.md](../477-_timing_run/design.md) | 시간표 값의 밑과 위첨자, 식의 실제 공백 및 설명 안의 아래첨자를 인쇄 순서로 보존한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../477-_timing_run/design.md](../477-_timing_run/design.md) | 시간표 값의 밑과 위첨자, 식의 실제 공백 및 설명 안의 아래첨자를 인쇄 순서로 보존한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../15-spdm_tables/20-part_links/design.md](../../15-spdm_tables/20-part_links/design.md) | 실제 칸의 원문과 일치하는 연속된 절 내 표에 한해 다음 쪽과 행을 합칠지 기록한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../15-spdm_tables/20-part_links/design.md](../../15-spdm_tables/20-part_links/design.md) | 실제 칸의 원문과 일치하는 연속된 절 내 표에 한해 다음 쪽과 행을 합칠지 기록한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md) | 시간표 설명에서 코드의 오른쪽 둥근 배경에 붙은 구두점 앞 합성 공백만 제거한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md) | 시간표 설명에서 코드의 오른쪽 둥근 배경에 붙은 구두점 앞 합성 공백만 제거한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
@@ -599,6 +607,10 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 6. 접두어 p는 number==p 또는 number.startswith(p+".")로 일치한다. target_prefixes=null이면 모든 섹션이 target, 아니면 target 일치→auxiliary 일치 순으로 분류한다. 선택된 섹션의 실제 조상은 ancestor로 남긴다. 어느 쪽에도 해당하지 않는 Section은 최종 sections에서 빼되 앵커를 PageData.hints에 보존한다. 그 내용은 out_of_scope로 보존하고 요소를 만들지 않는다. frontmatter는 include_frontmatter일 때 auxiliary다. 소속 불명 내용은 제외하지 않고 target+unresolved로 남긴다.
 
 ### 2. 표·그림 후보
+
+- 여백 번호와 무번호 표제를 허용한 SPDM은 [../../15-spdm_tables/19-continued_parts/design.md](../../15-spdm_tables/19-continued_parts/design.md)에 쪽·표 추출 실패와 절 제목 ID를 준다. 온전한 연속 표에서만 머리 한 행짜리 후보의 외곽과 칸을 인쇄 행으로 확장하고 원래 후보는 따로 보관한다. 시간표 설명 열 안에 모두 속한 회전 없는 비굵은 Table 번호 참조는 별도 표제 후보에서 제외한다.
+- 해당 시간표의 단순한 칸에 주석 표시와 구조 불확실성이 없으면 [../477-_timing_run/design.md](../477-_timing_run/design.md)에 쪽 번호·열 번호·문자를 전달한다. 시간식의 원문 순서와 위·아래첨자가 확인될 때 그 매핑을 우선한다.
+- 시간표 설명 열은 같은 조건 아래 표시를 만든 다음 [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md)에 인쇄 쪽·표시 결과·문자를 주어 둥근 코드 배경 뒤의 구두점 앞에서 합성된 공백만 뺀다.
 
 - SPDM의 여백 번호를 확인하고 표 후보 추출이 성공한 쪽에서, 10·12·16·34칸 원래 후보에 문자가 온전히 들어가지 않을 때 [../../15-spdm_tables/05-message_grid/design.md](../../15-spdm_tables/05-message_grid/design.md)에 쪽·원래 후보·제외 ID를 준다. 반환된 외곽과 칸에 모든 문자가 포함되고 다른 표·그림·절 시작점과 닿지 않아야 한다. 원래 후보는 그대로 기록하고 이후 모서리 판정과 문자 배정에 복원 경계를 사용한다.
 
@@ -901,6 +913,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - 7~8단계의 갱신 대상은 최종 상태를 ID별로 보관한다. 지적 초안을 순회해 단일 후보가 그 표 ID를 가진 TABLE_HEADER_CONFIRM의 근거도 갱신한다. 제목을 반영한 표에서 기존 후보와 같은 키의 값만 뽑고, 표의 모든 조각 뒤에 셀 순서대로 각 조각을 더해 근거로 삼는다. 지적 코드·추가 대상·기타 후보는 유지한다.
 
 ### 4. 페이지 간 병합
+
+- 병합 전에 [../../15-spdm_tables/20-part_links/design.md](../../15-spdm_tables/20-part_links/design.md)에 전체 요소와 쪽별 인쇄 구획을 전달한다. 원문과 일치하는 연속 표의 경계에서 앞 표의 마지막 원본 ID와 뒤 표 ID를 대조한다. 머리가 한 행 반복되고 표제는 앞에만 있으며 양쪽 구조와 기존 병합 조건이 맞을 때 쪽 끝 여백과 관계없이 연결한다. 분할로 확인한 경계에서만 마지막 설명과 첫 본문 설명을 같은 행에 넣는다.
 
 - 쪽을 넘겨 붙인 측정 요청 속성 표 앞에서는 병합하지 않는다. 닫힌 머리 한 행을 반복하는 같은 절의 SPDM 표가 통상적인 쪽 끝 위치 조건에 못 미치면 메시지·로그 항목 판정 후 무번호 표제 허용 여부를 확인한다. [../../15-spdm_tables/11-message_continues/design.md](../../15-spdm_tables/11-message_continues/design.md)에 양쪽 요소·쪽·맞닿은 외곽을 전달해 참이면 위치 조건을 보완한다. 표제의 호환성·반복 머리 인용과 열 정렬 조건은 유지한다.
 
@@ -1356,3 +1370,4 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-number-image | 번호 이미지와 제목을 함께 확인한 절 | 절의 마지막 보조 근거에 원래 이미지가 있고 별도 그림·캡션 누락 지적은 없다. | 세 규격의 절·텍스트·표·다른 그림·저장 좌표와 ID를 비교하고 표 실패·반복 부족 및 원문 간섭을 대조한다. |
 | compose-letter | 숫자 항목 한가운데 있는 이탤릭 변수와 작은 대문자, 다음 행의 인자명 및 다음 순번 | 첨자가 본문에 한 번만 나타나고 원래 위치를 보존하며 다음 순번은 나눈다. | Core 218쪽 목록 1~5의 문자와 소속·참조, 표 및 다른 여섯 규격의 첨자를 대조한다. |
 | compose-spdm-fields | 공통 필드·측정 요청·속성과 기능 표 및 서명 | 공통 필드 7×5, 요청 7×4, 속성 4×3, 응답자 기능 18×4와 서명 포함 응답 12×4 | 여백 번호·앞 설명·인접 표제·행 순서·반복 머리 ID·다른 역할 표 분리를 원본과 대조한다. |
+| spdm-timing | 시간표의 CT·WTMax 및 알고리즘 요청의 BaseAsymAlgo | 반복 머리 근거와 식을 보존한 10행 5열 및 17행 4열 | 원문 전체 ID와 열 순서·설명 경계·표제·인접 요소를 저장 후 재개봉해 대조한다. |

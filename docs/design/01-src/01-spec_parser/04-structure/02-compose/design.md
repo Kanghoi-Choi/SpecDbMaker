@@ -73,7 +73,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | event_tables, frequency_tables, udid_bits, udid_vendor | [../14-mi_tables/design.md](../14-mi_tables/design.md) | 항상·실행용 | `from spec_parser.structure.mi_tables import event_tables, frequency_tables, udid_bits, udid_vendor`로 비동기 사건과 주파수 응답, UDID의 하위 표를 확인한다. |
 | atomic_region, namespace_region | [../11-nvm_figures/design.md](../11-nvm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_figures import atomic_region, namespace_region`으로 쓰기 원자성과 이름공간 정렬 예시의 실제 인쇄 범위를 확인한다. |
 | Diagram, page_diagram | [../10-spdm_figures/design.md](../10-spdm_figures/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_figures import Diagram, page_diagram`으로 그림의 인쇄 범위와 원문 근거를 참조한다. |
-| attribute_turn, message_continues, message_grid, responder_start | [../15-spdm_tables/design.md](../15-spdm_tables/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_tables import attribute_turn, message_continues, message_grid, responder_start`로 인쇄 판정을 가져온다. |
+| attribute_turn, continued_parts, message_continues, message_grid, part_links, responder_start | [../15-spdm_tables/design.md](../15-spdm_tables/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_tables import attribute_turn, continued_parts, message_continues, message_grid, part_links, responder_start`로 인쇄 판정을 가져온다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
@@ -556,6 +556,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 474 `spec_parser.structure.compose._mi_response_insets` | 함수 | 쪽 전체의 열이 합쳐진 관리 인터페이스 응답 표를 인쇄 원문과 대조한다. | [474-_mi_response_insets/design.md](474-_mi_response_insets/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 475 `spec_parser.structure.compose._event_id_header` | 함수 | 두 줄에 나뉜 비동기 사건 ID 열 이름에서 줄 연결로 추가된 공백만 제거한다. | [475-_event_id_header/design.md](475-_event_id_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 476 `spec_parser.structure.compose._responder_caption` | 함수 | 기능 표와 같은 절에 있는 무번호 표제 한 줄만 떼어 내고 뒤의 설명과 코드 배경을 보존한다. | [476-_responder_caption/design.md](476-_responder_caption/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 477 `spec_parser.structure.compose._timing_run` | 함수 | 시간표 값의 밑과 위첨자, 식의 실제 공백 및 설명 안의 아래첨자를 인쇄 순서로 보존한다. | [477-_timing_run/design.md](477-_timing_run/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 478 `spec_parser.structure.compose._timing_spacing` | 함수 | 시간표 설명에서 코드의 오른쪽 둥근 배경에 붙은 구두점 앞 합성 공백만 제거한다. | [478-_timing_spacing/design.md](478-_timing_spacing/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

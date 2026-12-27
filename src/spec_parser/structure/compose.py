@@ -26,7 +26,9 @@ from spec_parser.structure.mi_figures import timing_example, event_example
 from spec_parser.structure.mi_tables import event_tables, frequency_tables, udid_bits, udid_vendor
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
-from spec_parser.structure.spdm_tables import attribute_turn, message_continues, message_grid, responder_start
+from spec_parser.structure.spdm_tables import (
+    attribute_turn, continued_parts, message_continues, message_grid, part_links, responder_start,
+)
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
     Box, Cell, Char, DocumentData, DocumentSpec, Edge, Element, Excluded, FigureContent, Fragment,
@@ -17953,6 +17955,88 @@ def _spdm_drawings(
             if sum(t.title.id == item.title.id for t in proposed.values()) == 1}
 
 
+def _timing_run(number: int, column: int, chars: tuple[Char, ...]) -> TextRun | None:
+    """시간표 값의 밑과 위첨자, 식의 실제 공백 및 설명 안의 아래첨자를 인쇄 순서로 보존한다."""
+    ordered = tuple(sorted(chars, key=lambda ch: (len(ch.id), ch.id)))
+    text = "".join(ch.text for ch in ordered)
+
+    if (not _source_sequence(ordered) or not ordered[0].id.startswith(f"p{number}:c")
+            or any(c.rotation != 0 or len(c.text) != 1 for c in ordered)):
+        return None
+
+    if column in (0, 4) and "WTMax" in text:
+        return _script_cell(number, chars)
+
+    if column != 2 or any(a.bbox[0] >= b.bbox[0] for a, b in zip(ordered, ordered[1:])):
+        return None
+
+    if text in ("2CTExponent", "2RDTExponent"):
+        base, first = ordered[:2]
+        gap = first.bbox[0] - base.bbox[2]
+        rise = base.bbox[1] - first.bbox[1]
+
+        if (base.font != "ArialMT" or abs(base.size - 7.5) > .001 or not 2 <= gap <= 2.2
+                or not (first.font == "ArialMT" and abs(first.size - 6.225) <= .001 and 2.3 < rise < 2.5
+                        or first.font == "Consolas" and abs(first.size - 5.2912) <= .001 and 1.3 < rise < 1.5)
+                or any(c.font != first.font or abs(c.size - first.size) > .001 or abs(c.bbox[1] - first.bbox[1]) > .001
+                       for c in ordered[1:])):
+            return None
+
+        return _script_text(number, ordered, [0, 1, len(ordered)], {1}, set())
+
+    if (text not in ("RTT+ST1", "RTT+CT", "(RDT*RDTM)-RTT", "(RDT*RDTM) -RTT")
+            or any(abs(c.bbox[1] - ordered[0].bbox[1]) > 1.5 for c in ordered)):
+        return None
+
+    box = (min(c.bbox[0] for c in ordered), min(c.bbox[1] for c in ordered),
+           max(c.bbox[2] for c in ordered), max(c.bbox[3] for c in ordered))
+    part = Fragment(number, box, tuple(c.id for c in ordered), text, "content", 0)
+    maps = tuple(TextMap("text", i, i + 1, 0, i, i + 1, False) for i in range(len(ordered)))
+
+    return TextRun(text, (part,), maps)
+
+
+def _timing_spacing(page: LayoutPage, run: TextRun, chars: tuple[Char, ...]) -> TextRun:
+    """시간표 설명에서 코드의 오른쪽 둥근 배경에 붙은 구두점 앞 합성 공백만 제거한다."""
+    cuts = set()
+    letters = {c.id: c for c in chars}
+
+    for i, mapping in enumerate(run.maps):
+        if (not mapping.inserted or not 0 < i < len(run.maps) - 1 or run.text[mapping.start:mapping.end] != " "
+                or run.text[mapping.end:mapping.end + 1] not in (",", ".")):
+            continue
+
+        left, right = run.maps[i - 1], run.maps[i + 1]
+
+        if left.fragment is None or right.fragment is None or left.raw_end is None or right.raw_start is None:
+            continue
+
+        a = letters.get(run.fragments[left.fragment].char_ids[left.raw_end - 1])
+        b = letters.get(run.fragments[right.fragment].char_ids[right.raw_start])
+
+        if (not a or not b or not a.id.startswith(f"p{page.number}:c") or not _source_sequence((a, b))
+                or a.rotation != 0 or b.rotation != 0 or b.text != run.text[mapping.end]
+                or a.font != "Consolas" or b.font != "ArialMT" or abs(a.size - .85 * b.size) > .001
+                or not .4 * a.size <= b.bbox[0] - a.bbox[2] < .43 * a.size
+                or not b.bbox[1] < a.bbox[1] < b.bbox[3] or not 0 < a.bbox[3] - b.bbox[3] < .01 * b.size):
+            continue
+
+        x = b.bbox[0]
+        radius = .3 * b.size
+        y = (a.bbox[1] + a.bbox[3]) / 2 - .7 * a.size
+        w = y + 1.4 * a.size
+        side = (("other", (x - radius, y, x, y + radius)), ("v", (x, y + radius, x, w - radius)),
+                ("other", (x - radius, w - radius, x, w)))
+
+        if all(any(e.orientation == kind and max(abs(u - v) for u, v in zip(e.bbox, box)) <= .01 for e in page.edges)
+               for kind, box in side):
+            cuts.add(mapping.start)
+
+    text, maps = _cut_spaces(run.text, run.maps, cuts)
+
+    return TextRun(text, run.fragments, maps) if cuts else run
+
+
 def _responder_caption(
     paragraph: Element, table: Element, lines: tuple[Line, ...], page: LayoutPage, doc_id: str,
 ) -> tuple[Element, Element] | None:
@@ -18425,6 +18509,8 @@ def compose_document(
     diagrams = (_spdm_drawings(pages_by_number, sections, unlocated, table_failures, heading_char_ids)
                 if spec.kind == "spdm" and rules.detect_margin_numbers else {})
     diagram_titles = {item.title.id for item in diagrams.values()}
+    spdm_parts = (continued_parts(pages_by_number, table_failures, heading_char_ids)
+                  if spec.kind == "spdm" and rules.detect_margin_numbers and rules.allow_unnumbered_caption else {})
 
     # 두 묶음 사이 또는 안에 제목이 있으면 한 쪽만 복원하지 않는다.
     for number, (box, _, bottom) in tuple(band_pairs.items()):
@@ -18644,7 +18730,18 @@ def compose_document(
                 original_lines.extend(notices)
                 original_lines.sort(key=lambda line: (line.bbox[1], line.bbox[0], line.id))
 
+        part = spdm_parts.get(page.number)
+        citations = set()
+
+        if part and part.title.startswith("Table "):
+            citations = {ch.id for group in part.groups[9::5] for ch in group}
+
         for line in original_lines:
+            if (line.caption and not line.bold and line.rotation == 0 and line.chars
+                    and re.match(r"Table [1-9][0-9]* —", line.text)
+                    and all(c.id in citations for c in line.chars)):
+                continue
+
             if (not line.caption or line.rotation != 0 or line.id in note_areas
                     or set(line.fragment.char_ids) & excluded_ids):
                 continue
@@ -18692,6 +18789,10 @@ def compose_document(
             seen_tables.add(key)
             area, cells = note_grids.get(candidate.bbox, key)
 
+            if part and candidate is part.candidate and len(cells) == len(part.rows[0]):
+                cells = tuple(b for column in zip(*part.rows) for b in column)
+                area = (*cells[0][:2], *cells[-1][2:])
+
             if (spec.kind == "spdm" and rules.detect_margin_numbers and not table_failed
                     and (area, cells) == key and len(cells) in (10, 12, 16, 34)
                     and not _monospace_cells(area, cells, tuple(page_chars.values()))):
@@ -18708,6 +18809,7 @@ def compose_document(
                         area, cells = repaired
 
             regions.append({"bbox": area, "cells": cells, "kind": "table",
+                            "timing": bool(part and candidate is part.candidate and part.title.startswith("Table ")),
                             "unknown": False, "uncertain": False, "parent": None,
                             "candidates": [{"page": page.number, "bbox": candidate.bbox, "cells": candidate.cells}]})
 
@@ -22444,6 +22546,9 @@ def compose_document(
                         if simple and mark is None and (region.get("scripted") or _printed_time(chars)):
                             formatted = _script_cell(page.number, chars)
 
+                        if simple and mark is None and region.get("timing") and not region["uncertain"]:
+                            formatted = _timing_run(page.number, cell["column"], chars) or formatted
+
                         if (formatted is None and simple and mark is None and not table_failed
                                 and spec.kind == "spdm" and rules.detect_margin_numbers and region["columns"] == 4
                                 and cell["row"] in (1, 3, 6) and cell["column"] == 3 and headings.get(1) == "Field"
@@ -22465,6 +22570,10 @@ def compose_document(
                             cell_lines = (_restore_row(cell_lines),)
 
                         run = formatted or _join_content(cell_lines, forms, wrapped_ids)
+
+                        if (simple and mark is None and region.get("timing") and not region["uncertain"]
+                                and cell["column"] == 4):
+                            run = _timing_spacing(page, run, chars)
 
                         if (spec.kind == "nvme_mi" and scope.target_prefixes is None and not table_failed
                                 and not region["uncertain"] and not child_ids and region["parent"] is None
@@ -23818,6 +23927,7 @@ def compose_document(
     boundary_ignored = {element.id for element in elements
                         if isinstance(element.content, TextContent) and not element.content.text.strip()
                         or element_geometry[element.id].get("boundary_decoration", False)}
+    spdm_links = part_links(elements, spdm_parts) if spdm_parts else {}
 
     # 페이지 경계는 앞쪽 병합 결과를 다음 페이지와 계속 비교한다.
     for page_number in range(1, len(layout.pages)):
@@ -24158,6 +24268,14 @@ def compose_document(
             if (timing_links and header_count == 1 and all(closed)
                     and (left.merge.source_ids[-1] if left.merge else left.id, right.id) in timing_links):
                 long_row = True
+
+            # 이중선이 닫힌 쪽도 다음 첫 행에 설명만 있고 전체 필드와 인용이 이어지면 같은 행이다.
+            edge_key = (left.merge.source_ids[-1] if left.merge else left.id, right.id)
+
+            if (merge_allowed and header_count == 1 and edge_key in spdm_links
+                    and left.caption and not right.caption and not left.uncertain and not right.uncertain):
+                long_row = True
+                open_row = spdm_links[edge_key]
 
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
 
