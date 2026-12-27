@@ -30,7 +30,7 @@
 ## 호출 정의
 
 ```python
-def _group_headings(cells: list[Cell], columns: int, count: int) -> bool:
+def _group_headings(cells: list[Cell], columns: int, count: int, *, identify: bool = False) -> bool:
     ...
 ```
 
@@ -54,6 +54,14 @@ def _group_headings(cells: list[Cell], columns: int, count: int) -> bool:
   - 의미: 굵기로 추정한 선두 머리행 수
   - 제약: 0부터 이어지는 행의 개수다.
 
+### 선택 매개변수
+
+- `identify`
+  - 타입: `bool`
+  - 전달 방식: 이름 전용
+  - 기본값: `False`
+  - 의미·제약: NVMe Base 전체 범위에서 표제와 대응하는 Identify Controller 세 열 또는 CNS Values 여섯 열의 최상위 격자를 확인한 때만 참이다.
+
 ## 반환값
 
 전체 폭의 중간 제목이 열 이름과 구별된 경우에만 참인 bool이다.
@@ -69,8 +77,8 @@ def _group_headings(cells: list[Cell], columns: int, count: int) -> bool:
 
 1. 두 열 이상, 머리행 후보 2~3개만 검사한다. 첫 행은 모든 열에 걸친 개별 칸, 그 뒤 머리행 후보는 행마다 표 전체 폭의 단일 칸이어야 한다. 바로 다음 행의 첫 칸도 단일 칸이다. 해당 칸은 모두 읽힌 수평의 본문 근거가 있고 중첩 표가 없어야 한다.
 2. 열 이름의 공백을 정리한다. Bits와 Description이면 마지막 분류명은 Command Dword와 한두 자리 숫자이고 선택적으로 앞에 비트 수와 Guard Protection Information이 온다. 비트 범위의 양 끝 값은 한두 자리이며 31 이하부터 같거나 작은 값으로 끝나야 한다.
-3. 이외에는 하나의 분류 행만 허용한다. Bytes와 Description 사이에는 I/O1·Admin1·Disc1 세 열을 함께 둘 수 있다. 분류명은 대문자로 시작하고 영문 단어 사이에는 공백이 하나씩 있어야 한다. Fields, Header 또는 Capabilities and Features로 끝나고 첫 데이터가 0이나 00 또는 00에서 시작하는 두 자리 바이트 범위여야 한다. 세 지원 열의 번호 1이 모두 별도 줄이면 읽은 열 이름에 한 칸씩 공백이 있다. 이 형태는 Controller Capabilities and Features와 첫 바이트 01:00을 함께 확인한다.
-4. CNS Value 표의 일곱 열은 O/M1, Definition, NSID2, CNTID3, CSI4와 Reference Section을 확인한다. 열 이름의 공백을 정리한 뒤 네 위첨자 앞에 모두 한 칸씩 있는 경우도 허용하되 원문에는 손대지 않는다. Active Namespace Management 뒤 첫값은 00h다.
+3. 이외에는 하나의 분류 행만 허용한다. Bytes와 Description 사이에는 I/O1·Admin1·Disc1 세 열을 함께 둘 수 있다. 분류명은 대문자로 시작하고 영문 단어 사이에는 공백이 하나씩 있어야 한다. Fields, Header 또는 Capabilities and Features로 끝나고 첫 데이터가 0이나 00 또는 00에서 시작하는 두 자리 바이트 범위여야 한다. `identify`가 참인 O/M 단일 지원 열에서 번호 1이 별도 줄이거나 세 지원 열의 번호 1이 모두 별도 줄이면 읽은 열 이름에 한 칸씩 공백이 있다. 이 형태는 Controller Capabilities and Features와 첫 바이트 01:00을 함께 확인한다.
+4. CNS Value 표의 일곱 열은 O/M1, Definition, NSID2, CNTID3, CSI4와 Reference Section을 확인한다. 열 이름의 공백을 정리한 뒤 네 위첨자 앞에 모두 한 칸씩 있는 경우도 허용하되 원문에는 손대지 않는다. Active Namespace Management 뒤 첫값은 00h다. `identify`가 참인 여섯 열은 CSI가 없고 O/M 1에만 번호 앞 공백이 있는 경우에 같은 분류명과 첫값을 확인한다.
 5. Value와 Definition의 온도 전환 분류는 High Temperature Transitions와 1h를 확인한다. STS Value, LBST/ELBST Bit Size, ILBRT/EILBRT Bit Size는 16b Guard Protection Information과 0을 확인한다.
 
 ## 검증

@@ -571,6 +571,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 484 `spec_parser.structure.compose._controller_note` | 함수 | Identify Controller의 지원 약호와 복구 수준에 붙은 주 번호를 원문 순서로 보존한다. | [484-_controller_note/design.md](484-_controller_note/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 485 `spec_parser.structure.compose._controller_digit` | 함수 | 주 번호와 뒤따르는 공백의 기준선을 서체 및 크기에 따라 확인한다. | [485-_controller_digit/design.md](485-_controller_digit/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 486 `spec_parser.structure.compose._controller_range` | 함수 | 다음 줄로 내려간 바이트 범위 마지막 숫자 앞의 합성 공백만 제거한다. | [486-_controller_range/design.md](486-_controller_range/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 487 `spec_parser.structure.compose._cns_note` | 함수 | CNS의 지원 여부와 명령 세트 식별자 열에서 주 번호와 끝 공백의 소속을 확인한다. | [487-_cns_note/design.md](487-_cns_note/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 488 `spec_parser.structure.compose._cns_sentence` | 함수 | CNS 값과 Definition의 문장 양끝, 마침표 뒤의 주 번호를 대조한다. | [488-_cns_sentence/design.md](488-_cns_sentence/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

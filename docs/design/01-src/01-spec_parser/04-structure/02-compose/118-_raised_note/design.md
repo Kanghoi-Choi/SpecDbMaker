@@ -27,6 +27,7 @@
 - [../24-_join_content/design.md](../24-_join_content/design.md)의 본문의 줄 경계와 합성 공백 확인 계약을 따른다.
 - [../54-_script_text/design.md](../54-_script_text/design.md)의 다른 높이의 번호와 원문 매핑 구성 계약을 따른다.
 - [../117-_note_label/design.md](../117-_note_label/design.md)의 영문 명칭 및 짧은 표기의 열 대조 계약을 따른다.
+- [../488-_cns_sentence/design.md](../488-_cns_sentence/design.md)의 CNS 값과 설명의 대조 조건을 따른다.
 
 ## 사용 조건과 보장
 
@@ -38,7 +39,9 @@
 ## 호출 정의
 
 ```python
-def _raised_note(cell: Cell, lines: tuple[Line, ...], forms: set[str], headers: tuple[Cell, ...]) -> Cell:
+def _raised_note(
+    cell: Cell, lines: tuple[Line, ...], forms: set[str], headers: tuple[Cell, ...], *, cns: str = "",
+) -> Cell:
     ...
 ```
 
@@ -67,6 +70,14 @@ def _raised_note(cell: Cell, lines: tuple[Line, ...], forms: set[str], headers: 
   - 의미: 이 표의 머리 칸들
   - 제약: 분류 행을 구분한 뒤 머리행의 모든 칸을 전달한다.
 
+### 선택 매개변수
+
+- `cns`
+  - 타입: `str`
+  - 전달 방식: 이름 전용
+  - 기본값: `""`
+  - 의미·제약: NVMe Base 전체 범위에서 CNS Values 표제·열 순서를 확인한 행의 첫 칸 값이다. 나머지는 빈 문자열이다.
+
 ## 반환값
 
 원래 칸 또는 원문 순서로 표기를 복원한 Cell이다.
@@ -88,13 +99,15 @@ def _raised_note(cell: Cell, lines: tuple[Line, ...], forms: set[str], headers: 
 | [../54-_script_text/design.md](../54-_script_text/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 | [../117-_note_label/design.md](../117-_note_label/design.md) | 영문 명칭 및 짧은 표기의 열 대조 | 계약·선언 | 구현 착수 전 |
 | [../117-_note_label/design.md](../117-_note_label/design.md) | 호출 결과 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
+| [../488-_cns_sentence/design.md](../488-_cns_sentence/design.md) | CNS 값과 주 번호 대조 | 계약·선언 | 구현 착수 전 |
+| [../488-_cns_sentence/design.md](../488-_cns_sentence/design.md) | CNS 설명의 원문 대조 | 구현 완료·개별 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
 1. 읽을 수 있고 하위 표가 없는 칸에서 전달한 줄과 원래 내용 조각의 쪽·방향·문자 번호·문자열이 맞는지 확인한다. 비어 있는 줄과 세로 글자는 보류한다.
 2. 1~99 한 개나 쉼표와 공백으로 구분한 두 개만 별도 줄 한 곳에서 찾는다. 원문 순서에서 번호가 마지막 본문 줄의 명칭 뒤에 있고 전체 문자 번호와 번호를 뺀 본문이 그대로 이어져야 한다. 번호 전 공백은 최대 한 개, 마지막 공백은 한 개다.
-3. 영문 표기와 머리 칸을 대조한다. 한 문자씩 같은 크기의 ArialMT여야 한다. 여섯 대문자와 더하기표 접두부를 허용한다.
-4. 마지막 본문 줄보다 번호가 글자 크기의 35~60% 높아야 한다. 크기와 같은 줄의 위 좌표는 0.01포인트, 번호와 앞뒤 글자의 간격·겹침은 0.3포인트 이내로 본다. 같은 줄 안에서 본문 글자끼리의 겹침은 0.35포인트까지 허용하고 실수 오차는 10⁻⁹포인트까지 허용한다.
+3. 영문 표기와 머리 칸을 대조한다. 일반 명칭이 아니어도 CNS 값이 주어진 단일 Definition 칸이면 [../488-_cns_sentence/design.md](../488-_cns_sentence/design.md)로 완전한 설명 끝의 주 번호를 확인한다. 한 문자씩 같은 크기의 ArialMT여야 한다. 여섯 대문자와 더하기표 접두부를 허용한다.
+4. 마지막 본문 줄보다 번호가 글자 크기의 35~60% 높아야 한다. 크기와 같은 줄의 위 좌표는 0.01포인트, 번호와 앞뒤 글자의 간격·겹침은 0.3포인트 이내로 본다. 같은 줄 안에서 본문 글자끼리의 겹침은 0.35포인트까지 허용하고 실수 오차는 10⁻⁹포인트까지 허용한다. CNS 값과 문장 양끝을 대조한 Definition의 마지막 본문 줄에 한해 공백 다음 영문 글자의 상자가 공백과 겹치는 길이는 글자 크기의 8%까지 허용한다. 주 번호의 양옆과 실제 글자 사이의 허용치는 유지한다.
 5. 본문 줄, 위첨자 묶음의 시작과 끝에서 원문 조각을 나눠 위치를 남긴다. 묶음을 제외한 표시가 일반 본문 연결 결과와 완전히 같을 때만 칸을 바꾼다.
 
 ## 검증

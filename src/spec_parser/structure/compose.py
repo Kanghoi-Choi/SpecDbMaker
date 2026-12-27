@@ -4137,7 +4137,7 @@ def _reservation_header(cells: list[Cell], start: str = "Copy") -> bool:
             and all(c.text.strip() == groups[c.row] for c in bands))
 
 
-def _group_headings(cells: list[Cell], columns: int, count: int) -> bool:
+def _group_headings(cells: list[Cell], columns: int, count: int, *, identify: bool = False) -> bool:
     """열 이름 뒤에 이어진 전체 폭의 굵은 분류명을 머리행과 구분한다."""
 
     if count not in (2, 3) or columns < 2:
@@ -4168,12 +4168,16 @@ def _group_headings(cells: list[Cell], columns: int, count: int) -> bool:
     if count != 2:
         return False
 
-    if names == ("Bytes", "I/O 1", "Admin 1", "Disc 1", "Description"):
+    if (names == ("Bytes", "I/O 1", "Admin 1", "Disc 1", "Description")
+            or identify and names == ("Bytes", "O/M 1", "Description")):
         return sections == ("Controller Capabilities and Features",) and value == "01:00"
 
     if names in (("Bytes", "Description"), ("Bytes", "I/O1", "Admin1", "Disc1", "Description")):
         return bool(re.fullmatch(r"[A-Z][A-Za-z]*(?: [A-Za-z]+)* (?:Fields|Header|Capabilities and Features)", sections[0])
                     and re.fullmatch(r"0{1,2}|[0-9]{2}:00", value))
+
+    if identify and names == ("CNS Value", "O/M 1", "Definition", "NSID2", "CNTID3", "Reference Section"):
+        return sections == ("Active Namespace Management",) and value == "00h"
 
     if names in (("CNS Value", "O/M1", "Definition", "NSID2", "CNTID3", "CSI4", "Reference Section"),
                  ("CNS Value", "O/M 1", "Definition", "NSID 2", "CNTID 3", "CSI 4", "Reference Section")):
@@ -7783,6 +7787,53 @@ def _script_text(
     return TextRun(text, tuple(fragments), tuple(maps))
 
 
+def _cns_note(cell: Cell, lines: tuple[Line, ...], value: str) -> Cell:
+    """CNS의 지원 여부나 명령 세트 식별자 열에 붙은 주 번호를 실제 값과 대조한다."""
+
+    if (len(lines) not in (2, 3) or cell.row == 0 or cell.rowspan != 1 or cell.colspan != 1
+            or cell.value_state != "present" or cell.nested_table_ids or cell.fragments != tuple(l.fragment for l in lines)):
+        return cell
+
+    label, base = lines[:2]
+    tails = tuple(l.text for l in lines[1:])
+
+    if (value, cell.column, tails, label.text) not in (
+        ("00h", 1, ("M ",), "11"), ("11h", 1, ("O", " "), "5, 11"),
+        ("1Fh", 1, ("O ",), "13"), ("16h", 5, ("Y ",), "8"),
+    ):
+        return cell
+
+    page = base.fragment.page
+    marks = label.chars
+    chars = base.chars[:1] + marks + lines[-1].chars[-1:]
+
+    if (any(l.rotation != 0 or f.rotation != 0 or f.role != "content" or f.page != page
+            or l.text != f.raw_text or f.char_ids != tuple(c.id for c in l.chars)
+            or l.text != "".join(c.text for c in l.chars) for l in lines for f in (l.fragment,))
+            or not _source_sequence(chars) or any(len(c.text) != 1 or c.rotation != 0
+                or not c.id.startswith(f"p{page}:c") or not re.fullmatch(r"(?:[A-Z]{6}\+)?ArialMT", c.font) for c in chars)):
+        return cell
+
+    letter, space = chars[0], chars[-1]
+    size = letter.size
+    top = letter.bbox[1]
+    smaller = label.text in ("11", "13")
+    shifts = (.07, .1087) if label.text == "11" else (.07,) if smaller else (0,)
+
+    if (any(abs(c.size - size) > .01 or not .54 * size < top - c.bbox[1] < .57 * size
+            or abs(top - c.bbox[1] - (c.matrix[5] - letter.matrix[5])) > .01 for c in marks)
+            or abs(marks[0].bbox[1] - marks[-1].bbox[1]) > .01
+            or any(abs(a.bbox[2] - b.bbox[0]) > .2 for a, b in zip(chars, chars[1:]))
+            or abs(space.size - (2 * size / 3 if smaller else size)) > .01
+            or abs(space.matrix[5] - letter.matrix[5] - (size / 3 if smaller else 0)) > .01
+            or min(abs(top - space.bbox[1] - s * size) for s in shifts) > .01):
+        return cell
+
+    run = _script_text(page, chars, [0, 1, len(chars) - 1, len(chars)], set(), set(range(1, len(chars) - 1)))
+
+    return replace(cell, text=run.text, fragments=run.fragments, maps=run.maps)
+
+
 def _controller_range(cell: Cell, lines: tuple[Line, ...]) -> Cell:
     """바이트 범위의 마지막 숫자 하나가 다음 줄로 내려간 칸만 원문 순서로 읽는다."""
 
@@ -7931,7 +7982,35 @@ def _note_label(lead: str, column: int, headers: tuple[Cell, ...]) -> bool:
             and all(re.fullmatch(r"[a-zA-Z]{2,}(?:-[a-zA-Z]{2,})?|I/O|/|\([A-Za-z]{3,}\)|a", w) for w in words))
 
 
-def _raised_note(cell: Cell, lines: tuple[Line, ...], forms: set[str], headers: tuple[Cell, ...]) -> Cell:
+def _cns_sentence(value: str, columns: int, lead: str, suffix: str) -> bool:
+    """CNS 값과 Definition 설명의 문장 양끝 및 마침표 뒤에 인쇄한 주 번호를 확인한다."""
+
+    prefix = "I/O Command Set specific " if value in ("05h", "06h", "0Ah") else ""
+
+    if columns == 6 and suffix == "6 ":
+        return (value == "00h" and lead.startswith("Identify Namespace data structure for the specified NSID ")
+                and lead.endswith("common namespace capabilities. ")
+                or value == "01h" and lead == "Identify Controller data structure for the controller processing the command. ")
+
+    if columns != 7 or suffix != "7 ":
+        return False
+
+    if value in ("01h", "06h"):
+        return lead == prefix + "Identify Controller data structure for the controller processing the command."
+
+    if value not in ("00h", "05h", "09h", "0Ah"):
+        return False
+
+    target = "NSID" if value in ("00h", "05h") else "Format Index"
+    tail = "I/O Command Set specified in the CSI field." if prefix else "NVM Command Set."
+
+    return (lead.startswith(prefix + "Identify Namespace data structure for the specified " + target + " ")
+            and lead.endswith("for the " + tail))
+
+
+def _raised_note(
+    cell: Cell, lines: tuple[Line, ...], forms: set[str], headers: tuple[Cell, ...], *, cns: str = "",
+) -> Cell:
     """표 본문의 영문 표기 뒤에서 위로 올라간 번호 한 묶음의 원문 위치를 복원한다."""
 
     if (cell.value_state != "present" or cell.nested_table_ids or len(lines) < 2
@@ -7956,11 +8035,13 @@ def _raised_note(cell: Cell, lines: tuple[Line, ...], forms: set[str], headers: 
     j = i + len(marks)
     lead = "".join(c.text for c in ordered[:i])
     suffix = "".join(c.text for c in ordered[i:])
+    definition = (cns and cell.column == 2 and cell.colspan == cell.rowspan == 1
+                  and _cns_sentence(cns, len(headers), lead, suffix))
 
     if (not _source_sequence(ordered) or ordered[i:j] != marks or ordered[:i] + ordered[j:] != base
             or i <= len(base) - len(body[-1].chars)
             or not re.fullmatch(r" ?[1-9][0-9]?(?:, [1-9][0-9]?)? ", suffix)
-            or not _note_label(lead + (" " if suffix.startswith(" ") else ""), cell.column, headers)
+            or not definition and not _note_label(lead + (" " if suffix.startswith(" ") else ""), cell.column, headers)
             or any(len(c.text) != 1 or c.rotation != 0 or not re.fullmatch(r"(?:[A-Z]{6}\+)?ArialMT", c.font)
                    for c in ordered)):
         return cell
@@ -7969,12 +8050,14 @@ def _raised_note(cell: Cell, lines: tuple[Line, ...], forms: set[str], headers: 
     eps = 1e-9
     top = ordered[i - 1].bbox[1]
     last = ordered[len(base) - len(body[-1].chars):]
+    overlap = .08 * size if definition else .35
 
     if (any(abs(c.size - size) > .01 + eps for c in ordered)
             or any(not .35 * size - eps <= top - c.bbox[1] <= .6 * size + eps for c in marks)
             or any(abs(c.bbox[1] - marks[0].bbox[1]) > .01 + eps for c in marks)
             or any(abs(c.bbox[1] - top) > .01 + eps for c in body[-1].chars)
-            or any(not -.35 - eps <= b.bbox[0] - a.bbox[2] <= .3 + eps for a, b in zip(last, last[1:]))
+            or any(not -(overlap if a.text == " " and b.text.isascii() and b.text.isalpha() else .35) - eps
+                   <= b.bbox[0] - a.bbox[2] <= .3 + eps for a, b in zip(last, last[1:]))
             or any(abs(b.bbox[0] - a.bbox[2]) > .3 + eps for a, b in zip(ordered[i - 1:j], ordered[i:j + 1]))):
         return cell
 
@@ -23280,13 +23363,32 @@ def compose_document(
                     header_rows = [0, 1]
 
                 # 열 이름 아래의 전체 폭 분류명은 반복 머리행에서 빼고 표 본문에 남긴다.
-                if not table_failed and _group_headings(cells, region["columns"], len(header_rows)):
+                identify_title = (caption["run"].text if spec.kind == "nvme_base" and scope.target_prefixes is None
+                                  and region["parent"] is None and not region["unknown"] and not region["uncertain"]
+                                  and caption else "")
+                cns_title = identify_title.endswith(": Identify – CNS Values ")
+                identify = (region["columns"] == 6 and cns_title or region["columns"] == 3
+                            and identify_title.endswith(": Identify – Identify Controller Data Structure "))
+
+                if not table_failed and _group_headings(cells, region["columns"], len(header_rows), identify=identify):
                     header_rows = [0]
 
                 if header_rows and not table_failed and region["parent"] is None:
                     headers = tuple(c for c in cells if c.row in header_rows)
-                    cells = [_raised_note(cell, lines_by_cell[i], forms, headers) if cell.row not in header_rows else cell
-                             for i, cell in enumerate(cells)]
+                    cns_values = {}
+
+                    if cns_title and header_rows == [0]:
+                        cns_columns = tuple((c.text or "").strip() for c in sorted(headers, key=lambda c: c.column))
+
+                        if cns_columns in (("CNS Value", "O/M1", "Definition", "NSID2", "CNTID3", "CSI4", "Reference Section"),
+                                     ("CNS Value", "O/M 1", "Definition", "NSID2", "CNTID3", "Reference Section")):
+                            cns_values = {c.row: (c.text or "").strip() for c in cells if c.column == 0 and c.colspan == 1}
+
+                    cells = [_raised_note(cell, lines_by_cell[i], forms, headers, cns=cns_values.get(cell.row, ""))
+                             if cell.row not in header_rows else cell for i, cell in enumerate(cells)]
+
+                    if cns_values and len(headers) == 7:
+                        cells = [_cns_note(c, lines_by_cell[i], cns_values.get(c.row, "")) for i, c in enumerate(cells)]
 
                 if region.get("split_limit") == "last" or region.get("continued_bits"):
                     header_rows = []
