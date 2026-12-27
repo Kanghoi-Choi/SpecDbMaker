@@ -27,7 +27,7 @@ from spec_parser.structure.mi_tables import event_tables, frequency_tables, udid
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.spdm_tables import (
-    attribute_turn, continued_parts, message_continues, message_grid, part_links, responder_start,
+    attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links, responder_start,
 )
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
@@ -18508,6 +18508,10 @@ def compose_document(
     band_pairs = _band_pairs(layout.pages, table_failures)
     diagrams = (_spdm_drawings(pages_by_number, sections, unlocated, table_failures, heading_char_ids)
                 if spec.kind == "spdm" and rules.detect_margin_numbers else {})
+
+    if not rules.allow_unnumbered_caption:
+        diagrams = {n: item for n, item in diagrams.items() if item.title.text.startswith("Figure ")}
+
     diagram_titles = {item.title.id for item in diagrams.values()}
     spdm_parts = (continued_parts(pages_by_number, table_failures, heading_char_ids)
                   if spec.kind == "spdm" and rules.detect_margin_numbers and rules.allow_unnumbered_caption else {})
@@ -22174,7 +22178,8 @@ def compose_document(
             page_chars.update((c.id, c) for line in diagram.lines for c in line.chars)
             label = diagram.title
             run = join_lines((label,), "caption", "caption.text")
-            caption = {"lines": [label], "run": run, "bbox": label.bbox, "key": ("figure", label.text.split()[1])}
+            key = ("figure", label.text.split()[1]) if label.text.startswith("Figure ") else None
+            caption = {"lines": [label], "run": run, "bbox": label.bbox, "key": key}
             sources = [{"page": page.number, "bbox": q.bbox, "cells": q.cells} for q in diagram.tables]
             sources.append({"page": page.number, "bbox": diagram.box, "image_ids": [],
                             "edges": [asdict(e) for e in diagram.edges]})
@@ -22208,6 +22213,14 @@ def compose_document(
 
             if rules.detect_margin_numbers and not table_failed:
                 for row in unbound_without_region:
+                    if (page.number in diagrams and len(unbound_without_region) == 1
+                            and re.fullmatch(r"Table [1-9][0-9]{0,3} — GET_ENCAPSULATED_REQUEST request message format", row.text)
+                            and _source_sequence(row.chars) and tuple(c.id for c in row.chars) == row.fragment.char_ids
+                            and "".join(c.text for c in row.chars) == row.text
+                            and sum(q["key"] == ("table", row.text.split()[1]) for q in captions) == 1):
+                        wanted.append(row)
+                        continue
+
                     found = re.fullmatch(
                         r"Table ([1-9][0-9]{0,3}) — (?:ResponseNotReady extended error data|Registry or standards body ID|"
                         r"ExtendedErrorData format for vendor or other standards-defined ERROR response message)", row.text,
@@ -23660,6 +23673,7 @@ def compose_document(
         geometry = element_geometry[target.id]
         topic = geometry.get("transfer")
         end = target.fragments[0].page
+        encapsulated = number in diagrams and line.text.endswith(" — GET_ENCAPSULATED_REQUEST request message format")
 
         if (number in table_failures or end in table_failures or reference.related_ids
                 or any(label.id in e.related_ids or reference.id in e.related_ids for e in elements)):
@@ -23672,6 +23686,10 @@ def compose_document(
                     g.get("unknown") or g.get("caption_ambiguous") for g in (element_geometry[intro.id], geometry))
                     or any(related.intersection(e.related_ids) for e in elements)
                     or not _numbered_error_table(intro, label, note, target, line, pages_by_number[number], pages_by_number[end])):
+                continue
+        elif encapsulated:
+            if (topic or geometry.get("unknown") or geometry.get("caption_ambiguous")
+                    or not encapsulated_turn(intro, label, target, line, pages_by_number[number], pages_by_number[end])):
                 continue
         elif topic:
             if not _transfer_caption(intro, label, target, line, pages_by_number[number], pages_by_number[end], topic):
@@ -23692,7 +23710,7 @@ def compose_document(
         elements = [paired if e.id == target.id else e for e in elements if e.id not in consumed]
         geometry["numbered"] = True
 
-        if error_title or geometry.get("uid_grid"):
+        if error_title or geometry.get("uid_grid") or encapsulated:
             changed_headers[paired.id] = paired
 
         # 같은 원문을 지목한 이 연결의 지적만 회수하고 도해 종류의 불확실성은 보존한다.

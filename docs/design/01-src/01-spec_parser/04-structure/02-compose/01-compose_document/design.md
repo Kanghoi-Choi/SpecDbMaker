@@ -587,6 +587,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../15-spdm_tables/20-part_links/design.md](../../15-spdm_tables/20-part_links/design.md) | 실제 칸의 원문과 일치하는 연속된 절 내 표에 한해 다음 쪽과 행을 합칠지 기록한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md) | 시간표 설명에서 코드의 오른쪽 둥근 배경에 붙은 구두점 앞 합성 공백만 제거한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md) | 시간표 설명에서 코드의 오른쪽 둥근 배경에 붙은 구두점 앞 합성 공백만 제거한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../15-spdm_tables/21-encapsulated_turn/design.md](../../15-spdm_tables/21-encapsulated_turn/design.md) | 최적화 도해 뒤에 남은 요청 표제와 다음 쪽의 네 필드 및 후속 응답 표제를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../15-spdm_tables/21-encapsulated_turn/design.md](../../15-spdm_tables/21-encapsulated_turn/design.md) | 최적화 도해 뒤에 남은 요청 표제와 다음 쪽의 네 필드 및 후속 응답 표제를 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
@@ -619,6 +621,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 여백 번호를 판독하는 SPDM은 표제와 도형이 서로 다른 쪽일 수 있으므로 쪽별 처리 전에 [../370-_spdm_drawings/design.md](../370-_spdm_drawings/design.md)에 쪽별 배치, 직접 범위의 절과 상위 절, 미연결 단서, 표 추출 실패 쪽과 제목의 문자 ID를 전달한다. 다음 순서로 도해와 표제의 원문을 한 번씩만 사용한다.
 
 - 모든 예약 표제의 줄 ID를 모아 해당 쪽의 일반 캡션·본문 판독에서 뺀다. 그림이 있는 쪽에서는 예약한 안쪽 줄과 선 및 표 후보도 일반 판독에서 제외한다. 원래 배치는 수정하지 않는다.
+- 무번호 표제를 허용하지 않으면 먼저 번호가 없는 도해 예약을 제외한다. 무번호 상호 인증 그림은 표제 문자열과 원문 조각을 그대로 쓰고 번호 키를 부여하지 않는다. 제목에 Figure 번호가 있는 도해만 그 번호를 쓴다. 그림 안의 글자가 선에 가려져 있어도 원문 근거를 유지하고 글자를 추정하지 않는다.
 - 여백 번호를 쓰는 SPDM의 응답 준비 그림 표제에 삽입 공백이 있으면 [../393-_ready_frames/design.md](../393-_ready_frames/design.md)로 일반 판독에서 줄·획을 빼기 전 원래 쪽의 실제 배경을 확인한 뒤 그 획만 별도 도형 판독에서 제외한다.
 - 기존 영역의 캡션 배정과 충돌 조정을 마친 뒤 예약한 원문 글자를 돌려놓는다. 원래 표 후보의 좌표와 셀, 좌표와 방향을 담은 전체 원문 선 후보를 근거로 남긴다. 표제는 원래 줄에서 `caption.text`로 한 번만 연결한다. 닫힌 외곽을 한 개의 미확정 그림으로 두고 나머지 그림과 같은 소속·영역·검토 절차에 넘긴다. 원래 표제가 이전 쪽이어도 그 쪽과 원문 위치를 바꾸지 않는다.
 
@@ -897,6 +900,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 7. 본문 조합 뒤에 분할 전송 도해·바이트 표와 열거형 표의 고립 표제를 한 번 대조한다.
    - 표제 후보는 적격 영역이 없는 번호 캡션 중 Table 양의 번호·줄표·제목을 갖춘 행을 제외한 나머지가 한 줄뿐이고 Figure와 양의 번호·줄표·Large 및 전송 예제 이름이 있는 경우다. 같은 쪽에 참조용 전면 그림이 정확히 하나여야 한다.
    - 이와 별도로 미연결 번호 표제 중 CHUNK_GET request 또는 CHUNK_RESPONSE response의 형식을 가리키는 표제가 한 줄뿐이면 인용문 바로 뒤의 이 표제와 이어진 바이트 표를 확인한다. [../224-_transfer_table/design.md](../224-_transfer_table/design.md)에서 실제 열 위치별 필드와 메시지 이름, 여백 번호·인접 설명을 대조한다. 그림 표제와 같은 쪽에 있어도 각각의 대상과 일치해야 한다.
+   - 예약한 SPDM 도해가 있는 쪽에서 외따로 남은 번호 표제 하나가 GET_ENCAPSULATED_REQUEST request message format이면 원문 순서, 문자 ID, 같은 번호의 유일성을 확인해 참조 그림과 함께 보류한다. 앞 도해·표제 문단·뒤 표가 이어지고 모호한 연결이 없을 때 [../../15-spdm_tables/21-encapsulated_turn/design.md](../../15-spdm_tables/21-encapsulated_turn/design.md)에 이 세 요소·원문 줄·두 쪽을 전달한다. 참이면 표제 원문과 표시 매핑을 다음 쪽 요청 표에만 붙이고 그 표의 머리 검토 후보를 갱신한다. 해당 표제의 미연결 지적과 참조용 전면 그림을 회수하고 앞 도해의 원문과 종류 검토는 보존한다.
    - 내용 영역이 없는 표제 전체가 한 줄이며 Table, 0으로 시작하지 않는 양의 ASCII 십진수, LifeCycle Type Table Modification을 일반 공백 하나씩으로 이은 문구와 일치하면 같은 방식으로 후보에 넣는다. 일반 공백으로 끝나도 된다. 제목 문단 다음에 UID와 설명 열을 복원한 표가 있으면 분할 전송 표 대신 [../238-_uid_caption/design.md](../238-_uid_caption/design.md)에 설명, 제목 문단, 표, 원래 제목 줄과 두 쪽을 보낸다. 통과했을 때만 아래 표제 연결을 수행한다.
    - 여백 번호를 대조하며 표 추출이 정상인 쪽에서는 미연결인 각 Table 번호 표제 중 응답 지연·등록 기관·공급자 오류 제목도 확인한다. 같은 쪽의 연결된 표제와 모호한 표제를 포함해 정규화한 표 번호가 일치하는 후보가 해당 한 줄 하나뿐이어야 한다. 대소문자와 구분 기호·번호 앞 0만 다른 경우에도 중복으로 본다. 바로 앞에 표가 오고 뒤에 표제 없는 표가 온다. 등록 기관 표제 뒤에는 두 줄 안내문 한 문단도 반드시 있어야 한다. 위아래 표의 모호한 연결·방향·다른 요소 참조 및 표에 따로 있는 전송·UID 표시를 제외하고 [../271-_numbered_error_table/design.md](../271-_numbered_error_table/design.md)에 앞 표와 표제 문단, 선택적 안내문, 뒤 표, 원문 줄, 양쪽 배치를 넘긴다. 통과하면 안내문을 제자리에 보존하고 아래와 같이 한 줄씩 연결한다.
    - 확인한 흐름도 안에서 보내기와 수신 확인 메시지가 각 세 번이고 큰 SET_CERTIFICATE와 응답 이름이 있거나, 받기와 회신 메시지가 각 세 번이고 큰 MEASUREMENTS와 GET_MEASUREMENTS가 있어야 한다.
@@ -1371,3 +1375,4 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-letter | 숫자 항목 한가운데 있는 이탤릭 변수와 작은 대문자, 다음 행의 인자명 및 다음 순번 | 첨자가 본문에 한 번만 나타나고 원래 위치를 보존하며 다음 순번은 나눈다. | Core 218쪽 목록 1~5의 문자와 소속·참조, 표 및 다른 여섯 규격의 첨자를 대조한다. |
 | compose-spdm-fields | 공통 필드·측정 요청·속성과 기능 표 및 서명 | 공통 필드 7×5, 요청 7×4, 속성 4×3, 응답자 기능 18×4와 서명 포함 응답 12×4 | 여백 번호·앞 설명·인접 표제·행 순서·반복 머리 ID·다른 역할 표 분리를 원본과 대조한다. |
 | spdm-timing | 시간표의 CT·WTMax 및 알고리즘 요청의 BaseAsymAlgo | 반복 머리 근거와 식을 보존한 10행 5열 및 17행 4열 | 원문 전체 ID와 열 순서·설명 경계·표제·인접 요소를 저장 후 재개봉해 대조한다. |
+| spdm-exchange | 무번호 상호 인증 쌍, 세션 도해와 요청·응답 표, Key schedule 그림과 동명 표 | 각각 한 표제와 별도 원문 | 여러 판의 원문 ID·그림 범위·자산 및 표별 머리 검토를 재개봉해 확인한다. |

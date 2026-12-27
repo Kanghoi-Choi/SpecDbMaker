@@ -31,6 +31,7 @@
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
 | `attribute_turn` | 요청 뒤의 속성 표제가 바로 다음 쪽의 세 열과 비트 값에 대응하는지 확인한다. | [08-attribute_turn/design.md](08-attribute_turn/design.md) | 직접 정의 |
+| `encapsulated_turn` | 최적화 도해 뒤에 남은 요청 표제와 다음 쪽의 네 필드 및 후속 응답 표제를 확인한다. | [21-encapsulated_turn/design.md](21-encapsulated_turn/design.md) | 직접 정의 |
 | `message_continues` | 같은 절의 메시지·기능 표가 쪽 아래 여백과 무관하게 인쇄 열과 필드 순서로 이어지는지 확인한다. | [11-message_continues/design.md](11-message_continues/design.md) | 직접 정의 |
 | `message_grid` | 원래 칸이 문자를 자를 때만 인쇄 경계와 공통 메시지의 원문을 대조해 새 격자를 구한다. | [05-message_grid/design.md](05-message_grid/design.md) | 직접 정의 |
 | `responder_start` | Responder 기능 표가 바이트 0의 처음 세 비트와 해당 역할의 설명으로 시작하는지 본다. | [10-responder_start/design.md](10-responder_start/design.md) | 직접 정의 |
@@ -45,7 +46,7 @@
 | annotations | Python 표준 __future__ | 항상·컴파일 시 | 타입 표기 평가 연기 |
 | re | Python 표준 라이브러리 | 항상·실행용 | 문자 ID와 여백 번호 확인 |
 | dataclass, replace | Python 표준 dataclasses | 항상·실행용 | 쪽별 구획 선언과 분할 여부 사본 생성 |
-| Box, Char, Element, LayoutPage, TableCandidate, TableContent | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 쪽과 원문 칸, 인용 구조 |
+| Box, Char, Element, LayoutPage, Line, TableCandidate, TableContent | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 쪽과 원문 칸, 인용 구조 |
 
 ## 초기화·진입점
 
@@ -75,6 +76,7 @@
 | 18 `spec_parser.structure.spdm_tables._part_sequence` | 함수 | 반복 머리와 각 열을 확인하고 새로 시작하는 행과 설명만 계속되는 행을 구분한다. | [18-_part_sequence/design.md](18-_part_sequence/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
 | 19 `spec_parser.structure.spdm_tables.continued_parts` | 함수 | 시간표나 알고리즘 요청의 실제 표제부터 마지막 필드까지 인쇄 증거가 완전한 구획을 모은다. | [19-continued_parts/design.md](19-continued_parts/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
 | 20 `spec_parser.structure.spdm_tables.part_links` | 함수 | 실제 칸의 원문과 일치하는 연속된 절 내 표에 한해 다음 쪽과 행을 합칠지 기록한다. | [20-part_links/design.md](20-part_links/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
+| 21 `spec_parser.structure.spdm_tables.encapsulated_turn` | 함수 | 최적화 도해 뒤에 남은 요청 표제와 다음 쪽의 네 필드 및 후속 응답 표제를 확인한다. | [21-encapsulated_turn/design.md](21-encapsulated_turn/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
 
 ## 사용 대상과 선행 조건
 

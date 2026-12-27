@@ -56,7 +56,7 @@
 | 02 `spec_parser.structure.spdm_figures._rectangles` | 함수 | 수평·수직 원문 선의 끝점 네 개가 일치하는 닫힌 사각형을 찾는다. | [02-_rectangles/design.md](02-_rectangles/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 03 `spec_parser.structure.spdm_figures._chain_arrows` | 함수 | 한 열의 상자 사이에서 구분선과 아래로 향하는 화살표를 확인한다. | [03-_chain_arrows/design.md](03-_chain_arrows/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 04 `spec_parser.structure.spdm_figures._certificate_models` | 함수 | 서로 다른 세 인증서 모델의 상자와 이름, 화살표의 순서를 확인한다. | [04-_certificate_models/design.md](04-_certificate_models/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
-| 05 `spec_parser.structure.spdm_figures._caption_position` | 함수 | 그림 바로 아래 또는 앞 쪽 마지막 줄에 있는 표제를 여백 번호와 함께 확인한다. | [05-_caption_position/design.md](05-_caption_position/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 05 `spec_parser.structure.spdm_figures._caption_position` | 함수 | 그림과 같은 쪽의 위·아래 또는 직전 쪽의 표제를 여백 번호와 함께 확인한다. | [05-_caption_position/design.md](05-_caption_position/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 06 `spec_parser.structure.spdm_figures._panel` | 함수 | 닫힌 도해 외곽에 속한 문자·선·표 후보를 한 그림의 근거로 모은다. | [06-_panel/design.md](06-_panel/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 07 `spec_parser.structure.spdm_figures.page_diagram` | 함수 | SPDM의 한 도해와 대응하는 표제·영역 및 원본 자료를 확인한다. | [07-page_diagram/design.md](07-page_diagram/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 08 `spec_parser.structure.spdm_figures._log_indices` | 함수 | 격자의 첫 열에서 원문 머리글과 번호 순서를 확인한다. | [08-_log_indices/design.md](08-_log_indices/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
@@ -72,6 +72,10 @@
 | 18 `spec_parser.structure.spdm_figures._ready_lanes` | 함수 | 응답 준비 그림의 두 참여자와 번갈아 놓인 활동 구간을 인쇄된 상자·세로선과 대조한다. | [18-_ready_lanes/design.md](18-_ready_lanes/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 19 `spec_parser.structure.spdm_figures._ready_arrows` | 함수 | 응답 준비 흐름도에 인쇄된 네 메시지와 해당 화살표의 방향·끝점을 대조한다. | [19-_ready_arrows/design.md](19-_ready_arrows/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 | 20 `spec_parser.structure.spdm_figures._ready_flow` | 함수 | 응답 준비 요청과 응답이 오가는 네 화살표와 대기 조건이 같은 그림에 속하는지 확인한다. | [20-_ready_flow/design.md](20-_ready_flow/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 21 `spec_parser.structure.spdm_figures._exchange_position` | 함수 | 상호 인증 도해 위의 표제와 쪽 끝에 남은 최적화 예제의 표제를 여백 번호로 구분한다. | [21-_exchange_position/design.md](21-_exchange_position/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 22 `spec_parser.structure.spdm_figures._exchange_lanes` | 함수 | 참여자 상자 두 개의 세로선이 인증 구간의 안쪽 열 경계를 통과하는지 확인한다. | [22-_exchange_lanes/design.md](22-_exchange_lanes/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 23 `spec_parser.structure.spdm_figures._exchange_flow` | 함수 | 상호 인증의 일반·최적화 그림에서 메시지 순서, 가로 경로와 양쪽 주석을 확인한다. | [23-_exchange_flow/design.md](23-_exchange_flow/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
+| 24 `spec_parser.structure.spdm_figures._key_schedule` | 함수 | 키 일정 그림의 독립 상자 여덟 개와 바깥쪽 이름을 구분하고 아래 동명 표를 제외한다. | [24-_key_schedule/design.md](24-_key_schedule/design.md) | [../../../../../../src/spec_parser/structure/spdm_figures.py](../../../../../../src/spec_parser/structure/spdm_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -85,3 +89,4 @@
 | --- | --- | --- | --- |
 | spdm-import | 첫 실행과 반복 import | 같은 자료형과 함수를 제공한다. | 공개 경로와 사용 모듈, 소유 관계 및 import와 선행 조건의 순환을 확인한다. |
 | spdm-page | 한 쪽과 앞 쪽을 함께 제공 | 근거가 모두 일치하는 도해 한 개만 반환한다. | 인쇄 표제 위치가 다른 판본과 래스터·표·해당 없음의 결과를 대조한다. |
+| exchange-drawings | 상호 인증과 Key schedule의 그림·표제 및 인접 표 | 원래 문자와 선이 일치할 때만 한 그림, 표는 별도 | 같은 쪽 앞뒤와 직전 쪽 표제를 각각 대조한다. |

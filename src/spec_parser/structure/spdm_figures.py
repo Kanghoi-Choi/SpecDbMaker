@@ -115,8 +115,165 @@ def _certificate_models(diagram: Diagram) -> bool:
     return len(used) == len(diagram.lines)
 
 
+def _exchange_position(page: LayoutPage, owner: LayoutPage, box: Box, title: Line, number: int) -> bool:
+    """상호 인증 도해 위의 표제와 쪽 끝에 남은 최적화 예제의 표제를 여백 번호로 구분한다."""
+    x, y, z, w = box
+    a, b, c, d = title.bbox
+    size = title.size
+    optimized = title.text == "Optimized mutual authentication key exchange example"
+
+    if (abs(a - x) >= size or c >= z or abs((x + z - page.width) / 2) > 1
+            or not .6 * page.height < w - y < .7 * page.height):
+        return False
+
+    if owner is page:
+        return (not optimized and 0 < y - d < size and any(
+            m.raw_text == str(number + 1) and m.bbox[2] < x and abs(m.bbox[1] - y) < size
+            for m in page.margin_numbers
+        ) and not any(r.text.strip() and d <= r.bbox[1] < y for r in page.lines)
+            and not any(e.bbox[1] < y and e.bbox[3] > d for e in (*page.edges, *page.table_candidates, *page.image_boxes)))
+
+    if (not optimized or owner.number + 1 != page.number or b < .75 * owner.height or y > .15 * page.height
+            or any(r.text.strip() and r.bbox[1] >= d for r in owner.lines)
+            or any(e.bbox[3] > d and e.bbox[1] < .9 * owner.height
+                   for e in (*owner.edges, *owner.table_candidates, *owner.image_boxes))
+            or any(r.text.strip() and r.bbox[1] < y for r in page.lines)
+            or any(e.bbox[1] < y for e in (*page.edges, *page.table_candidates, *page.image_boxes))):
+        return False
+
+    tail = [m for m in owner.margin_numbers if m.bbox[1] >= d]
+    head = page.margin_numbers[0]
+
+    if not tail:
+        return head.raw_text == str(number + 1) and abs(head.bbox[1] - y) < size
+
+    # 도해의 빈 줄 번호까지 앞쪽에 인쇄된 경우에는 다음 표제의 번호와 첫 글자도 맞아야 한다.
+    return (len(tail) == 1 and tail[0].raw_text == str(number + 1) and 0 < tail[0].bbox[1] - d < 2 * size
+            and head.raw_text == str(number + 2) and 0 < head.bbox[1] - w < 2 * size
+            and any(r.caption and r.bold and r.text == "GET_ENCAPSULATED_REQUEST request message format"
+                    and abs(r.bbox[1] - head.bbox[1]) < 1 for r in page.lines)
+            and any(r.text == "Responder" and r.chars[0].id == f"p{page.number}:c0" for r in page.lines))
+
+
+def _exchange_lanes(diagram: Diagram) -> tuple[float, ...]:
+    """참여자 상자 두 개의 세로선이 인증 구간의 안쪽 열 경계를 통과하는지 확인한다."""
+    tables = sorted(diagram.tables, key=lambda t: (t.bbox[1], t.bbox[0]))
+
+    if len(tables) != 3 or any(len(t.cells) != 3 or None in t.cells for t in tables):
+        return ()
+
+    axes = []
+    frames = _rectangles(diagram.edges)
+
+    for i, table in enumerate(tables):
+        x, y, z, w = table.bbox
+        cells = sorted(table.cells)
+
+        if (any(c[1::2] != (y, w) for c in cells) or cells[0][0] != x or cells[-1][2] != z
+                or any(a[2] != b[0] for a, b in zip(cells, cells[1:]))):
+            return ()
+
+        if i == 2:
+            if (abs(cells[1][0] - axes[0]) > 2 or abs(cells[1][2] - axes[1]) > 2
+                    or not tables[1].bbox[3] < y < w < diagram.box[3]):
+                return ()
+
+            continue
+
+        lines = [r for r in diagram.lines if x < r.bbox[0] < r.bbox[2] < z and y < r.bbox[1] < r.bbox[3] < w]
+        stems = [a for e in diagram.edges for a, b, c, d in (e.bbox,) if e.orientation == "v"
+                 and a == c and cells[1][0] < a < cells[1][2] and abs(b - w) < 1 and d > tables[2].bbox[3]]
+
+        # 검출된 오른끝은 인접한 획에 끌릴 수 있어 실제 닫힌 상자의 중심을 대조한다.
+        boxes = [(a, c) for a, b, c, d in frames if abs(a - x) < 1 and abs(c - z) < 2.5
+                 and abs(b - y) < 1 and abs(d - w) < 1 and 3 < (c - a) / (d - b) < 3.5]
+
+        if (len(stems) != 1 or len(boxes) != 1 or len(lines) != 1
+                or lines[0].fragment.raw_text != ("Requester", "Responder")[i]
+                or abs(sum(boxes[0]) / 2 - stems[0]) > .05):
+            return ()
+
+        axes.append(stems[0])
+
+    width = diagram.box[2] - diagram.box[0]
+
+    return tuple(axes) if .5 * width < axes[1] - axes[0] < .55 * width else ()
+
+
+def _exchange_flow(diagram: Diagram) -> bool:
+    """상호 인증의 일반·최적화 그림에서 메시지 순서, 가로 경로와 양쪽 주석을 확인한다."""
+    axes = _exchange_lanes(diagram)
+
+    if not axes:
+        return False
+
+    left, right = axes
+    optimized = "Optimized" in diagram.title.text
+    session = "session-based" in diagram.title.text
+    middle = ("KEY_EXCHANGE_RSP+GET_DIGEST",) if optimized else (
+        "KEY_EXCHANGE_RSP()", "GET_ENCAPSULATED_REQUEST()", "ENCAPSULATED_REQUEST(GET_DIGEST)")
+    expected = ("GET_VERSION", "VERSION", "GET_CAPABILITIES", "CAPABILITIES", "NEGOTIATE_ALGORITHMS", "ALGORITHMS",
+                "GET_DIGESTS", "DIGESTS", "GET_CERTIFICATE", "CERTIFICATE", "KEY_EXCHANGE", *middle,
+                "DELIVER_ENCAPSULATED_RESPONSE(DIGEST)", "ENCAPSULATED_RESPONSE_ACK(GET_CERTIFICATE)",
+                "DELIVER_ENCAPSULATED_RESPONSE(CERTIFICATE)", "ENCAPSULATED_RESPONSE_ACK()", "FINISH", "FINISH_RSP")
+    ordered = sorted(diagram.lines, key=lambda r: r.bbox[1])
+    rows = [r for r in ordered if left < r.bbox[0] < r.bbox[2] < right]
+    first = tuple(r.fragment.raw_text for r in ordered if r.bbox[0] < left and r.text != "Requester")
+    last = tuple(r.fragment.raw_text for r in ordered if r.bbox[0] > right)
+
+    if (first != (("Session-Based", "MUTUAL AUTH") if session else ("MUTUAL AUTH",))
+            or last != (("Optimized",) if optimized else ()) + ("Encapsulated", "Request", "Flow")
+            or tuple("".join(r.fragment.raw_text.split()) for r in rows) != expected
+            or len(ordered) != len(rows) + len(first) + len(last) + 2 or len(diagram.edges) != (286 if optimized else 312)):
+        return False
+
+    for row in rows:
+        x, y, z, w = row.bbox
+        paths = [e for e in diagram.edges for a, b, c, d in (e.bbox,) if e.orientation in ("h", "v")
+                 and y < b <= d < w and a < x < z < c and abs(a - left) < 15 and abs(c - right) < 15]
+
+        if len(paths) != 1:
+            return False
+
+    return True
+
+
+def _key_schedule(diagram: Diagram) -> bool:
+    """키 일정 그림의 독립 상자 여덟 개와 바깥쪽 이름을 구분하고 아래 동명 표를 제외한다."""
+    width = diagram.box[2] - diagram.box[0]
+    frames = [b for b in _rectangles(diagram.edges) if .2 * width < b[2] - b[0] < .35 * width
+              and .03 * width < b[3] - b[1] < .05 * width]
+    chars = sorted((c for line in diagram.lines for c in line.chars), key=lambda c: (len(c.id), c.id))
+
+    if (diagram.tables or len(frames) != 8 or len(diagram.edges) != 177
+            or any(b[3] >= c[1] for b, c in zip(frames, frames[1:]))
+            or any(c.font not in ("Calibri", "Calibri-Bold") or c.rotation != 0 for c in chars)
+            or sum(e.orientation == "other" for e in diagram.edges) != 77):
+        return False
+
+    inside = set()
+
+    for index, (x, y, z, w) in enumerate(frames):
+        group = [c for c in chars if x < c.bbox[0] < c.bbox[2] < z and y < c.bbox[1] < c.bbox[3] < w]
+        text = "".join(c.text for c in group)
+        prefix = "HKDF-Extract" if index in (0, 4) else "HKDF-Expand"
+
+        if (not text.startswith(prefix + " ( ") or not text.endswith(" )")
+                or any(c.font != "Calibri" or abs(c.bbox[1] - group[0].bbox[1]) > .01 for c in group)
+                or any(a.bbox[0] >= b.bbox[0] for a, b in zip(group, group[1:]))):
+            return False
+
+        inside.update(c.id for c in group)
+
+    labels = "".join("".join(c.text for c in chars if c.id not in inside).split())
+
+    return (labels == "Handshake-SecretRequestDirectionHandshakeSecretResponseDirectionHandshakeSecret"
+            "DHESecretorPre-sharedKeyorKEMKorKEMK’Master-SecretRequestDirectionDataSecret"
+            "ResponseDirectionDataSecretSalt_1ExportMasterSecret")
+
+
 def _caption_position(page: LayoutPage, previous: LayoutPage | None, box: Box, title: Line) -> bool:
-    """같은 쪽 아래의 표제 또는 바로 앞 쪽 마지막 표제와 여백 번호를 맞춘다."""
+    """같은 쪽 위아래 또는 바로 앞 쪽 마지막 표제와 여백 번호를 맞춘다."""
 
     x, y, z, w = box
     a, b, c, d = title.bbox
@@ -138,6 +295,9 @@ def _caption_position(page: LayoutPage, previous: LayoutPage | None, box: Box, t
 
     if len(numbers) != 1 or not re.fullmatch(r"[1-9][0-9]{0,5}", numbers[0].raw_text):
         return False
+
+    if title.text.endswith(("authentication key exchange example", "session-based mutual authentication example")):
+        return _exchange_position(page, owner, box, title, int(numbers[0].raw_text))
 
     if owner is page:
         return (0 < b - w <= 1.5 * title.size and x < a < c < z and abs((a + c - x - z) / 2) < 2
@@ -686,6 +846,8 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
 
     sources = (page,) if previous is None else (previous, page)
     checks = {"SPDM certificate chain models": _certificate_models,
+              "Key schedule": _key_schedule,
+              "Optimized session-based mutual authentication example": _exchange_flow,
               "Measurement Extension Log Example": _measurement_log,
               "Example for Verifying Measurement Extension Log Entries": _log_example,
               "Event flow diagram": _event_flow,
@@ -693,6 +855,9 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
               "`RESPOND_IF_READY` flow leading to completion": _ready_flow}
     titles = [(line, checks[m[1]]) for owner in sources for line in owner.lines if line.caption and line.bold
               and (m := re.fullmatch(r"Figure [1-9][0-9]{0,3} — (.+)", line.text)) and m[1] in checks]
+    titles.extend((line, _exchange_flow) for owner in sources for line in owner.lines
+                  if line.caption and line.bold and line.text in (
+                      "Mutual authentication key exchange example", "Optimized mutual authentication key exchange example"))
 
     if not titles:
         return None

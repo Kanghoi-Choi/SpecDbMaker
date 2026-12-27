@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 
-from spec_parser.types import Box, Char, Element, LayoutPage, TableCandidate, TableContent
+from spec_parser.types import Box, Char, Element, LayoutPage, Line, TableCandidate, TableContent
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,6 +266,46 @@ def attribute_turn(source: Element, target: Element, first: LayoutPage, last: La
 
     return (bool(_page_columns(source, first, source.fragments[0].bbox)) and bool(_page_columns(target, last, box))
             and head.fragments[0].char_ids[:1] == (f"p{last.number}:c0",))
+
+
+def encapsulated_turn(
+    figure: Element, label: Element, target: Element, line: Line, first: LayoutPage, last: LayoutPage,
+) -> bool:
+    """최적화 도해 뒤에 남은 요청 표제와 다음 쪽의 네 필드 및 후속 응답 표제를 확인한다."""
+    match = re.fullmatch(r"Table ([1-9][0-9]{0,3}) — GET_ENCAPSULATED_REQUEST request message format", line.text)
+
+    if (not match or first.number + 1 != last.number or first.failed or last.failed
+            or not first.margin_numbers or not last.margin_numbers or not figure.section_id
+            or figure.kind != "figure" or not figure.caption or not re.fullmatch(
+                r"Figure [1-9][0-9]{0,3} — Optimized session-based mutual authentication example", figure.caption.text)
+            or target.kind != "table" or label.kind != "paragraph" or target.caption or target.maps or label.caption
+            or target.uncertain or label.uncertain or label.fragments != (line.fragment,)
+            or label.content.text != line.text or line.text != line.fragment.raw_text or not line.chars
+            or not line.caption or not line.bold or line.rotation != 0 or line.fragment.page != first.number
+            or any(e.section_id != figure.section_id or e.ownership != "section" or e.role != "target"
+                   or e.merge or e.related_ids or not e.fragments for e in (figure, label, target))):
+        return False
+
+    previous, following = first.margin_numbers[-1], last.margin_numbers[0]
+    box = target.fragments[0].bbox
+    next_title = f"Table {int(match[1]) + 1} — ENCAPSULATED_REQUEST response message format"
+    after = [r for r in last.lines if r.caption and r.bold and r.text == next_title]
+
+    if (figure.fragments[0].page != first.number or target.fragments[0].page != last.number
+            or not 0 < line.bbox[1] - figure.fragments[0].bbox[3] < 2 * line.size or abs(line.bbox[0] - box[0]) > 1
+            or abs(previous.bbox[1] - line.bbox[1]) > 1 or box[1] > .2 * last.height or box[3] >= following.bbox[1]
+            or not re.fullmatch(r"[1-9][0-9]{0,5}", previous.raw_text) or following.raw_text != str(int(previous.raw_text) + 1)
+            or any(r.text.strip() and r.bbox[1] > line.bbox[1] for r in first.lines)
+            or any(r.text.strip() and r.bbox[1] < box[1] for r in last.lines)
+            or len(after) != 1 or after[0].bbox[1] <= following.bbox[3] or not _page_columns(target, last, box)):
+        return False
+
+    rows = _fields(target.content)
+
+    return (len(rows) == 5 and rows[0] == ("Byteoffset", "Field", "Size(bytes)", "Description")
+            and rows[1][:3] == ("0", "SPDMVersion", "1") and rows[2][:3] == ("1", "RequestResponseCode", "1")
+            and rows[2][3].startswith("0xEA=GET_ENCAPSULATED_REQUEST.")
+            and rows[3:] == (("2", "Param1", "1", "Reserved."), ("3", "Param2", "1", "Reserved.")))
 
 
 def _measurement_rows(title: str, before: tuple[tuple[str, ...], ...], after: tuple[tuple[str, ...], ...]) -> bool:
