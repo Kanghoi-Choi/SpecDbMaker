@@ -11,7 +11,8 @@ def _inset_rules(
     """안팎 표가 공유하는 인쇄 순서에 따라 모서리와 선의 사각형을 구한다."""
     t = half
 
-    if (len(xs) not in (3, 4) or len(ys) < 3 or t not in (.30, .36)
+    if (len(xs) not in (3, 4) or len(ys) < 3 or t not in (.24, .30, .36)
+            or t == .24 and (not outer or len(xs) != 3)
             or any(b - a < 10 for axis in (xs, ys) for a, b in zip(axis, axis[1:]))):
         return ()
 
@@ -49,22 +50,23 @@ def _inset_rules(
 
 
 def _inset_fills(
-    header: tuple[Box, ...], fills: tuple[Box, ...], half: float, *, padding: float = 0.,
+    header: tuple[Box, ...], fills: tuple[Box, ...], half: float, *, padding: float = 0., top_offset: float = 0.,
 ) -> bool:
     """각 열 이름 뒤의 칸 배경과 글자 배경 두 장을 순서대로 확인한다."""
 
-    if len(header) not in (2, 3) or len(fills) != 2 * len(header) or half not in (.30, .36):
+    if (len(header) not in (2, 3) or len(fills) != 2 * len(header) or half not in (.24, .30, .36)
+            or half == .24 and len(header) != 2 or padding < 0 or top_offset < 0):
         return False
 
     for i, (x, y, z, w) in enumerate(header):
         a, b, c, d = fills[2 * i]
         left, top, right, bottom = fills[2 * i + 1]
-        gap = .90 if half == .30 and len(header) == 3 else half
+        gap = (.90 if half == .30 and len(header) == 3 else half) + top_offset
         inset = 5.10
 
         if (abs(a - x - half) > .611 + 1e-9 or abs(c - z + half) > .151 + 1e-9
                 or abs(b - y - gap) > .02 + 1e-9 or abs(d - w + half) > .02 + 1e-9
-                or padding < 0 or abs(top - b - padding) > .02 + 1e-9 or abs(bottom - d + padding) > .02 + 1e-9
+                or abs(top - b - padding) > .02 + 1e-9 or abs(bottom - d + padding) > .02 + 1e-9
                 or abs(left - a - inset) > .341 + 1e-9 or abs(c - right - inset) > .341 + 1e-9
                 or not a < left < right < c or not top < bottom or not b < d):
             return False
@@ -77,7 +79,7 @@ def _ruled_cells(
 ) -> tuple[Box, ...]:
     """첫 행 세로선과 설명 열 가로선의 중심을 따로 구하고 표 전체의 테두리를 대조한다."""
 
-    if columns not in (2, 3) or not 2 <= rows <= 9 or half not in (.30, .36):
+    if columns not in (2, 3) or not 2 <= rows <= 9:
         return ()
 
     first = tuple((x + z) / 2 for x, y, z, w in borders if z - x < 1 and w - y > 5)
@@ -585,3 +587,56 @@ def event_tables(
         return ()
 
     return grids
+
+
+def _frequency_fields(
+    outer: tuple[Box, ...], values: tuple[Box, ...], chars: tuple[Char, ...], subset: bool,
+) -> bool:
+    """주파수 응답의 비트 설명과 값 표를 구분하고 마지막 공백의 소속을 확인한다."""
+
+    if len(outer) != 6 or len(values) != 12 or not chars:
+        return False
+
+    fields = _written_fields(outer, 2, chars, subset=subset)
+    codes = _written_fields(values, 2, chars, subset=subset)
+
+    if (fields[:5] != ("Bits ", "Description ", "23:04 ", "Reserved ", "03:00 ")
+            or "".join(fields) != "".join(c.text for c in chars)
+            or not fields[5].startswith("SMBus/I2C Frequency (SFREQ): This field shall indicate the frequency ")
+            or not fields[5].endswith("shall set this field to 1h. " + "".join(codes) + " ")
+            or codes[:3] != ("Value ", "Description ", "0h ")
+            or not codes[3].startswith("Obsolete. This value is obsolete ")
+            or not codes[3].endswith("previous definition. ")
+            or codes[4:] != ("1h ", "100 kHz ", "2h ", "400 kHz ", "3h ", "1 MHz ", "4h to Fh ", "Reserved ")):
+        return False
+
+    x, y, z, w = outer[5]
+    space = chars[-1]
+    a, b, c, d = space.bbox
+
+    return (all(abs(t.size - 9) <= .001 + 1e-9 for t in chars[:-1])
+            and space.text == " " and space.font == ("BCDEEE+ArialMT" if subset else "ArialMT")
+            and abs(space.size - .48) <= .001 + 1e-9
+            and x < a < c < values[0][0] < values[-1][2] < z
+            and y < values[0][1] < values[-1][3] < (b + d) / 2 < d < w)
+
+
+def frequency_tables(
+    table: TableCandidate, frames: tuple[Box, ...], chars: tuple[Char, ...], page_frames: tuple[Box, ...], subset: bool,
+) -> tuple[tuple[Box, ...], ...]:
+    """서로 다른 두께로 인쇄된 2-Wire 응답의 비트 표와 내부 값 표를 복원한다."""
+
+    if len(table.cells) != 18 or len(frames) != 98:
+        return ()
+
+    # 본표의 마지막 행 윗변 앞에 값 표의 머리 배경과 격자 전체가 인쇄된다.
+    outer = _ruled_cells(frames[4:22] + frames[83:], 2, 3, .24, True)
+    values = _ruled_cells(frames[26:83], 2, 6, .36, False)
+
+    if (not _inset_fills(outer[:2], frames[:4], .24)
+            or not _inset_fills(values[:2], frames[22:26], .36, top_offset=.12)
+            or not _response_projection(table, (outer, values), page_frames)
+            or not _frequency_fields(outer, values, chars, subset)):
+        return ()
+
+    return outer, values

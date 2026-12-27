@@ -23,7 +23,7 @@ from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example
-from spec_parser.structure.mi_tables import event_tables, udid_bits, udid_vendor
+from spec_parser.structure.mi_tables import event_tables, frequency_tables, udid_bits, udid_vendor
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
@@ -11514,9 +11514,15 @@ def _mi_table_source(
                    if x - 1 <= c and a <= z + 4 and top <= d and b <= w + 4)
 
     if (not x < title.bbox[0] < title.bbox[2] < z or not 5.9 + 1e-9 < y - title.bbox[3] < 6.7 - 1e-9
-            or len(nearby) != len(tables) or any(nearby.count(t) != 1 for t in tables)
-            or any(t.font != bold or abs(t.size - size) > .001 for t in title.chars)):
+            or len(nearby) != len(tables) or any(nearby.count(t) != 1 for t in tables)):
         return (), ()
+
+    # 부분 포함 글꼴의 주파수 응답 표제는 대시 한 자만 별도 글꼴로 인쇄한다.
+    for t in title.chars:
+        font = "BCDJEE+Arial-BoldMT" if bold == "BCDFEE+Arial-BoldMT" and t.text == "–" else bold
+
+        if t.font != font or abs(t.size - size) > .001:
+            return (), ()
 
     native = _inset_source(replace(page, table_candidates=tables[:1]), tables[0].bbox, blocked)
     involved = title.chars + native
@@ -11560,8 +11566,10 @@ def _mi_response_insets(
 ) -> tuple[tuple[Box, ...], ...]:
     """쪽 전체에서 열 위치가 합쳐진 관리 인터페이스 표의 원문과 격자를 대조한다."""
 
-    if (not title.chars or title.text != "Figure 65: AE Occurrence Specific Info Data Structure "
-            or len(table.cells) not in (7, 54)):
+    event = title.text == "Figure 65: AE Occurrence Specific Info Data Structure "
+    frequency = title.text == "Figure 77: 2-Wire Frequency – NVMe Management Response "
+
+    if not title.chars or not (event and len(table.cells) in (7, 54) or frequency and len(table.cells) == 18):
         return ()
 
     subset = title.chars[0].font == "BCDFEE+Arial-BoldMT"
@@ -11571,7 +11579,9 @@ def _mi_response_insets(
     if not frames:
         return ()
 
-    return event_tables(table, frames, native, _mi_frames(page.edges), subset)
+    restore = event_tables if event else frequency_tables
+
+    return restore(table, frames, native, _mi_frames(page.edges), subset)
 
 
 def _event_id_header(lines: tuple[Line, ...], run: TextRun) -> TextRun:
@@ -20845,15 +20855,22 @@ def compose_document(
 
                 title = caption["lines"][0]
                 udid = title.text.rstrip().endswith(" UDID")
+                event = title.text == "Figure 65: AE Occurrence Specific Info Data Structure "
 
-                if not udid and title.text != "Figure 65: AE Occurrence Specific Info Data Structure ":
+                if udid:
+                    counts = (46, 22)
+                elif event:
+                    counts = (7, 54)
+                elif title.text == "Figure 77: 2-Wire Frequency – NVMe Management Response ":
+                    counts = (18,)
+                else:
                     continue
 
                 # 표제 바로 앞 문장에서 줄바꿈한 그림 참조는 같은 번호의 두 번째 표제가 아니다.
                 same = [q for q in captions if q is not caption and q["key"] == caption["key"]]
 
                 if same:
-                    if udid or len(same) != 1 or title not in original_lines:
+                    if not event or len(same) != 1 or title not in original_lines:
                         continue
 
                     pos = original_lines.index(title)
@@ -20866,7 +20883,6 @@ def compose_document(
                                    for l in original_lines[pos - 2:pos])):
                         continue
 
-                counts = (46, 22) if udid else (7, 54)
                 matches = [r for r in regions if len(r["cells"]) in counts and 5 < r["bbox"][1] - title.bbox[3] < 7]
 
                 if len(matches) != 1 or title.bbox != caption["bbox"]:

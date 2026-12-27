@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py)
 - 역할: NVMe-MI의 중첩 표와 원래 후보를 칸별로 대조한다.
 - 직접 구현하는 범위: 타입 표기의 평가 연기와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: UDID와 비동기 사건 표의 인쇄 경계, 비트·바이트·형식별 값 및 격자 후보 대조
+- 하위가 담당하는 범위: UDID, 비동기 사건과 2-Wire 주파수 응답의 인쇄 경계, 비트·바이트·형식별 값 및 격자 후보 대조
 
 ## 범위·전제·실행 환경
 
@@ -33,6 +33,7 @@
 | `udid_bits` | UDID와 안쪽 세 비트 표의 격자 판독 | [08-udid_bits/design.md](08-udid_bits/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `udid_vendor` | 업체별 ID의 비트 표와 형식 값 표 판독 | [11-udid_vendor/design.md](11-udid_vendor/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `event_tables` | 비동기 사건별 정보 표의 격자 판독 | [19-event_tables/design.md](19-event_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `frequency_tables` | 2-Wire 주파수 응답과 값 표 판독 | [21-frequency_tables/design.md](21-frequency_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -70,6 +71,8 @@
 | 17 `spec_parser.structure.mi_tables._event_values` | 함수 | 사건별 비트·바이트 범위와 값 설명의 이름을 대조한다. | [17-_event_values/design.md](17-_event_values/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 | 18 `spec_parser.structure.mi_tables._event_fields` | 함수 | 사건 ID와 해당 설명의 작은 공백 및 하위 표가 차례로 대응하는지 확인한다. | [18-_event_fields/design.md](18-_event_fields/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 | 19 `spec_parser.structure.mi_tables.event_tables` | 함수 | 비동기 사건 정보 표의 첫 쪽에서 본표와 사건별 비트·바이트 표를 구한다. | [19-event_tables/design.md](19-event_tables/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 20 `spec_parser.structure.mi_tables._frequency_fields` | 함수 | 2-Wire 주파수 응답의 비트 설명과 형식별 값, 끝 공백의 소속을 확인한다. | [20-_frequency_fields/design.md](20-_frequency_fields/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 21 `spec_parser.structure.mi_tables.frequency_tables` | 함수 | 2-Wire 주파수 응답의 서로 다른 선 두께와 열 경계를 대조해 본표와 값 표를 복원한다. | [21-frequency_tables/design.md](21-frequency_tables/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -84,3 +87,4 @@
 | mi-tables-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
 | mi-tables-udid | UDID의 바깥 표와 안쪽 표의 경계가 합쳐짐 | 기존 검출 후보와 각 칸에 맞게 표를 분리 | 1.2 계열 판본에서 앞의 세 비트 표와 뒤의 업체별 ID에 속하는 비트 표·값 표의 원문과 공백을 대조한다. |
 | mi-tables-events | 사건 ID별 하위 표의 왼쪽 열이나 설명이 잘린 후보 | 인쇄한 두 열 복원 | 이웃 세로선이 합쳐진 두 판형과 하위 표가 없는 설명 두 곳을 대조한다. |
+| mi-tables-frequency | 선 두께가 다른 응답과 값 표 | 03:00 설명의 값 표와 공백 소속 보존 | 앞뒤 두 표의 열과 안쪽 표의 위치를 대조한다. |

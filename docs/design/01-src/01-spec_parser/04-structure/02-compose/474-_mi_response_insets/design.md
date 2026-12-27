@@ -25,6 +25,7 @@
 - [../473-_mi_table_source/design.md](../473-_mi_table_source/design.md)의 관리 인터페이스 표의 출처와 인쇄 범위 대조
 - [../471-_mi_frames/design.md](../471-_mi_frames/design.md)의 인쇄 사각형 묶음
 - [../../14-mi_tables/19-event_tables/design.md](../../14-mi_tables/19-event_tables/design.md)의 비동기 사건 정보 표와 하위 표의 인쇄 칸 판독
+- [../../14-mi_tables/21-frequency_tables/design.md](../../14-mi_tables/21-frequency_tables/design.md)의 주파수 응답의 비트 설명과 값 표 판독
 
 ## 사용 조건과 보장
 
@@ -94,15 +95,18 @@ def _mi_response_insets(
 | [../471-_mi_frames/design.md](../471-_mi_frames/design.md) | 인쇄 사각형 묶음 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../14-mi_tables/19-event_tables/design.md](../../14-mi_tables/19-event_tables/design.md) | 비동기 사건 정보 표와 하위 표의 인쇄 칸 판독 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../14-mi_tables/19-event_tables/design.md](../../14-mi_tables/19-event_tables/design.md) | 비동기 사건 정보 표와 하위 표의 인쇄 칸 판독 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../14-mi_tables/21-frequency_tables/design.md](../../14-mi_tables/21-frequency_tables/design.md) | 주파수 응답의 비트 설명과 값 표 판독 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../14-mi_tables/21-frequency_tables/design.md](../../14-mi_tables/21-frequency_tables/design.md) | 주파수 응답의 비트 설명과 값 표 판독 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
-1. 표제에 문자가 있고 `Figure 65: AE Occurrence Specific Info Data Structure `이며 원래 후보가 7칸 또는 54칸이어야 한다.
+1. 표제에 문자가 있어야 한다. `Figure 65: AE Occurrence Specific Info Data Structure `는 7칸 또는 54칸, `Figure 77: 2-Wire Frequency – NVMe Management Response `는 18칸이어야 한다.
 2. 표제의 첫 글꼴이 `BCDFEE+Arial-BoldMT`이면 부분 포함, 그 외에는 일반 `Arial-BoldMT`를 사용한다. 한 후보와 해당 글꼴, 크기 9.96으로 표제·후보·원문을 대조한다. 사각형이 비면 보류한다.
-3. 후보, 표의 사각형, 문자, 쪽 전체의 모든 획을 묶은 사각형, 부분 포함 여부를 `event_tables`에 보내 결과를 돌려준다.
+3. 후보, 표의 사각형, 문자, 쪽 전체의 모든 획을 묶은 사각형, 부분 포함 여부를 사건 정보이면 `event_tables`, 주파수 응답이면 `frequency_tables`에 보내 결과를 돌려준다.
 
 ## 검증
 
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
 | mi-response 인접 표 | 한 쪽의 다른 표와 세로선이 합쳐짐 | 판독된 격자만 반환 | 올바른 제목·글꼴과 잘못된 인접 인쇄선·번호를 비교한다. |
+| mi-response 주파수 | 응답 18칸과 별도 요청 표가 함께 있음 | 응답 한 후보에서 본표와 값 표의 경계 판독 | 앞뒤 표의 표제나 다른 번호가 들어가면 보류하는지 확인한다. |
