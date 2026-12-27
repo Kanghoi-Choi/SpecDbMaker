@@ -580,6 +580,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 488 `spec_parser.structure.compose._cns_sentence` | 함수 | CNS 값과 Definition의 문장 양끝, 마침표 뒤의 주 번호를 대조한다. | [488-_cns_sentence/design.md](488-_cns_sentence/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 489 `spec_parser.structure.compose._port_note` | 함수 | 포트 생성 표의 여백 변경선과 실제 열을 대조해 판독할 격자를 구한다. | [489-_port_note/design.md](489-_port_note/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 490 `spec_parser.structure.compose._note_prose` | 함수 | 오른쪽 편집 메모와 함께 인쇄된 본문의 변경 막대와 인용을 확인한다. | [490-_note_prose/design.md](490-_note_prose/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 491 `spec_parser.structure.compose._power_interval` | 함수 | 전력 상태의 변경 인용과 바로 다음 목록·조건문 또는 안표 사이 간격을 확인한다. | [491-_power_interval/design.md](491-_power_interval/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

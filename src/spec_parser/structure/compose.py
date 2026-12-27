@@ -973,10 +973,48 @@ def _wrapped_change(page: LayoutPage, bar: Box, marks: tuple[Fragment, ...]) -> 
             and bottom - last[3] <= (.15 if small else .188) + eps)
 
 
+def _power_interval(
+    page: LayoutPage, bar: Box, marks: tuple[Fragment, ...], location: tuple[Box, ...],
+) -> bool:
+    """전력 상태 설명 뒤의 목록·조건문 또는 안표로 이어지는 여섯 포인트의 간격을 확인한다."""
+
+    if page.failed or len(location) not in (1, 2) or len(marks) != len(location) + 1:
+        return False
+
+    left, top, right, bottom = location[0]
+    y, w = bar[1], bar[3]
+    heights = (16.44, 16.344) if len(marks) == 2 else (26.64, 26.76)
+
+    if (not top < y < w < bottom or min(abs(w - y - h) for h in heights) > .001 + 1e-9
+            or any(not (left < f.bbox[0] < f.bbox[2] < right and y < f.bbox[1] < f.bbox[3] < w - 6)
+                   for f in marks)):
+        return False
+
+    letters = [c for l in page.lines if l.bbox[1] < w + 2 and l.bbox[3] > w - 6 for c in l.chars
+               if left < c.bbox[0] < right and c.text.strip() and c.bbox[1] < w + 2 and c.bbox[3] > w - 6]
+
+    if not letters or any(c.rotation != 0 or c.bbox[1] < w or abs(c.size - 9) > .01 + 1e-9 for c in letters):
+        return False
+
+    start = min(letters, key=lambda c: c.bbox[0])
+    distance = start.bbox[1] - w
+
+    if len(location) == 1:
+        return (start.text == "I" and abs(distance - 1.29) < .01 - 1e-9
+                or start.text == "•" and abs(distance - 1.944) < .01 - 1e-9)
+
+    a, b, c, d = location[1]
+
+    return (left < a < start.bbox[0] < c < right and abs(b - w - .24) < .01 - 1e-9 and b < d <= bottom
+            and min(abs(distance - h) for h in (1.77, 1.89)) < .01 - 1e-9
+            and "".join(k.text for k in sorted(letters, key=lambda k: k.bbox[0])) == "ValueDefinition")
+
+
 def _table_bar(
     page: LayoutPage, edges: tuple[Edge, ...], table: Box, groups: tuple[tuple[Fragment, ...], ...],
     obstacles: tuple[Box, ...], *, paragraph: bool = False, bits: Box | None = None,
     timestamp: Box | None = None,
+    power: tuple[Box, ...] = (),
 ) -> bool:
     """쪽 바깥의 세로 표시와 한 표 안에서 바뀐 참조를 위치와 길이로 대조한다."""
 
@@ -1021,7 +1059,9 @@ def _table_bar(
               and all(timestamp[0] < f.bbox[0] < f.bbox[2] < timestamp[2] for f in candidates[0]))
     spacing = paragraph and (count == 2 and abs(w - y - 16.32) < .01 or count == 3 and abs(w - y - 26.76) < .01)
 
-    if inset or timing or spacing:
+    if power and count and _power_interval(page, area, candidates[0], power):
+        area = (x, y, z, w - 6)
+    elif inset or timing or spacing:
         start, end = timestamp[::2] if timing else (left, right)
         letters = [c for l in page.lines if l.bbox[1] < w + 2 and l.bbox[3] > w - 6
                    for c in l.chars if c.text.strip() and start < c.bbox[0] < end]
@@ -23484,6 +23524,11 @@ def compose_document(
                 cell_marks = []
                 format_box = None
                 timestamp_box = None
+                power_gaps = []
+                power_state = (spec.kind == "nvme_base" and scope.target_prefixes is None and caption
+                               and caption["run"].text.endswith(": Identify – Power State Descriptor Data Structure ")
+                               and region["parent"] is None and not region["unknown"] and not region["uncertain"]
+                               and region["rows"] == 9 and region["columns"] == 2 and len(child_regions) in (1, 4))
                 has_formats = (spec.kind == "nvme_base" and scope.target_prefixes is None and caption
                                and caption["run"].text.endswith(
                                    ": Identify – Identify Controller Data Structure, I/O Command Set Independent ")
@@ -23593,6 +23638,7 @@ def compose_document(
 
                         if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
                                 and (not child_ids or has_formats and (cell["row"], cell["column"]) == (1, 4)
+                                     or power_state and cell["column"] == 1 and cell["row"] in (1, 2, 3)
                                      or cell["column"] == 1 and (marked_info and cell["row"] == 2
                                                                  or marked_cap and cell["row"] == 1))
                                 and (region["parent"] is None or marked_bits) and rotations == {0}
@@ -23619,6 +23665,28 @@ def compose_document(
                                              or region["rows"] == 5 and cell["row"] == 4 and len(marks) == 3
                                              and run.text.startswith("Undervoltage Timestamp (UVTS): "))):
                                     timestamp_box = cell["bbox"]
+
+                                if power_state and cell["column"] == 1:
+                                    state_times = {1: "Emergency Power Fail Vault Time (EPFVT): ",
+                                                   2: "Forced Quiescence Vault Time (FQVT): ",
+                                                   3: "Emergency Power Fail Recovery Time (EPFRT): "}
+                                    state_scales = {1: "Minimum Idle I/O Exit Latency Limit (MIIELL): ",
+                                                    6: "Emergency Power Fail Vault Time Scale (EPFVTS): ",
+                                                    7: "Forced Quiescence Vault Time Scale (FQVTS): ",
+                                                    8: "Emergency Power Fail Recovery Time Scale (EPFRTS): "}
+                                    state_row = cell["row"]
+
+                                    if (len(child_regions) == 1 and not child_ids and len(marks) == 2
+                                            and state_row in state_scales
+                                            and run.text.startswith(state_scales[state_row])):
+                                        power_gaps.append((cell["bbox"],))
+                                    elif (len(child_regions) == 4 and len(child_ids) == 1 and len(marks) == 3
+                                          and state_row in state_times and run.text.startswith(state_times[state_row])
+                                          and "Power Loss Signaling Information field" in run.text):
+                                        state_child = next(r for r in child_regions if r["id"] == child_ids[0])
+
+                                        if state_child["rows"] == 4 and state_child["columns"] == 2:
+                                            power_gaps.append((cell["bbox"], state_child["bbox"]))
 
                             for _, item, _ in table_bars:
                                 area = item["bbox"]
@@ -23653,7 +23721,10 @@ def compose_document(
                                           and (not marked_bits or r is not host))
 
                         # 비트 설명의 변경 획과 값 표가 따로 놓인 경우 값 표의 실제 범위로만 가린다.
-                        if not marked_info and not marked_cap and not format_box:
+                        power = next((p for p in power_gaps
+                                      if p[0][1] < item["bbox"][1] < item["bbox"][3] < p[0][3]), ())
+
+                        if not marked_info and not marked_cap and not format_box and not power:
                             obstacles += attached
 
                         area = item["bbox"]
@@ -23669,7 +23740,8 @@ def compose_document(
                             bar_page = replace(page, lines=tuple(l for l in page.lines if l.id not in note_areas))
 
                         if _table_bar(bar_page, strokes, bounds, groups, obstacles + section_boxes,
-                                      paragraph=marked_info or marked_cap, bits=format_box, timestamp=timestamp_box):
+                                      paragraph=marked_info or marked_cap, bits=format_box, timestamp=timestamp_box,
+                                      power=power):
                             if pending:
                                 i, pair = pending[0]
                                 cells[i] = replace(cells[i], fragments=cells[i].fragments + pair)
