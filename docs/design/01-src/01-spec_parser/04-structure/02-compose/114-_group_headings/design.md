@@ -10,6 +10,7 @@
 - 동작: 전체 열에 걸친 분류 행과 실제 열 이름을 구분한다.
 - 호출 형태: 모듈 내부 일반 함수
 - 실행 형태: 동기 일반 호출
+- 분해 검토: 판본마다 다른 머리와 분류를 같은 열·셀·직접 원문 검사 뒤에 판별한다. 분류별로 분리하면 한 행과 두 행을 구별하는 불변 조건과 호출자의 선행 확인을 중복하므로 표제·분류명·첫값의 대조는 한 함수 안에 둔다.
 
 ## 범위·전제·실행 환경
 
@@ -30,7 +31,9 @@
 ## 호출 정의
 
 ```python
-def _group_headings(cells: list[Cell], columns: int, count: int, *, identify: bool = False) -> bool:
+def _group_headings(
+    cells: list[Cell], columns: int, count: int, *, identify: bool = False, caption: str = "",
+) -> bool:
     ...
 ```
 
@@ -61,6 +64,11 @@ def _group_headings(cells: list[Cell], columns: int, count: int, *, identify: bo
   - 전달 방식: 이름 전용
   - 기본값: `False`
   - 의미·제약: NVMe Base 전체 범위에서 표제와 대응하는 Identify Controller 세 열 또는 CNS Values 여섯 열의 최상위 격자를 확인한 때만 참이다.
+- `caption`
+  - 타입: `str`
+  - 전달 방식: 이름 전용
+  - 기본값: `""`
+  - 의미·제약: NVMe Base의 전체 범위에서만 알려진 외곽과 단일 표제의 최상위 표에 원문 그대로 전달한다. 그 밖에는 빈 문자열이다.
 
 ## 반환값
 
@@ -78,6 +86,7 @@ def _group_headings(cells: list[Cell], columns: int, count: int, *, identify: bo
 1. 두 열 이상, 머리행 후보 2~3개만 검사한다. 첫 행은 모든 열에 걸친 개별 칸, 그 뒤 머리행 후보는 행마다 표 전체 폭의 단일 칸이어야 한다. 바로 다음 행의 첫 칸도 단일 칸이다. 해당 칸은 모두 읽힌 수평의 본문 근거가 있고 중첩 표가 없어야 한다.
 2. 열 이름의 공백을 정리한다. Bits와 Description이면 마지막 분류명은 Command Dword와 한두 자리 숫자이고 선택적으로 앞에 비트 수와 Guard Protection Information이 온다. 비트 범위의 양 끝 값은 한두 자리이며 31 이하부터 같거나 작은 값으로 끝나야 한다.
 3. 이외에는 하나의 분류 행만 허용한다. Bytes와 Description 사이에는 I/O1·Admin1·Disc1 세 열을 함께 둘 수 있다. 분류명은 대문자로 시작하고 영문 단어 사이에는 공백이 하나씩 있어야 한다. Fields, Header 또는 Capabilities and Features로 끝나고 첫 데이터가 0이나 00 또는 00에서 시작하는 두 자리 바이트 범위여야 한다. `identify`가 참인 O/M 단일 지원 열에서 번호 1이 별도 줄이거나 세 지원 열의 번호 1이 모두 별도 줄이면 읽은 열 이름에 한 칸씩 공백이 있다. 이 형태는 Controller Capabilities and Features와 첫 바이트 01:00을 함께 확인한다.
+   - 단독 Header가 전폭 한 칸이면 해당 표제에 맞는 첫 데이터 행의 모든 칸도 본다. Tracked Memory Change의 00과 Power Measurement의 0은 버전 설명의 첫 문장까지 구분한다. Discovery Information Management의 Data는 Bytes·O/M1·Description 다음 03:00·M과 Total Data Length를 대조한다. 표제·너비·번호·본문이 다르면 새로운 판정을 적용하지 않는다.
 4. CNS Value 표의 일곱 열은 O/M1, Definition, NSID2, CNTID3, CSI4와 Reference Section을 확인한다. 열 이름의 공백을 정리한 뒤 네 위첨자 앞에 모두 한 칸씩 있는 경우도 허용하되 원문에는 손대지 않는다. Active Namespace Management 뒤 첫값은 00h다. `identify`가 참인 여섯 열은 CSI가 없고 O/M 1에만 번호 앞 공백이 있는 경우에 같은 분류명과 첫값을 확인한다.
 5. Value와 Definition의 온도 전환 분류는 High Temperature Transitions와 1h를 확인한다. STS Value, LBST/ELBST Bit Size, ILBRT/EILBRT Bit Size는 16b Guard Protection Information과 0을 확인한다.
 
@@ -86,3 +95,4 @@ def _group_headings(cells: list[Cell], columns: int, count: int, *, identify: bo
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
 | group | 전체 폭 분류명과 비트·바이트·식별 값, 다단 제목 또는 일부 열만 합친 반례 | 열 이름만 머리행으로 남길 수 있는 경우를 구분한다. | 열 순서·범위·분류명·첫값과 병합 위치를 바꾸고 실제 쪽 경계에서 반복되는 열 이름을 대조한다. |
+| group-header | 2열·3열의 Header 분류명과 그 뒤의 버전 또는 길이 | 실제 열 이름 한 행만 반복한다. | 세 표제와 번호·설명을 엇바꾸고 안표나 미판독 셀이 있는 경우를 대조한다. |

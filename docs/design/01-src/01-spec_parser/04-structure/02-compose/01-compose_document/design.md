@@ -605,6 +605,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../16-base_tables/20-limit_rows/design.md](../../16-base_tables/20-limit_rows/design.md) | 쪽 사이에 이어진 세로 병합 열을 보존하며 상태별 행을 연결한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../16-base_tables/32-inset_grids/design.md](../../16-base_tables/32-inset_grids/design.md) | 겹쳐 검출된 설명 칸과 그 안의 표를 인쇄 격자와 원문으로 분리한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../16-base_tables/32-inset_grids/design.md](../../16-base_tables/32-inset_grids/design.md) | 겹쳐 검출된 설명 칸과 그 안의 표를 인쇄 격자와 원문으로 분리한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../16-base_tables/24-framed_tables/design.md](../../16-base_tables/24-framed_tables/design.md) | 비트 설명의 인쇄 격자와 셀별 원문 범위를 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../16-base_tables/24-framed_tables/design.md](../../16-base_tables/24-framed_tables/design.md) | 비트 설명의 인쇄 격자와 셀별 원문 범위를 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../18-base_identify/02-controller_area/design.md](../../18-base_identify/02-controller_area/design.md) | 바깥 다섯 열을 유지하면서 안표 끝까지 글자를 담는 영역을 구한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../18-base_identify/02-controller_area/design.md](../../18-base_identify/02-controller_area/design.md) | 바깥 다섯 열을 유지하면서 안표 끝까지 글자를 담는 영역을 구한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../18-base_identify/06-controller_grids/design.md](../../18-base_identify/06-controller_grids/design.md) | Identify Controller의 겹친 격자를 필드와 원문 근거에 따라 분리한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
@@ -698,6 +700,9 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 - Identify Controller의 마지막 바이트와 전폭 주석 뒤에 독립된 전압 센서 표가 시작하는 경우 [../../20-base_fields/12-voltage_boundary/design.md](../../20-base_fields/12-voltage_boundary/design.md)로 양쪽 표제의 인쇄 위치·번호·필드 및 안표를 대조한다. 원문에서 두 표가 완결된 경우 연결을 시도하지 않는다.
 - NVMe Base 전체 범위에서만 [../../21-base_logs/05-log_grids/design.md](../../21-base_logs/05-log_grids/design.md)로 양쪽의 같은 표제와 반복 머리, 끝과 첫 바이트를 확인한다. Endurance Group과 Predictable Latency의 두 방향 비트 순서, Reclaim Unit Handle의 두 형식과 2h의 문장 경계를 각각 대조한다. 다른 후보는 그대로 두고 원문에서 확인한 격자만 바꾼다. 머리가 없는 안표에는 새 머리를 추정하지 않는다.
 - 한 바이트에서 양쪽의 안표가 각각 하나인 로그는 [../../19-base_sanitize/11-log_child/design.md](../../19-base_sanitize/11-log_child/design.md)로 바이트별 비트·값의 마지막과 첫 행 및 후속 바이트를 확인한다. 같은 값의 설명이 나뉜 2h만 한 셀로 잇고 다른 번호의 행 순서는 유지한다. 안표를 연결하지 못하면 해당 바이트의 쪽 연결도 보류한다.
+- Tracked Memory Change·Power Measurement·Discovery Information Management의 데이터 표에서 전폭 Header는 첫 필드와 원문 표제가 일치할 때 본문으로 남긴다. 다음 쪽의 반복 머리로는 Bytes와 Description 및 필요한 O/M1만 대조한다. 같은 쪽의 Data Pointer 등 별도 표제와 후속 안표는 독립적으로 유지한다.
+- Power Measurement Log Page의 3:2·47:44와 Power Histogram Descriptor의 7:4는 표제, 바깥 행과 열, 안쪽 비트 행 수 및 필드 문구를 대조한다. 원문에서 같은 인용의 밑줄과 취소선이 두 벌이고 실제 여백 막대와 위치가 맞으면 비트 표에만 그 근거를 남긴다. 대응하는 표시가 없는 43:40과 독립된 다음 표·문단은 원래의 소속을 유지한다.
+- 이 비트 설명에 한해 [../../16-base_tables/24-framed_tables/design.md](../../16-base_tables/24-framed_tables/design.md)의 인쇄 격자가 하나이고 전 칸의 행·열·경계 위치와 문자 소속이 검출 결과와 일치하면 밑줄과 취소선은 실제 인쇄선 안에서 검사한다. 검출된 칸의 좌표와 문자 배정은 바꾸지 않는다.
 - 같은 조건에서 인쇄 표를 보완한 쪽과 제외 ID를 [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md)에 전달한다. 표제와 그림에 포함된 줄·선·격자 조각을 일반 조합에서 빼고 원문 문자와 표제를 가진 그림을 각각 한 번 생성한다. 표제 번호는 원문을 따른다. 본체는 표식의 문자 근거와 원래 선·검출 후보를 보존하고 종류 확인 지적을 남긴다. 그림 내부 글자를 별도 본문으로 읽지 않는다.
 - 전체 범위 NVMe Base의 번호 이미지 중 통상 정렬로 판정되지 않은 비트 눈금 절은 [../../17-base_drawings/11-scale_number/design.md](../../17-base_drawings/11-scale_number/design.md)에서 두 제목을 대조한다. 해당 번호 이미지는 절의 근거로만 남긴다. 그림의 여백 속에만 들어온 외부 공백은 내부 표식으로 배정하지 않는다. 인접한 두 쪽에서 [../../17-base_drawings/12-panel_boundary/design.md](../../17-base_drawings/12-panel_boundary/design.md)로 독립 문단이나 목록 항목의 시작을 확인하면 병합하거나 연결 의심을 추가하지 않는다.
 - 시간표 설명 열은 같은 조건 아래 표시를 만든 다음 [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md)에 인쇄 쪽·표시 결과·문자를 주어 둥근 코드 배경 뒤의 구두점 앞에서 합성된 공백만 뺀다.
@@ -1487,5 +1492,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | controller-voltage | 컨트롤러의 전폭 주석 뒤에 전압 센서 표제와 세 비트 행이 이어진다. | 두 표를 독립적으로 유지한다. | 전력 상태 표시를 분리했던 경계와 인접 세 쪽의 원문 및 반례를 대조한다. |
 | log-grids | 첫 쪽에 분리되어 있고 다음 쪽에서 합쳐진 바이트와 비트·값 표 | 원문에 인쇄된 두 열의 안표만 같은 바이트 아래 둔다. | 첫 쪽 설명의 직접 공백과 끝쪽 작은 공백, 다음 바이트와 이웃 표제·원문 ID·자산을 대조한다. |
 | log-child | 로그 안표에서 첫 값의 빈 번호 또는 다음 비트 | 별도 앞선 값 표는 남기고 같은 바이트의 마지막 안표만 연결한다. | 병합 전 ID·계보·반복 머리와 앞뒤 설명의 문자 매핑을 확인한다. |
+| data-header | Header 아래의 첫 필드와 다음 쪽 바이트, 앞의 명령·뒤의 다른 표 | 첫 분류 행을 보존하고 각 쪽의 반복 열 이름은 한 번만 남긴다. | 2.1~2.4의 분할 위치별 원문 문자 소속·열·안표·반복 머리 및 앞뒤 절의 연결을 확인한다. |
+| power-log-bits | 3:2의 PMT·47:44의 MIPWRS 및 7:4의 PWRS에 붙은 변경 표시 | 비트 표가 근거를 가지고 모표는 같은 표제의 다음 쪽과 이어진다. | 2.4의 329~332쪽과 양옆 및 2.3의 313~316쪽에서 전체 열·직접 공백·존재하지 않는 표시와 별도 표제의 독립성을 대조한다. |
 | base-drawing | 두 큐 대응도, NSID와 앞쪽 표, 전송 그림의 숫자·해설·범례, 스트림, 여섯 비트 격자 | 내부 표식과 바깥 설명을 한 그림에 보존하며 표제는 원문 그대로 한 번만 사용한다. | 판본별 도형 및 문자 ID, 인접 표·연결·제목, 그림 자산과 재개봉, 잘못된 표제·선 반례를 확인한다. |
 | base-drawing-ends | 비트 눈금 절의 위로 이동한 번호, 큐·서브시스템 그림 전후 문단·목록과 외부 공백 | 표제·외부 문자를 중복 소비하지 않고 새 절·문단·목록의 경계를 유지한다. | 원문 문자 ID와 절 근거·인접 두 쪽 및 저장 결과를 대조한다. |

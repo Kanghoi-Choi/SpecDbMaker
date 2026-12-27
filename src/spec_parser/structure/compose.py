@@ -26,7 +26,9 @@ from spec_parser.structure.base_identify import (
 )
 from spec_parser.structure.base_logs import log_grids
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
-from spec_parser.structure.base_tables import inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns
+from spec_parser.structure.base_tables import (
+    framed_tables, inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns,
+)
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -4146,7 +4148,9 @@ def _reservation_header(cells: list[Cell], start: str = "Copy") -> bool:
             and all(c.text.strip() == groups[c.row] for c in bands))
 
 
-def _group_headings(cells: list[Cell], columns: int, count: int, *, identify: bool = False) -> bool:
+def _group_headings(
+    cells: list[Cell], columns: int, count: int, *, identify: bool = False, caption: str = "",
+) -> bool:
     """열 이름 뒤에 이어진 전체 폭의 굵은 분류명을 머리행과 구분한다."""
 
     if count not in (2, 3) or columns < 2:
@@ -4176,6 +4180,19 @@ def _group_headings(cells: list[Cell], columns: int, count: int, *, identify: bo
 
     if count != 2:
         return False
+
+    if (sections == ("Header",) and len(body) == columns and caption
+            and all(c.column == i and c.rowspan == c.colspan == 1 and c.value_state == "present"
+                    and c.text and c.fragments and not c.nested_table_ids for i, c in enumerate(body))):
+        if names == ("Bytes", "Description"):
+            return (value == "00" and caption.endswith(": Tracked Memory Change Data Structure ")
+                    and body[1].text.startswith("Version (VER): This field indicates the version of this data structure.")
+                    or value == "0" and caption.endswith(": Power Measurement Log Page ")
+                    and body[1].text.startswith("Version (VER): This field indicates the version of this log page."))
+
+        return (names == ("Bytes", "O/M1", "Description") and value == "03:00" and body[1].text == "M "
+                and caption.endswith(": Discovery Information Management – Data ")
+                and body[2].text.startswith("Total Data Length (TDL): "))
 
     if (names == ("Bytes", "I/O 1", "Admin 1", "Disc 1", "Description")
             or identify and names == ("Bytes", "O/M 1", "Description")):
@@ -23124,6 +23141,28 @@ def compose_document(
                         and not region["unknown"] and not region["uncertain"] and box == sanitize_group[1].bbox):
                     marked_bits = True
 
+                # 전력 측정과 히스토그램의 비트 설명도 실제로 표시한 참조만 표의 근거로 남긴다.
+                measure_grid = ()
+
+                if (spec.kind == "nvme_base" and scope.target_prefixes is None and host and host["caption"]
+                        and host["parent"] is None and host["columns"] == region["columns"] == 2
+                        and not any(t["unknown"] or t["uncertain"] for t in (host, region)) and not child_regions):
+                    title_text = host["caption"]["run"].text
+                    location = (host["rows"], region["parent_cell"], region["rows"])
+                    label = None
+
+                    if title_text.endswith(": Power Measurement Log Page "):
+                        if location == (6, (4, 1), 8):
+                            label = "Power Measurement Type (PMT): "
+                        elif location == (7, (3, 1), 4):
+                            label = "Maximum Interval Power Scale (MIPWRS): "
+                    elif title_text.endswith(": Power Histogram Descriptor ") and location == (3, (2, 1), 4):
+                        label = "Power Scale (PWRS): "
+
+                    if label and any(label in line.text and line.rotation == 0 for line in original_lines):
+                        marked_bits = True
+                        measure_grid = framed_tables(page, box)
+
                 marked_info = (bool(info_group) and host is not None and host["parent"] is None
                                and not host["unknown"] and not host["uncertain"] and not region["unknown"]
                                and not region["uncertain"] and region["parent_cell"] == (1, 1)
@@ -23169,6 +23208,25 @@ def compose_document(
                     matches.sort(key=lambda pair: (pair[1]["row"], pair[1]["column"],
                                                   (pair[1]["bbox"][2] - pair[1]["bbox"][0]) * (pair[1]["bbox"][3] - pair[1]["bbox"][1])))
                     assignments[matches[0][0]].append(char)
+
+                measure_boxes = {}
+
+                if (len(measure_grid) == 1 and not ambiguous_cells
+                        and len(measure_grid[0].cells) == len(assignments) == 2 * region["rows"]):
+                    # 검출된 선이 밑줄을 가로질러도 원래 칸 배정과 일치하는 인쇄선으로 증거를 확인할 수 있다.
+                    printed = measure_grid[0].cells
+
+                    for i, slot in enumerate(region["grid"]):
+                        a, b, c, d = printed[slot["row"] * 2 + slot["column"]]
+
+                        if (slot["missing"] or slot["rowspan"] != 1 or slot["colspan"] != 1
+                                or any(abs(u - v) > 1.5 for u, v in zip(slot["bbox"], (a, b, c, d)))
+                                or not assignments[i] or any(not (a < (l + r) / 2 < c and b < (t + h) / 2 < d)
+                                                             for char in assignments[i] for l, t, r, h in (char.bbox,))):
+                            measure_boxes.clear()
+                            break
+
+                        measure_boxes[i] = (a, b, c, d)
 
                 command_group = "Copy"
 
@@ -23332,7 +23390,8 @@ def compose_document(
                                                                  or marked_cap and cell["row"] == 1))
                                 and (region["parent"] is None or marked_bits) and rotations == {0}
                                 and mark is None and formatted is None):
-                            marks = _cell_changes(chars, run, cell["bbox"], page)
+                            mark_box = measure_boxes.get(cell_index, cell["bbox"])
+                            marks = _cell_changes(chars, run, mark_box, page)
                             cell_fragments += marks
 
                             if marks:
@@ -23346,7 +23405,7 @@ def compose_document(
 
                             for _, item, _ in table_bars:
                                 area = item["bbox"]
-                                extra = _border_changes(chars, run, cell["bbox"], area, page)
+                                extra = _border_changes(chars, run, mark_box, area, page)
 
                                 if extra:
                                     border_marks.setdefault(area, []).append((cell_index, extra))
@@ -23456,14 +23515,15 @@ def compose_document(
                     header_rows = [0, 1]
 
                 # 열 이름 아래의 전체 폭 분류명은 반복 머리행에서 빼고 표 본문에 남긴다.
-                identify_title = (caption["run"].text if spec.kind == "nvme_base" and scope.target_prefixes is None
-                                  and region["parent"] is None and not region["unknown"] and not region["uncertain"]
-                                  and caption else "")
-                cns_title = identify_title.endswith(": Identify – CNS Values ")
+                base_title = (caption["run"].text if spec.kind == "nvme_base" and scope.target_prefixes is None
+                              and region["parent"] is None and not region["unknown"] and not region["uncertain"]
+                              and caption else "")
+                cns_title = base_title.endswith(": Identify – CNS Values ")
                 identify = (region["columns"] == 6 and cns_title or region["columns"] == 3
-                            and identify_title.endswith(": Identify – Identify Controller Data Structure "))
+                            and base_title.endswith(": Identify – Identify Controller Data Structure "))
 
-                if not table_failed and _group_headings(cells, region["columns"], len(header_rows), identify=identify):
+                if not table_failed and _group_headings(cells, region["columns"], len(header_rows),
+                                                         identify=identify, caption=base_title):
                     header_rows = [0]
 
                 if header_rows and not table_failed and region["parent"] is None:
