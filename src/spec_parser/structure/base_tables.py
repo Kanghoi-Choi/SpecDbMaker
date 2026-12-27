@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from spec_parser.types import Box, Char, Edge, Element, LayoutPage, Line, TableCandidate
+from spec_parser.types import Box, Char, Edge, Element, LayoutPage, Line, TableCandidate, TableContent
 
 
 def _printed_boxes(edges: tuple[Edge, ...]) -> tuple[Box, ...]:
@@ -453,3 +453,232 @@ def speed_columns(
         return None
 
     return cells[:12] + inner, extra[0] if extra else None
+
+
+def _limit_columns(table: TableCandidate, tail: tuple[TableCandidate, ...]) -> tuple[TableCandidate, ...]:
+    """위쪽 24칸과 아래쪽 9칸·10칸이 공유하는 열과 상태 행을 대조한다."""
+
+    if (len(table.cells) != 24 or tuple(len(t.cells) for t in tail) != (9, 10)
+            or any(c is None for t in (table, *tail) for c in t.cells)):
+        return ()
+
+    xs = sorted({x for c in table.cells for x in c[::2]})
+    ys = sorted({y for c in table.cells for y in c[1::2]})
+    ux = sorted({x for t in tail for c in t.cells for x in c[::2]})
+    vs = sorted({y for t in tail for c in t.cells for y in c[1::2]})
+
+    if (len(xs) != 9 or len(ux) != 9 or len(ys) != 7 or len(vs) != 5 or table.bbox != (xs[0], ys[0], xs[8], ys[6])
+            or any(abs(a - b) > .01 for a, b in zip(xs, ux))
+            or tail[0].bbox != (ux[0], vs[0], ux[3], vs[4]) or tail[1].bbox != (ux[4], vs[0], ux[8], vs[4])
+            or any(abs(b - a - width) > .5 for a, b, width in zip(xs, xs[1:], (45, 54, 54, 126, 54, 45, 68, 44)))
+            or not 31 < ys[1] - ys[0] < 32 or not 33 < ys[3] - ys[2] < 34
+            or any(not 10 < b - a < 12 for a, b in zip(ys, ys[1:]) if a != ys[0] and a != ys[2])
+            or any(not 10 < b - a < 12 for a, b in zip(vs, vs[1:]))):
+        return ()
+
+    upper = [(0, 0, 8, 1), (4, 1, 8, 2)]
+    upper.extend((j, 1, j + 1, 3) for j in range(3))
+    upper.extend((j, 2, j + 1, 3) for j in range(4, 8))
+    upper.extend((j, 3, j + 1, 6) for j in (2, 6, 7))
+    upper.extend((j, i, j + 1, i + 1) for i in range(3, 6) for j in (0, 1, 4, 5))
+    lower = [(j, 0, j + 1, 4) for j in (2, 6, 7)]
+    lower.extend((j, i, j + 1, i + 1) for i in range(4) for j in (0, 1, 4, 5))
+    first = {(xs[a], ys[b], xs[c], ys[d]) for a, b, c, d in upper}
+    last = {(ux[a], vs[b], ux[c], vs[d]) for a, b, c, d in lower}
+
+    if (set(table.cells) != first or set(tail[0].cells) != {c for c in last if c[2] <= ux[3]}
+            or set(tail[1].cells) != {c for c in last if c[0] >= ux[4]}):
+        return ()
+
+    first.add((xs[3], ys[1], xs[4], ys[6]))
+    last.add((ux[3], vs[0], ux[4], vs[4]))
+
+    return (TableCandidate(table.bbox, tuple(sorted(first, key=lambda c: (c[1], c[0])))),
+            TableCandidate((ux[0], vs[0], ux[8], vs[4]), tuple(sorted(last, key=lambda c: (c[1], c[0])))))
+
+
+def _limit_middle(page: LayoutPage, box: Box, head: bool) -> bool:
+    """위쪽 설정 세 줄과 아래쪽 빈 중앙 열의 실제 사각형을 확인한다."""
+
+    x, y, z, w = box
+    frames = []
+
+    for i, edge in enumerate(page.edges):
+        a, b, c, d = edge.bbox
+
+        if not (edge.orientation == "h" and x - .5 < a < x + 6 and z - 6 < c < z + .5 and y - .5 < b < w):
+            continue
+
+        rect = page.edges[i:i + 4]
+
+        if len(rect) == 4 and (printed := _printed_boxes(rect)) and 9 < printed[0][3] - b <= w - y + .5:
+            frames.append(printed[0])
+
+    if head:
+        if len(frames) != 4 or max(abs(a - b) for a, b in zip(box, frames[0])) > .4:
+            return False
+
+        lines = frames[1:]
+
+        return (21 < lines[0][1] - y < 23 and 21 < w - lines[-1][3] < 23
+                and all(10 < d - b < 12 and max(abs(a - x - 5.4), abs(c - z + 5.4)) < .1 for a, b, c, d in lines)
+                and all(abs(a[3] - b[1]) < .01 for a, b in zip(lines, lines[1:])))
+
+    return (len(frames) == 4 and 0 < frames[0][1] - y < .5 and 0 < w - frames[-1][3] < .5
+            and all(10 < d - b < 12 and max(abs(a - x), abs(c - z)) < .4 for a, b, c, d in frames)
+            and all(0 < a[3] - b[1] < .1 for a, b in zip(frames, frames[1:])))
+
+
+def _limit_part(
+    page: LayoutPage, grid: TableCandidate, excluded: set[str], head: bool,
+) -> tuple[Char, ...]:
+    """전력 설정과 상태 값, 비어 있는 열이 원문에 놓인 순서대로 각 칸에 한 번씩 들어가는지 확인한다."""
+
+    x, y, z, w = grid.bbox
+    chars = tuple(sorted((t for l in page.lines for t in l.chars if y < (t.bbox[1] + t.bbox[3]) / 2 < w),
+                         key=lambda t: (len(t.id), t.id)))
+
+    if (not chars or any(t.id in excluded or t.rotation != 0 or t.font not in ("ArialMT", "Arial-BoldMT")
+                         or len(t.text) != 1 for t in chars)
+            or any(a < z and x < c and b < w and y < d for i in page.image_boxes for a, b, c, d in (i.bbox,))):
+        return ()
+
+    if head:
+        values = ("Case 1: Set Power Limit to 16W", "Power State", "Maximum Power (MP)", "Default Value1",
+                  "Host sets Power Limit Value: PLV = 16W", "Power Limit Impact", "Change", "Result MP",
+                  "Maximum Unlimited Power (MUP)", "Default Value1", "0", "25W", "PS1", "25W", "15W", "25W",
+                  "PS0", "1", "18W", "18W", "10W", "2", "18W", "18W", "8W")
+    else:
+        values = ("3", "15W", "", "", "15W", "5W", "", "", "4", "10W", "10W", "N/A",
+                  "5", "8W", "8W", "N/A", "6", "5W", "5W", "N/A")
+
+    if len(grid.cells) != len(values) or not _limit_middle(page, grid.cells[4 if head else 3], head):
+        return ()
+
+    seen = []
+
+    for index, ((a, b, c, d), value) in enumerate(zip(grid.cells, values)):
+        group = [t for t in chars if a < t.bbox[0] < t.bbox[2] < c and b < (t.bbox[1] + t.bbox[3]) / 2 < d]
+
+        if ("".join(t.text for t in group) != (value + " " if value else "")
+                or head and index < 10 and any(t.font != "Arial-BoldMT" and t.text not in (" ", "=") for t in group)):
+            return ()
+
+        seen.extend(group)
+
+    return chars if tuple(seen) == chars else ()
+
+
+def _limit_neighbors(
+    left: LayoutPage, right: LayoutPage, title: Line, end: float, excluded: set[str],
+) -> bool:
+    """앞의 첫 예시와 다음 쪽의 별도 주석 및 두 번째 표제를 대조한다."""
+
+    number = re.fullmatch(r"Figure ([1-9][0-9]{0,3}): First Example of Controller Power Limit Effects ", title.text)
+
+    if not number or not title.caption or not title.bold or title.rotation != 0 or title not in left.lines:
+        return False
+
+    label = f"Figure {int(number[1]) + 1}: Second Example of Controller Power Limit Effects "
+    following = [l for l in right.lines if l.caption and l.bold and l.text == label]
+    notes = sorted((l for l in right.lines if end <= l.bbox[1] < end + 22), key=lambda l: l.bbox[1])
+    note = "1. The default value (for this example) of the Power Management feature (02h). "
+
+    for page, rows in ((left, (title,)), (right, (*notes, *following))):
+        index = -1
+
+        for row in rows:
+            start = re.fullmatch(rf"p{page.number}:c([0-9]+)", row.chars[0].id) if row.chars else None
+
+            if (not start or int(start[1]) <= index
+                    or any(c.id != f"p{page.number}:c{i}" for i, c in enumerate(row.chars, int(start[1])))):
+                return False
+
+            index = int(start[1]) + len(row.chars) - 1
+
+    return (len(following) == 1 and len(notes) == 2 and (notes[0].text, notes[1].text) == ("Notes: ", note)
+            and 0 < notes[0].bbox[1] - end < 3 and notes[1].bbox[3] < following[0].bbox[1]
+            and all(row.rotation == 0 and all(c.rotation == 0 and c.id not in excluded for c in row.chars)
+                    and row.text == row.fragment.raw_text and row.text == "".join(c.text for c in row.chars)
+                    and row.fragment.char_ids == tuple(c.id for c in row.chars) for row in (title, *notes, *following)))
+
+
+def limit_parts(
+    left: LayoutPage, right: LayoutPage, title: Line, excluded: set[str],
+) -> tuple[TableCandidate, ...]:
+    """전력 제한 첫 예시에서 상태 0~2와 3~6이 갈라진 두 쪽의 칸을 묶는다."""
+
+    if (left.failed or right.failed or left.number + 1 != right.number or left.height != right.height
+            or left.width != right.width or not title.chars or title.bbox[1] < .7 * left.height):
+        return ()
+
+    head = [t for t in left.table_candidates if t.bbox[3] > title.bbox[1]]
+    tail = tuple(sorted((t for t in right.table_candidates if t.bbox[1] < .2 * right.height), key=lambda t: t.bbox))
+
+    if len(head) != 1 or len(tail) != 2:
+        return ()
+
+    x, y, z, w = head[0].bbox
+
+    if (not 8 < y - title.bbox[3] < 10 or not x < title.bbox[0] < title.bbox[2] < z or w < .85 * left.height
+            or tail[0].bbox[1] > .12 * right.height or tail[0].bbox[3] > .2 * right.height
+            or not _limit_neighbors(left, right, title, tail[0].bbox[3], excluded)):
+        return ()
+
+    pair = _limit_columns(head[0], tail)
+
+    if not pair:
+        return ()
+
+    first = _limit_part(left, pair[0], excluded, True)
+    last = _limit_part(right, pair[1], excluded, False)
+
+    if not first or not last or any(t.font != "Arial-BoldMT" for t in title.chars):
+        return ()
+
+    for page, chars in ((left, title.chars + first), (right, last)):
+        start = re.fullmatch(rf"p{page.number}:c([0-9]+)", chars[0].id)
+
+        if not start or any(c.id != f"p{page.number}:c{i}" for i, c in enumerate(chars, int(start[1]))):
+            return ()
+
+    return pair
+
+
+def limit_rows(first: TableContent, last: TableContent) -> TableContent | None:
+    """다음 쪽의 비어 있는 세로 범위를 앞쪽 네 칸에 연결하고 상태별 네 열만 추가한다."""
+
+    if (first.columns != 8 or last.columns != 8 or first.rows != 6 or last.rows != 4
+            or len(first.cells) != 25 or len(last.cells) != 20 or last.header_rows
+            or any(c.value_state == "unread" or c.nested_table_ids for c in first.cells + last.cells)):
+        return None
+
+    joined = (2, 3, 6, 7)
+
+    for table in (first, last):
+        if (any(not 0 <= c.row < c.row + c.rowspan <= table.rows
+                or not 0 <= c.column < c.column + c.colspan <= table.columns for c in table.cells)
+                or table.cells != tuple(sorted(table.cells, key=lambda c: (c.row, c.column)))):
+            return None
+
+        slots = [(i, j) for c in table.cells for i in range(c.row, c.row + c.rowspan)
+                 for j in range(c.column, c.column + c.colspan)]
+
+        if (sorted(slots) != [(i, j) for i in range(table.rows) for j in range(table.columns)]
+                or any(c.value_state != "present" or not c.text or not c.text.strip() for c in table.cells
+                       if table is first or c.column not in joined)):
+            return None
+    blank = [c for c in last.cells if c.column in joined]
+    upper = [c for c in first.cells if c.column in joined and c.row + c.rowspan == first.rows]
+
+    if (sorted(c.column for c in blank) != list(joined) or sorted(c.column for c in upper) != list(joined)
+            or any(c.row or c.rowspan != 4 or c.colspan != 1 or c.value_state != "empty"
+                   or c.text != "" or c.fragments or c.maps
+                   for c in blank)
+            or any(c.row != (1 if c.column == 3 else 3) or c.colspan != 1 or c.value_state != "present" for c in upper)):
+        return None
+
+    cells = tuple(replace(c, rowspan=c.rowspan + 4) if c in upper else c for c in first.cells)
+    cells += tuple(replace(c, row=c.row + first.rows) for c in last.cells if c.column not in joined)
+
+    return TableContent(10, 8, first.header_rows, cells)

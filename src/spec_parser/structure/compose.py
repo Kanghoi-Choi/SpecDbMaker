@@ -20,7 +20,7 @@ from spec_parser.structure.base_figures import (
     migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation,
     placement_model,
 )
-from spec_parser.structure.base_tables import ruled_fields, separate_fields, speed_columns
+from spec_parser.structure.base_tables import limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -18725,6 +18725,41 @@ def compose_document(
                 and any(e.bbox[1] > band[0][3] + .001 for e in page.edges)):
             del band_pairs[page.number], band_pairs[page.number + 1]
 
+    # 첫 전력 예시가 실제 쪽 경계에서 양쪽 열로 나뉜 경우만 함께 대조한다.
+    split_limits = {}
+
+    if spec.kind == "nvme_base" and scope.target_prefixes is None:
+        for page in layout.pages:
+            following = pages_by_number.get(page.number + 1)
+
+            if (not following or page.number in table_failures or page.number + 1 in table_failures
+                    or not any(len(t.cells) == 24 for t in page.table_candidates)):
+                continue
+
+            matches = [l for l in page.lines if l.caption and "First Example of Controller Power Limit Effects" in l.text]
+
+            if len(matches) != 1:
+                continue
+
+            excluded = {i for p in (page, following) for skip in p.excluded for i in skip.fragment.char_ids}
+            excluded.update(i for p in (page, following) for mark in p.margin_numbers for i in mark.char_ids)
+            excluded.update(heading_char_ids)
+            parts = limit_parts(page, following, matches[0], excluded)
+
+            if not parts:
+                continue
+
+            x, y, z, w = parts[0].bbox
+            arrow = tuple(e for e in page.edges for a, b, c, d in (e.bbox,)
+                          if e.orientation == "other" and x <= c and a <= z and y <= d and b <= w + 8)
+
+            if (not _limit_arrow(1, parts[0].cells[7][0], parts[0].cells[10][1], arrow)
+                    or not 5 < max(e.bbox[3] for e in arrow) - w < 7):
+                continue
+
+            split_limits[page.number] = (parts[0], arrow)
+            split_limits[following.number] = (parts[1], ())
+
     parity_thresholds = {parity: max(3, math.ceil(.6 * sum(page.number % 2 == parity for page in layout.pages)))
                          for parity in (0, 1)}
 
@@ -19849,10 +19884,38 @@ def compose_document(
                             end["bbox"] = (min(c[0] for c in fixed), raw[0].bbox[1],
                                            max(c[2] for c in fixed), raw[0].bbox[3])
 
+        # 밖으로 뻗은 자루도 해당 격자에 먼저 보존한 뒤 독립된 도형 탐색에서만 제외한다.
+        limit_strokes = ()
+
+        if page.number in split_limits and split_limits[page.number][1] and not note_areas:
+            part, arrow = split_limits[page.number]
+            x, y, z, w = part.bbox
+            area = (min(e.bbox[0] for e in arrow), min(e.bbox[1] for e in arrow),
+                    max(e.bbox[2] for e in arrow), max(e.bbox[3] for e in arrow))
+            nearby = [r for r in regions for a, b, c, d in (r["bbox"],) if a <= z and x <= c and b <= area[3] and y <= d]
+            source = [q for q in page.table_candidates if q.bbox == part.bbox]
+            outside = [t.bbox for l in page.lines for t in l.chars] + [i.bbox for i in page.image_boxes]
+            outside += [e.bbox for e in page.edges if e not in arrow]
+
+            if (len(nearby) == len(source) == 1 and (region := nearby[0])["kind"] == "table"
+                    and not region["unknown"] and not region["uncertain"] and not region.get("samples")
+                    and region["parent"] is None and len(region["candidates"]) == 1
+                    and (region["bbox"], region["cells"]) == (part.bbox, source[0].cells)
+                    and not any(a <= area[2] and area[0] <= c and w + .5 < d and b <= area[3] for a, b, c, d in outside)):
+                region["cells"] = part.cells
+                region["split_limit"] = "first"
+                region["candidates"].append({"page": page.number, "bbox": area, "image_ids": [],
+                                             "edges": [asdict(e) for e in sorted(arrow, key=lambda e: e.bbox)]})
+                region["samples"] = (area,)
+                region["limit_arrow"] = arrow
+                region["uncertain"] = True
+                limit_strokes = arrow
+
         drawing_edges = []
 
         for edge_index, edge in enumerate(page.edges):
-            if edge_index in inline_edge_indices or edge.orientation == "other" and edge.bbox in corner_edges:
+            if (edge_index in inline_edge_indices or edge.orientation == "other" and edge.bbox in corner_edges
+                    or limit_strokes and edge in limit_strokes):
                 continue
 
             tolerance = 3 if edge.orientation in ("h", "v") else 0
@@ -21625,6 +21688,35 @@ def compose_document(
                     captions = [q for q in captions if q not in labels]
                     caption_blocks = [q["lines"] for q in captions]
 
+        if page.number in split_limits and not split_limits[page.number][1] and not note_areas:
+            part, _ = split_limits[page.number]
+            x, y, z, w = part.bbox
+            sources = [q for q in page.table_candidates if x <= q.bbox[0] and q.bbox[2] <= z
+                       and (q.bbox[1], q.bbox[3]) == (y, w)]
+            selected = [r for r in regions if any((r["bbox"], r["cells"]) == (q.bbox, q.cells) for q in sources)]
+            nearby = [r for r in regions for a, b, c, d in (r["bbox"],) if a < z and x < c and b < w and y < d]
+
+            center = sorted((r for r in nearby if r not in selected), key=lambda r: r["bbox"][1])
+            tops = sorted(k[1] for k in part.cells if k[0] == x)
+
+            if (len(selected) == len(sources) == 2
+                    and len({q.bbox for q in sources}) == 2 and {r["bbox"] for r in selected} == {q.bbox for q in sources}
+                    and len(center) == len(tops) == 4 and all(
+                        t["kind"] == "figure" and not t["cells"] and abs(a - part.cells[3][0]) < .4
+                        and abs(c - part.cells[3][2]) < .4 and 0 < d - b < 1
+                        and abs((b + d) / 2 - top) < .5
+                        for top, t in zip(tops, center) for a, b, c, d in (t["bbox"],))
+                    and all(r["kind"] == "table" and not r["unknown"] and not r["uncertain"]
+                            and r["parent"] is None and len(r["candidates"]) == 1 for r in selected)):
+                region = selected[0]
+                region["bbox"] = part.bbox
+                region["cells"] = part.cells
+                region["split_limit"] = "last"
+
+                for piece in (selected[1], *center):
+                    region["candidates"].extend(piece["candidates"])
+                    regions.remove(piece)
+
         # 전력 제한 예시의 화살표는 두 열에 걸친다. 판독할 값과 그림의 검수 근거를 함께 둔다.
         if spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed:
             for caption in captions:
@@ -22928,6 +23020,9 @@ def compose_document(
                     cells = [_raised_note(cell, lines_by_cell[i], forms, headers) if cell.row not in header_rows else cell
                              for i, cell in enumerate(cells)]
 
+                if region.get("split_limit") == "last":
+                    header_rows = []
+
                 header_estimated = bool(header_rows)
                 content = TableContent(region["rows"], region["columns"], tuple(header_rows),
                                        tuple(sorted(cells, key=lambda cell: (cell.row, cell.column))))
@@ -23013,6 +23108,7 @@ def compose_document(
                                              "message_flow": region.get("message_flow", False),
                                              "transfer": region.get("transfer"),
                                              "uid_grid": region.get("uid_grid", False),
+                                             "split_limit": region.get("split_limit"),
                                              "prp": region.get("prp"),
                                              "reference": region.get("reference", False),
                                              "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
@@ -24547,6 +24643,18 @@ def compose_document(
 
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
 
+            power_content = None
+
+            if (page_number in split_limits and left_geometry.get("split_limit") == "first"
+                    and right_geometry.get("split_limit") == "last" and same_geometry and boundary_position
+                    and left.section_id and left.ownership == "section" and left.role == right.role == "target"
+                    and not left.merge and not right.merge and left.caption and right.caption is None and not right.maps
+                    and left.caption.text.endswith(": First Example of Controller Power Limit Effects ")
+                    and not any(g.get("unknown") for g in (left_geometry, right_geometry))
+                    and not left.related_ids and not right.related_ids and not repeated):
+                power_content = limit_rows(left_table, right_table)
+                merge_allowed = power_content is not None
+
             # 표의 실제 첫 행이 앞쪽에 들어가지 않을 때 오류 표의 코드와 필드 순서까지 확인한다.
             if (not merge_allowed and rules.detect_margin_numbers and header_count == 1 and all(closed)
                     and page_number not in table_failures and page_number + 1 not in table_failures
@@ -24594,7 +24702,10 @@ def compose_document(
                                          and not e.uncertain and e.caption is None for e in (title, left, right))
                                  and _revision_history(left_table, right_table))
 
-            if merge_allowed:
+            if power_content is not None:
+                merged_content = power_content
+                merged_maps = list(left.maps)
+            elif merge_allowed:
                 if repeated and all(closed) and _closed_row_continues(left_table, last_cells, first_cells):
                     open_row = True
 

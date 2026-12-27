@@ -33,6 +33,8 @@
 | `ruled_fields` | 누락된 두 열 표나 왼쪽 열과 표제의 관계를 복구한다. | [08-ruled_fields/design.md](08-ruled_fields/design.md) | 직접 정의 |
 | `separate_fields` | 독립적으로 끝나고 다시 시작하는 명령과 예약 표를 구별한다. | [11-separate_fields/design.md](11-separate_fields/design.md) | 직접 정의 |
 | `speed_columns` | 회전 속도 값 표의 왼쪽 겹선과 설명 끝 공백을 확인한다. | [14-speed_columns/design.md](14-speed_columns/design.md) | 직접 정의 |
+| `limit_parts` | 첫 전력 제한 예시의 양쪽 칸과 문자를 확인한다. | [19-limit_parts/design.md](19-limit_parts/design.md) | 직접 정의 |
+| `limit_rows` | 뒤쪽의 상태 행과 양쪽의 세로 병합을 연결한다. | [20-limit_rows/design.md](20-limit_rows/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -41,7 +43,7 @@
 | `from __future__ import annotations` | Python 표준 | 항상·컴파일 시 | 타입 표기 평가 연기 |
 | `import re` | Python 표준 | 항상·실행용 | 표제와 원문 번호 판정 |
 | `from dataclasses import replace` | Python 표준 | 항상·실행용 | 배치 사본 생성 |
-| `from spec_parser.types import Box, Char, Edge, Element, LayoutPage, Line, TableCandidate` | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 인쇄 근거, 표 후보와 조합 요소 |
+| `from spec_parser.types import Box, Char, Edge, Element, LayoutPage, Line, TableCandidate, TableContent` | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 인쇄 근거, 표 후보와 조합 요소 |
 
 ## 초기화·진입점
 
@@ -65,6 +67,12 @@
 | 12 `_speed_start` | 함수 | 회전 속도 값 표의 왼쪽 겹선과 각 행의 가로 접점을 대조한다. | [12-_speed_start/design.md](12-_speed_start/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 13 `_speed_space` | 함수 | Spinup Count의 쉼표 뒤 공백이 다음 줄의 첫 단어에 이어지는지 확인한다. | [13-_speed_space/design.md](13-_speed_space/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 14 `speed_columns` | 함수 | 회전식 매체 정보 로그의 안쪽 왼쪽 열과 바깥 설명의 줄 끝 공백을 대조한다. | [14-speed_columns/design.md](14-speed_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 15 `_limit_columns` | 함수 | 인접 쪽의 상태 행과 여덟 열의 위치에서 전력 제한 표의 위아래 칸을 구한다. | [15-_limit_columns/design.md](15-_limit_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 16 `_limit_middle` | 함수 | 호스트 설정과 그 아래 빈 영역을 감싼 사각형을 대조한다. | [16-_limit_middle/design.md](16-_limit_middle/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 17 `_limit_part` | 함수 | 한 쪽에 인쇄된 전력 설정·상태·결과 열의 칸별 원문을 확인한다. | [17-_limit_part/design.md](17-_limit_part/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 18 `_limit_neighbors` | 함수 | 첫 전력 제한 예시와 다음 쪽의 주석·두 번째 표제를 대조한다. | [18-_limit_neighbors/design.md](18-_limit_neighbors/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 19 `limit_parts` | 함수 | 쪽 경계에 나뉜 첫 전력 제한 예시의 칸과 각 쪽의 연속 문자 ID를 확인한다. | [19-limit_parts/design.md](19-limit_parts/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 20 `limit_rows` | 함수 | 쪽 사이에 이어진 세로 병합 열을 보존하며 상태별 행을 연결한다. | [20-limit_rows/design.md](20-limit_rows/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 
 ## 사용 대상과 선행 조건
 
