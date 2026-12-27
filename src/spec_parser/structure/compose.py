@@ -25,6 +25,7 @@ from spec_parser.structure.base_identify import (
     controller_area, controller_bits, controller_crossings, controller_field, controller_grids,
 )
 from spec_parser.structure.base_logs import log_grids
+from spec_parser.structure.base_references import body_reference, event_tail, marked_item, metadata_lines
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_tables import (
     framed_tables, inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns,
@@ -18987,6 +18988,7 @@ def compose_document(
 
     # 같은 바이트 아래의 로그 표가 다음 쪽에서 본표와 섞인 경우 양쪽 격자를 먼저 확인한다.
     log_parts = {}
+    metadata_turns = {}
 
     if spec.kind == "nvme_base" and scope.target_prefixes is None:
         for page in layout.pages:
@@ -20409,7 +20411,26 @@ def compose_document(
                 continue
 
             # 표의 3포인트 허용차가 바로 아래의 별개 구분선 윗변까지 포함할 수 있다.
-            if can_recover and not near_caption and (page.number, box) in footer_rules:
+            footer = not near_caption and (page.number, box) in footer_rules
+
+            if (can_recover and len(strokes) == 4 and len(nearby_captions) == 1
+                    and spec.kind == "nvme_base" and scope.target_prefixes is None
+                    and len(nearby_captions[0]["lines"]) == 1 and page.printed_label
+                    and any(other == box and pages_by_number[n].width == page.width
+                            and pages_by_number[n].height == page.height and n != page.number
+                            for n, other in footer_rules)):
+                label = nearby_captions[0]["lines"][0]
+
+                if (len(page_lines) >= 2 and page_lines[-1] == label and label.text.endswith(") to ‘1’; and ")
+                        and excluded_ids.isdisjoint(page_lines[-2].fragment.char_ids + label.fragment.char_ids)
+                        and body_reference(page_lines[-2], label, page.width)
+                        and not any(page_lines[-2].bbox[3] <= e.bbox[1] <= label.bbox[1] and e.orientation == "h"
+                                    or max(page_lines[-2].bbox[1], e.bbox[1]) < min(label.bbox[3], e.bbox[3])
+                                    and e.orientation == "v" for e in page.edges)):
+                    trial = tuple(replace(l, caption=False) if l.id == label.id else l for l in page.lines)
+                    footer = _footer_box(replace(page, lines=trial)) == box
+
+            if can_recover and footer:
                 top_shared = (len(strokes) == 3 and not any(e.bbox[3] == box[1] for e in strokes)
                               and any(t.bbox[0] - 3 <= box[0] and box[2] <= t.bbox[2] + 3
                                       and t.bbox[3] < box[1] <= t.bbox[3] + 3 < box[3] for t in page.table_candidates))
@@ -22400,12 +22421,29 @@ def compose_document(
                 line = caption["lines"][0]
                 index = original_lines.index(line)
 
+                base_link = (spec.kind == "nvme_base" and scope.target_prefixes is None and len(caption["lines"]) == 1)
+
+                if base_link and line.text.startswith("Figure ") and ") and returned in the data buffer " in line.text:
+                    previous = pages_by_number.get(page.number - 1)
+
+                    if previous and previous.number not in table_failures:
+                        ignored = {i for skip in previous.excluded for i in skip.fragment.char_ids}
+                        ignored.update(i for mark in previous.margin_numbers for i in mark.char_ids)
+                        turn = metadata_lines(previous, page, ignored | excluded_ids | heading_char_ids)
+
+                        if turn and line.id == turn[1]:
+                            metadata_turns[previous.number] = turn
+                            body_refs.add(line.id)
+                            continue
+
                 if index == 0:
                     continue
 
                 prior = original_lines[index - 1]
 
-                if not excluded_ids.isdisjoint(prior.fragment.char_ids) or not _inline_reference(prior, line, page.width):
+                if (not excluded_ids.isdisjoint(prior.fragment.char_ids)
+                        or not (_inline_reference(prior, line, page.width)
+                                or base_link and body_reference(prior, line, page.width))):
                     continue
 
                 if len(caption["lines"]) == 2:
@@ -24279,6 +24317,53 @@ def compose_document(
             if all(part["kind"] == "paragraph" and not part["parallel"] and not part["column"] for part in groups[index]):
                 groups[index - 1].extend(groups.pop(index))
 
+        # 인용 번호 일부가 다음 줄의 새 항목처럼 보일 수 있어 실제 인용의 끝까지 대조한다.
+        if spec.kind == "nvme_base" and scope.target_prefixes is None and revision_bars and not table_failed:
+            for index in range(len(groups) - 2, -1, -1):
+                initial, rest = groups[index:index + 2]
+                head = initial[0]
+
+                if (len(initial) != 1 or head["kind"] != "list" or head["marker"] not in ("ii.", "2.", "•", "b.", "b)")
+                        or head["owner"][1] != "section" or head["owner"][3]
+                        or any(part["kind"] != "paragraph" for part in rest)):
+                    continue
+
+                combined = initial + rest
+                count = 2
+
+                if head["marker"] == "ii." and len(rest) == 1 and index + 2 < len(groups):
+                    extra = groups[index + 2]
+
+                    if (len(extra) == 1 and extra[0]["kind"] == "list" and extra[0]["line"].id not in sequence_ids
+                            and re.fullmatch(r"[1-9][0-9]{2}\)", extra[0]["marker"] or "")):
+                        combined += extra
+                        count += 1
+
+                if any(item["parallel"] or item["column"] or item["owner"] != head["owner"] for item in combined):
+                    continue
+
+                entries = tuple(item["line"] for item in combined)
+                chars = marked_item(entries, head["marker"], page.width)
+
+                if (not chars or not _flow_continues(entries[0], entries[1], page.width, head["marker"])
+                        or any(not background_starts.isdisjoint(b.fragment.char_ids)
+                               or not background_ends.isdisjoint(a.fragment.char_ids)
+                               or b.id in note_starts or b.id in paragraph_starts for a, b in zip(entries, entries[1:]))):
+                    continue
+
+                marks = _reference_marks(chars, page.edges)
+                bars = [area for area, ids in revision_bars if ids == {c.id for c in chars}]
+
+                if len(bars) != 1 or len(marks) not in (2, 3) or any(m not in text_decorations for m in marks):
+                    continue
+
+                vertical = {(x, y, x, w) for a, y, z, w in bars + [area for area, _ in marks] for x in (a, z)}
+
+                if not any(max(entries[0].bbox[1], box[1]) < min(entries[-1].bbox[3], box[3])
+                           and not any(all(abs(x - y) <= 1e-9 for x, y in zip(box, edge)) for edge in vertical)
+                           for box in obstacles):
+                    groups[index:index + count] = [combined]
+
         # 항목명과 값의 원래 조각은 따로 보존한다. 작은 원만 낮은 기준선 때문에 먼저 같은 행으로 복원한다.
         for row in list_rows + options:
             head = row[0]
@@ -24875,6 +24960,17 @@ def compose_document(
                         and _source_sequence((element_lines[right.id][-1].chars[-1], element_lines[following.id][0].chars[0]))):
                     closing_item = True
 
+            if (not closing_item and spec.kind == "nvme_base" and scope.target_prefixes is None
+                    and left.kind == "list" and left.content.marker == "12." and following.kind == "paragraph"
+                    and following.section_id == left.section_id and page_number not in table_failures
+                    and page_number + 1 not in table_failures and left_page.width == right_page.width
+                    and left_page.height == right_page.height and all(not e.uncertain and e.caption is None
+                        and e.ownership == "section" for e in (left, right, following))
+                    and not any(l.id in list_blocked_lines or l.id in column_line_ids for e in (left, right, following)
+                                for l in element_lines[e.id])):
+                closing_item = event_tail(tuple(element_lines[left.id]), tuple(element_lines[right.id]),
+                                          element_lines[following.id][0])
+
         nested_lead = False
 
         if (left.kind == "list" and right.kind == "paragraph" and len(right_candidates) >= 3
@@ -24953,7 +25049,7 @@ def compose_document(
                         if (not merge_allowed and page_number not in table_failures and page_number + 1 not in table_failures
                                 and left.content.text.endswith(last_line.text) and right.content.text.startswith(first_line.text)):
                             join_state = _split_state(left_lines, right_lines, left_page.width, forms)
-                            merge_allowed = join_state
+                            merge_allowed = join_state or metadata_turns.get(page_number) == (last_line.id, first_line.id)
 
                     if (not merge_allowed and recovered_bands.get(page_number) == tuple(line.id for line in left_lines)
                             and recovered_bands.get(page_number + 1) == tuple(line.id for line in right_lines)

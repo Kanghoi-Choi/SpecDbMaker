@@ -643,6 +643,16 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../21-base_logs/05-log_grids/design.md](../../21-base_logs/05-log_grids/design.md) | 같은 표제의 로그 두 쪽에서 이어지는 비트 표와 값 표를 인쇄선으로 구분한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../19-base_sanitize/11-log_child/design.md](../../19-base_sanitize/11-log_child/design.md) | 로그의 두 쪽에 걸친 한 바이트 설명 안에서 비트 또는 값 표 하나를 잇는다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../19-base_sanitize/11-log_child/design.md](../../19-base_sanitize/11-log_child/design.md) | 로그의 두 쪽에 걸친 한 바이트 설명 안에서 비트 또는 값 표 하나를 잇는다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../22-base_references/03-body_reference/design.md](../../22-base_references/03-body_reference/design.md) | 목록과 일반 본문에서 한 문장의 도중에 시작한 Figure 인용을 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../22-base_references/03-body_reference/design.md](../../22-base_references/03-body_reference/design.md) | 목록과 일반 본문에서 한 문장의 도중에 시작한 Figure 인용을 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../22-base_references/04-metadata_lines/design.md](../../22-base_references/04-metadata_lines/design.md) | 두 쪽에 나뉜 Host Metadata 문단의 인용과 이어지는 실제 표제를 구분한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../22-base_references/04-metadata_lines/design.md](../../22-base_references/04-metadata_lines/design.md) | 두 쪽에 나뉜 Host Metadata 문단의 인용과 이어지는 실제 표제를 구분한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../22-base_references/05-event_tail/design.md](../../22-base_references/05-event_tail/design.md) | 초기화 목록의 마지막 알림 요청과 다음 문단의 시작을 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../22-base_references/05-event_tail/design.md](../../22-base_references/05-event_tail/design.md) | 초기화 목록의 마지막 알림 요청과 다음 문단의 시작을 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../60-_footer_box/design.md](../60-_footer_box/design.md) | 본문을 구별한 쪽의 꼬리선 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../60-_footer_box/design.md](../60-_footer_box/design.md) | 꼬리선과 인쇄 번호 및 이웃 본문 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../22-base_references/06-marked_item/design.md](../../22-base_references/06-marked_item/design.md) | 목록의 주 문장과 들여 쓴 줄에서 같은 번호가 두 번 인쇄된 인용의 문자를 찾는다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../22-base_references/06-marked_item/design.md](../../22-base_references/06-marked_item/design.md) | 목록의 주 문장과 들여 쓴 줄에서 같은 번호가 두 번 인쇄된 인용의 문자를 찾는다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md) | 표제와 원문, 격자와 선이 일치하는 그림의 조합 근거를 쪽 안에서 모은다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md) | 표제와 원문, 격자와 선이 일치하는 그림의 조합 근거를 쪽 안에서 모은다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../17-base_drawings/11-scale_number/design.md](../../17-base_drawings/11-scale_number/design.md) | 비트 눈금 절의 번호 자리 이미지를 같은 쪽의 다른 절과 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
@@ -703,6 +713,10 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 - Tracked Memory Change·Power Measurement·Discovery Information Management의 데이터 표에서 전폭 Header는 첫 필드와 원문 표제가 일치할 때 본문으로 남긴다. 다음 쪽의 반복 머리로는 Bytes와 Description 및 필요한 O/M1만 대조한다. 같은 쪽의 Data Pointer 등 별도 표제와 후속 안표는 독립적으로 유지한다.
 - Power Measurement Log Page의 3:2·47:44와 Power Histogram Descriptor의 7:4는 표제, 바깥 행과 열, 안쪽 비트 행 수 및 필드 문구를 대조한다. 원문에서 같은 인용의 밑줄과 취소선이 두 벌이고 실제 여백 막대와 위치가 맞으면 비트 표에만 그 근거를 남긴다. 대응하는 표시가 없는 43:40과 독립된 다음 표·문단은 원래의 소속을 유지한다.
 - 이 비트 설명에 한해 [../../16-base_tables/24-framed_tables/design.md](../../16-base_tables/24-framed_tables/design.md)의 인쇄 격자가 하나이고 전 칸의 행·열·경계 위치와 문자 소속이 검출 결과와 일치하면 밑줄과 취소선은 실제 인쇄선 안에서 검사한다. 검출된 칸의 좌표와 문자 배정은 바꾸지 않는다.
+- NVMe Base 전체 범위에서만 다른 표·그림에 배정되지 않은 한 줄 후보를 [../../22-base_references/03-body_reference/design.md](../../22-base_references/03-body_reference/design.md)로 확인한다. 한 문장 안에서 들여쓰기와 문자 ID가 일치하고 중간의 인쇄선 및 다른 줄이 없는 인용은 본문에 남긴다. [../../22-base_references/04-metadata_lines/design.md](../../22-base_references/04-metadata_lines/design.md)가 두 쪽의 Host Metadata 문장과 별도의 실제 표제를 확인하면 그 두 줄 사이에서만 대문자 Figure의 문단 연결을 허용한다. 쪽 실패·절·방향·목록·다단 배치·배경 경계의 기존 제약은 유지한다.
+- 초기화 목록에서 두 줄로 시작한 12번 항목만 다음 쪽의 세 줄과 후속 문단을 [../../22-base_references/05-event_tail/design.md](../../22-base_references/05-event_tail/design.md)로 확인한다. 다음 항목 없이 목록이 닫혀도 본문 들여쓰기와 원문이 이어지면 알림 요청을 하나로 복원한다. After performing 문단을 따로 유지하고 문단 배경·절과 다단 및 쪽 실패 제한은 그대로 적용한다.
+- NVMe Base의 전체 범위에서만 CC.EN 글머리표의 끝에 있는 인용과 바로 아래 꼬리선을 구분한다. 다른 쪽에서 이미 반복이 확인된 같은 모양의 구분선이 있어야 한다. 마지막 인용의 표제 속성만 해제한 쪽 사본을 [../60-_footer_box/design.md](../60-_footer_box/design.md)에 전달한다. 쪽 번호·네 변·다른 후보와의 분리를 다시 확인하고 실제 선은 제외 근거로 보존한다. 해당 인용은 본문 판정을 별도로 통과해야 한다.
+- 전체 범위에서 실제 목록에 변경선이 있을 때 [../../22-base_references/06-marked_item/design.md](../../22-base_references/06-marked_item/design.md)로 두 벌의 인용을 확인한다. [../320-_reference_marks/design.md](../320-_reference_marks/design.md)의 밑줄·취소선과 같은 문자에 대응한 여백 막대의 세로변만 항목을 가르는 선에서 제외한다. 줄바꿈으로 354)가 떨어져 나온 경우에도 실제 인용이고 연속 순번이 아니어야 한다. 독립된 절·문단 배경·단·선이나 다른 표지는 넘지 않는다.
 - 같은 조건에서 인쇄 표를 보완한 쪽과 제외 ID를 [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md)에 전달한다. 표제와 그림에 포함된 줄·선·격자 조각을 일반 조합에서 빼고 원문 문자와 표제를 가진 그림을 각각 한 번 생성한다. 표제 번호는 원문을 따른다. 본체는 표식의 문자 근거와 원래 선·검출 후보를 보존하고 종류 확인 지적을 남긴다. 그림 내부 글자를 별도 본문으로 읽지 않는다.
 - 전체 범위 NVMe Base의 번호 이미지 중 통상 정렬로 판정되지 않은 비트 눈금 절은 [../../17-base_drawings/11-scale_number/design.md](../../17-base_drawings/11-scale_number/design.md)에서 두 제목을 대조한다. 해당 번호 이미지는 절의 근거로만 남긴다. 그림의 여백 속에만 들어온 외부 공백은 내부 표식으로 배정하지 않는다. 인접한 두 쪽에서 [../../17-base_drawings/12-panel_boundary/design.md](../../17-base_drawings/12-panel_boundary/design.md)로 독립 문단이나 목록 항목의 시작을 확인하면 병합하거나 연결 의심을 추가하지 않는다.
 - 시간표 설명 열은 같은 조건 아래 표시를 만든 다음 [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md)에 인쇄 쪽·표시 결과·문자를 주어 둥근 코드 배경 뒤의 구두점 앞에서 합성된 공백만 뺀다.
@@ -1494,5 +1508,8 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | log-child | 로그 안표에서 첫 값의 빈 번호 또는 다음 비트 | 별도 앞선 값 표는 남기고 같은 바이트의 마지막 안표만 연결한다. | 병합 전 ID·계보·반복 머리와 앞뒤 설명의 문자 매핑을 확인한다. |
 | data-header | Header 아래의 첫 필드와 다음 쪽 바이트, 앞의 명령·뒤의 다른 표 | 첫 분류 행을 보존하고 각 쪽의 반복 열 이름은 한 번만 남긴다. | 2.1~2.4의 분할 위치별 원문 문자 소속·열·안표·반복 머리 및 앞뒤 절의 연결을 확인한다. |
 | power-log-bits | 3:2의 PMT·47:44의 MIPWRS 및 7:4의 PWRS에 붙은 변경 표시 | 비트 표가 근거를 가지고 모표는 같은 표제의 다음 쪽과 이어진다. | 2.4의 329~332쪽과 양옆 및 2.3의 313~316쪽에서 전체 열·직접 공백·존재하지 않는 표시와 별도 표제의 독립성을 대조한다. |
+| base-reference | 목록의 번호·글머리표와 다음 줄 도입부, 본문 괄호, 다음 쪽 인용과 동일한 번호의 실제 표제 | 지시문과 인용은 같은 항목 또는 문단에 남고 표와 표제는 구분된다. | 닫지 않은 괄호·겹친 괄호를 포함한 구두점, 양쪽 문자 근거·열·표제와 다른 절·그림·표의 불변성을 확인한다. |
+| event-tail | 초기화 항목 12의 the host와 다음 쪽 should submit | 알림 요청의 395자를 목록 하나에 두고 다음 문단을 분리한다. | 2.0~2.0c 양쪽 ID·항목 및 후속 문단과 같은 쪽에서 완료되는 2.0d 이후 판본을 대조한다. |
+| reference-bar | CC.EN 바로 뒤의 구분선, 목록 인용 두 벌의 변경선과 여백 막대 | 인용은 원문 위치의 항목으로 돌아가고 꼬리선 및 변경선 근거를 보존한다. | 실제 다른 그림과 표제·인접 원문, 숫자 순번, 닫는 괄호의 유무와 2.4의 양쪽 이웃을 대조한다. |
 | base-drawing | 두 큐 대응도, NSID와 앞쪽 표, 전송 그림의 숫자·해설·범례, 스트림, 여섯 비트 격자 | 내부 표식과 바깥 설명을 한 그림에 보존하며 표제는 원문 그대로 한 번만 사용한다. | 판본별 도형 및 문자 ID, 인접 표·연결·제목, 그림 자산과 재개봉, 잘못된 표제·선 반례를 확인한다. |
 | base-drawing-ends | 비트 눈금 절의 위로 이동한 번호, 큐·서브시스템 그림 전후 문단·목록과 외부 공백 | 표제·외부 문자를 중복 소비하지 않고 새 절·문단·목록의 경계를 유지한다. | 원문 문자 ID와 절 근거·인접 두 쪽 및 저장 결과를 대조한다. |
