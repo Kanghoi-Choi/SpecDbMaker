@@ -23,7 +23,7 @@ from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example
-from spec_parser.structure.mi_tables import udid_bits
+from spec_parser.structure.mi_tables import udid_bits, udid_vendor
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
@@ -11504,8 +11504,12 @@ def _udid_insets(
 ) -> tuple[tuple[Box, ...], ...]:
     """그림 이름과 출처를 확정한 뒤 UDID 필드와 비트 표의 원래 경계를 구한다."""
 
-    if (tuple(len(t.cells) for t in tables) != (46, 8)
-            or title.text != "Figure 17: SMBus/I2C Element UDID " or not _aligned_title(page, title, chars)):
+    counts = tuple(len(t.cells) for t in tables)
+    vendor = counts == (22,)
+
+    if (counts not in ((46, 8), (22,)) or not _aligned_title(page, title, chars)
+            or not (title.text == "Figure 17: SMBus/I2C Element UDID "
+                    or vendor and title.text == "Figure 17: SMBus UDID ")):
         return ()
 
     x, y, z, w = tables[0].bbox
@@ -11531,6 +11535,9 @@ def _udid_insets(
 
     edges = tuple(e for e in page.edges for a, b, c, d in (e.bbox,)
                   if x - 1 <= c and a <= z + 4 and top <= d and b <= w + 4)
+
+    if vendor:
+        return udid_vendor(tables[0], _mi_frames(edges), native) if half == .36 else ()
 
     return udid_bits(tables, _mi_frames(edges), native, half)
 
@@ -20787,7 +20794,7 @@ def compose_document(
                     continue
 
                 title = caption["lines"][0]
-                matches = [r for r in regions if len(r["cells"]) == 46 and 5 < r["bbox"][1] - title.bbox[3] < 7]
+                matches = [r for r in regions if len(r["cells"]) in (46, 22) and 5 < r["bbox"][1] - title.bbox[3] < 7]
 
                 if len(matches) != 1 or title.bbox != caption["bbox"]:
                     continue
@@ -20798,7 +20805,9 @@ def compose_document(
                          if x - 1 <= c and a <= z + 4 and title.bbox[1] <= d and b <= w + 4]
                 group.sort(key=lambda r: r["bbox"][1])
 
-                if (len(group) != 2 or group[0] is not outer or any(
+                expected = 2 if len(outer["cells"]) == 46 else 1
+
+                if (len(group) != expected or group[0] is not outer or any(
                     r["kind"] != "table" or r["unknown"] or r["uncertain"] or r["parent"] is not None
                     or r.get("samples") or len(r["candidates"]) != 1 for r in group
                 )):

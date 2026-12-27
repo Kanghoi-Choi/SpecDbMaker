@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py)
 - 역할: NVMe-MI의 중첩 표와 원래 후보를 칸별로 대조한다.
 - 직접 구현하는 범위: 타입 표기의 평가 연기와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: UDID 표의 인쇄 경계와 비트 필드 및 격자 후보 대조
+- 하위가 담당하는 범위: UDID 표의 인쇄 경계와 비트 필드, 형식별 값 및 격자 후보 대조
 
 ## 범위·전제·실행 환경
 
@@ -17,20 +17,21 @@
 
 ## 참조 계약
 
-- [../../01-types/design.md](../../01-types/design.md)의 원문 위치·문자·표 후보을 사용한다.
+- [../../01-types/design.md](../../01-types/design.md)의 원문 위치·문자·표 후보를 사용한다.
 
 ## 사용 조건과 보장
 
 - 사용 전 조건: 해당 문서의 배치와 원래 표 후보를 읽을 수 있어야 한다.
 - 정상 완료 시 보장: 인쇄 경계와 원문에 맞는 안팎 표의 칸을 구하는 함수를 제공한다.
 - 실패 시 보장: import 실패를 호출자에게 알린다. 입력 자료를 변경하지 않는다.
-- 호출자 책임: 규격 종류·대상 절과 이웃 후보를 점검하고 원래 근거와 표의 중첩 관계을 보존한다.
+- 호출자 책임: 규격 종류·대상 절과 이웃 후보를 점검하고 원래 근거와 표의 중첩 관계를 보존한다.
 
 ## 공개 인터페이스
 
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
 | `udid_bits` | UDID와 안쪽 세 비트 표의 격자 판독 | [08-udid_bits/design.md](08-udid_bits/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `udid_vendor` | 업체별 ID의 비트 표와 형식 값 표 판독 | [11-udid_vendor/design.md](11-udid_vendor/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -57,6 +58,9 @@
 | 06 `spec_parser.structure.mi_tables._written_fields` | 함수 | 한 격자에서 실제 문자 순서와 굵은 열 이름, 각 칸의 끝 공백을 확인한다. | [06-_written_fields/design.md](06-_written_fields/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 | 07 `spec_parser.structure.mi_tables._udid_labels` | 함수 | UDID의 일곱 비트 범위 및 세 설명의 작은 공백과 하위 표의 대응을 확인한다. | [07-_udid_labels/design.md](07-_udid_labels/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 | 08 `spec_parser.structure.mi_tables.udid_bits` | 함수 | UDID의 두 격자 후보에서 일곱 필드의 상위 표와 세 비트 표를 구한다. | [08-udid_bits/design.md](08-udid_bits/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 09 `spec_parser.structure.mi_tables._vendor_fills` | 함수 | UDID 형식 설명과 값 표 본문의 배경을 격자와 대조한다. | [09-_vendor_fills/design.md](09-_vendor_fills/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 10 `spec_parser.structure.mi_tables._vendor_fields` | 함수 | 업체별 ID의 비트 범위와 형식별 값, 두 작은 공백의 소속을 확인한다. | [10-_vendor_fields/design.md](10-_vendor_fields/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
+| 11 `spec_parser.structure.mi_tables.udid_vendor` | 함수 | UDID의 업체별 ID 안에서 비트 표와 형식 값 표의 겹친 경계를 복원한다. | [11-udid_vendor/design.md](11-udid_vendor/design.md) | [../../../../../../src/spec_parser/structure/mi_tables.py](../../../../../../src/spec_parser/structure/mi_tables.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -69,4 +73,4 @@
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
 | mi-tables-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
-| mi-tables-udid | UDID의 바깥 표와 안쪽 표의 경계가 합쳐짐 | 기존 검출 후보와 각 칸에 맞게 표를 분리 | 1.2 계열 판본에서 설명 세 곳의 비트 범위와 원문·칸 수를 대조한다. |
+| mi-tables-udid | UDID의 바깥 표와 안쪽 표의 경계가 합쳐짐 | 기존 검출 후보와 각 칸에 맞게 표를 분리 | 1.2 계열 판본에서 앞의 세 비트 표와 뒤의 업체별 ID에 속하는 비트 표·값 표의 원문과 공백을 대조한다. |

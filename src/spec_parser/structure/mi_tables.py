@@ -172,7 +172,9 @@ def _written_fields(cells: tuple[Box, ...], columns: int, chars: tuple[Char, ...
 
     a, b = cells[0][:2]
     c, d = cells[-1][2:]
-    inside = [t for t in chars if a < (t.bbox[0] + t.bbox[2]) / 2 < c and b < (t.bbox[1] + t.bbox[3]) / 2 < d]
+
+    # 조합부는 외곽선의 문자도 이 표에 배정한다. 어느 칸의 안쪽에도 없으면 아래 수량 대조에서 보류한다.
+    inside = [t for t in chars if a <= (t.bbox[0] + t.bbox[2]) / 2 <= c and b <= (t.bbox[1] + t.bbox[3]) / 2 <= d]
     used = []
     values = []
 
@@ -260,3 +262,98 @@ def udid_bits(
         return ()
 
     return grids
+
+
+def _vendor_fills(parent: Box, values: tuple[Box, ...], fills: tuple[Box, ...]) -> bool:
+    """UDID 형식 설명 네 줄과 값 표 네 행의 배경을 실제 칸과 대조한다."""
+
+    if len(values) != 10 or len(fills) != 21:
+        return False
+
+    x, y, z, w = parent
+    expected = [(x + .24, y + .49, z - .36, w - .36)]
+    top = y + .48
+
+    for row in range(4):
+        bottom = top + 10.32 if row < 3 else values[0][1] - .36
+        expected.append((x + 5.28, top, z - 5.40, bottom))
+        top = bottom
+
+    for i, (a, b, c, d) in enumerate(values[2:]):
+        top = b + (.48 if i >= 6 else .36)
+        expected.append((a + .36, top, c - .36, d - .36))
+        expected.append((a + (5.40 if i % 2 else 5.52), top, c - 5.40, d - .36))
+
+    return all(a < c and b < d and all(abs(p - q) <= .025 + 1e-9 for p, q in zip((a, b, c, d), actual))
+               for (a, b, c, d), actual in zip(expected, fills))
+
+
+def _vendor_fields(grids: tuple[tuple[Box, ...], ...], chars: tuple[Char, ...]) -> bool:
+    """업체별 ID의 두 비트 범위와 형식별 값, 안쪽 표 앞뒤의 공백 소속을 확인한다."""
+
+    if tuple(map(len, grids)) != (6, 6, 10):
+        return False
+
+    outer, bits, values = grids
+    field = _written_fields(outer, 3, chars)
+    parts = _written_fields(bits, 2, chars)
+    codes = _written_fields(values, 2, chars)
+    gaps = [c for c in chars if abs(c.size - 9) > .001 + 1e-9]
+
+    if (field[:5] != ("Bits ", "Field ", "Description ", "31:00 ", "Vendor Specific ID ")
+            or "".join(field) != "".join(c.text for c in chars)
+            or not field[5].startswith("This field ensures all UDIDs ")
+            or not field[5].endswith("NVMe Enclosure.  " + "".join(parts))
+            or parts[:3] != ("Bits ", "Description ", "31:30 ") or parts[4] != "29:00 "
+            or not parts[3].startswith("UDID Type: This field distinguishes ")
+            or not parts[3].endswith("values 1h and 3h. " + "".join(codes) + " ")
+            or not parts[5].startswith("UDID Device ID: This field ") or not parts[5].endswith(". ")
+            or codes != ("Value ", "Description ", "0h ", "FRU Information Device ", "1h ", "SMBus/I2C Mux ",
+                         "2h ", "Management Endpoint ", "3h ", "Vendor Specific Devices ")
+            or len(gaps) != 2 or any(c.text != " " or c.font != "ArialMT"
+                                    or abs(c.size - .48) > .001 + 1e-9 for c in gaps)):
+        return False
+
+    before, after = gaps
+
+    return (outer[5][0] < before.bbox[0] < before.bbox[2] < bits[0][0] < bits[-1][2] < outer[5][2]
+            and outer[5][1] < before.bbox[1] < before.bbox[3] < bits[0][1] < bits[-1][3] < outer[5][3]
+            and bits[3][0] < after.bbox[0] < after.bbox[2] < values[0][0] < bits[3][2]
+            and bits[3][1] < values[0][1] < values[-1][3] < after.bbox[3] < bits[3][3]
+            and chars.index(before) == len("".join(field)) - len("".join(parts)) - 1
+            and chars.index(after) == len("".join(field)) - len(parts[4] + parts[5]) - 1)
+
+
+def udid_vendor(
+    table: TableCandidate, frames: tuple[Box, ...], chars: tuple[Char, ...],
+) -> tuple[tuple[Box, ...], ...]:
+    """업체별 ID의 겹친 세 격자를 판독하고 형식 값 표의 빈 오른쪽 여백만 줄인다."""
+
+    if len(table.cells) != 22 or len(frames) != 150:
+        return ()
+
+    outer = _inset_cells(frames[:19] + frames[130:], 3, 2, .36)
+    bits = _inset_cells(frames[19:33] + frames[107:130], 2, 3, .36)
+    borders = frames[38:52]
+    fills = frames[33:38]
+
+    for i in range(52, 100, 12):
+        fills += frames[i:i + 4]
+        borders += frames[i + 4:i + 12]
+
+    values = _inset_cells(borders + frames[100:107], 2, 5, .36)
+    grids = (outer, bits, values)
+
+    if (not _projected_tables(grids, (table,)) or not _vendor_fills(bits[3], values, fills)
+            or not _vendor_fields(grids, chars)):
+        return ()
+
+    right = bits[3][2]
+    end = values[-1][2]
+
+    if (abs(end - right - 2.64) > .025 + 1e-9 or end >= outer[5][2] or values[1][0] >= right
+            or any(c >= right and a <= end and b <= values[-1][3] and d >= values[0][1]
+                   for t in chars for a, b, c, d in (t.bbox,))):
+        return ()
+
+    return outer, bits, tuple((x, y, min(z, right), w) for x, y, z, w in values)
