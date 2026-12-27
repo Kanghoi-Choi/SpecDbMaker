@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from spec_parser.structure.base_tables import framed_chars, framed_tables, framed_values
-from spec_parser.types import LayoutPage, TableCandidate
+from spec_parser.types import Element, LayoutPage, TableCandidate, TableContent
 
 
 def _log_layout(
@@ -158,3 +158,41 @@ def log_grids(
         values.append(raw)
 
     return (first, last) if _log_rows(title, *values) else ()
+
+
+def telemetry_note(left: Element, right: Element, page: int) -> bool:
+    """원격 측정 로그에서 값 0h와 1h를 설명한 직후의 한 문장이 382에 속하는지 확인한다."""
+
+    if (not left.section_id or not left.caption or left.caption != right.caption
+            or not left.caption.text.endswith(": Telemetry Controller-Initiated Log Page ")
+            or any(t.uncertain or t.merge or t.related_ids or t.section_id != left.section_id
+                   or t.ownership != "section" or t.role != "target" or not isinstance(t.content, TableContent)
+                   or t.content.columns != 2 or t.content.header_rows != (0,) for t in (left, right))):
+        return False
+
+    a, b = left.content, right.content
+
+    if ((a.rows, b.rows) != (11, 8) or len(a.cells) != 22 or len(b.cells) != 16
+            or any((cell.row, cell.column) != divmod(i, 2) or cell.rowspan != 1 or cell.colspan != 1
+                   or cell.nested_table_ids or cell.value_state == "unread" for table in (a, b)
+                   for i, cell in enumerate(table.cells))):
+        return False
+
+    blank = b.cells[2]
+
+    if (blank.value_state != "empty" or blank.text != "" or blank.maps or blank.fragments
+            or any(not c.text or not c.fragments or any(f.page != n or f.role != "content" or f.rotation
+                                                        for f in c.fragments)
+                   for n, cells in ((page, a.cells[-4:]), (page + 1, b.cells[3:8])) for c in cells)):
+        return False
+
+    description = a.cells[-1].text
+
+    return (tuple(c.text for c in a.cells[:2]) == tuple(c.text for c in b.cells[:2]) == ("Bytes ", "Description ")
+            and a.cells[-4].text == "381:20 " and a.cells[-2].text == "382 "
+            and description.startswith("Telemetry Controller-Initiated Data Available: If this field is cleared to 0h, ")
+            and "If this field is set to 1h, the log contains saved internal controller state. " in description
+            and description.endswith("This value is persistent across power states and reset. ")
+            and b.cells[3].text == "Other values are reserved. " and b.cells[4].text == "383 "
+            and b.cells[5].text.startswith("Telemetry Controller-Initiated Data Generation Number: ")
+            and b.cells[6].text == "511:384 " and b.cells[7].text.startswith("Reason Identifier: "))

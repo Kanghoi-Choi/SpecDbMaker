@@ -26,7 +26,7 @@ from spec_parser.structure.base_fields import field_grids, oacs_start, oncs_note
 from spec_parser.structure.base_identify import (
     controller_area, controller_bits, controller_crossings, controller_field, controller_grids,
 )
-from spec_parser.structure.base_logs import log_grids
+from spec_parser.structure.base_logs import log_grids, telemetry_note
 from spec_parser.structure.base_references import body_reference, event_tail, marked_item, metadata_lines
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_tables import (
@@ -25372,6 +25372,12 @@ def compose_document(
                     status_links = log_child(layout.doc_id, left, right, {e.id: e for e in elements}, page_number)
 
                 merge_allowed = open_row = bool(status_links)
+
+            if (spec.kind == "nvme_base" and scope.target_prefixes is None and merge_allowed
+                    and header_count == 1 and all(closed) and page_number not in table_failures
+                    and page_number + 1 not in table_failures and left_page.width == right_page.width
+                    and left_page.height == right_page.height and telemetry_note(left, right, page_number)):
+                open_row = True
 
             power_content = None
 

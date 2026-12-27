@@ -31,6 +31,7 @@
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
 | `log_grids` | 같은 표제의 로그 두 쪽에서 이어지는 비트 표와 값 표를 인쇄선으로 구분한다. | [05-log_grids/design.md](05-log_grids/design.md) | 직접 정의 |
+| `telemetry_note` | 원격 측정 로그의 382 설명과 다음 쪽 번호 없는 예약 문장을 대조한다. | [06-telemetry_note/design.md](06-telemetry_note/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -38,7 +39,7 @@
 | --- | --- | --- | --- |
 | `from __future__ import annotations` | Python 표준 | 항상·컴파일 시 | 타입 평가를 연기한다. |
 | `from spec_parser.structure.base_tables import framed_chars, framed_tables, framed_values` | [../16-base_tables/design.md](../16-base_tables/design.md) | 항상·실행용 | 인쇄 경계·문자 중심·행 순서를 대조한다. |
-| `from spec_parser.types import LayoutPage, TableCandidate` | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 쪽 배치와 격자를 표현한다. |
+| `from spec_parser.types import Element, LayoutPage, TableCandidate, TableContent` | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 쪽 배치와 격자 및 조립된 표의 내용을 표현한다. |
 
 ## 초기화·진입점
 
@@ -53,6 +54,7 @@
 | 03 `_latency_rows` | 함수 | 상태값과 사건의 비트 순서 및 두 전폭 분류 행을 대조한다. | [03-_latency_rows/design.md](03-_latency_rows/design.md) | [../../../../../../src/spec_parser/structure/base_logs.py](../../../../../../src/spec_parser/structure/base_logs.py) |
 | 04 `_log_rows` | 함수 | 반복 머리와 다음 첫 행의 직접 공백, 앞뒤 바이트와 안표의 순서를 대조한다. | [04-_log_rows/design.md](04-_log_rows/design.md) | [../../../../../../src/spec_parser/structure/base_logs.py](../../../../../../src/spec_parser/structure/base_logs.py) |
 | 05 `log_grids` | 함수 | 같은 표제의 로그 두 쪽에서 이어지는 비트 표와 값 표를 인쇄선으로 구분한다. | [05-log_grids/design.md](05-log_grids/design.md) | [../../../../../../src/spec_parser/structure/base_logs.py](../../../../../../src/spec_parser/structure/base_logs.py) |
+| 06 `telemetry_note` | 함수 | 원격 측정 로그의 382 설명과 다음 쪽 번호 없는 예약 문장을 대조한다. | [06-telemetry_note/design.md](06-telemetry_note/design.md) | [../../../../../../src/spec_parser/structure/base_logs.py](../../../../../../src/spec_parser/structure/base_logs.py) |
 
 ## 사용 대상과 선행 조건
 
