@@ -20,6 +20,9 @@ from spec_parser.structure.base_figures import (
     migration_naming, shadow_read, discovery_sequence, exported_subsystem, personality_example, queue_creation,
     placement_model,
 )
+from spec_parser.structure.base_identify import (
+    controller_area, controller_bits, controller_crossings, controller_field, controller_grids,
+)
 from spec_parser.structure.base_tables import inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -4155,6 +4158,9 @@ def _group_headings(cells: list[Cell], columns: int, count: int) -> bool:
     if count != 2:
         return False
 
+    if names == ("Bytes", "I/O 1", "Admin 1", "Disc 1", "Description"):
+        return sections == ("Controller Capabilities and Features",) and value == "01:00"
+
     if names in (("Bytes", "Description"), ("Bytes", "I/O1", "Admin1", "Disc1", "Description")):
         return bool(re.fullmatch(r"[A-Z][A-Za-z]*(?: [A-Za-z]+)* (?:Fields|Header|Capabilities and Features)", sections[0])
                     and re.fullmatch(r"0{1,2}|[0-9]{2}:00", value))
@@ -7765,6 +7771,37 @@ def _script_text(
             text += c.text
 
     return TextRun(text, tuple(fragments), tuple(maps))
+
+
+def _controller_note(cell: Cell, lines: tuple[Line, ...], levels: bool) -> Cell:
+    """Disc의 지원 약호와 복구 수준 설명에서 끝 글자 바로 위에 붙은 주 번호를 되돌린다."""
+
+    if (len(lines) != 2 or cell.value_state != "present" or cell.nested_table_ids or cell.rowspan != 1
+            or cell.colspan != 1 or cell.column != (1 if levels else 3) or cell.row == 0
+            or cell.fragments != tuple(l.fragment for l in lines)):
+        return cell
+
+    mark, body = lines
+    allowed = ("Read Recovery Level 15 (RRL15): Fast Fail ", "Read Recovery Level 4 (RRL4): Default ")
+
+    if (len(mark.chars) != 1 or mark.text not in ("1" if levels else "345")
+            or body.text not in (allowed if levels else ("O ", "M "))
+            or any(l.rotation != 0 or f.rotation != 0 or f.role != "content" or f.page != mark.fragment.page
+                   or f.char_ids != tuple(c.id for c in l.chars) or l.text != f.raw_text
+                   or l.text != "".join(c.text for c in l.chars) for l in lines for f in (l.fragment,))):
+        return cell
+
+    digit = mark.chars[0]
+    sequence = body.chars[:-1] + (digit, body.chars[-1])
+
+    if (not _source_sequence(sequence) or not _raised_digit(body.chars[-2], digit, body.chars[-1])
+            or any(len(c.text) != 1 or c.rotation != 0 or not c.id.startswith(f"p{mark.fragment.page}:c")
+                   or not re.fullmatch(r"(?:[A-Z]{6}\+)?Arial(?:-Bold)?MT", c.font) for c in sequence)):
+        return cell
+
+    run = _header_text((body,), body, len(body.chars) - 1, digit)
+
+    return replace(cell, text=run.text, fragments=run.fragments, maps=run.maps)
 
 
 def _note_label(lead: str, column: int, headers: tuple[Cell, ...]) -> bool:
@@ -18874,6 +18911,8 @@ def compose_document(
                     e.bbox[0] <= z and x <= e.bbox[2] and e.bbox[1] <= w and y <= e.bbox[3]
                     for (x, y, z, w), _ in comment_areas)))
 
+        controller_parts = ()
+
         if spec.kind == "nvme_base" and not table_failed and scope.target_prefixes is None:
             note_edges, note_areas = _margin_notes(page, layout.issues, excluded_ids)
 
@@ -18899,6 +18938,13 @@ def compose_document(
             if not note_areas:
                 repaired = ruled_fields(page, excluded_ids)
                 repaired = inset_grids(repaired, excluded_ids)
+
+                if repaired is page:
+                    controller_parts = controller_grids(page, excluded_ids)
+
+                    if controller_parts:
+                        controller_outer = controller_area(controller_parts)
+                        repaired = replace(page, table_candidates=(controller_outer, *controller_parts[1:]))
 
                 base_panels = printed_drawings(repaired, excluded_ids)
 
@@ -21823,6 +21869,16 @@ def compose_document(
                 region["xs"] = xs
                 region["ys"] = ys
 
+                if controller_parts:
+                    if box == controller_outer.bbox and region["cells"] == controller_outer.cells:
+                        region["controller"] = True
+
+                        if box != controller_parts[0].bbox:
+                            region["frame_bbox"] = controller_parts[0].bbox
+                            xs[-1] = controller_parts[0].bbox[2]
+                    elif box == controller_parts[1].bbox:
+                        region["continued_bits"] = True
+
                 region["unknown"] = grid_failed or region["rows"] == region["columns"] == 1 or any(
                     edge.orientation == "other" and edge.bbox not in corner_edges
                     and edge not in region.get("limit_arrow", ())
@@ -22767,6 +22823,35 @@ def compose_document(
                 cells = []
                 child_regions = [child for child in regions if child["parent"] == region_index and not child["skip"]]
                 child_char_ids = {char.id for child in child_regions for char in child["chars"]}
+                # 바깥 표의 실제 설명 안에 있는 비트 열에서만 여백 표시와 편집 인용을 대조한다.
+                host = regions[region["parent"]] if region["parent"] is not None else None
+                marked_bits = (host is not None and not host["unknown"] and not host["uncertain"]
+                               and host["parent"] is None and region["columns"] == 2 and host["columns"] == 5
+                               and not region["unknown"] and not region["uncertain"]
+                               and region["parent_cell"][1] == 4 and host["caption"]
+                               and host["caption"]["run"].text.endswith(
+                                   ": Identify – Identify Controller Data Structure, I/O Command Set Independent ")
+                               and (host.get("controller") or len(region["cells"]) == 8 and (
+                                   len(host["cells"]) == 35 and any("Optional Asynchronous Events Supported (OAES)"
+                                                                     in l.text for l in original_lines)
+                                   or len(host["cells"]) == 30 and any("Controller Reachability Capabilities (CRCAP)"
+                                                                        in l.text for l in original_lines))))
+
+                crossings = controller_crossings(controller_parts, box, region["chars"])
+                clipped = set()
+
+                if crossings:
+                    # 설명 열의 인쇄선이 본표 바깥으로 나간다. 첫 구간의 잘린 칸은 증거로만 보관한다.
+                    frame = controller_parts[0].bbox
+                    uncertain = True
+                    fragments_at_edge = tuple(Fragment(page.number, t.bbox, (t.id,), t.text, "evidence", t.rotation)
+                                              for t in crossings)
+                    draft_issues.append(("TABLE_GRID", fragments_at_edge,
+                                         ({"page": page.number, "bbox": box, "frame": frame, "cells": region["cells"]},), ()))
+
+                    if len(controller_parts) == 4 and len(controller_parts[0].cells) == 15:
+                        clipped = {t.id for t in crossings}
+
                 assignments = {index: [] for index in range(len(region["grid"]))}
                 ambiguous_cells = set()
 
@@ -22844,6 +22929,7 @@ def compose_document(
                     child_ids = tuple(child["id"] for child in child_regions
                                       if child["parent_cell"] == (cell["row"], cell["column"]))
                     unread = cell["missing"] or region["unknown"] or cell_index in ambiguous_cells
+                    unread |= bool(clipped) and any(t.id in clipped for t in chars)
                     mixed = bool(chars) and (None in rotations or len(rotations) > 1)
                     unread |= mixed
 
@@ -22933,7 +23019,7 @@ def compose_document(
                             cell_fragments += (Fragment(page.number, mark.bbox, (mark.id,), mark.text, "evidence", 0),)
 
                         if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
-                                and not child_ids and region["parent"] is None and rotations == {0}
+                                and not child_ids and (region["parent"] is None or marked_bits) and rotations == {0}
                                 and mark is None and formatted is None):
                             marks = _cell_changes(chars, run, cell["bbox"], page)
                             cell_fragments += marks
@@ -22958,8 +23044,8 @@ def compose_document(
 
                 header_rows = []
 
-                if (table_bars and (cell_marks or border_marks) and not uncertain and owner == "section"
-                        and role == "target" and region["parent"] is None
+                if (table_bars and (cell_marks or border_marks) and (not uncertain or marked_bits and crossings)
+                        and owner == "section" and role == "target" and (region["parent"] is None or marked_bits)
                         and not any(r["unknown"] or r["uncertain"] or r["kind"] != "table" for r in child_regions)):
                     # 안쪽 표가 들어간 설명은 해당 셀 전체 높이를 막대와 대조할 장애물로 둔다.
                     hosts = {child["parent_cell"] for child in child_regions}
@@ -22970,12 +23056,14 @@ def compose_document(
                                 or item["bbox"] in confirmed_marks):
                             continue
 
-                        obstacles = tuple(r["bbox"] for r in regions if r is not region and r is not item)
+                        obstacles = tuple(r["bbox"] for r in regions if r is not region and r is not item
+                                          and (not marked_bits or r is not host))
                         obstacles += attached
                         area = item["bbox"]
                         pending = border_marks.get(area, ())
                         groups = tuple(cell_marks) + tuple(pair for _, pair in pending)
-                        bounds = (*box[:3], max(box[3], area[3])) if pending else box
+                        extent = host["bbox"] if marked_bits else box
+                        bounds = (*extent[:3], max(extent[3], area[3])) if pending else extent
 
                         if _table_bar(page, strokes, bounds, groups, obstacles + section_boxes):
                             if pending:
@@ -23021,7 +23109,20 @@ def compose_document(
                     cells = [_raised_note(cell, lines_by_cell[i], forms, headers) if cell.row not in header_rows else cell
                              for i, cell in enumerate(cells)]
 
-                if region.get("split_limit") == "last":
+                if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
+                        and header_rows == [0] and not region["unknown"]):
+                    disc = (host is None and region["columns"] == 5 and caption and caption["run"].text.endswith(
+                        ": Identify – Identify Controller Data Structure, I/O Command Set Independent ")
+                        and tuple((c.text or "").strip() for c in sorted(
+                            (item for item in cells if item.row == 0), key=lambda item: item.column
+                        )) == ("Bytes", "I/O 1", "Admin 1", "Disc 1", "Description"))
+                    levels = (marked_bits and host.get("controller") and len(region["cells"]) == 35
+                              and any("Read Recovery Levels Supported (RRLS)" in l.text for l in original_lines))
+
+                    if disc or levels:
+                        cells = [_controller_note(c, lines_by_cell[i], bool(levels)) for i, c in enumerate(cells)]
+
+                if region.get("split_limit") == "last" or region.get("continued_bits"):
                     header_rows = []
 
                 header_estimated = bool(header_rows)
@@ -23110,6 +23211,7 @@ def compose_document(
                                              "transfer": region.get("transfer"),
                                              "uid_grid": region.get("uid_grid", False),
                                              "split_limit": region.get("split_limit"),
+                                             "controller": region.get("controller", False),
                                              "prp": region.get("prp"),
                                              "reference": region.get("reference", False),
                                              "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
@@ -24644,6 +24746,39 @@ def compose_document(
 
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
 
+            # 반복 머리 뒤의 비어 있는 네 칸은 비트 열의 원문까지 이어질 때만 앞 바이트에 묶는다.
+            linked_bits = None
+
+            if (spec.kind == "nvme_base" and scope.target_prefixes is None and same_geometry and all(closed)
+                    and left_table.columns == right_table.columns == 5
+                    and left_page.width == right_page.width and left_page.height == right_page.height
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))):
+                if not repeated and controller_field(left, right):
+                    merge_allowed = True
+                    open_row = False
+
+                if (merge_allowed and repeated and header_count == 1 and right_geometry.get("controller")
+                        and left.caption and left.caption == right.caption and not left.uncertain and not right.uncertain
+                        and len(last_cells) == len(first_cells) == 5
+                        and all(c.column == i and c.colspan == c.rowspan == 1 and c.value_state != "unread"
+                                and len(c.nested_table_ids) == int(i == 4)
+                                for row in (last_cells, first_cells) for i, c in enumerate(row))
+                        and all(c.value_state == "empty" and not c.fragments for c in first_cells[:4])
+                        and not (first_cells[4].text or "").strip()):
+                    left_id, right_id = last_cells[4].nested_table_ids[0], first_cells[4].nested_table_ids[0]
+                    pair = {e.id: e for e in elements if e.id in (left_id, right_id)}
+
+                    if len(pair) == 2:
+                        prior = element_geometry[left_id]
+                        before = prior.get("end_xs", prior["xs"])
+                        after = element_geometry[right_id]["xs"]
+
+                        if len(before) == len(after) == 3 and all(abs(a - b) < .05 for a, b in zip(before, after)):
+                            linked_bits = controller_bits(layout.doc_id, last_cells[0].text.strip(),
+                                                          pair[left_id], pair[right_id], page_number)
+                            open_row = linked_bits is not None
+
             power_content = None
 
             if (page_number in split_limits and left_geometry.get("split_limit") == "first"
@@ -24740,8 +24875,13 @@ def compose_document(
                             cell_text += b.text
                             state = "present" if cell_text else "empty"
 
+                        child_ids = a.nested_table_ids + b.nested_table_ids
+
+                        if linked_bits and a.column == 4:
+                            child_ids = (linked_bits.id,)
+
                         cells.append(replace(a, value_state=state, text=cell_text, fragments=cell_fragments,
-                                             maps=tuple(cell_maps), nested_table_ids=a.nested_table_ids + b.nested_table_ids))
+                                             maps=tuple(cell_maps), nested_table_ids=child_ids))
                 elif closed[0] != closed[1]:
                     draft_issues.append(("TABLE_ROW_CONTINUATION", pair_fragments, snapshots, ()))
 
@@ -24880,6 +25020,11 @@ def compose_document(
 
         if left.kind in ("paragraph", "list"):
             element_lines[identifier] = element_lines[left.id] + element_lines[right.id]
+        elif left.kind == "table" and linked_bits:
+            replacements[left_id] = replacements[right_id] = (linked_bits.id,)
+            elements = [e for e in elements if e.id not in (left_id, right_id)] + [linked_bits]
+            element_geometry[linked_bits.id] = {**prior, "end_bbox": element_geometry[right_id]["bbox"],
+                                                "end_xs": after}
 
     # 병합 계보를 끝까지 따라 최종 참조만 남긴다.
     final_elements = []

@@ -77,6 +77,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links, responder_start | [../15-spdm_tables/design.md](../15-spdm_tables/design.md) | 항상·실행용 | `from spec_parser.structure.spdm_tables import attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links, responder_start`로 인쇄 판정을 가져온다. |
 | inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns | [../16-base_tables/design.md](../16-base_tables/design.md) | 항상·실행용 | `from spec_parser.structure.base_tables import inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns`로 인쇄 격자를 확인한다. |
 | panel_boundary, printed_drawings, scale_number | [../17-base_drawings/design.md](../17-base_drawings/design.md) | 항상·실행용 | `from spec_parser.structure.base_drawings import panel_boundary, printed_drawings, scale_number`로 표와 본문에 나뉜 그림을 구별한다. |
+| controller_area, controller_bits, controller_crossings, controller_field, controller_grids | [../18-base_identify/design.md](../18-base_identify/design.md) | 항상·실행용 | `from spec_parser.structure.base_identify import controller_area, controller_bits, controller_crossings, controller_field, controller_grids`로 바이트 설명의 하위 격자와 쪽 경계를 대조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
@@ -566,6 +567,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 481 `spec_parser.structure.compose._oid_lines` | 함수 | 한 배경의 고정폭 문자를 인쇄 줄로 나누고 배경 밖에 인쇄된 마지막 정의의 끝까지 보존한다. | [481-_oid_lines/design.md](481-_oid_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 482 `spec_parser.structure.compose._oid_paragraph` | 함수 | 정의 예제를 검색 가능한 본문으로 만들고 줄별 원문 위치·배경과 한 줄짜리 표제를 함께 둔다. | [482-_oid_paragraph/design.md](482-_oid_paragraph/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 483 `spec_parser.structure.compose._oid_blocks` | 함수 | 확정된 한 절에서 표제와 연속한 인증서 OID 정의만 독립된 본문으로 구분한다. | [483-_oid_blocks/design.md](483-_oid_blocks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 484 `spec_parser.structure.compose._controller_note` | 함수 | Identify Controller의 지원 약호와 복구 수준에 붙은 주 번호를 원문 순서로 보존한다. | [484-_controller_note/design.md](484-_controller_note/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

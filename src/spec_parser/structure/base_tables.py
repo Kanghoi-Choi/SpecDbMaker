@@ -699,7 +699,8 @@ def _frame_bars(page: LayoutPage, box: Box) -> tuple[Box, ...]:
 
         height = page.edges[i + 1].bbox[1] - b
 
-        if not (.46 < c - a < .745 and height > 8 or .46 < height < .745 and c - a > 8):
+        if not (.46 < c - a < .745 and height > 8
+                or .46 < height < .745 and (c - a > 8 or .46 < c - a < .745)):
             continue
 
         rectangles = _printed_boxes(page.edges[i:i + 4])
@@ -740,7 +741,19 @@ def _frame_row(
 
     x, y, z, w = strokes[0]
     half = (z - x) / 2
-    top, bottom = round(y - half, 3), round(w + half, 3)
+    levels = []
+
+    for side, edge in ((3, y), (1, w)):
+        # 세로선 두께 대신 그 끝에 맞닿은 실제 가로선의 중심을 사용한다.
+        heights = {round((bar[1] + bar[3]) / 2, 3) for bar in horizontal
+                   if abs(bar[side] - edge) < .025 and bar[2] - bar[0] > 8 and abs(bar[0] - x) < 2}
+
+        if len(heights) != 1:
+            return ()
+
+        levels.append(heights.pop())
+
+    top, bottom = levels
     xs = tuple(round((a + c) / 2, 3) for a, b, c, d in strokes)
 
     if (any(max(abs(c - a - half * 2), abs(b - y), abs(d - w)) > .025 for a, b, c, d in strokes)
@@ -755,7 +768,7 @@ def framed_tables(page: LayoutPage, box: Box) -> tuple[TableCandidate, ...]:
     """연속된 행을 바깥 두 세로선에 따라 묶고 안쪽 표는 따로 둔다."""
 
     bars = _frame_bars(page, box)
-    horizontal = tuple(sorted(b for b in bars if b[2] - b[0] > 8))
+    horizontal = tuple(sorted(b for b in bars if b[3] - b[1] < .745))
     bands = {}
 
     for bar in bars:
