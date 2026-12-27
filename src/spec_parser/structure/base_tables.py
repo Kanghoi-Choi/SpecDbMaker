@@ -872,9 +872,11 @@ def framed_chars(
                    and (4.54 < gap < 4.67 or 6.27 < gap < 6.30))
     compact_ana = (title.text.endswith(": ANA Group Descriptor format ")
                    and (4.55 + 1e-9 < gap < 4.67 - 1e-9 or 6.27 + 1e-9 < gap < 6.33 - 1e-9))
+    compact_lock = (title.text.endswith(": Get Log Page – Command and Feature Lockdown Log ")
+                    and 6.42 + 1e-9 < gap < 6.44 - 1e-9)
 
     if (page.failed or not title.caption or not title.bold or title.rotation != 0
-            or not title.chars or not (7 < gap < 9 or compact or compact_log or compact_ana)
+            or not title.chars or not (7 < gap < 9 or compact or compact_log or compact_ana or compact_lock)
             or not x < title.bbox[0] < title.bbox[2] < z
             or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: .+ ", title.text)
             or not title.text == title.fragment.raw_text == "".join(c.text for c in title.chars)
@@ -1109,7 +1111,8 @@ def _inset_spaces(grids: tuple[TableCandidate, ...], chars: tuple[Char, ...]) ->
 def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
     """한 격자로 뭉친 바이트·비트·값 표를 원문 열과 일치할 때만 분리한다."""
 
-    if page.failed or not any(len(q.cells) in (5, 14, 16, 18, 19, 20, 21, 22, 24, 34) for q in page.table_candidates):
+    if page.failed or not any(len(q.cells) in (5, 8, 10, 14, 16, 18, 19, 20, 21, 22, 24, 34)
+                              for q in page.table_candidates):
         return page
 
     for title in page.lines:
@@ -1118,7 +1121,13 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 
         name = title.text.partition(": ")[2].strip()
 
-        if name not in ("CDP Response Data Frame", "UUID List Entry", "ANA Group Descriptor format",
+        legacy = name == "Get Log Page – Command and Feature Lockdown Log"
+        log = legacy or name in ("Command and Feature Lockdown Log Page",
+                                 "Command and Feature Lockdown Log Page – Enhanced",
+                                 "Discovery Log Page Entry Data Structure",
+                                 "Send Discovery Log Page (SDLP) – Command Dword 10")
+
+        if not log and name not in ("CDP Response Data Frame", "UUID List Entry", "ANA Group Descriptor format",
                         "Identify – Primary Controller Capabilities Data Structure",
                         "Identify – Identify Controller Data Structure, I/O Command Set Independent",
                         "Connect Response – Dword 0 Value Based on Status Code"):
@@ -1126,7 +1135,8 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 
         ana = name == "ANA Group Descriptor format"
         heads = [t for t in page.table_candidates for gap in (t.bbox[1] - title.bbox[3],)
-                 if 7 < gap < 9 or ana and (4.55 + 1e-9 < gap < 4.67 - 1e-9 or 6.27 + 1e-9 < gap < 6.33 - 1e-9)]
+                 if 7 < gap < 9 or legacy and 6.62 + 1e-9 < gap < 6.64 - 1e-9
+                 or ana and (4.55 + 1e-9 < gap < 4.67 - 1e-9 or 6.27 + 1e-9 < gap < 6.33 - 1e-9)]
 
         if len(heads) != 1:
             continue
@@ -1138,7 +1148,9 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
         if not 2 <= len(original) <= 5 or original[0] != heads[0]:
             continue
 
-        grids = framed_tables(page, heads[0].bbox)
+        # 구판의 첫 비트 표에서 오른쪽 열을 잃으면 바깥 검출선도 실제 인쇄선 안으로 밀린다.
+        extend = log and tuple(len(g.cells) for g in original) == (12, 4, 14, 10)
+        grids = framed_tables(page, (x, y, z + int(extend), w))
 
         sections = ana and len(original) == 3
 
@@ -1147,7 +1159,11 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 
         chars = framed_chars(page, title, grids[0], excluded)
 
-        if name == "Identify – Primary Controller Capabilities Data Structure":
+        if name == "Send Discovery Log Page (SDLP) – Command Dword 10":
+            accepted = _sdlp_columns(original, grids, chars)
+        elif log:
+            accepted = _log_columns(name, original, grids, chars)
+        elif name == "Identify – Primary Controller Capabilities Data Structure":
             accepted = _resource_grid(original, grids, chars)
         elif sections:
             accepted = _ana_sections(original, grids, chars)
@@ -1321,3 +1337,185 @@ def _resource_grid(
     return (x < left < right < a < c < z and y < b < top < d < bottom < w
             and old[0] < (left + right) / 2 < old[2] and old[1] < (top + bottom) / 2 < old[3]
             and 1.77 + 1e-9 < w - d < 1.83 - 1e-9)
+
+
+def _lockdown_values(
+    values: tuple[tuple[str, ...], ...], enhanced: bool, early: bool,
+) -> bool:
+    """공통 필드의 두 값 표를 확인하고 두 버전의 바이트 순서와 주체를 구분한다."""
+
+    outer, bits, contents, scope = values[:4]
+
+    if (bits[:5] != ("Bits ", "Description ", "7:6 ", "Reserved ", "5:4 ") or bits[6] != "3:0 "
+            or not bits[5].startswith("Contents Selected (CS): ") or not bits[5].endswith("".join(contents) + " ")
+            or not bits[7].startswith("Scope Selected (SS): ") or not bits[7].endswith("".join(scope) + " ")
+            or contents[::2] != ("Value ", "00b ", "01b ", "10b ", "11b ") or contents[-1] != "Reserved "
+            or contents[1] not in ("Description ", "Definition ")
+            or scope[1] != ("Description " if early else "Definition ")
+            or scope[::2] != ("Value ", "0h ", "1h ", "2h ", "3h ", "4h ", "5h to Fh ")
+            or scope[5] != "Reserved " or scope[-1] != "Reserved "):
+        return False
+
+    if enhanced:
+        controllers = values[4]
+
+        return (outer[2:4] == ("Header ", "0 ") and outer[4].startswith("Version (VER): ") and outer[5] == "1 "
+                and outer[6].startswith("Command and Feature Identifier Attributes (CFIA): ")
+                and outer[6].endswith("".join(bits) + " ") and outer[7] == "3:2 "
+                and outer[8].startswith("Controller Identifier (CNTLID): ") and outer[8].endswith("".join(controllers))
+                and controllers[:3] == ("Value ", "Definition ", "FFFFh ")
+                and controllers[4] == "All Others " and controllers[5].endswith("and Scope "))
+
+    label = outer[3].startswith("Command and Feature Identifier List Attributes (CFILA): ")
+
+    if early:
+        label = outer[3] == " " + "".join(bits) + " "
+
+    return (label and (outer[2] == "0 " or early and outer[2] == " ")
+            and outer[4::2] == ("2:1 ", "3 ", "n+3:4 ", "511:n+4 ")
+            and outer[3].endswith("".join(bits) + " ") and outer[5] == outer[-1] == "Reserved "
+            and outer[7].startswith("Length (LNGTH): ")
+            and outer[9].startswith("Command and Feature Identifier List (CFIL): "))
+
+
+def _discovery_values(values: tuple[tuple[str, ...], ...]) -> bool:
+    """하위 시스템 유형과 전송 요구 사항에 속하는 세 값 표와 비트를 차례로 확인한다."""
+
+    outer, kind, bits, security, channel = values
+    keys = ("Value ", "00b ", "01b ", "10b ", "11b ")
+
+    return (outer[2::2] == ("02 ", "03 ", "05:04 ") and outer[3].startswith("Subsystem Type (SUBTYPE): ")
+            and outer[3].endswith("".join(kind) + " ") and outer[5].startswith("Transport Requirements (TREQ): ")
+            and outer[5].endswith("".join(bits) + " ") and outer[7].startswith("Port ID (PORTID): ")
+            and kind[::2] == ("Value ", "00 ", "01 ", "02 ", "03 ", "04 to 255 ") and kind[1] == "Definition "
+            and kind[3] == kind[-1] == "Reserved " and kind[5].startswith("Referral: ")
+            and bits[::2] == ("Bits ", "7:6 ", "5:4 ", "3 ", "2 ", "1:0 ") and bits[1] == "Description "
+            and bits[3] == "Reserved " and bits[5].startswith("Transport Authentication and Secure Channel (TASC): ")
+            and bits[5].endswith("".join(security) + " ") and bits[7].startswith("Zero Host ID Support (ZHIDS): ")
+            and bits[9].startswith("SQ Flow Control Disable (SQFCD): ")
+            and bits[11].startswith("Transport Secure Channel (TSC): ") and bits[11].endswith("".join(channel) + " ")
+            and security[::2] == channel[::2] == keys and security[1] == channel[1] == "Definition "
+            and security[3] == channel[3] == "Not specified " and security[5] == "Authentication required "
+            and channel[5] == "Required " and security[-1] == channel[-1] == "Reserved ")
+
+
+def _log_spaces(grids: tuple[TableCandidate, ...], chars: tuple[Char, ...], discovery: bool) -> bool:
+    """안표 바로 다음의 작은 공백이 인쇄선과 상위 설명의 양끝 안에 있는지 확인한다."""
+
+    padding = [c for c in chars if c.size < 1]
+    outer = grids[0]
+    bits = grids[2 if discovery else 1]
+
+    if not discovery and len(grids) == 2:
+        pairs = [(bits, outer.cells[3])]
+    else:
+        desc = 5 if discovery else 3 if len(grids) == 4 else 6
+        pairs = [(bits, outer.cells[desc]), (grids[3 if discovery else 2], bits.cells[5]),
+                 (grids[4 if discovery else 3], bits.cells[-1])]
+
+        if discovery:
+            pairs.append((grids[1], outer.cells[3]))
+
+    if len(padding) != len(pairs) or any(c.text != " " or abs(c.size - .48) >= .01 - 1e-9 for c in padding):
+        return False
+
+    for grid, cell in pairs:
+        x, y, z, w = grid.bbox
+        a, b, h, k = cell
+        indices = [i for i, c in enumerate(chars) for u, v, s, t in (c.bbox,)
+                   if x <= (u + s) / 2 <= z and y <= (v + t) / 2 <= w]
+
+        if (not a < x < z < h or not b < y < w < k or not indices or indices[-1] + 1 >= len(chars)
+                or indices != list(range(indices[0], indices[-1] + 1))):
+            return False
+
+        tail = chars[indices[-1] + 1]
+        u, v, s, t = tail.bbox
+
+        if (tail not in padding or not 5.15 + 1e-9 < u - a < 5.8 - 1e-9 or s >= x
+                or not .09 + 1e-9 < (v + t) / 2 - w < .19 - 1e-9
+                or (v + t) / 2 >= k):
+            return False
+
+        padding.remove(tail)
+
+    return not padding
+
+
+def _log_columns(
+    name: str, original: tuple[TableCandidate, ...], grids: tuple[TableCandidate, ...], chars: tuple[Char, ...],
+) -> bool:
+    """Lockdown과 Discovery의 안표 끝을 다음 바이트로 넘긴 격자만 대조한다."""
+
+    enhanced = name == "Command and Feature Lockdown Log Page – Enhanced"
+    discovery = name == "Discovery Log Page Entry Data Structure"
+    expected = (8, 12, 12, 10, 10) if discovery else (9, 8, 10, 14, 6) if enhanced else (12, 8, 10, 14)
+    grids = tuple(sorted(grids, key=lambda g: g.bbox[1]))
+    original = tuple(sorted(original, key=lambda g: g.bbox[1]))
+    counts = tuple(len(g.cells) for g in original)
+    short = discovery and counts == (8, 12, 12, 10, 8)
+    early = not discovery and not enhanced and counts == (12, 4, 10, 14)
+    legacy = name == "Get Log Page – Command and Feature Lockdown Log"
+
+    if (not chars or not (enhanced or discovery or legacy or name == "Command and Feature Lockdown Log Page")
+            or legacy and not early
+            or counts != expected and not short and not early or tuple(len(g.cells) for g in grids) != expected
+            or any(c is None for g in original for c in g.cells)):
+        return False
+
+    for i, (before, printed) in enumerate(zip(original, grids)):
+        cells = printed.cells[::2] if early and i == 1 else printed.cells[:len(before.cells)]
+        limit = 3.3 if short and i == 0 else 1.76 if enhanced and i in (2, 3) else 1.16
+
+        if early and i == 0:
+            limit = 2.31
+
+        if (len(set(before.cells)) != len(cells)
+                or any(abs(a - b) > limit + 1e-9 for x, y in zip(sorted(before.cells), sorted(cells))
+                       for a, b in zip(x, y))):
+            return False
+
+    values = tuple(framed_values(g, chars) for g in grids)
+
+    if (not all(values) or any(not v.strip() and not (early and group is values[0] and j == 2)
+                               for group in values for j, v in enumerate(group))
+            or values[0][:2] != ("Bytes ", "Description ") or not _log_spaces(grids, chars, discovery)):
+        return False
+
+    if early and (values[0][2] == "0 ") != legacy:
+        return False
+
+    return _discovery_values(values) if discovery else _lockdown_values(values, enhanced, early)
+
+
+def _sdlp_columns(
+    original: tuple[TableCandidate, ...], grids: tuple[TableCandidate, ...], chars: tuple[Char, ...],
+) -> bool:
+    """송신 상태의 10b 인용과 11b 시작, 상위 31:30과 29:28 사이의 인쇄선을 대조한다."""
+
+    if (not chars or len(original) != 2 or len(grids) != 2
+            or any(len(t.cells) != 10 or len(set(t.cells)) != 10 or None in t.cells for t in original + grids)):
+        return False
+
+    for old, printed in zip(original, grids):
+        if any(abs(a - b) > 1.28 + 1e-9 for x, y in zip(sorted(old.cells), sorted(printed.cells))
+               for a, b in zip(x, y)):
+            return False
+
+    outer, states = (framed_values(q, chars) for q in grids)
+    before = sorted(original[1].cells)[8]
+    current = grids[1].cells[7]
+
+    if (not outer or not states or not 1.27 + 1e-9 < current[3] - before[3] < 1.28 - 1e-9
+            or not _log_spaces(grids, chars, False)):
+        return False
+
+    return (outer[:3] == ("Bits ", "Description ", "31:30 ")
+            and outer[3].startswith("Requested Log Page Status (RLPS): ") and outer[3].endswith("".join(states) + " ")
+            and outer[4:7] == ("29:28 ", "Reserved ", "27:25 ") and outer[7].startswith("Status Code Type (SCT): ")
+            and outer[8] == "24:17 " and outer[9].startswith("Status Code (SC): ")
+            and states[:3] == ("Value ", "Definition ", "00b ") and states[3].startswith("Valid Log Page: ")
+            and states[4] == "01b " and states[5].startswith("Invalid Log Page: ")
+            and states[6] == "10b " and states[7].startswith("Not Allowed Log Page: ")
+            and re.search(r"command \(refer to (Figure [1-9][0-9]{2})\1\)\. $", states[7]) is not None
+            and states[8] == "11b " and states[9].startswith("Not Successful: "))

@@ -24,6 +24,7 @@
 - [../../16-base_tables/24-framed_tables/design.md](../../16-base_tables/24-framed_tables/design.md)에 따라 같은 외곽선에서 이어지는 행을 모아 안쪽 격자와 바깥 격자를 분리한다.
 - [../../16-base_tables/25-framed_chars/design.md](../../16-base_tables/25-framed_chars/design.md)에 따라 표제와 인쇄 본체의 수평 원문과 쪽 내 문자 ID 순서를 대조한다.
 - [../../16-base_tables/26-framed_values/design.md](../../16-base_tables/26-framed_values/design.md)에 따라 안쪽 원문까지 포함해 각 격자의 행·열 순서로 칸별 문자열을 대조한다.
+- [../07-_lockdown_tail/design.md](../07-_lockdown_tail/design.md)에 따라 확장 잠금 로그의 컨트롤러 식별자 값 표에서 두 쪽에 걸친 마지막 설명을 확인한다.
 
 ## 사용 조건과 보장
 
@@ -84,10 +85,13 @@ def log_grids(
 | [../../16-base_tables/25-framed_chars/design.md](../../16-base_tables/25-framed_chars/design.md) | 표제와 인쇄 본체의 수평 원문과 쪽 내 문자 ID 순서를 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../16-base_tables/26-framed_values/design.md](../../16-base_tables/26-framed_values/design.md) | 안쪽 원문까지 포함해 각 격자의 행·열 순서로 칸별 문자열을 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../16-base_tables/26-framed_values/design.md](../../16-base_tables/26-framed_values/design.md) | 안쪽 원문까지 포함해 각 격자의 행·열 순서로 칸별 문자열을 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../07-_lockdown_tail/design.md](../07-_lockdown_tail/design.md) | 확장 잠금 로그의 컨트롤러 식별자 값 표에서 두 쪽에 걸친 마지막 설명을 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../07-_lockdown_tail/design.md](../07-_lockdown_tail/design.md) | 확장 잠금 로그의 컨트롤러 식별자 값 표에서 두 쪽에 걸친 마지막 설명을 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
 1. 연속 쪽·실패 여부·크기와 검출 수를 확인한다. 첫 쪽의 마지막 번호 표제와 뒤쪽의 첫 번호 표제는 원문이 같아야 한다.
+   - 확장 잠금 로그는 [../07-_lockdown_tail/design.md](../07-_lockdown_tail/design.md)에서만 다음 쪽 위쪽의 24칸을 바깥 21칸과 안쪽 2칸으로 분리해 대조한다.
 2. Predictable Latency, Endurance Group 또는 Reclaim Unit Handle의 두 형식에서 필요한 바깥 후보를 찾아 인쇄 격자·다른 후보와의 관계를 비교한다.
 3. 제외 글자와 방향, 표제부터 본체까지 이어지는 ID를 확인한 뒤 각 격자에서 행 우선으로 읽은 실제 열과 쪽 연결 조건을 모두 대조한다.
 
@@ -97,3 +101,4 @@ def log_grids(
 | --- | --- | --- | --- |
 | log-grids-01 정상 | 인쇄된 1h 뒤 2h 또는 설명이 나뉜 2h, 내림차순과 오름차순 비트 | 두 쪽의 실제 격자를 별도로 반환한다. | 인접 후보·절과 열, 직접 공백의 원문 ID를 대조한다. |
 | log-grids-02 경계·실패 | 다른 번호의 표제·문자 제외·쪽 실패·선 누락 | 기존 후보를 유지한다. | 두 쪽을 따로 바꾸어 대조한다. |
+| log-grids-03 확장 | 첫 쪽의 확장 잠금 로그와 두 번째 쪽의 24칸 | 첫 쪽의 다섯 격자와 뒤 두 격자만 반환한다. | 인쇄된 칸 소속과 번호가 같은지 확인한다. |

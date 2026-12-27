@@ -29,6 +29,8 @@
 - [../35-_ana_columns/design.md](../35-_ana_columns/design.md)에 따라 ANA의 바이트 16과 비트 03:00, 값 및 참조 열과 끝 공백의 순서를 대조한다.
 - [../36-_ana_sections/design.md](../36-_ana_sections/design.md)에 따라 전폭 구획이 있는 ANA 표에서 두 설명의 하위 격자와 끝 공백의 경계를 확인한다.
 - [../37-_resource_grid/design.md](../37-_resource_grid/design.md)에 따라 자원 종류 비트가 끝난 뒤의 작은 공백을 바이트 04의 설명에 남긴다.
+- [../41-_log_columns/design.md](../41-_log_columns/design.md)에 따라 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다.
+- [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md)에 따라 요청한 로그의 10b와 11b 사이 인쇄선 및 상위 비트 설명의 범위를 확인한다.
 
 ## 사용 조건과 보장
 
@@ -93,14 +95,21 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 | [../36-_ana_sections/design.md](../36-_ana_sections/design.md) | 전폭 구획이 있는 ANA 표에서 두 설명의 하위 격자와 끝 공백의 경계를 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 | [../37-_resource_grid/design.md](../37-_resource_grid/design.md) | 자원 종류 비트가 끝난 뒤의 작은 공백을 바이트 04의 설명에 남긴다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../37-_resource_grid/design.md](../37-_resource_grid/design.md) | 자원 종류 비트가 끝난 뒤의 작은 공백을 바이트 04의 설명에 남긴다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../41-_log_columns/design.md](../41-_log_columns/design.md) | 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../41-_log_columns/design.md](../41-_log_columns/design.md) | 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md) | 요청한 로그의 10b와 11b 사이 인쇄선 및 상위 비트 설명의 범위를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md) | 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
 1. 선택 대상의 굵은 번호 표제 아래에 7 초과 9 미만 간격으로 나온 격자 하나를 찾는다. ANA Group Descriptor format에 한해 구판의 4.55 초과 4.67 미만 또는 6.27 초과 6.33 미만 간격도 대조한다.
    - ANA 표에서 검출된 격자가 세 개이면 [../36-_ana_sections/design.md](../36-_ana_sections/design.md)에서 전폭 분류와 두 설명의 끝 공백을 대조한다. 원래 격자 수와 같은 인쇄 격자를 채택하여 표와 안표의 바깥 칸을 두 차례 각각 구분한다.
 2. 인접한 검출 조각을 모으고 인쇄선에서 분리한 격자와 대응하는지 확인한다.
+   - Get Log Page – Command and Feature Lockdown Log의 검출 간격은 6.62 초과 6.64 미만도 허용한다. 비트 열만 검출되어 x 순서 12·4·14·10칸이 된 구판은 오른쪽을 1만큼 넓혀 인쇄선을 찾는다.
 3. 문자 ID와 판독 순서, 필드 및 하위 표 열 이름, 주변의 작은 공백을 대조한다.
    - 자원 종류의 비트 0 번호에 0.48포인트 공백까지 들어간 24칸과 8칸에서는 [../37-_resource_grid/design.md](../37-_resource_grid/design.md)로 인쇄선과 실제 바깥 설명의 끝을 대조한다.
+   - Lockdown과 Discovery의 바이트·비트·값이 겹칠 때는 [../41-_log_columns/design.md](../41-_log_columns/design.md)의 열과 끝 공백을 확인한 인쇄 격자만 사용한다. 비어 있는 구판 바이트에 번호를 덧붙이지 않는다.
+   - Send Discovery Log Page 명령 Dword 10은 [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md)로 상태 10b의 밑줄이 닿는 인쇄선을 확인한다.
 4. 근거가 모두 맞은 첫 묶음만 교체하며 이웃 표와 나머지 원문은 건드리지 않는다.
 
 ## 검증
@@ -111,3 +120,5 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 | inset-grids-02 경계·실패 | 다른 표제, 인쇄선 누락 또는 제외 ID | 원래 쪽 | 이웃 표와 미판독 근거가 보존되는지 확인한다. |
 | inset-grids-03 ANA | 본문 및 비트가 섞인 두 열과 별도 참조 열 | 16 설명 아래 비트 표, 03:00 설명 아래 상태 표가 놓인다. | 한 쪽 전체와 두 배치의 반복 머리 및 다음 바이트, 원문 ID·구판 열 판·신판 네 판의 마지막 열과 공백을 대조한다. |
 | inset-grids-04 CRT | 자원 종류 설명의 비트 표 왼쪽 아래에서 인쇄선과 검출선이 다름 | 공백은 바깥 04에만 남긴다. | 2.4의 428쪽과 이웃, 2.1~2.3의 대응 위치에서 원문 ID·단어·셀 소속과 다른 표를 대조한다. |
+| inset-grids-05 로그 | 비트 열만 있는 구판과 세 단계 안표의 마지막 공백 또는 11b를 잘못 배정한 신판 | 인쇄된 원래의 각 열과 끝 문자를 보존한다. | 표제 간격·실제 인쇄선·행 수와 다음 바이트로 넘어간 공백을 대조한다. |
+| inset-grids-06 송신 | 10b 밑줄이 검출선 아래에 있음 | 실제 10b 영역에 귀속한다. | 31:30의 네 상태와 그 뒤 29:28 및 다음 쪽 경계를 확인한다. |

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from spec_parser.structure.base_tables import framed_chars, framed_tables, framed_values
+from spec_parser.structure.base_tables import framed_chars, framed_tables, framed_values, inset_grids
 from spec_parser.types import Element, LayoutPage, TableCandidate, TableContent
 
 
@@ -123,7 +123,7 @@ def log_grids(
     a, b = left.table_candidates, right.table_candidates
 
     if (not a or not b or left.failed or right.failed or left.number + 1 != right.number
-            or left.width != right.width or left.height != right.height or len(b[0].cells) not in (11, 13, 31, 33)):
+            or left.width != right.width or left.height != right.height or len(b[0].cells) not in (11, 13, 24, 31, 33)):
         return ()
 
     titles = [[l for l in p.lines if l.caption] for p in (left, right)]
@@ -132,6 +132,10 @@ def log_grids(
         return ()
 
     title = titles[0][-1].text
+
+    if title.endswith(": Command and Feature Lockdown Log Page – Enhanced "):
+        return _lockdown_tail(left, right, excluded)
+
     count = 3 if title.endswith(": Get Log Page – Predictable Latency Per NVM Set Log ") else 2
 
     if (len(a) < count or count == 2 and not title.endswith((
@@ -196,3 +200,51 @@ def telemetry_note(left: Element, right: Element, page: int) -> bool:
             and b.cells[3].text == "Other values are reserved. " and b.cells[4].text == "383 "
             and b.cells[5].text.startswith("Telemetry Controller-Initiated Data Generation Number: ")
             and b.cells[6].text == "511:384 " and b.cells[7].text.startswith("Reason Identifier: "))
+
+
+def _lockdown_tail(
+    left: LayoutPage, right: LayoutPage, excluded: set[str],
+) -> tuple[tuple[TableCandidate, ...], ...]:
+    """확장 잠금 로그의 마지막 컨트롤러 값과 다음 쪽 첫 설명의 안쪽 두 열을 확인한다."""
+
+    b = right.table_candidates
+
+    if (len(left.table_candidates) != 5 or not b or len(b[0].cells) != 24
+            or any(t.bbox[1] <= b[0].bbox[3] for t in b[1:]) or any(c is None for c in b[0].cells)
+            or len(set(b[0].cells)) != 24):
+        return ()
+
+    rebuilt = inset_grids(left, excluded)
+    first = rebuilt.table_candidates
+    last = framed_tables(right, b[0].bbox)
+
+    if (rebuilt is left or tuple(len(t.cells) for t in first) != (9, 8, 6, 10, 14)
+            or tuple(len(t.cells) for t in last) != (21, 2)
+            or any(abs(x - y) > .01 + 1e-9 for x, y in zip(first[0].bbox[::2], last[0].bbox[::2]))
+            or any(abs(x - y) > .01 + 1e-9 for x, y in zip(first[2].cells[-1][::2], last[1].cells[1][::2]))
+            or any(abs(x - y) > .25 + 1e-9 for x, y in zip(b[0].bbox, last[0].bbox))):
+        return ()
+
+    title = next((l for l in right.lines if l.caption), None)
+
+    if title is None:
+        return ()
+
+    chars = framed_chars(right, title, last[0], excluded)
+    outer, inner = (framed_values(t, chars) for t in last)
+    spaces = [c for c in chars if c.size < 1]
+
+    if (not outer or not inner or len(spaces) != 1 or abs(spaces[0].size - .48) > .01 + 1e-9
+            or inner != ("", "Selected (SS) field of this log page for the identifier of the controller "
+                             "indicated by this field. ")
+            or outer[:5] != ("Bytes ", "Description ", "", inner[1] + " ", "7:4 ")
+            or not outer[5].startswith("Size (SZE): ") or outer[6:12:2] != ("9:8 ", "11:10 ", "15:12 ")
+            or outer[11:13] != ("Reserved ", "Command and Feature Identifier Descriptor List ")
+            or outer[13::2] != ("15+CFIDS:16 ", "CFIDS*2+15: 16+CFIDS ", "… ", "NCFID*CFIDS+15: (NCFID-1)*CFIDS+16 ")
+            or not outer[-1].startswith("Command and Feature Identifier Descriptor NCFID-1: ")):
+        return ()
+
+    x, y, z, w = spaces[0].bbox
+
+    return (first, last) if (last[0].cells[3][0] < x < z < last[1].bbox[0]
+                             and last[1].bbox[3] < (y + w) / 2 < last[0].cells[3][3]) else ()

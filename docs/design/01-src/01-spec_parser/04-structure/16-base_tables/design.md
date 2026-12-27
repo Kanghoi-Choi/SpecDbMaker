@@ -94,6 +94,11 @@
 | 35 `_ana_columns` | 함수 | ANA의 바이트 16과 비트 03:00, 값 및 참조 열과 끝 공백의 순서를 대조한다. | [35-_ana_columns/design.md](35-_ana_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 36 `_ana_sections` | 함수 | 전폭 구획이 있는 ANA 표에서 두 설명의 하위 격자와 끝 공백의 경계를 확인한다. | [36-_ana_sections/design.md](36-_ana_sections/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 37 `_resource_grid` | 함수 | 자원 종류 비트가 끝난 뒤의 작은 공백을 바이트 04의 설명에 남긴다. | [37-_resource_grid/design.md](37-_resource_grid/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 38 `_lockdown_values` | 함수 | 명령 및 기능 잠금 로그의 비트·값·설명과 바이트의 위치를 확인한다. | [38-_lockdown_values/design.md](38-_lockdown_values/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 39 `_discovery_values` | 함수 | Discovery 항목의 02·03 안표와 05:04의 시작을 구별한다. | [39-_discovery_values/design.md](39-_discovery_values/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 40 `_log_spaces` | 함수 | 각 비트·값 표 바로 뒤의 작은 공백을 상위 설명별로 확인한다. | [40-_log_spaces/design.md](40-_log_spaces/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 41 `_log_columns` | 함수 | 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다. | [41-_log_columns/design.md](41-_log_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 42 `_sdlp_columns` | 함수 | 요청한 로그의 10b와 11b 사이 인쇄선 및 상위 비트 설명의 범위를 확인한다. | [42-_sdlp_columns/design.md](42-_sdlp_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 
 ## 사용 대상과 선행 조건
 

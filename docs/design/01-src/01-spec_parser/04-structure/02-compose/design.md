@@ -86,6 +86,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | lba_examples | [../24-base_examples/design.md](../24-base_examples/design.md) | 항상·실행용 | `from spec_parser.structure.base_examples import lba_examples`로 LBA 범위 및 상태의 값 칸에 있는 안표와 실제 열을 대조한다. |
 | separate_support, support_frame, support_header | [../25-base_support/design.md](../25-base_support/design.md) | 항상·실행용 | `from spec_parser.structure.base_support import separate_support, support_frame, support_header`로 명령 지원 표의 두 행과 배경, 표제 및 명령 집합별 경계를 대조한다. |
 | note_cuts | [../26-base_notes/design.md](../26-base_notes/design.md) | 항상·실행용 | `from spec_parser.structure.base_notes import note_cuts`로 한 칸 안의 명칭·주 번호·공백과 올려 찍은 범위를 확인한다. |
+| change_label, value_interval | [../27-base_changes/design.md](../27-base_changes/design.md) | 항상·실행용 | `from spec_parser.structure.base_changes import change_label, value_interval`로 안표 근처의 표 안 인용과 그 아래 값 표의 머리를 대조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계

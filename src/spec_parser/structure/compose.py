@@ -15,6 +15,7 @@ from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
 from spec_parser.structure.base_boundaries import register_bits, segment_start
+from spec_parser.structure.base_changes import change_label, value_interval
 from spec_parser.structure.base_drawings import panel_boundary, printed_drawings, scale_number
 from spec_parser.structure.base_examples import lba_examples
 from spec_parser.structure.base_figures import (
@@ -1110,6 +1111,7 @@ def _table_bar(
     timestamp: Box | None = None,
     power: tuple[Box, ...] = (),
     field: Box | None = None, shared: bool = False,
+    values: tuple[Box, ...] = (),
 ) -> bool:
     """쪽 바깥의 세로 표시와 한 표 안에서 바뀐 참조를 위치와 길이로 대조한다."""
 
@@ -1155,7 +1157,10 @@ def _table_bar(
               and all(timestamp[0] < f.bbox[0] < f.bbox[2] < timestamp[2] for f in candidates[0]))
     spacing = paragraph and (count == 2 and abs(w - y - 16.32) < .01 or count == 3 and abs(w - y - 26.76) < .01)
 
-    if shared and count == 2 and abs(w - y - 34.32) < .001 - 1e-9:
+    if values and count and value_interval(page, area, candidates[0], values):
+        # 일반 잠금 로그의 첫 인용은 10.32포인트의 한 줄 뒤에 여백이 6.144포인트 남는다.
+        area = (x, y, z, y + 10.32 if abs(w - y - 16.464) <= .001 + eps else w - 6)
+    elif shared and count == 2 and abs(w - y - 34.32) < .001 - 1e-9:
         area = (x, y, z, y + 10.44)
     elif field is not None and count:
         area = _field_interval(page, area, candidates[0], field) or area
@@ -4359,7 +4364,8 @@ def _group_headings(
         if names == ("Bytes", "Description"):
             return (value == "00" and caption.endswith(": Tracked Memory Change Data Structure ")
                     and body[1].text.startswith("Version (VER): This field indicates the version of this data structure.")
-                    or value == "0" and caption.endswith(": Power Measurement Log Page ")
+                    or value == "0" and caption.endswith((": Power Measurement Log Page ",
+                                                         ": Command and Feature Lockdown Log Page – Enhanced "))
                     and body[1].text.startswith("Version (VER): This field indicates the version of this log page.")
                     or value == "0" and caption.endswith(": Voltage Measurement Log Page ")
                     and body[1].text.startswith("Voltage Measurement Generation Number (VMGN): "))
@@ -19269,7 +19275,8 @@ def compose_document(
         for page in layout.pages:
             following = pages_by_number.get(page.number + 1)
 
-            if (not following or not following.table_candidates or len(following.table_candidates[0].cells) not in (11, 13, 31, 33)
+            if (not following or not following.table_candidates
+                    or len(following.table_candidates[0].cells) not in (11, 13, 24, 31, 33)
                     or any(p.number in table_failures or p.number in log_parts for p in (page, following))):
                 continue
 
@@ -19525,7 +19532,8 @@ def compose_document(
                     if info_group:
                         repaired = replace(page, table_candidates=info_group)
 
-                if repaired is page and page.number in log_parts:
+                if (page.number in log_parts and (repaired is page
+                        or repaired.table_candidates == log_parts[page.number][1])):
                     log_role, log_group = log_parts[page.number]
                     rest = page.table_candidates
 
@@ -23660,6 +23668,12 @@ def compose_document(
                 power_gaps = []
                 field_box = None
                 feature_ids = {}
+                linked_host = False
+                value_windows = []
+                subject = host if host is not None else region
+                change_title = (subject["caption"]["run"].text if table_bars and subject["caption"]
+                                and region["columns"] == subject["columns"] == 2 and subject["parent"] is None
+                                and not uncertain and not subject["unknown"] and not subject["uncertain"] else "")
                 command_title = (caption["run"].text if not uncertain and not child_regions and caption
                                  and region["parent"] is None and region["columns"] == 2 else "")
                 endurance = (caption and not uncertain and region["parent"] is None and region["columns"] == 2
@@ -23792,6 +23806,27 @@ def compose_document(
                         if mark is not None:
                             cell_fragments += (Fragment(page.number, mark.bbox, (mark.id,), mark.text, "evidence", 0),)
 
+                        # 한 칸에 들어간 안표 앞의 인용 또는 안표에 직접 속한 인용만 바깥 표의 막대와 대조한다.
+                        if (change_title and field_name and cell["column"] == 1
+                                and not marked_bits and not power_state and not endurance and not has_formats
+                                and rotations == {0} and mark is None and formatted is None and len(child_ids) <= 1
+                                and (host is not None or child_ids) and run.text.count("Figure ") >= 2):
+                            nested = next((r for r in child_regions if r["id"] in child_ids), None)
+                            position = region["parent_cell"] if host else None
+                            height = nested["rows"] if nested and nested["columns"] == 2 else -1 if child_ids else 0
+
+                            if change_label(change_title, position, region["rows"], cell["row"],
+                                            field_name, run.text, height):
+                                changes = _cell_changes(chars, run, cell["bbox"], page)
+
+                                if changes:
+                                    linked_host = host is not None
+                                    cell_fragments += changes
+                                    cell_marks.append(changes)
+
+                                    if nested:
+                                        value_windows.append((cell["bbox"], nested["bbox"]))
+
                         if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
                                 and (not child_ids or has_formats and (cell["row"], cell["column"]) == (1, 4)
                                      or power_state and cell["column"] == 1 and cell["row"] in (1, 2, 3)
@@ -23921,7 +23956,8 @@ def compose_document(
                 header_rows = []
 
                 if (table_bars and (cell_marks or border_marks) and (not uncertain or marked_bits and crossings)
-                        and owner == "section" and role == "target" and (region["parent"] is None or marked_bits)
+                        and owner == "section" and role == "target"
+                        and (region["parent"] is None or marked_bits or linked_host)
                         and not any(r["unknown"] or r["uncertain"] or r["kind"] != "table" for r in child_regions)):
                     # 안쪽 표가 들어간 설명은 해당 셀 전체 높이를 막대와 대조할 장애물로 둔다.
                     hosts = {child["parent_cell"] for child in child_regions}
@@ -23933,19 +23969,22 @@ def compose_document(
                             continue
 
                         obstacles = tuple(r["bbox"] for r in regions if r is not region and r is not item
-                                          and (not marked_bits or r is not host))
+                                          and (not (marked_bits or linked_host) or r is not host))
 
                         # 비트 설명의 변경 획과 값 표가 따로 놓인 경우 값 표의 실제 범위로만 가린다.
                         power = next((p for p in power_gaps
                                       if p[0][1] < item["bbox"][1] < item["bbox"][3] < p[0][3]), ())
 
+                        values = next((v for v in value_windows
+                                       if v[0][1] < item["bbox"][1] < item["bbox"][3] < v[0][3]), ())
+
                         if not marked_info and not marked_cap and not format_box and not power:
-                            obstacles += attached
+                            obstacles += tuple(b for b in attached if not values or b != values[0])
 
                         area = item["bbox"]
                         pending = border_marks.get(area, ())
                         groups = tuple(cell_marks) + tuple(pair for _, pair in pending)
-                        extent = host["bbox"] if marked_bits else box
+                        extent = host["bbox"] if marked_bits or linked_host else box
                         bounds = (*extent[:3], max(extent[3], area[3])) if pending else extent
 
                         # 여백 메모의 화살촉이 가리킨 비트 설명은 메모 자체와 별개로 변경 표시를 대조한다.
@@ -23956,7 +23995,7 @@ def compose_document(
 
                         if _table_bar(bar_page, strokes, bounds, groups, obstacles + section_boxes,
                                       paragraph=marked_info or marked_cap, bits=format_box, timestamp=timestamp_box,
-                                      power=power, field=field_box, shared=area in feature_ids):
+                                      power=power, field=field_box, shared=area in feature_ids, values=values):
                             if area in feature_ids:
                                 revision_bars.append((area, feature_ids[area]))
 

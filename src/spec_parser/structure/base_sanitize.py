@@ -375,10 +375,13 @@ def log_child(
 
     a, b = left.content, right.content
 
+    enhanced = left.caption and left.caption.text.endswith(": Command and Feature Lockdown Log Page – Enhanced ")
+
     if (not left.section_id or left.section_id != right.section_id or not left.caption or left.caption != right.caption
             or any(t.merge or t.uncertain or t.related_ids or t.role != "target" or t.ownership != "section"
                    or not isinstance(t.content, TableContent) or t.content.columns != 2 or t.content.header_rows != (0,)
-                   for t in (left, right)) or a.rows not in (2, 4) or len(a.cells) != 2 * a.rows or len(b.cells) < 6
+                   for t in (left, right)) or a.rows not in ((5,) if enhanced else (2, 4))
+            or len(a.cells) != 2 * a.rows - int(bool(enhanced)) or len(b.cells) < 6
             or any(c.column != i or c.rowspan != 1 or c.colspan != 1 or c.value_state == "unread"
                    for row in (a.cells[-2:], b.cells[2:4]) for i, c in enumerate(row))
             or b.cells[2].value_state != "empty" or b.cells[2].fragments or b.cells[2].maps or b.cells[3].text != " "):
@@ -394,7 +397,12 @@ def log_child(
     headers = (start[0].text, start[1].text)
     previous, following = start[-2].text, end[0].text
 
-    if headers == ("Value ", "Definition ") and field == "00 ":
+    if enhanced:
+        if (headers != ("Value ", "Definition ") or field != "3:2 " or len(start) != 6 or len(end) != 2
+                or previous != "All Others " or end[0].value_state != "empty" or b.cells[4].text != "7:4 "
+                or not start[-1].text.endswith("and Scope ") or not end[1].text.startswith("Selected (SS) field ")):
+            return ()
+    elif headers == ("Value ", "Definition ") and field == "00 ":
         if previous == "2h " and end[0].value_state == "empty":
             if (not start[-1].text.endswith("requesting ") or not end[1].text.startswith("the controller ")
                     or b.cells[4].text != "07:01 " or len(end) != 4 or end[2].text != "3h to FFh "):
