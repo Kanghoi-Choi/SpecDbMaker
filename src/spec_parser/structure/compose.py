@@ -14,6 +14,7 @@ from statistics import median
 from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
+from spec_parser.structure.base_boundaries import register_bits
 from spec_parser.structure.base_drawings import panel_boundary, printed_drawings, scale_number
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
@@ -25271,6 +25272,14 @@ def compose_document(
                 open_row = spdm_links[edge_key]
 
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
+
+            if (spec.kind == "nvme_base" and scope.target_prefixes is None and boundary_position
+                    and same_geometry and not repeated and all(closed) and left_table.columns == right_table.columns == 4
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and left_page.width == right_page.width and left_page.height == right_page.height
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
+                    and register_bits(left, right, elements, left_page, right_page, tuple(left_xs), tuple(right_xs))):
+                merge_allowed = True
 
             # 반복 머리 뒤의 빈 번호는 비트나 주석까지 이어지는 경우에만 앞 바이트에 묶는다.
             linked_bits = None

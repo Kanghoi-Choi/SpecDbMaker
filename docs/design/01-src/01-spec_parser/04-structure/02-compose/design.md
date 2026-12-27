@@ -82,6 +82,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | field_grids, oacs_start, oncs_note, power_states, voltage_boundary | [../20-base_fields/design.md](../20-base_fields/design.md) | 항상·실행용 | `from spec_parser.structure.base_fields import field_grids, oacs_start, oncs_note, power_states, voltage_boundary`로 비트 표의 이어지는 구간과 그 뒤에 놓인 주석을 대조한다. |
 | log_grids | [../21-base_logs/design.md](../21-base_logs/design.md) | 항상·실행용 | `from spec_parser.structure.base_logs import log_grids`로 같은 바이트의 설명에서 쪽을 넘는 로그 안표의 인쇄 격자를 대조한다. |
 | body_reference, event_tail, marked_item, metadata_lines | [../22-base_references/design.md](../22-base_references/design.md) | 항상·실행용 | `from spec_parser.structure.base_references import body_reference, event_tail, marked_item, metadata_lines`로 본문의 Figure 인용과 실제 표제를 대조한다. |
+| register_bits | [../23-base_boundaries/design.md](../23-base_boundaries/design.md) | 항상·실행용 | `from spec_parser.structure.base_boundaries import register_bits`로 머리를 생략한 레지스터의 비트 순서와 단위 표를 확인한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
