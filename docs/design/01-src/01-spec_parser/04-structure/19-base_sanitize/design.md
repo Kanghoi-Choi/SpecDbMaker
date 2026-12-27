@@ -7,7 +7,7 @@
 - 종류: 소스 파일
 - 이름: `spec_parser.structure.base_sanitize`
 - 구현 위치: [../../../../../../src/spec_parser/structure/base_sanitize.py](../../../../../../src/spec_parser/structure/base_sanitize.py)
-- 역할: Sanitize Status Log Page의 03:02가 쪽을 넘을 때 각 설명 칸의 소속을 대조한다.
+- 역할: Sanitize Status Log Page의 바이트와 비트 표를 대조하고, 로그에서 쪽을 넘긴 같은 바이트의 안표를 잇는다.
 - 직접 구현하는 범위: 타입 표기의 평가 연기, 표준 모듈·원문 자료형 참조와 함수 선언
 - 하위가 담당하는 범위: 바깥 바이트의 인쇄 후보, 비트·상태값의 시작과 계속 및 병합 계보 구성
 
@@ -33,6 +33,7 @@
 | `sanitize_grids` | 표제를 반복하기 전후의 세 쪽에서 일치하는 인쇄 격자를 구한다. | [05-sanitize_grids/design.md](05-sanitize_grids/design.md) | 직접 정의 |
 | `sanitize_children` | 연속된 바이트의 안표를 상태값부터 비트까지 차례로 연결한다. | [08-sanitize_children/design.md](08-sanitize_children/design.md) | 직접 정의 |
 | `sanitize_info` | 바이트 36과 비트·상태값 표가 각각 끝나는 인쇄 경계를 대조한다. | [10-sanitize_info/design.md](10-sanitize_info/design.md) | 직접 정의 |
+| `log_child` | 로그의 두 쪽에 걸친 한 바이트 설명 안에서 비트 또는 값 표 하나를 잇는다. | [11-log_child/design.md](11-log_child/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -64,6 +65,7 @@
 | 08 `sanitize_children` | 함수 | 연속된 바이트의 안표를 상태값부터 비트까지 차례로 연결한다. | [08-sanitize_children/design.md](08-sanitize_children/design.md) | [../../../../../../src/spec_parser/structure/base_sanitize.py](../../../../../../src/spec_parser/structure/base_sanitize.py) |
 | 09 `_info_columns` | 함수 | 바이트 36과 비트·상태·참조의 순서와 각 설명의 끝 공백을 대조한다. | [09-_info_columns/design.md](09-_info_columns/design.md) | [../../../../../../src/spec_parser/structure/base_sanitize.py](../../../../../../src/spec_parser/structure/base_sanitize.py) |
 | 10 `sanitize_info` | 함수 | 바이트 36과 비트·상태값 표가 각각 끝나는 인쇄 경계를 대조한다. | [10-sanitize_info/design.md](10-sanitize_info/design.md) | [../../../../../../src/spec_parser/structure/base_sanitize.py](../../../../../../src/spec_parser/structure/base_sanitize.py) |
+| 11 `log_child` | 함수 | 로그의 두 쪽에 걸친 한 바이트 설명 안에서 비트 또는 값 표 하나를 잇는다. | [11-log_child/design.md](11-log_child/design.md) | [../../../../../../src/spec_parser/structure/base_sanitize.py](../../../../../../src/spec_parser/structure/base_sanitize.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -85,3 +87,4 @@
 | --- | --- | --- | --- |
 | sanitize-01 | 비트와 상태값이 다른 쪽에서 이어지는 03:02 | 번호·값에 맞는 행의 소속과 새 번호의 경계를 구분한다. | 각 쪽 열 순서·문자 소속·계보와 연결을 대조한다. |
 | sanitize-02 | 비트 설명을 문단으로 쓴 판본·중간 쪽 소실·다른 번호 표제 | 격자와 연결을 제안하지 않는다. | 실패 경로와 원래 입력을 대조한다. |
+| log-child | 두 쪽에 이어지는 상태·종류·사건 표 | 같은 바이트의 마지막 안표만 연결한다. | 번호·문장·공백과 참조 및 저장 계보를 확인한다. |

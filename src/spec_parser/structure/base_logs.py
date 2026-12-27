@@ -1,0 +1,160 @@
+"""NVMe Base 로그에서 두 쪽에 걸친 비트 표와 값 표의 실제 열과 직접 원문을 대조한다."""
+
+from __future__ import annotations
+
+from spec_parser.structure.base_tables import framed_chars, framed_tables, framed_values
+from spec_parser.types import LayoutPage, TableCandidate
+
+
+def _log_layout(
+    left: tuple[TableCandidate, ...], right: tuple[TableCandidate, ...],
+    first: tuple[TableCandidate, ...], last: tuple[TableCandidate, ...],
+) -> bool:
+    """쪽 끝의 분리 후보와 다음 쪽 첫 혼합 후보에서 두 열과 설명 칸의 실제 접점을 대조한다."""
+
+    counts = tuple(tuple(len(t.cells) for t in part) for part in (first, last))
+
+    if (counts not in (((4, 4), (22, 8)), ((8, 10, 12), (28, 2)), ((8, 10, 10), (28, 4)),
+                       ((4, 6), (6, 6)), ((4, 8), (6, 4)))
+            or tuple(len(t.cells) for t in left[-len(first):]) != counts[0]
+            or len(right[0].cells) != sum(counts[1]) + 1
+            or any(t.bbox[3] >= first[0].bbox[1] for t in left[:-len(first)])
+            or any(t.bbox[1] <= last[0].bbox[3] for t in right[1:])):
+        return False
+
+    for group, actual in ((left[-len(first):], first), (right[:1], last)):
+        if (any(abs(x - y) > .37 for a, b in zip(group, actual) for x, y in zip(a.bbox, b.bbox))
+                or any(len({c[0] for c in t.cells}) != 2 for t in actual)):
+            return False
+
+        for i, t in enumerate(actual[1:]):
+            x, y, z, w = actual[0].cells[3 + 4 * i]
+            a, b, c, d = t.bbox
+
+            if not x < a < c < z or not y < b < d < w:
+                return False
+
+    for a, b in ((first[0], last[0]), (first[-1], last[-1])):
+        if any(abs(x - y) > .025 for i in (0, 1) for x, y in zip(a.cells[i][::2], b.cells[i][::2])):
+            return False
+
+    return True
+
+
+def _reclaim_values(
+    title: str, desc: str, head: tuple[str, ...], rest: tuple[str, ...], tail: tuple[str, ...],
+) -> bool:
+    """Reclaim Unit Handle의 유형 표와 속성 표에서 2h의 시작과 설명 연장을 구분한다."""
+
+    if (len(head) not in (6, 8) or head[:3] != ("Value ", "Definition ", "0h ")
+            or head[4] != "1h " or len(tail) != 2):
+        return False
+
+    if title.endswith(": Reclaim Unit Handle Descriptor "):
+        return (len(head) == 6 and desc.startswith("Reclaim Unit Handle Type (RUHT): ")
+                and head[3] == "Reserved " and head[5].startswith("Initially Isolated: ")
+                and rest[::2] == ("2h ", "3h to BFh ", "C0h to FFh ") and rest[1].startswith("Persistently Isolated: ")
+                and rest[3::2] == ("Reserved ", "Vendor Specific ") and tail == ("03:01 ", "Reserved "))
+
+    return (title.endswith(": Reclaim Unit Handle Usage Descriptor ") and len(head) == 8
+            and desc.startswith("Reclaim Unit Handle Attributes (RUHA): ") and head[5].startswith("Host Specified: ")
+            and head[6] == "2h " and head[7].endswith("Namespace Management command requesting ")
+            and rest[::2] == ("", "3h to FFh ") and rest[1].startswith("the controller to select the one and only ")
+            and rest[3] == "Reserved " and tail == ("07:01 ", "Reserved "))
+
+
+def _latency_rows(
+    body: tuple[str, ...], values: tuple[str, ...], head: tuple[str, ...], rest: tuple[str, ...], tail: tuple[str, ...],
+) -> bool:
+    """첫 바이트의 값 표와 03:02의 오름차순 비트 및 뒤쪽 분류 행을 구분한다."""
+
+    if (len(body) != 8 or body[4:7] != ("01 ", "Reserved ", "03:02 ")
+            or not body[3].startswith("Status: This field indicates the status of the specified NVM Set. ")
+            or not body[3].endswith("  " + "".join(values) + " ")
+            or values[::2] != ("Value ", "000b ", "001b ", "010b ", "011b to 111b ") or values[1] != "Definition "
+            or not body[7].startswith("Event Type: ") or not body[7].endswith("  " + "".join(head))):
+        return False
+
+    bits = head + rest
+
+    return (bits[::2] == ("Bit ", "00 ", "01 ", "02 ", "03 to 13 ", "14 ", "15 ") and bits[1] == "Description "
+            and bits[-3].endswith("typical or maximum value exceeded ")
+            and bits[-1].endswith("Deterministic Excursion ")
+            and tail[:3] == ("31:04 ", "Reserved ", "Typical, Maximum, and Minimum Values ")
+            and tail[3:15:2] == ("39:32 ", "47:40 ", "55:48 ", "63:56 ", "71:64 ", "127:72 ")
+            and tail[15] == "Reliable Estimates " and tail[16::2] == ("135:128 ", "143:136 ", "151:144 ", "511:152 "))
+
+
+def _log_rows(
+    title: str, first: tuple[tuple[str, ...], ...], last: tuple[tuple[str, ...], ...],
+) -> bool:
+    """반복 머리와 직접 공백 및 쪽을 넘긴 안표의 마지막·첫 행을 원문 순서로 대조한다."""
+
+    body, head = first[0], first[-1]
+    following, rest = last
+
+    if (body[:3] != ("Bytes ", "Description ", "00 ") or following[:3] != ("Bytes ", "Description ", "")
+            or not body[-1].endswith("".join(head)) or following[3] != "".join(rest) + " "
+            or any(not s.strip() for part in first for s in part)
+            or any(not s.strip() for s in following[3:] + rest[1:])):
+        return False
+
+    tail = following[4:]
+
+    if len(first) == 3:
+        return (title.endswith(": Get Log Page – Predictable Latency Per NVM Set Log ")
+                and _latency_rows(body, first[1], head, rest, tail))
+
+    if title.endswith(": Get Log Page – Endurance Group Log (Log Identifier 09h) "):
+        return (body[3].startswith("Critical Warning: ") and body[3].endswith("  " + "".join(head))
+                and head == ("Bits ", "Definition ", "7:4 ", "Reserved ") and rest[::2] == ("3 ", "2 ", "1 ", "0 ")
+                and rest[1].startswith("If set to ‘1’, then all namespaces in the Endurance Group ")
+                and tail[::2] == ("02:01 ", "03 ", "04 ", "05 ", "31:06 ", "47:32 ", "63:48 ", "79:64 ", "95:80 ")
+                and tail[-1].startswith("Media Units Written: "))
+
+    return _reclaim_values(title, body[3], head, rest, tail)
+
+
+def log_grids(
+    left: LayoutPage, right: LayoutPage, excluded: set[str],
+) -> tuple[tuple[TableCandidate, ...], ...]:
+    """같은 표제와 이어진 바이트·비트 또는 값이 일치하는 양쪽 인쇄 격자를 구한다."""
+
+    a, b = left.table_candidates, right.table_candidates
+
+    if (not a or not b or left.failed or right.failed or left.number + 1 != right.number
+            or left.width != right.width or left.height != right.height or len(b[0].cells) not in (11, 13, 31, 33)):
+        return ()
+
+    titles = [[l for l in p.lines if l.caption] for p in (left, right)]
+
+    if not all(titles) or titles[0][-1].text != titles[1][0].text:
+        return ()
+
+    title = titles[0][-1].text
+    count = 3 if title.endswith(": Get Log Page – Predictable Latency Per NVM Set Log ") else 2
+
+    if (len(a) < count or count == 2 and not title.endswith((
+        ": Get Log Page – Endurance Group Log (Log Identifier 09h) ",
+        ": Reclaim Unit Handle Descriptor ", ": Reclaim Unit Handle Usage Descriptor ",
+    ))):
+        return ()
+
+    first = tuple(sorted(framed_tables(left, a[-count].bbox), key=lambda t: t.bbox[1]))
+    last = framed_tables(right, b[0].bbox)
+
+    if not _log_layout(a, b, first, last):
+        return ()
+
+    values = []
+
+    for page, caption, part in ((left, titles[0][-1], first), (right, titles[1][0], last)):
+        chars = framed_chars(page, caption, part[0], excluded)
+        raw = tuple(framed_values(t, chars) for t in part)
+
+        if not all(raw):
+            return ()
+
+        values.append(raw)
+
+    return (first, last) if _log_rows(title, *values) else ()

@@ -36,6 +36,7 @@
 - [18-base_identify/design.md](18-base_identify/design.md)는 NVMe Base Identify Controller의 바깥 필드·비트·값 격자와 쪽 경계를 대조한다.
 - [19-base_sanitize/design.md](19-base_sanitize/design.md)는 NVMe Base에서 Sanitize Status의 쪽을 넘는 상태값·비트·바이트와 안표 소속을 확인한다.
 - [20-base_fields/design.md](20-base_fields/design.md)는 NVMe Base Identify Controller의 반복 열과 필드 안에서 이어지는 비트 표·주석을 대조한다.
+- [21-base_logs/design.md](21-base_logs/design.md)는 NVMe Base 로그의 바이트 설명 안에서 쪽을 넘는 비트 및 값의 실제 인쇄 격자를 대조한다.
 
 ## 사용 조건과 보장
 
@@ -104,6 +105,7 @@ structure/
 | 18 `spec_parser.structure.base_identify` | 소스 파일 | NVMe Base Identify Controller의 안표·행 연결 | [18-base_identify/design.md](18-base_identify/design.md) | [../../../../../src/spec_parser/structure/base_identify.py](../../../../../src/spec_parser/structure/base_identify.py) |
 | 19 `spec_parser.structure.base_sanitize` | 소스 파일 | NVMe Base Sanitize Status의 쪽 연결 | [19-base_sanitize/design.md](19-base_sanitize/design.md) | [../../../../../src/spec_parser/structure/base_sanitize.py](../../../../../src/spec_parser/structure/base_sanitize.py) |
 | 20 `spec_parser.structure.base_fields` | 소스 파일 | NVMe Base Identify Controller의 계속 행 판독 | [20-base_fields/design.md](20-base_fields/design.md) | [../../../../../src/spec_parser/structure/base_fields.py](../../../../../src/spec_parser/structure/base_fields.py) |
+| 21 `spec_parser.structure.base_logs` | 소스 파일 | NVMe Base 로그의 비트와 값 표 경계 | [21-base_logs/design.md](21-base_logs/design.md) | [../../../../../src/spec_parser/structure/base_logs.py](../../../../../src/spec_parser/structure/base_logs.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -132,6 +134,7 @@ structure/
 | [18-base_identify/design.md](18-base_identify/design.md) | NVMe Base Identify Controller의 계층별 원문과 비트 경계 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [19-base_sanitize/design.md](19-base_sanitize/design.md) | 단독 바이트와 상태값 안표의 원문 경계 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [20-base_fields/design.md](20-base_fields/design.md) | 계속 행과 주석의 소속 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [21-base_logs/design.md](21-base_logs/design.md) | 두 쪽의 표제·직접 공백·격자와 행 순서 | 계약 확정·선언 준비 | 호출부 작성 전 |
 
 ## 검증
 

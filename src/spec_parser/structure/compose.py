@@ -24,7 +24,8 @@ from spec_parser.structure.base_fields import field_grids, oacs_start, oncs_note
 from spec_parser.structure.base_identify import (
     controller_area, controller_bits, controller_crossings, controller_field, controller_grids,
 )
-from spec_parser.structure.base_sanitize import sanitize_children, sanitize_grids, sanitize_info
+from spec_parser.structure.base_logs import log_grids
+from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_tables import inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields, speed_columns
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -18967,6 +18968,26 @@ def compose_document(
             for p, key, grids in zip(group, ("progress", "status", "rest"), triplet):
                 sanitize_parts[p.number] = (key, grids)
 
+    # 같은 바이트 아래의 로그 표가 다음 쪽에서 본표와 섞인 경우 양쪽 격자를 먼저 확인한다.
+    log_parts = {}
+
+    if spec.kind == "nvme_base" and scope.target_prefixes is None:
+        for page in layout.pages:
+            following = pages_by_number.get(page.number + 1)
+
+            if (not following or not following.table_candidates or len(following.table_candidates[0].cells) not in (11, 13, 31, 33)
+                    or any(p.number in table_failures or p.number in log_parts for p in (page, following))):
+                continue
+
+            excluded = {i for p in (page, following) for skip in p.excluded for i in skip.fragment.char_ids}
+            excluded.update(i for p in (page, following) for mark in p.margin_numbers for i in mark.char_ids)
+            excluded.update(heading_char_ids)
+            pair = log_grids(page, following, excluded)
+
+            if pair:
+                log_parts[page.number] = ("first", pair[0])
+                log_parts[following.number] = ("last", pair[1])
+
     # 첫 전력 예시가 실제 쪽 경계에서 양쪽 열로 나뉜 경우만 함께 대조한다.
     split_limits = {}
 
@@ -19119,6 +19140,7 @@ def compose_document(
         controller_parts = ()
         capability = False
         sanitize_group = ()
+        log_group = ()
         info_group = ()
 
         if spec.kind == "nvme_base" and not table_failed and scope.target_prefixes is None:
@@ -19179,6 +19201,15 @@ def compose_document(
 
                     if info_group:
                         repaired = replace(page, table_candidates=info_group)
+
+                if repaired is page and page.number in log_parts:
+                    log_role, log_group = log_parts[page.number]
+                    rest = page.table_candidates
+
+                    if log_role == "first":
+                        repaired = replace(page, table_candidates=rest[:-len(log_group)] + log_group)
+                    else:
+                        repaired = replace(page, table_candidates=log_group + rest[1:])
 
                 base_panels = printed_drawings(repaired, excluded_ids)
 
@@ -22107,6 +22138,12 @@ def compose_document(
                 region["xs"] = xs
                 region["ys"] = ys
 
+                if log_group:
+                    if box == log_group[0].bbox and region["cells"] == log_group[0].cells:
+                        region["log_turn"] = log_role
+                    elif log_role == "last" and box == log_group[1].bbox:
+                        region["continued_bits"] = True
+
                 if sanitize_group:
                     if box == sanitize_group[0].bbox and region["cells"] == sanitize_group[0].cells:
                         region["sanitize"] = sanitize_role
@@ -23537,6 +23574,7 @@ def compose_document(
                                              "split_limit": region.get("split_limit"),
                                              "controller": region.get("controller", False),
                                              "sanitize": region.get("sanitize"),
+                                             "log_turn": region.get("log_turn"),
                                              "prp": region.get("prp"),
                                              "reference": region.get("reference", False),
                                              "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
@@ -25142,6 +25180,12 @@ def compose_document(
                 elif header_count == 1 and merge_allowed and len(last_cells) == len(first_cells) == 2:
                     status_links = sanitize_children(layout.doc_id, left, right, {e.id: e for e in elements}, page_number)
                     merge_allowed = open_row = bool(status_links)
+
+            if left_geometry.get("log_turn") == "first" and right_geometry.get("log_turn") == "last":
+                if merge_allowed and header_count == 1 and all(closed) and len(last_cells) == len(first_cells) == 2:
+                    status_links = log_child(layout.doc_id, left, right, {e.id: e for e in elements}, page_number)
+
+                merge_allowed = open_row = bool(status_links)
 
             power_content = None
 

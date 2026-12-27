@@ -1,4 +1,4 @@
-"""NVMe Base의 Sanitize Status 표에서 쪽을 넘는 바이트·비트·상태값을 대조한다."""
+"""NVMe Base의 Sanitize Status 표와 로그의 쪽을 넘는 비트·상태값을 대조한다."""
 
 from __future__ import annotations
 
@@ -366,3 +366,48 @@ def sanitize_info(page: LayoutPage, excluded: set[str]) -> tuple[TableCandidate,
             return ()
 
     return tables
+
+
+def log_child(
+    doc_id: str, left: Element, right: Element, elements: dict[str, Element], page: int,
+) -> tuple[Element, ...]:
+    """두 쪽으로 나뉜 로그에서 같은 바이트의 값 또는 비트 표를 원문 순서대로 잇는다."""
+
+    a, b = left.content, right.content
+
+    if (not left.section_id or left.section_id != right.section_id or not left.caption or left.caption != right.caption
+            or any(t.merge or t.uncertain or t.related_ids or t.role != "target" or t.ownership != "section"
+                   or not isinstance(t.content, TableContent) or t.content.columns != 2 or t.content.header_rows != (0,)
+                   for t in (left, right)) or a.rows not in (2, 4) or len(a.cells) != 2 * a.rows or len(b.cells) < 6
+            or any(c.column != i or c.rowspan != 1 or c.colspan != 1 or c.value_state == "unread"
+                   for row in (a.cells[-2:], b.cells[2:4]) for i, c in enumerate(row))
+            or b.cells[2].value_state != "empty" or b.cells[2].fragments or b.cells[2].maps or b.cells[3].text != " "):
+        return ()
+
+    pair = _status_pair(a.cells[-1], b.cells[3], elements, page, left.section_id)
+
+    if not pair or any(c.nested_table_ids for t in pair for c in t.content.cells):
+        return ()
+
+    start, end = (t.content.cells for t in pair)
+    field = a.cells[-2].text
+    headers = (start[0].text, start[1].text)
+    previous, following = start[-2].text, end[0].text
+
+    if headers == ("Value ", "Definition ") and field == "00 ":
+        if previous == "2h " and end[0].value_state == "empty":
+            if (not start[-1].text.endswith("requesting ") or not end[1].text.startswith("the controller ")
+                    or b.cells[4].text != "07:01 " or len(end) != 4 or end[2].text != "3h to FFh "):
+                return ()
+        elif (previous, following, b.cells[4].text) != ("1h ", "2h ", "03:01 "):
+            return ()
+    elif headers == ("Bits ", "Definition ") and field == "00 ":
+        if (previous, following, b.cells[4].text) != ("7:4 ", "3 ", "02:01 "):
+            return ()
+    elif (headers != ("Bit ", "Description ") or field != "03:02 " or b.cells[4].text != "31:04 "
+          or (previous, following) not in (("03 to 13 ", "14 "), ("14 ", "15 "))):
+        return ()
+
+    child = _join_status(doc_id, *pair, None)
+
+    return (child,) if child else ()

@@ -858,9 +858,12 @@ def framed_chars(
     compact = (title.text.endswith((": Identify – Identify Controller Data Structure ",
                                     ": Identify – Identify Controller Data Structure, I/O Command Set Independent "))
                and (4.64 < gap < 4.82 or 6.36 < gap < 6.48))
+    compact_log = (title.text.endswith((": Get Log Page – Endurance Group Log (Log Identifier 09h) ",
+                                       ": Get Log Page – Predictable Latency Per NVM Set Log "))
+                   and (4.54 < gap < 4.67 or 6.27 < gap < 6.30))
 
     if (page.failed or not title.caption or not title.bold or title.rotation != 0
-            or not title.chars or not (7 < gap < 9 or compact) or not x < title.bbox[0] < title.bbox[2] < z
+            or not title.chars or not (7 < gap < 9 or compact or compact_log) or not x < title.bbox[0] < title.bbox[2] < z
             or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: .+ ", title.text)
             or not title.text == title.fragment.raw_text == "".join(c.text for c in title.chars)
             or title.fragment.char_ids != tuple(c.id for c in title.chars)
