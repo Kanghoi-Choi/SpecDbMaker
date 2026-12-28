@@ -1124,6 +1124,7 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 
         name = title.text.partition(": ")[2].strip()
 
+        fabrics = name in ("Fabrics Command – Submission Queue Entry Format", "Fabrics Command – Command Dword 0")
         event = name in ("Voltage Threshold Event – Event Specific Parameter",
                          "Predictable Latency Per NVM Set Log Page")
         legacy = name == "Get Log Page – Command and Feature Lockdown Log"
@@ -1132,7 +1133,7 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
                                  "Discovery Log Page Entry Data Structure",
                                  "Send Discovery Log Page (SDLP) – Command Dword 10")
 
-        if not event and not log and name not in ("CDP Response Data Frame", "UUID List Entry",
+        if not fabrics and not event and not log and name not in ("CDP Response Data Frame", "UUID List Entry",
                         "ANA Group Descriptor format",
                         "Identify – Primary Controller Capabilities Data Structure",
                         "Identify – Identify Controller Data Structure, I/O Command Set Independent",
@@ -1165,7 +1166,12 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 
         chars = framed_chars(page, title, grids[0], excluded)
 
-        if event:
+        if fabrics:
+            if len(grids) == 1 and len(original) == 3:
+                grids = _wide_fabrics(page, grids[0])
+
+            accepted = _fabrics_columns(name, original, grids, chars)
+        elif event:
             accepted = _event_columns(name, original, grids, chars)
         elif name == "Send Discovery Log Page (SDLP) – Command Dword 10":
             accepted = _sdlp_columns(original, grids, chars)
@@ -1415,7 +1421,10 @@ def _log_spaces(grids: tuple[TableCandidate, ...], chars: tuple[Char, ...], disc
     bits = grids[2 if discovery else 1]
 
     if not discovery and len(grids) == 2:
-        pairs = [(bits, outer.cells[7 if len(outer.cells) == 8 else 3])]
+        desc = 7 if len(outer.cells) == 8 else 5 if len(outer.cells) == 12 else 3
+        pairs = [(bits, outer.cells[desc])]
+    elif not discovery and len(grids) == 3:
+        pairs = [(bits, outer.cells[5]), (grids[2], bits.cells[5])]
     elif not discovery and len(grids) == 4 and len(outer.cells) in (19, 26):
         pairs = [(bits, outer.cells[3]), (grids[2], bits.cells[5]), (grids[3], outer.cells[7])]
     else:
@@ -1442,8 +1451,11 @@ def _log_spaces(grids: tuple[TableCandidate, ...], chars: tuple[Char, ...], disc
         tail = chars[indices[-1] + 1]
         u, v, s, t = tail.bbox
 
+        offset = (v + t) / 2 - w
+        wide = len(grids) == 3 and len(outer.cells) == 10
+
         if (tail not in padding or not 5.15 + 1e-9 < u - a < 5.8 - 1e-9 or s >= x
-                or not .09 + 1e-9 < (v + t) / 2 - w < .19 - 1e-9
+                or not .09 + 1e-9 < offset - (.24 if wide else 0) < .19 - 1e-9
                 or (v + t) / 2 >= k):
             return False
 
@@ -1606,3 +1618,134 @@ def _event_columns(
 
     return (all(values) and all(v.strip() for group in values for v in group)
             and _log_spaces(grids, chars, False) and _event_values(values))
+
+
+def _wide_fabrics(page: LayoutPage, outer: TableCandidate) -> tuple[TableCandidate, ...]:
+    """제출 큐 04의 굵은 인쇄선에서 비트 세 행과 값 다섯 행의 격자를 구한다."""
+
+    if page.failed or len(outer.cells) != 10 or outer.cells[5] is None:
+        return ()
+
+    x, y, z, w = outer.cells[5]
+    bands = {}
+    horizontal = []
+
+    for i, edge in enumerate(page.edges):
+        a, b, c, _ = edge.bbox
+
+        if edge.orientation != "h" or not x < a < c < z or not y < b < w:
+            continue
+
+        boxes = _printed_boxes(page.edges[i:i + 4])
+
+        if not boxes or boxes[0][3] >= w:
+            continue
+
+        d = boxes[0][3]
+
+        if abs(c - a - .96) < .01 - 1e-9 and d - b > 8:
+            bands.setdefault((round(b, 3), round(d, 3)), []).append(boxes[0])
+        elif min(abs(d - b - h) for h in (.48, .96)) < .01 - 1e-9:
+            horizontal.append(boxes[0])
+
+    if len(bands) != 8 or any(len(row) != 3 for row in bands.values()):
+        return ()
+
+    bars = tuple(sorted(horizontal))
+    rows = [_frame_row(tuple(sorted(bands[key])), bars) for key in sorted(bands)]
+
+    if not all(rows):
+        return ()
+
+    thick = tuple(b for b in bars if abs(b[3] - b[1] - .96) < .01 - 1e-9)
+    result = [outer]
+
+    for group in (rows[:3], rows[3:]):
+        if any(a[0][3] != b[0][1] or a[0][::2] != b[0][::2] or a[1][::2] != b[1][::2]
+               for a, b in zip(group, group[1:])):
+            return ()
+
+        cells = tuple(cell for row in group for cell in row)
+        frame = (*cells[0][:2], *cells[-1][2:])
+
+        if not _frame_edge(thick, frame[0], frame[3], frame[2]):
+            return ()
+
+        result.append(TableCandidate(frame, cells))
+
+    return tuple(result)
+
+
+def _fabrics_fields(values: tuple[tuple[str, ...], ...]) -> bool:
+    """바이트 04의 전송 방향과 Dword 0의 15:14에 붙은 전송 방식의 값 열을 구별한다."""
+
+    outer, levels = values[0], values[-1]
+
+    if levels[::2] != ("Value ", "00b ", "01b ", "10b ", "11b ") or levels[-1] != "Reserved ":
+        return False
+
+    if len(values) == 2:
+        return (outer[::2] == ("Bits ", "31:16 ", "15:14 ", "13:10 ", "09:08 ", "07:00 ")
+                and outer[1] == "Description " and outer[3].startswith("Command Identifier (CID): ")
+                and outer[5] == "PRP or SGL for Data Transfer (PSDT): " + "".join(levels) + " "
+                and outer[7] == "Reserved " and outer[9].startswith("Fused Operation (FUSE): ")
+                and outer[11].startswith("Opcode (OPC): ") and "7Fh" in outer[11]
+                and levels[1] in ("Description ", "Definition ") and levels[3].startswith("No Data Transfered: ")
+                and levels[5] == "Reserved " and levels[7].startswith("Data Transferred: "))
+
+    bits = values[1]
+
+    return (outer[:3] == ("Bytes ", "Description ", "03:00 ") and outer[3].startswith("Command Dword 0 (CDW0): ")
+            and outer[4] == "04 " and outer[5].startswith("Fabrics Command Type (FCTYPE): ")
+            and outer[5].endswith("".join(bits) + " ") and outer[6:9] == ("23:05 ", "Reserved ", "39:24 ")
+            and outer[9].startswith("SGL Descriptor 1 (SGL1): ") and (len(outer) == 10
+                or outer[10] == "63:40 " and outer[11].startswith("Fabrics Command Type Specific (FCTS): "))
+            and bits[:3] == ("Bits ", "Description ", "07:02 ") and bits[3].startswith("Function (FN): ")
+            and bits[4] == "01:00 " and bits[5].startswith("Data Transfer Direction (DTD): ")
+            and bits[5].endswith("".join(levels) + " ") and levels[1] == "Definition "
+            and levels[3].startswith("No Data Transfer: ") and levels[5].startswith("Host to Controller Transfer: ")
+            and levels[7].startswith("Controller to Host Transfer: "))
+
+
+def _fabrics_columns(
+    name: str, original: tuple[TableCandidate, ...], grids: tuple[TableCandidate, ...], chars: tuple[Char, ...],
+) -> bool:
+    """두 형식의 마지막 공백이 다른 행 또는 안쪽 값 표에 잘못 들어간 후보만 고른다."""
+
+    submission = name == "Fabrics Command – Submission Queue Entry Format"
+    counts = tuple(len(t.cells) for t in grids)
+
+    if (not chars or not (submission or name == "Fabrics Command – Command Dword 0")
+            or (counts not in ((10, 6, 10), (12, 6, 10)) if submission else counts != (12, 10))
+            or counts != tuple(len(t.cells) for t in original)
+            or any(None in t.cells or len(set(t.cells)) != len(t.cells) for t in original + grids)):
+        return False
+
+    for i, (old, new) in enumerate(zip(original, grids)):
+        limit = 1.33 if not submission else .57
+
+        if submission and counts[0] == 10:
+            limit = 2.84 if i == 1 else .93
+
+        if any(abs(a - b) > limit + 1e-9 for u, v in zip(sorted(old.cells), sorted(new.cells))
+               for a, b in zip(u, v)):
+            return False
+
+    padding = [c for c in chars if c.size < 1]
+
+    if len(padding) != (2 if submission else 1):
+        return False
+
+    a, b, c, d = padding[-1].bbox
+    x, y, z, w = original[0 if submission else 1].bbox
+
+    if submission:
+        if (b + d) / 2 <= sorted(original[0].cells)[2][3]:
+            return False
+    elif not (x < (a + c) / 2 < z and y < (b + d) / 2 < w):
+        return False
+
+    values = tuple(framed_values(q, chars) for q in grids)
+
+    return (all(values) and all(v.strip() for group in values for v in group)
+            and _log_spaces(grids, chars, False) and _fabrics_fields(values))

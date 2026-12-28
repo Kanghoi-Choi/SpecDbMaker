@@ -32,6 +32,8 @@
 - [../41-_log_columns/design.md](../41-_log_columns/design.md)에 따라 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다.
 - [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md)에 따라 요청한 로그의 10b와 11b 사이 인쇄선 및 상위 비트 설명의 범위를 확인한다.
 - [../44-_event_columns/design.md](../44-_event_columns/design.md)에 따라 전압 사건과 예측 지연 로그에서 안표에 닿는 경계와 설명 끝의 공백을 확인한다.
+- [../45-_wide_fabrics/design.md](../45-_wide_fabrics/design.md)에 따라 제출 큐의 04 설명 안에서 굵은 인쇄선의 비트 세 행과 값 다섯 행을 복원한다.
+- [../47-_fabrics_columns/design.md](../47-_fabrics_columns/design.md)에 따라 다른 열이나 행에 들어간 Fabrics 명령의 설명 끝 공백을 원문 격자와 대조한다.
 
 ## 사용 조건과 보장
 
@@ -102,6 +104,10 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 | [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md) | 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 | [../44-_event_columns/design.md](../44-_event_columns/design.md) | 전압 사건과 예측 지연 로그에서 안표에 닿는 경계와 설명 끝의 공백을 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../44-_event_columns/design.md](../44-_event_columns/design.md) | 전압 사건과 예측 지연 로그에서 안표에 닿는 경계와 설명 끝의 공백을 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../45-_wide_fabrics/design.md](../45-_wide_fabrics/design.md) | 제출 큐의 04 설명 안에서 굵은 인쇄선의 비트 세 행과 값 다섯 행을 복원한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../45-_wide_fabrics/design.md](../45-_wide_fabrics/design.md) | 제출 큐의 04 설명 안에서 굵은 인쇄선의 비트 세 행과 값 다섯 행을 복원한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../47-_fabrics_columns/design.md](../47-_fabrics_columns/design.md) | 다른 열이나 행에 들어간 Fabrics 명령의 설명 끝 공백을 원문 격자와 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../47-_fabrics_columns/design.md](../47-_fabrics_columns/design.md) | 다른 열이나 행에 들어간 Fabrics 명령의 설명 끝 공백을 원문 격자와 대조한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
@@ -114,6 +120,7 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
    - Lockdown과 Discovery의 바이트·비트·값이 겹칠 때는 [../41-_log_columns/design.md](../41-_log_columns/design.md)의 열과 끝 공백을 확인한 인쇄 격자만 사용한다. 비어 있는 구판 바이트에 번호를 덧붙이지 않는다.
    - Send Discovery Log Page 명령 Dword 10은 [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md)로 상태 10b의 밑줄이 닿는 인쇄선을 확인한다.
    - Voltage Threshold Event의 Event Specific Parameter 및 Predictable Latency Per NVM Set Log Page는 [../44-_event_columns/design.md](../44-_event_columns/design.md)에서 17:16의 두 줄 인용, 00 또는 03:02의 설명과 안표 끝을 확인한다.
+   - Fabrics Command의 제출 큐와 Dword 0은 [../47-_fabrics_columns/design.md](../47-_fabrics_columns/design.md)에서 값 표의 마지막 공백을 검사한다. 처음 검출된 후보가 셋이고 가는 인쇄선으로 얻은 격자가 하나뿐이면 [../45-_wide_fabrics/design.md](../45-_wide_fabrics/design.md)에서 04 안쪽 두 격자를 먼저 얻는다.
 4. 근거가 모두 맞은 첫 묶음만 교체하며 이웃 표와 나머지 원문은 건드리지 않는다.
 
 ## 검증

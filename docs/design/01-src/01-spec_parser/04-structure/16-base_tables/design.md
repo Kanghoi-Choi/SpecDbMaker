@@ -101,6 +101,9 @@
 | 42 `_sdlp_columns` | 함수 | 요청한 로그의 10b와 11b 사이 인쇄선 및 상위 비트 설명의 범위를 확인한다. | [42-_sdlp_columns/design.md](42-_sdlp_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 43 `_event_values` | 함수 | 전압 임계 사건과 예측 지연 로그의 상태·값·사건 표를 원문 순서로 구별한다. | [43-_event_values/design.md](43-_event_values/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 44 `_event_columns` | 함수 | 전압 사건과 예측 지연 로그에서 안표에 닿는 경계와 설명 끝의 공백을 확인한다. | [44-_event_columns/design.md](44-_event_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 45 `_wide_fabrics` | 함수 | 제출 큐의 04 설명 안에서 굵은 인쇄선의 비트 세 행과 값 다섯 행을 복원한다. | [45-_wide_fabrics/design.md](45-_wide_fabrics/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 46 `_fabrics_fields` | 함수 | 제출 큐의 전송 방향과 Dword 0의 전송 방식을 각 열과 값 설명으로 구별한다. | [46-_fabrics_fields/design.md](46-_fabrics_fields/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 47 `_fabrics_columns` | 함수 | 다른 열이나 행에 들어간 Fabrics 명령의 설명 끝 공백을 원문 격자와 대조한다. | [47-_fabrics_columns/design.md](47-_fabrics_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 
 ## 사용 대상과 선행 조건
 
