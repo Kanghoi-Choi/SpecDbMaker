@@ -39,6 +39,8 @@
 | `framed_chars` | 표제 뒤의 연속 문자 ID를 대조한다. | [25-framed_chars/design.md](25-framed_chars/design.md) | 직접 정의 |
 | `framed_values` | 인쇄 격자별로 행·열 순서와 문자 소속을 대조한다. | [26-framed_values/design.md](26-framed_values/design.md) | 직접 정의 |
 | `inset_grids` | 필드 설명 안에 섞인 격자를 분리한다. | [32-inset_grids/design.md](32-inset_grids/design.md) | 직접 정의 |
+| `log_note_boxes` | 표제를 반복하지 않은 로그 식별자 주석의 앞뒤 두 쪽 인쇄 범위를 확인한다. | [53-log_note_boxes/design.md](53-log_note_boxes/design.md) | 직접 정의 |
+| `log_note_parent` | 조립된 로그 식별자 표의 마지막 두 행과 뒤쪽 원문 주석의 소속을 확인한다. | [54-log_note_parent/design.md](54-log_note_parent/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -104,6 +106,13 @@
 | 45 `_wide_fabrics` | 함수 | 제출 큐의 04 설명 안에서 굵은 인쇄선의 비트 세 행과 값 다섯 행을 복원한다. | [45-_wide_fabrics/design.md](45-_wide_fabrics/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 46 `_fabrics_fields` | 함수 | 제출 큐의 전송 방향과 Dword 0의 전송 방식을 각 열과 값 설명으로 구별한다. | [46-_fabrics_fields/design.md](46-_fabrics_fields/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 47 `_fabrics_columns` | 함수 | 다른 열이나 행에 들어간 Fabrics 명령의 설명 끝 공백을 원문 격자와 대조한다. | [47-_fabrics_columns/design.md](47-_fabrics_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 48 `_legend_end` | 함수 | 로그 식별자 표에서 안쪽 테두리와 더 긴 바깥 밑선을 대조한다. | [48-_legend_end/design.md](48-_legend_end/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 49 `_legend_first` | 함수 | 로그 식별자 표제와 첫 쪽의 네 열·범례·주석의 순서를 확인한다. | [49-_legend_first/design.md](49-_legend_first/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 50 `_legend_text` | 함수 | 범례의 여섯 명칭과 주 1~5의 인용을 보고 다음에 이어질 주를 정한다. | [50-_legend_text/design.md](50-_legend_text/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 51 `_legend_frame` | 함수 | 다음 쪽 단일 주석 칸의 안쪽 테두리와 긴 밑선을 앞 표와 대조한다. | [51-_legend_frame/design.md](51-_legend_frame/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 52 `_legend_tail` | 함수 | 뒤쪽 주석의 직접 문자와 바깥 문단에 속한 독립 공백을 확인한다. | [52-_legend_tail/design.md](52-_legend_tail/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 53 `log_note_boxes` | 함수 | 표제를 반복하지 않은 로그 식별자 주석의 앞뒤 두 쪽 인쇄 범위를 확인한다. | [53-log_note_boxes/design.md](53-log_note_boxes/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 54 `log_note_parent` | 함수 | 조립된 로그 식별자 표의 마지막 두 행과 뒤쪽 원문 주석의 소속을 확인한다. | [54-log_note_parent/design.md](54-log_note_parent/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 
 ## 사용 대상과 선행 조건
 

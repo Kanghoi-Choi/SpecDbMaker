@@ -1749,3 +1749,222 @@ def _fabrics_columns(
 
     return (all(values) and all(v.strip() for group in values for v in group)
             and _log_spaces(grids, chars, False) and _fabrics_fields(values))
+
+
+def _legend_end(rules: tuple[Box, ...], frame: Box) -> Box | None:
+    """범례와 주석으로 끝나는 네 열 표에서 마지막 안쪽 밑변과 더 긴 바깥선을 확인한다."""
+
+    if len(rules) != 7 or rules[1] != rules[2]:
+        return None
+
+    x, y, z, w = frame
+    eps = 1e-9
+    start, left, _, middle, stop, right, outer = rules
+    a, b, c, d = outer
+
+    if (abs((left[0] + left[2]) / 2 - x) > .001 + eps or abs((right[0] + right[2]) / 2 - z) > .001 + eps
+            or start[::2] != left[::2] or stop[::2] != right[::2] or start[1::2] != stop[1::2]
+            or abs(start[3] - left[1]) > .001 + eps or abs(stop[3] - right[1]) > .001 + eps
+            or abs(left[2] - middle[0]) > .01 + eps or abs(middle[2] - right[0]) > .01 + eps
+            or abs(left[2] - left[0] - .72) > .001 + eps or abs(right[2] - right[0] - .48) > .001 + eps
+            or any(abs(v - u - .72) > .001 + eps or abs(w - v) > .061 + eps
+                   for _, u, _, v in (left, middle, right))
+            or abs(d - b - .72) > .001 + eps or not -.001 + eps < b - w < .121 - eps
+            or not y < start[1] < start[3] or not 5 + eps < x - a < 5.1 - eps or not 4.15 + eps < c - z < 4.3 - eps):
+        return None
+
+    return outer
+
+
+def _legend_first(page: LayoutPage, grid: TableCandidate, excluded: set[str]) -> str:
+    """로그 식별자 표의 머리 네 칸, 범례와 주석을 원문 순서로 읽고 다음 쪽에 이어질 문구를 구한다."""
+
+    title = [l for l in page.lines if l.caption and l.bold and l.rotation == 0
+             and re.fullmatch(r"Figure [1-9][0-9]{2}: Get Log Page – Log Page Identifiers ", l.text)]
+
+    if (len(title) != 1 or len(grid.cells) not in (118, 120)
+            or None in grid.cells or len(set(grid.cells)) != len(grid.cells)):
+        return ""
+
+    x, y, z, w = grid.bbox
+    cells = tuple(sorted(grid.cells, key=lambda b: (b[1], b[0])))
+    label = title[0]
+    letters = tuple(sorted((c for l in page.lines for c in l.chars), key=lambda c: (len(c.id), c.id)))
+    start = re.fullmatch(rf"p{page.number}:c([0-9]+)", letters[0].id) if letters else None
+
+    if (not start or not label.chars or letters[:len(label.chars)] != label.chars
+            or label.text != "".join(c.text for c in label.chars) or not x < label.bbox[0] < label.bbox[2] < z
+            or not 6.6 + 1e-9 < y - label.bbox[3] < 8.2 - 1e-9 or not y < .15 * page.height < .85 * page.height < w
+            or any(c.id != f"p{page.number}:c{i}" or c.id in excluded or c.rotation != 0 or len(c.text) != 1
+                   for i, c in enumerate(letters, int(start[1])))
+            or any(b[1] != y for b in cells[:4]) or cells[4][1] == y
+            or any(b[::2] != (x, z) for b in cells[-2:]) or cells[-2][3] != cells[-1][1] or cells[-1][3] != w):
+        return ""
+
+    body = letters[len(label.chars):]
+    values = framed_values(TableCandidate(grid.bbox, cells), body)
+
+    if (values[:4] != ("Log Identifier ", "Scope ", "Log Page Name ", "Reference Section ")
+            or values[-4:-2] != ("C0h to FFh ", "Vendor specific 5 ") or not all(values)
+            or "".join(values) != "".join(c.text for c in body)):
+        return ""
+
+    return _legend_text(values[-2], values[-1], len(cells))
+
+
+def _legend_text(key: str, notes: str, count: int) -> str:
+    """범례 안의 명칭과 앞선 주 1~4 또는 1~5를 보고 주 5·6의 인용을 연결한다."""
+
+    if ((key[:5], notes[:7]) not in (("KEY: ", "NOTES: "), ("Key: ", "Notes: "))
+            or re.findall(r"(?:^|\. )([A-Za-z ]+) = The log page contains information", key[5:]) != [
+                "Namespace", "Endurance Group", "Controller", "Domain", "NVM subsystem", "Vendor Specific"]
+            or not key.endswith("Vendor Specific = The log page contains information that is vendor specific. ")):
+        return ""
+
+    match = re.fullmatch(
+        r"1\. For namespace identifiers of 0h or FFFFFFFFh\. "
+        r"2\. For namespace identifiers other than 0h or FFFFFFFFh\. "
+        r"3\. Bit 0 is cleared to ‘0’ in the DSTO field in the Identify Controller data structure "
+        r"\(refer to (Figure [1-9][0-9]{2})\)\. "
+        r"4\. Bit 0 is set to ‘1’ in the DSTO field in the Identify Controller data structure\. (.*)", notes[7:])
+    fifth = "5. Selection of a UUID may be supported. Refer to section 8.25. "
+
+    if not match or (count, match[2]) not in ((118, fifth), (120, "")):
+        return ""
+
+    return (("" if match[2] else fifth)
+            + "6. For NVM subsystems that support multiple domains (refer to the MDS bit in the Identify Controller "
+            + f"data structure, {match[1]}), Domain scope information is returned. ")
+
+
+def _legend_frame(page: LayoutPage, grid: Box, rule: Box) -> tuple[Box, ...]:
+    """새 쪽의 짧은 주석 틀과 긴 바깥선을 앞 표와 대조한다."""
+
+    edges = tuple(e for e in page.edges if .08 * page.height <= e.bbox[1] < .14 * page.height)
+    parts = _printed_boxes(edges)
+
+    if len(parts) not in (11, 12):
+        return ()
+
+    top = parts[:-7]
+    first, last = parts[-7], parts[-3]
+    x, _, z, _ = grid
+    y, w = top[1][1], parts[-4][3]
+    left, right = top[1], top[-1]
+    eps = 1e-9
+    bottom = _legend_end(parts[-7:], (x, y, z, w))
+
+    if (not bottom or bottom[::2] != rule[::2] or first[::2] != left[::2] or last[::2] != right[::2]
+            or left[1::2] != right[1::2] or abs(left[3] - y - .72) > .001 + eps
+            or top[2][1::2] != left[1::2] or abs(top[2][0] - left[2]) > .01 + eps
+            or abs(top[2][2] - right[0]) > .01 + eps or abs(first[1] - left[3]) >= .061 - eps):
+        return ()
+
+    if len(top) == 4:
+        if top[0] != left or abs(left[3] - first[1]) > .005 + eps:
+            return ()
+    elif (top[0][:3] != left[:3] or top[0][3] != first[1] or top[3][::2] != right[::2]
+          or abs(top[3][1] - right[3]) > .001 + eps or abs(top[3][3] - last[1]) > .001 + eps
+          or abs(top[3][3] - top[3][1] - .06) > .001 + eps):
+        return ()
+
+    return (rule[0], y, rule[2], bottom[3]), (x, (y + left[3]) / 2, z, (parts[-4][1] + w) / 2)
+
+
+def _legend_tail(page: LayoutPage, frame: Box, outer: Box, expected: str, excluded: set[str]) -> bool:
+    """주 6 또는 주 5·6의 직접 문자, 직속 공백 한 자와 뒤따르는 절을 대조한다."""
+
+    x, y, z, w = frame
+    lines = sorted((l for l in page.lines if l.bbox[1] <= outer[3]), key=lambda l: l.bbox[1])
+    head = [l for l in page.lines if l.bbox[1] > outer[3] and l.bbox[1] < outer[3] + 13]
+    total = 3 if expected.startswith("5. ") else 2
+
+    if (not expected or len(lines) != total + 1 or len(head) != 1 or not head[0].chars
+            or not re.fullmatch(r"[0-9.]+ Supported Log Pages \(Log Identifier 00h\) ", head[0].text)
+            or not 9 + 1e-9 < head[0].bbox[1] - outer[3] < 12 - 1e-9 or not head[0].bold
+            or any(l.rotation != 0 or not l.chars or l.fragment.char_ids != tuple(c.id for c in l.chars)
+                   or l.text != "".join(c.text for c in l.chars) for l in lines)):
+        return False
+
+    body = tuple(c for l in lines[:-1] for c in l.chars)
+    space = lines[-1].chars[0]
+    a, b, h, d = space.bbox
+    start = re.fullmatch(rf"p{page.number}:c([0-9]+)", body[0].id)
+
+    return (bool(start) and "".join(l.text for l in lines[:-1]) == expected and lines[-1].text == " "
+            and len(lines[-1].chars) == 1 and abs(space.size - .48) < .001 - 1e-9
+            and space.font == "Arial-BoldMT" and space.rotation == 0 and w < (b + d) / 2 < outer[3]
+            and abs((a + h - x - z) / 2) < .1 - 1e-9
+            and all(c.id == f"p{page.number}:c{i}"
+                    for i, c in enumerate(body + (space, head[0].chars[0]), int(start[1])))
+            and all(c.id not in excluded for c in body + (space,))
+            and all(c.rotation == 0 and c.font == "ArialMT" and abs(c.size - 9) < .001 - 1e-9 and len(c.text) == 1
+                    and x < u < s < z and y < (v + t) / 2 < w for c in body for u, v, s, t in (c.bbox,))
+            and all(10.3 + 1e-9 < r.bbox[1] - l.bbox[1] < 10.5 - 1e-9 for l, r in zip(lines, lines[1:-1]))
+            and abs(lines[-2].bbox[0] - lines[-3].bbox[0] - 18) < .01 - 1e-9)
+
+
+def log_note_boxes(page: LayoutPage, following: LayoutPage, excluded: set[str]) -> tuple[Box, ...]:
+    """두 쪽의 원문에서 로그 식별자 주석의 첫 표와 밑선, 다음 쪽의 외곽과 주석 한 칸을 찾는다."""
+
+    if (page.failed or following.failed or following.number != page.number + 1
+            or (page.width, page.height) != (612, 792) or (following.width, following.height) != (612, 792)
+            or len(page.table_candidates) != 1 or page.image_boxes
+            or any(i.bbox[1] < .16 * following.height for i in following.image_boxes)
+            or any(g.bbox[1] < .16 * following.height for g in following.table_candidates)):
+        return ()
+
+    grid = page.table_candidates[0]
+    expected = _legend_first(page, grid, excluded)
+
+    if not expected:
+        return ()
+
+    x, _, z, w = grid.bbox
+    ends = [i for i, e in enumerate(page.edges) if e.orientation == "h" and e.bbox[0] < x and e.bbox[2] > z
+            and w - .01 < e.bbox[1] < w + .2]
+
+    if len(ends) != 1 or ends[0] < 24:
+        return ()
+
+    i = ends[0]
+    rule = _legend_end(_printed_boxes(page.edges[i - 24:i + 4]), grid.bbox)
+    frames = _legend_frame(following, grid.bbox, rule) if rule else ()
+
+    if not frames or not _legend_tail(following, frames[1], frames[0], expected, excluded):
+        return ()
+
+    # 합쳐진 도형의 아래 끝은 가로선의 양 끝과 두 세로선이 모두 들어가는 위치다.
+    bottom = max(e.bbox[3] for e in page.edges[i:i + 4])
+
+    return grid.bbox, (*rule[:3], bottom), *frames
+
+
+def log_note_parent(parent: Element, boxes: tuple[Box, ...], page: int, chars: tuple[Char, ...]) -> bool:
+    """앞서 조립한 표의 마지막 두 행이 원문 주석 및 다음 쪽의 문자와 일치하는지 확인한다."""
+
+    if (len(boxes) != 4 or not chars or parent.kind != "table" or not parent.caption or parent.caption.marker
+            or not re.fullmatch(r"Figure [1-9][0-9]{2}: Get Log Page – Log Page Identifiers ", parent.caption.text)
+            or parent.role != "target" or parent.uncertain or parent.ownership != "section" or not parent.section_id
+            or parent.related_ids or parent.merge or len(parent.fragments) != 3
+            or any(f.page != page - 1 for f in parent.fragments)
+            or tuple(f.bbox for f in parent.fragments if f.role == "evidence") != boxes[:2]
+            or not isinstance(parent.content, TableContent)):
+        return False
+
+    table = parent.content
+    cells = table.cells
+
+    if (table.columns != 4 or table.header_rows != (0,) or (table.rows, len(cells)) not in ((35, 118), (36, 120))
+            or tuple(c.text for c in cells[:4]) != ("Log Identifier ", "Scope ", "Log Page Name ", "Reference Section ")
+            or any(c.value_state != "present" or not c.text or c.nested_table_ids for c in cells)
+            or any((c.row, c.column, c.rowspan, c.colspan) != (i, 0, 1, 4)
+                   or "".join(f.raw_text for f in c.fragments if f.role == "content") != c.text
+                   for i, c in enumerate(cells[-2:], table.rows - 2))):
+        return False
+
+    expected = _legend_text(cells[-2].text, cells[-1].text, len(cells))
+
+    return (bool(expected) and "".join(c.text for c in chars) == expected + " "
+            and all(abs(c.size - 9) < .001 - 1e-9 for c in chars[:-1])
+            and abs(chars[-1].size - .48) < .001 - 1e-9)

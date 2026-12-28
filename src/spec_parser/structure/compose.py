@@ -34,6 +34,7 @@ from spec_parser.structure.base_references import body_reference, event_tail, ma
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_support import separate_support, support_frame, support_header
 from spec_parser.structure.base_tables import (
+    log_note_boxes, log_note_parent,
     framed_chars, framed_tables, framed_values, inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields,
     speed_columns,
 )
@@ -19444,6 +19445,25 @@ def compose_document(
                 log_parts[page.number] = ("first", pair[0])
                 log_parts[following.number] = ("last", pair[1])
 
+    # 표제가 반복되지 않은 주석은 앞쪽 주 목록과 다음 쪽의 실제 한 칸이 모두 있을 때만 다룬다.
+    log_legends = {}
+
+    if spec.kind == "nvme_base" and scope.target_prefixes is None:
+        for page in layout.pages:
+            following = pages_by_number.get(page.number + 1)
+
+            if (not following or page.number in table_failures or page.number + 1 in table_failures
+                    or not any(len(t.cells) in (118, 120) for t in page.table_candidates)):
+                continue
+
+            excluded = {i for p in (page, following) for skip in p.excluded for i in skip.fragment.char_ids}
+            excluded.update(i for p in (page, following) for mark in p.margin_numbers for i in mark.char_ids)
+            excluded.update(heading_char_ids)
+            boxes = log_note_boxes(page, following, excluded)
+
+            if boxes:
+                log_legends[page.number] = boxes
+
     # 첫 전력 예시가 실제 쪽 경계에서 양쪽 열로 나뉜 경우만 함께 대조한다.
     split_limits = {}
 
@@ -20851,6 +20871,16 @@ def compose_document(
                 and -3 <= max(a[1], box[1]) - min(a[3], box[3]) <= 1.5 * max(line.size for line in caption["lines"])
             ] if can_recover else []
             near_caption = bool(nearby_captions)
+
+            # 주석이 다음 쪽에 이어지는 로그 식별자 표에는 바깥 밑선이 조금 떨어져 인쇄되기도 한다.
+            legend = log_legends.get(page.number)
+
+            if (legend and box == legend[1] and len(strokes) == 4 and not figure["image_ids"]
+                    and len(regions) == 1 and regions[0]["bbox"] == legend[0] and regions[0]["kind"] == "table"
+                    and not regions[0]["unknown"] and not regions[0].get("samples")
+                    and not any(e.bbox[1] <= box[3] and box[1] <= e.bbox[3] for e in detached_strokes)):
+                regions[0]["samples"] = (box,)
+                continue
 
             # 한 칸으로 끝나는 표의 아래 획에 맞닿은 넓은 가로선을 별도 그림으로 만들지 않는다.
             if not table_failed and not figure["image_ids"] and len(strokes) == 4 and box[3] - box[1] <= 1 + 1e-9:
@@ -23491,6 +23521,26 @@ def compose_document(
                 keys = {c.id for l in panel.lines for c in l.chars}
                 native = tuple(c for c in native if c.id in keys)
 
+            region["owner"] = ownership[box]
+            legend = log_legends.get(page.number - 1)
+
+            if (legend and not region_index and elements and box == legend[2] and region["kind"] == "figure"
+                    and region["unknown"] and region["caption"] is None and region["parent"] is None
+                    and len(region["candidates"]) == 1 and not region["candidates"][0].get("image_ids")
+                    and not any(r["bbox"][1] <= box[3] for r in regions[1:])
+                    and region["owner"][:4] == (elements[-1].section_id, "section", "target", False)):
+                ordered = tuple(sorted(native, key=lambda c: (len(c.id), c.id)))
+
+                if log_note_parent(elements[-1], legend, page.number, ordered):
+                    # 작은 끝 공백은 바깥 문단에 속한다. 표의 주석에는 마침표 뒤의 원래 공백까지만 넣는다.
+                    native = ordered[:-1]
+                    unknown_regions.remove(region)
+                    box = legend[3]
+                    cell = {"row": 0, "column": 0, "rowspan": 1, "colspan": 1, "bbox": box, "missing": False}
+                    region.update(kind="table", bbox=box, cells=(box,), rows=1, columns=1, grid=[cell],
+                                  xs=list(box[::2]), ys=list(box[1::2]), unknown=False, uncertain=False,
+                                  samples=(legend[2],), log_legend=elements[-1].id)
+
             region["chars"] = native
             caption = region["caption"]
 
@@ -23499,7 +23549,6 @@ def compose_document(
                 {"doc_id": layout.doc_id, "kind": region["kind"], "first_page": page.number,
                  "first_bbox": box, "first_char_ids": char_ids}, ensure_ascii=False, sort_keys=True,
                 separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
-            region["owner"] = ownership[box]
             region["skip"] = region.get("legend_only", False)
 
         # 실제 표제의 단일 연결과 소속까지 확인한 뒤에만 근접 도형의 변경 표시를 채택한다.
@@ -24415,7 +24464,8 @@ def compose_document(
                                                    set(range(len(ordered_chars))))
                                 cells[i] = replace(cell, text=run.text, fragments=run.fragments, maps=run.maps)
 
-                if region.get("split_limit") == "last" or region.get("continued_bits"):
+                if (region.get("split_limit") == "last" or region.get("continued_bits")
+                        or region.get("log_legend")):
                     header_rows = []
 
                 header_estimated = bool(header_rows)
@@ -24518,6 +24568,7 @@ def compose_document(
                                              "controller": region.get("controller", False),
                                              "sanitize": region.get("sanitize"),
                                              "log_turn": region.get("log_turn"),
+                                             "log_legend": region.get("log_legend"),
                                              "prp": region.get("prp"),
                                              "reference": region.get("reference", False),
                                              "unknown": region["unknown"], "caption_ambiguous": region["uncertain"]}
@@ -26130,6 +26181,15 @@ def compose_document(
                     and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
                     and register_bits(left, right, elements, left_page, right_page, tuple(left_xs), tuple(right_xs))):
                 merge_allowed = True
+
+            # 앞 표의 네 열에 걸친 주석 한 칸은 다음 쪽의 단일 인쇄 칸과 같은 행이다.
+            if (right_geometry.get("log_legend") == left.id and boundary_position and all(closed)
+                    and left_table.columns == 4 and right_table.columns == right_table.rows == 1
+                    and len(last_cells) == len(first_cells) == 1 and last_cells[0].colspan == 4
+                    and first_cells[0].value_state == "present" and not right_table.header_rows
+                    and not left.uncertain and not right.uncertain and right.caption is None
+                    and not right.maps and not right.related_ids and left.role == right.role == "target"):
+                merge_allowed = open_row = True
 
             # 반복 머리 뒤의 빈 번호는 비트나 주석까지 이어지는 경우에만 앞 바이트에 묶는다.
             linked_bits = None
