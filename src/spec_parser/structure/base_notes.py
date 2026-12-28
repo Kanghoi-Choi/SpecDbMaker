@@ -125,3 +125,67 @@ def note_cuts(
         return ()
 
     return tuple(sorted({0, split, start, len(chars) - 1, len(chars)}))
+
+
+def _event_marker(previous: Char, digit: Char, stop: Char, second: bool) -> bool:
+    """그림 번호의 끝과 닫는 괄호 사이에서 같은 칸의 주 1만 따로 판별한다."""
+
+    if (previous.text not in "0123456789" or digit.text != "1" or stop.text != ")"
+            or any(c.rotation != 0 or c.font != "ArialMT" for c in (previous, digit, stop))
+            or abs(previous.size - 9) > .01 + 1e-9
+            or abs(previous.bbox[2] - digit.bbox[0]) > .1 + 1e-9 or abs(digit.bbox[2] - stop.bbox[0]) > .1 + 1e-9):
+        return False
+
+    rise = previous.bbox[1] - digit.bbox[1]
+    offset = previous.bbox[1] - stop.bbox[1]
+
+    if second and abs(stop.size - 14.04) <= .01 + 1e-9:
+        return (abs(offset - 3.9816) <= .01 + 1e-9 and abs(digit.size - 9) <= .01 + 1e-9
+                and abs(rise - 5.04) <= .01 + 1e-9)
+
+    if abs(stop.size - 9) > .01 + 1e-9 or abs(offset) > .01 + 1e-9:
+        return False
+
+    styles = ((9., 5.04), (9., 4.98))
+
+    if second:
+        styles += ((6., .63), (6., .978))
+    else:
+        styles += ((8.04, 3.202), (7.98, 3.332))
+
+    return any(abs(size - digit.size) <= .01 + 1e-9 and abs(height - rise) <= .01 + 1e-9
+               for size, height in styles)
+
+
+def event_notes(title: str, location: str, chars: tuple[Char, ...]) -> tuple[int, ...]:
+    """네임스페이스 변경 사건의 네 설명에서 참조가 끝나고 주 번호가 놓인 위치를 구한다."""
+
+    fields = {"34 ": "Namespace Multi-path I/O and Namespace Sharing Capabilities (NMIC)",
+              "39:36 ": "ANA Group Identifier (ANAGRPID)", "41:40 ": "NVM Set Identifier (NVMSETID)",
+              "43:42 ": "Endurance Group Identifier (ENDGID)"}
+
+    if (location not in fields or not chars
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Change Namespace Event Data Format \(Event Type 06h\) ",
+                                title)):
+        return ()
+
+    text = "".join(c.text for c in chars)
+    first = re.fullmatch(r"(p[1-9][0-9]*:c)([0-9]+)", chars[0].id)
+
+    if (not text.startswith(fields[location] + ": ") or not text.endswith(". ") or not first
+            or any(len(c.text) != 1 or c.rotation != 0 or c.id != first[1] + str(i)
+                   for i, c in enumerate(chars, int(first[2])))):
+        return ()
+
+    matches = list(re.finditer(r"\(refer to (Figure [1-9][0-9]{2})(\1)?1\) ", text))
+
+    if (len(matches) != (2 if location == "39:36 " else 1)
+            or len({m[0] for m in matches}) != 1 or text.count("Figure ") != sum(1 + bool(m[2]) for m in matches)):
+        return ()
+
+    marks = tuple(m.end() - 3 for m in matches)
+
+    if any(not _event_marker(chars[i - 1], chars[i], chars[i + 1], j == 1) for j, i in enumerate(marks)):
+        return ()
+
+    return marks

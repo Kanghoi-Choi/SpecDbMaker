@@ -85,7 +85,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | register_bits, segment_start | [../23-base_boundaries/design.md](../23-base_boundaries/design.md) | 항상·실행용 | `from spec_parser.structure.base_boundaries import register_bits, segment_start`로 레지스터의 단위 표와 자가 시험 예시의 세로 구분선 및 다음 쪽의 열 순서를 확인한다. |
 | lba_examples | [../24-base_examples/design.md](../24-base_examples/design.md) | 항상·실행용 | `from spec_parser.structure.base_examples import lba_examples`로 LBA 범위 및 상태의 값 칸에 있는 안표와 실제 열을 대조한다. |
 | separate_support, support_frame, support_header | [../25-base_support/design.md](../25-base_support/design.md) | 항상·실행용 | `from spec_parser.structure.base_support import separate_support, support_frame, support_header`로 명령 지원 표의 두 행과 배경, 표제 및 명령 집합별 경계를 대조한다. |
-| note_cuts | [../26-base_notes/design.md](../26-base_notes/design.md) | 항상·실행용 | `from spec_parser.structure.base_notes import note_cuts`로 한 칸 안의 명칭·주 번호·공백과 올려 찍은 범위를 확인한다. |
+| event_notes, note_cuts | [../26-base_notes/design.md](../26-base_notes/design.md) | 항상·실행용 | `from spec_parser.structure.base_notes import event_notes, note_cuts`로 한 칸 안의 명칭·주 번호·공백과 올려 찍은 범위를 확인한다. |
 | change_label, value_interval | [../27-base_changes/design.md](../27-base_changes/design.md) | 항상·실행용 | `from spec_parser.structure.base_changes import change_label, value_interval`로 안표 근처의 표 안 인용과 그 아래 값 표의 머리를 대조한다. |
 | descriptor_child, descriptor_page, descriptor_pair | [../28-base_descriptors/design.md](../28-base_descriptors/design.md) | 항상·실행용 | `from spec_parser.structure.base_descriptors import descriptor_child, descriptor_page, descriptor_pair`로 네임스페이스 식별 기술자의 단일 쪽과 두 쪽에 나뉜 값 표를 대조한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
@@ -587,6 +587,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 491 `spec_parser.structure.compose._power_interval` | 함수 | 전력 상태의 변경 인용과 바로 다음 목록·조건문 또는 안표 사이 간격을 확인한다. | [491-_power_interval/design.md](491-_power_interval/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 492 `spec_parser.structure.compose._field_interval` | 함수 | 비트 설명의 인용을 앞뒤의 같은 셀 안 문장과 구분하여 변경 막대의 해당 부분을 찾는다. | [492-_field_interval/design.md](492-_field_interval/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 493 `spec_parser.structure.compose._feature_tail` | 함수 | 한 막대 안에서 Set Features의 마지막 셀과 아래쪽 독립 문단의 변경 표시를 구분한다. | [493-_feature_tail/design.md](493-_feature_tail/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 494 `spec_parser.structure.compose._event_interval` | 함수 | 네임스페이스 변경 사건의 주 번호를 둘러싼 막대에서 인용 본문의 한 줄을 확인한다. | [494-_event_interval/design.md](494-_event_interval/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -29,7 +29,7 @@ from spec_parser.structure.base_identify import (
     controller_area, controller_bits, controller_crossings, controller_field, controller_grids,
 )
 from spec_parser.structure.base_logs import log_grids, telemetry_note
-from spec_parser.structure.base_notes import note_cuts
+from spec_parser.structure.base_notes import event_notes, note_cuts
 from spec_parser.structure.base_references import body_reference, event_tail, marked_item, metadata_lines
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_support import separate_support, support_frame, support_header
@@ -1106,6 +1106,26 @@ def _feature_tail(
     return marks, ids
 
 
+def _event_interval(bar: Box, marks: tuple[Fragment, ...], notes: tuple[Box, ...]) -> Box | None:
+    """인용 끝의 위첨자까지 덮는 변경 표시에서 본문 한 줄의 인쇄 구간을 구한다."""
+
+    x, y, z, w = bar
+    group = tuple(f.bbox for f in marks if f.bbox[1] < w and y < f.bbox[3])
+    digits = tuple(b for b in notes if y < b[1] < b[3] < w)
+
+    if len(group) != 2 or len(digits) != 1 or not 16.07 + 1e-9 < w - y < 16.21 - 1e-9:
+        return None
+
+    a, b, c, d = digits[0]
+    end = d + 5.04
+
+    if (abs(d - b - 9) > .01 + 1e-9 or not .92 + 1e-9 < b - y < .97 - 1e-9 or not 1.10 + 1e-9 < w - end < 1.24 - 1e-9
+            or abs(group[0][3] + .33 - end) > .01 + 1e-9 or abs(group[1][2] - a) > .12 + 1e-9):
+        return None
+
+    return x, end - 10.32, z, end
+
+
 def _table_bar(
     page: LayoutPage, edges: tuple[Edge, ...], table: Box, groups: tuple[tuple[Fragment, ...], ...],
     obstacles: tuple[Box, ...], *, paragraph: bool = False, bits: Box | None = None,
@@ -1113,6 +1133,7 @@ def _table_bar(
     power: tuple[Box, ...] = (),
     field: Box | None = None, shared: bool = False,
     values: tuple[Box, ...] = (),
+    notes: tuple[Box, ...] = (),
 ) -> bool:
     """쪽 바깥의 세로 표시와 한 표 안에서 바뀐 참조를 위치와 길이로 대조한다."""
 
@@ -1158,7 +1179,11 @@ def _table_bar(
               and all(timestamp[0] < f.bbox[0] < f.bbox[2] < timestamp[2] for f in candidates[0]))
     spacing = paragraph and (count == 2 and abs(w - y - 16.32) < .01 or count == 3 and abs(w - y - 26.76) < .01)
 
-    if values and count and value_interval(page, area, candidates[0], values):
+    note_line = _event_interval(area, candidates[0], notes) if notes and count else None
+
+    if note_line:
+        area = note_line
+    elif values and count and value_interval(page, area, candidates[0], values):
         # 일반 잠금 로그의 첫 인용은 10.32포인트의 한 줄 뒤에 여백이 6.144포인트 남는다.
         area = (x, y, z, y + 10.32 if abs(w - y - 16.464) <= .001 + eps else w - 6)
     elif shared and count == 2 and abs(w - y - 34.32) < .001 - 1e-9:
@@ -23676,6 +23701,7 @@ def compose_document(
                 feature_ids = {}
                 linked_host = False
                 value_windows = []
+                event_digits = []
                 subject = host if host is not None else region
                 change_title = (subject["caption"]["run"].text if table_bars and subject["caption"]
                                 and region["columns"] == subject["columns"] == 2 and subject["parent"] is None
@@ -23703,7 +23729,9 @@ def compose_document(
                 field_names = {}
 
                 if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
-                        and not region["unknown"] and region["columns"] == 2 and table_bars):
+                        and not region["unknown"] and region["columns"] == 2
+                        and (table_bars or caption and caption["run"].text.endswith(
+                            ": Change Namespace Event Data Format (Event Type 06h) "))):
                     field_names = {
                         q["row"]: "".join(l.text for l in lines_by_cell[i])
                         for i, q in enumerate(region["grid"])
@@ -23806,6 +23834,25 @@ def compose_document(
 
                         if simple and region.get("dword") and cell["column"] == 0:
                             run = _dword_range(run)
+
+                        # 그림 번호와 그 위의 주 1은 한 설명에 있지만 서로 다른 숫자다.
+                        if (simple and formatted is None and mark is None and not table_failed and not uncertain
+                                and spec.kind == "nvme_base" and scope.target_prefixes is None
+                                and caption and region["columns"] == 2 and cell["column"] == 1
+                                and field_name and "Figure " in run.text
+                                and caption["run"].text.endswith(
+                                    ": Change Namespace Event Data Format (Event Type 06h) ")):
+                            event_chars = tuple(sorted(chars, key=lambda c: (len(c.id), c.id)))
+                            event_positions = event_notes(caption["run"].text, field_name, event_chars)
+
+                            if event_positions:
+                                event_starts = {i for i in range(1, len(event_chars))
+                                                if event_chars[i].bbox[1] - event_chars[i - 1].bbox[1] > 8}
+                                event_cuts = {0, len(event_chars), *event_starts, *event_positions,
+                                              *(i + 1 for i in event_positions)}
+                                run = _script_text(page.number, event_chars, sorted(event_cuts),
+                                                   set(event_positions), set())
+                                event_digits.extend(event_chars[i].bbox for i in event_positions)
 
                         cell_fragments, cell_text, cell_maps = run.fragments, run.text, run.maps
 
@@ -24020,7 +24067,8 @@ def compose_document(
 
                         if _table_bar(bar_page, strokes, bounds, groups, obstacles + section_boxes,
                                       paragraph=marked_info or marked_cap, bits=format_box, timestamp=timestamp_box,
-                                      power=power, field=field_box, shared=area in feature_ids, values=values):
+                                      power=power, field=field_box, shared=area in feature_ids, values=values,
+                                      notes=tuple(event_digits)):
                             if area in feature_ids:
                                 revision_bars.append((area, feature_ids[area]))
 

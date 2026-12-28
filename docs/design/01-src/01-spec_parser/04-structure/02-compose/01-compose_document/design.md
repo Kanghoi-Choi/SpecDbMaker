@@ -683,6 +683,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../28-base_descriptors/05-descriptor_pair/design.md](../../28-base_descriptors/05-descriptor_pair/design.md) | 두 쪽의 3h와 4h가 실제로 이어지는 식별 기술자 격자 쌍을 구한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../28-base_descriptors/06-descriptor_child/design.md](../../28-base_descriptors/06-descriptor_child/design.md) | 두 쪽의 값 표를 원래 순서와 병합 계보를 가진 안표로 연결한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../28-base_descriptors/06-descriptor_child/design.md](../../28-base_descriptors/06-descriptor_child/design.md) | 두 쪽의 값 표를 원래 순서와 병합 계보를 가진 안표로 연결한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../26-base_notes/05-event_notes/design.md](../../26-base_notes/05-event_notes/design.md) | 네임스페이스 변경 사건의 네 설명 안에서 그림 인용과 주 번호의 문자 경계를 찾는다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../26-base_notes/05-event_notes/design.md](../../26-base_notes/05-event_notes/design.md) | 네임스페이스 변경 사건의 네 설명 안에서 그림 인용과 주 번호의 문자 경계를 찾는다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../60-_footer_box/design.md](../60-_footer_box/design.md) | 본문을 구별한 쪽의 꼬리선 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../60-_footer_box/design.md](../60-_footer_box/design.md) | 꼬리선과 인쇄 번호 및 이웃 본문 대조 | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../22-base_references/06-marked_item/design.md](../../22-base_references/06-marked_item/design.md) | 목록의 주 문장과 들여 쓴 줄에서 같은 번호가 두 번 인쇄된 인용의 문자를 찾는다. | 계약 확정·선언 준비 | 호출부 작성 전 |
@@ -764,6 +766,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 - NVMe Base 전체 범위의 잠금 로그와 Discovery 항목은 바깥 바이트의 설명과 비트 설명의 작은 공백을 각각 실제 칸에 둔다. 잠금 로그의 확장 형식은 이미 분리된 격자와 쪽 쌍으로 확인한 격자가 같아야 같은 안표의 마지막 설명을 잇는다. 반복 머리와 별도로 첫 전폭 분류를 남긴다.
 - NVMe Base 전체 범위에서 [../../27-base_changes/02-change_label/design.md](../../27-base_changes/02-change_label/design.md)로 실제 안표와 그 주변 설명의 직접 인용을 구분한다. 최상위 표 바로 아래의 안표까지 검사하며 각 칸의 인용·변경 표시 근거와 그 칸을 포함하는 표의 막대를 연결한다. 나머지 격자와 문장, 구획은 계속 장애물로 확인한다. 값 표가 이어진 칸만 확인된 설명의 실제 영역을 대조한다.
 - NVMe Base 전체 범위에서 [../../28-base_descriptors/04-descriptor_page/design.md](../../28-base_descriptors/04-descriptor_page/design.md)로 NIDT의 세 열을 바이트 00의 설명에 둔다. 두 쪽으로 나뉜 표는 [../../28-base_descriptors/05-descriptor_pair/design.md](../../28-base_descriptors/05-descriptor_pair/design.md)에서 양쪽 격자를 함께 확인한다. 본표가 연결되면 [../../28-base_descriptors/06-descriptor_child/design.md](../../28-base_descriptors/06-descriptor_child/design.md)로 3h 다음 4h를 잇고 두 쪽 원문과 하나의 자식 참조를 보존한다. 한 쪽 표의 4h·1h에 있는 CSI 직접 인용은 같은 셀에서 실제 변경 획을 확인하고 표의 변경 근거와 연결한다.
+- NVMe Base 전체 범위의 Change Namespace Event Data Format에서 [../../26-base_notes/05-event_notes/design.md](../../26-base_notes/05-event_notes/design.md)가 주 1의 위치를 확인한 경우 원문 줄과 위첨자의 경계를 구분한다. 그림 번호와 주 번호 사이에는 표시용 공백 하나를 삽입 매핑으로 남긴다. 변경 인용이 두 벌이면 위치를 확인한 1과 실제 획을 함께 대조한다.
 - NVMe Base의 전체 범위에서만 CC.EN 글머리표의 끝에 있는 인용과 바로 아래 꼬리선을 구분한다. 다른 쪽에서 이미 반복이 확인된 같은 모양의 구분선이 있어야 한다. 마지막 인용의 표제 속성만 해제한 쪽 사본을 [../60-_footer_box/design.md](../60-_footer_box/design.md)에 전달한다. 쪽 번호·네 변·다른 후보와의 분리를 다시 확인하고 실제 선은 제외 근거로 보존한다. 해당 인용은 본문 판정을 별도로 통과해야 한다.
 - 전체 범위에서 실제 목록에 변경선이 있을 때 [../../22-base_references/06-marked_item/design.md](../../22-base_references/06-marked_item/design.md)로 두 벌의 인용을 확인한다. [../320-_reference_marks/design.md](../320-_reference_marks/design.md)의 밑줄·취소선과 같은 문자에 대응한 여백 막대의 세로변만 항목을 가르는 선에서 제외한다. 줄바꿈으로 354)가 떨어져 나온 경우에도 실제 인용이고 연속 순번이 아니어야 한다. 독립된 절·문단 배경·단·선이나 다른 표지는 넘지 않는다.
 - 같은 조건에서 인쇄 표를 보완한 쪽과 제외 ID를 [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md)에 전달한다. 표제와 그림에 포함된 줄·선·격자 조각을 일반 조합에서 빼고 원문 문자와 표제를 가진 그림을 각각 한 번 생성한다. 표제 번호는 원문을 따른다. 본체는 표식의 문자 근거와 원래 선·검출 후보를 보존하고 종류 확인 지적을 남긴다. 그림 내부 글자를 별도 본문으로 읽지 않는다.
@@ -1573,6 +1576,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | log-values | 구판의 비트 한 열만 검출한 로그와 신판의 두 단계 안표, 쪽이 바뀌는 값 표 | 공백·빈 번호·구획·마지막 예약 행과 같은 칸에서 계속되는 설명을 보존한다. | 두 형식의 바이트·설명·비트·값과 이웃 표제, 반복 머리 및 새 번호의 문자 소속을 원문 ID로 대조한다. |
 | nested-change | 세 단계 표에서 각 단계의 설명과 아래 값 표 또는 인접한 비트 설명 | 해당 설명만 인용 획을 갖고 실제 표의 근거에 막대가 남는다. | 다른 행·다른 표제 및 잘못된 하위 격자를 비교하고 중첩 순서, 제목, 두 벌 인용과 작은 공백 전체를 검증한다. |
 | nidt | 4h부터 예약한 구판, CSI가 있는 한 쪽·두 쪽 표, 변경 인용이 있는 신판 | 00의 하위 값 표, 길이 열 공백, 00 설명 끝의 작은 공백과 이웃 본문 보존 | 14판의 실제 바이트·열·표제·격자 경계와 ID, 두 쪽의 3h·4h 연결과 저장·재개봉을 대조한다. |
+| event-notes | 네 필드의 그림 번호가 한 벌 또는 두 벌이고 뒤에 올려 찍은 1이 있음 | 인용 숫자에 1이 합쳐지지 않으며 같은 설명에 주가 남는다. | 10판 50곳에서 원문 숫자의 ID와 삽입 매핑, ANA 그룹 두 인용·주변 줄·실제 변경 표시를 확인한다. |
 | reference-bar | CC.EN 바로 뒤의 구분선, 목록 인용 두 벌의 변경선과 여백 막대 | 인용은 원문 위치의 항목으로 돌아가고 꼬리선 및 변경선 근거를 보존한다. | 실제 다른 그림과 표제·인접 원문, 숫자 순번, 닫는 괄호의 유무와 2.4의 양쪽 이웃을 대조한다. |
 | base-drawing | 두 큐 대응도, NSID와 앞쪽 표, 전송 그림의 숫자·해설·범례, 스트림, 여섯 비트 격자 | 내부 표식과 바깥 설명을 한 그림에 보존하며 표제는 원문 그대로 한 번만 사용한다. | 판본별 도형 및 문자 ID, 인접 표·연결·제목, 그림 자산과 재개봉, 잘못된 표제·선 반례를 확인한다. |
 | base-drawing-ends | 비트 눈금 절의 위로 이동한 번호, 큐·서브시스템 그림 전후 문단·목록과 외부 공백 | 표제·외부 문자를 중복 소비하지 않고 새 절·문단·목록의 경계를 유지한다. | 원문 문자 ID와 절 근거·인접 두 쪽 및 저장 결과를 대조한다. |

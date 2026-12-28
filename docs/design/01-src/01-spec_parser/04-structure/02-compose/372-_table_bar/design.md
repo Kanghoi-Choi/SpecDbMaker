@@ -28,6 +28,7 @@
 - [../491-_power_interval/design.md](../491-_power_interval/design.md)의 전력 상태 비트 설명과 다음 줄의 간격 대조
 - [../492-_field_interval/design.md](../492-_field_interval/design.md)의 비트 설명에서 조건문·목록 전후의 변경 표시 간격 대조
 - [../../27-base_changes/03-value_interval/design.md](../../27-base_changes/03-value_interval/design.md)의 설명 아래 이어지는 값 표 머리와 여백 대조
+- [../494-_event_interval/design.md](../494-_event_interval/design.md)의 주 번호와 인용의 변경 표시 간격 대조
 
 ## 사용 조건과 보장
 
@@ -46,6 +47,7 @@ def _table_bar(
     power: tuple[Box, ...] = (),
     field: Box | None = None, shared: bool = False,
     values: tuple[Box, ...] = (),
+    notes: tuple[Box, ...] = (),
 ) -> bool:
     ...
 ```
@@ -114,6 +116,11 @@ def _table_bar(
   - 전달 방식: 이름 전용
   - 기본값: `()`
   - 의미·제약: 명칭과 순서가 맞는 인용의 설명 칸과 같은 칸 안의 값 표다. 값 표가 뒤따르지 않으면 빈 튜플이다.
+- `notes`
+  - 타입: `tuple[Box, ...]`
+  - 전달 방식: 이름 전용
+  - 기본값: `()`
+  - 의미·제약: 네임스페이스 변경 사건의 그림 인용 직후에 직접 확인한 주 1의 범위들이다.
 
 ## 반환값
 
@@ -145,6 +152,8 @@ def _table_bar(
 | [../492-_field_interval/design.md](../492-_field_interval/design.md) | 비트 설명의 인용을 앞뒤의 같은 셀 안 문장과 구분하여 변경 막대의 해당 부분을 찾는다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../27-base_changes/03-value_interval/design.md](../../27-base_changes/03-value_interval/design.md) | 인용과 그 아래 값 표 머리 사이의 실제 간격을 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../27-base_changes/03-value_interval/design.md](../../27-base_changes/03-value_interval/design.md) | 인용과 그 아래 값 표 머리 사이의 실제 간격을 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../494-_event_interval/design.md](../494-_event_interval/design.md) | 네임스페이스 변경 사건의 주 번호를 둘러싼 막대에서 인용 본문의 한 줄을 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../494-_event_interval/design.md](../494-_event_interval/design.md) | 네임스페이스 변경 사건의 주 번호를 둘러싼 막대에서 인용 본문의 한 줄을 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
@@ -161,6 +170,7 @@ def _table_bar(
    - 호출자가 Set Features의 표 밑변과 본문을 함께 확인한 경우에는 한 변경 막대의 위쪽 10.44포인트 안에서 두 인용의 표시를 확인한다. 아래쪽 변경 표시와 다른 요소가 겹치는지는 전체 높이에서 확인한다.
    - Discovery의 Entry 0에 한 막대가 걸친 경우 실제 여섯 획과 34.44포인트 높이를 확인한다. 가운데 줄을 공유하는 두 인용은 각각 23.04와 22.92포인트 안에서 세 획씩 원문을 대조한다.
    - 값 표가 바로 이어져 [../../27-base_changes/03-value_interval/design.md](../../27-base_changes/03-value_interval/design.md)에서 인용의 획과 값 표 머리까지의 여백을 확인한 경우에만 아래쪽 6포인트를 글줄 대조에서 뺀다. 일반 잠금 로그의 16.464포인트 막대는 10.32포인트 한 줄 뒤에 남는 6.144포인트 전체에 걸쳐 확인한다. 다른 안표가 있으면 여전히 제외한다.
+   - 위첨자 1의 원문이 함께 있으면 [../494-_event_interval/design.md](../494-_event_interval/design.md)의 한 줄 높이와 획 길이를 사용한다. 획이 쌍을 이루는지와 표 밖의 다른 물체는 계속 별도로 검사한다.
 
 ## 검증
 
@@ -175,3 +185,4 @@ def _table_bar(
 | power-gap | 전력 상태 기술자에서 다음 문단의 머리와 여백이 있는 반복 인용 | 시간 척도의 한 줄과 전력 손실 관련 값 표 위의 두 줄을 구분한다. | 앞뒤 문장·막대 높이·다음 값 표의 경계와 변경선이 없는 판본을 비교한다. |
 | field-change | RGID·CNTID 설명의 앞뒤 간격과 UIDX 뒤에 본문까지 이어진 변경선 | 판독된 설명에 대응한 획만 해당 칸에 남긴다. | 위쪽 한 줄 및 줄을 바꾼 두 획과 아래쪽 문장을 각각 바꾼다. |
 | value-gap | 두 열 안표의 인용 직후 값 표가 같은 칸에 놓인 경우 | 같은 설명의 막대와 직접 인용을 확인한다. | 머리의 명칭·글자 크기·안표의 위쪽 선을 바꾸고 다른 격자의 간섭도 살핀다. |
+| event-change | 주 번호와 두 벌 인용까지 포함하는 변경선 | 같은 칸의 해당 인용에만 대응한다. | 같은 칸에 두 번 있는 인용과 주가 없는 앞선 인용을 따로 확인한다. |

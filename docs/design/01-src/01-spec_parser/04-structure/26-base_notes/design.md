@@ -31,6 +31,7 @@
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
 | `note_cuts` | 같은 칸에 직접 인쇄한 주 번호의 글자 순서를 복원할 경계를 구한다. | [03-note_cuts/design.md](03-note_cuts/design.md) | 직접 정의 |
+| `event_notes` | 네임스페이스 변경 사건의 네 설명 안에서 그림 인용과 주 번호의 문자 경계를 찾는다. | [05-event_notes/design.md](05-event_notes/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -51,6 +52,8 @@
 | 01 `_field_note` | 함수 | 열과 표시 이름에 대응하는 원문 주 번호를 확인한다. | [01-_field_note/design.md](01-_field_note/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
 | 02 `_note_height` | 함수 | 명칭·주 번호와 줄 끝 공백의 기준선을 대조한다. | [02-_note_height/design.md](02-_note_height/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
 | 03 `note_cuts` | 함수 | 같은 칸에 직접 인쇄한 주 번호의 글자 순서를 복원할 경계를 구한다. | [03-note_cuts/design.md](03-note_cuts/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
+| 04 `_event_marker` | 함수 | 변경 사건의 그림 인용 끝과 괄호 사이에 든 주 1을 글자 크기·간격·높이로 구분한다. | [04-_event_marker/design.md](04-_event_marker/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
+| 05 `event_notes` | 함수 | 네임스페이스 변경 사건의 네 설명 안에서 그림 인용과 주 번호의 문자 경계를 찾는다. | [05-event_notes/design.md](05-event_notes/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
 
 ## 사용 대상과 선행 조건
 
