@@ -1022,10 +1022,12 @@ def _field_interval(
     left, top, right, bottom = cell
     x, y, z, w = bar
     marks = tuple(f for f in marks if f.bbox[1] < w and y < f.bbox[3])
-    leading = len(marks) == 2 and min(abs(w - y - h) for h in (16.32, 16.44)) < .001 - 1e-9
+    short = len(marks) == 2 and min(abs(w - y - h) for h in (16.32, 16.44)) < .001 - 1e-9
+    trailing = short and abs(w - y - 16.32) < .001 - 1e-9 and all(f.bbox[3] < w - 6 for f in marks)
+    leading = short and not trailing
 
     if (page.failed or not top < y < w < bottom
-            or not leading and (len(marks) != 3 or min(abs(w - y - h) for h in (26.64, 26.76)) >= .001 - 1e-9)
+            or not short and (len(marks) != 3 or min(abs(w - y - h) for h in (26.64, 26.76)) >= .001 - 1e-9)
             or any(not (left < f.bbox[0] < f.bbox[2] < right and y < f.bbox[1] < f.bbox[3] < w) for f in marks)):
         return None
 
@@ -1044,14 +1046,22 @@ def _field_interval(
     if not before or not after:
         return None
 
-    if leading:
+    if short:
         prior = "".join(c.text for c in before)
         first = "".join(c.text for c in after)
 
-        if (abs(a - before[-1].bbox[3] - .03) < .01 - 1e-9 and abs(after[0].bbox[1] - b - 1.29) < .01 - 1e-9
-                and (prior == "command." and first.startswith("IftheNRGfield(refertoFigure")
-                     or prior == "Acontrollershallnotsendthiseventif:" and first.startswith("a)theNamespaceStatusfield")
-                     or prior == "CC.ENfrom‘0’to‘1’." and first.startswith("RefertoFigure"))):
+        if abs(a - before[-1].bbox[3] - .03) >= .01 - 1e-9 or abs(after[0].bbox[1] - b - 1.29) >= .01 - 1e-9:
+            return None
+
+        if trailing and prior.endswith(
+                "WhereMisthenumberofbytesofadditionalhardwareerrorinformation.") and first.startswith(
+                "Thisfieldisomittedifthesubsystemhardwareerror"):
+            return x, y, z, a
+
+        if leading and (prior == "command." and first.startswith("IftheNRGfield(refertoFigure")
+                        or prior == "Acontrollershallnotsendthiseventif:"
+                        and first.startswith("a)theNamespaceStatusfield")
+                        or prior == "CC.ENfrom‘0’to‘1’." and first.startswith("RefertoFigure")):
             return x, b, z, w
     elif (before[-1].text == ":" and after[0].text == "•" and abs(after[0].bbox[1] - b - 1.944) < .01 - 1e-9
           and (abs(a - before[-1].bbox[3] - .15) < .01 - 1e-9
@@ -23938,6 +23948,12 @@ def compose_document(
                                       and command_title.endswith(": Completion Queue Entry: Status Field ")
                                       and region["rows"] == 4 and field_name == "29:28 "
                                       and run.text.startswith("Command Retry Delay (CRD): ")):
+                                    field_box = cell["bbox"]
+                                elif (cell["row"] == 3 and cell["column"] == 1 and len(marks) == 2
+                                      and command_title.endswith(
+                                          ": NVM Subsystem Hardware Error Event Format (Event Type 05h) ")
+                                      and region["rows"] == 4 and field_name == "M+3:04 "
+                                      and run.text.startswith("Additional Hardware Error Information (AHEI): ")):
                                     field_box = cell["bbox"]
                                 elif (cell["row"] == 10 and cell["column"] == 1 and len(marks) == 6
                                       and caption and caption["run"].text.endswith(": Discovery Log Page ")

@@ -99,6 +99,8 @@
 | 40 `_log_spaces` | 함수 | 각 비트·값 표 바로 뒤의 작은 공백을 상위 설명별로 확인한다. | [40-_log_spaces/design.md](40-_log_spaces/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 41 `_log_columns` | 함수 | 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다. | [41-_log_columns/design.md](41-_log_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 42 `_sdlp_columns` | 함수 | 요청한 로그의 10b와 11b 사이 인쇄선 및 상위 비트 설명의 범위를 확인한다. | [42-_sdlp_columns/design.md](42-_sdlp_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 43 `_event_values` | 함수 | 전압 임계 사건과 예측 지연 로그의 상태·값·사건 표를 원문 순서로 구별한다. | [43-_event_values/design.md](43-_event_values/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 44 `_event_columns` | 함수 | 전압 사건과 예측 지연 로그에서 안표에 닿는 경계와 설명 끝의 공백을 확인한다. | [44-_event_columns/design.md](44-_event_columns/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 
 ## 사용 대상과 선행 조건
 

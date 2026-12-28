@@ -31,6 +31,7 @@
 - [../37-_resource_grid/design.md](../37-_resource_grid/design.md)에 따라 자원 종류 비트가 끝난 뒤의 작은 공백을 바이트 04의 설명에 남긴다.
 - [../41-_log_columns/design.md](../41-_log_columns/design.md)에 따라 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다.
 - [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md)에 따라 요청한 로그의 10b와 11b 사이 인쇄선 및 상위 비트 설명의 범위를 확인한다.
+- [../44-_event_columns/design.md](../44-_event_columns/design.md)에 따라 전압 사건과 예측 지연 로그에서 안표에 닿는 경계와 설명 끝의 공백을 확인한다.
 
 ## 사용 조건과 보장
 
@@ -99,6 +100,8 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 | [../41-_log_columns/design.md](../41-_log_columns/design.md) | 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 | [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md) | 요청한 로그의 10b와 11b 사이 인쇄선 및 상위 비트 설명의 범위를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md) | 세 단계 로그의 인쇄선과 필드별 문자 및 끝 공백의 소속을 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../44-_event_columns/design.md](../44-_event_columns/design.md) | 전압 사건과 예측 지연 로그에서 안표에 닿는 경계와 설명 끝의 공백을 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../44-_event_columns/design.md](../44-_event_columns/design.md) | 전압 사건과 예측 지연 로그에서 안표에 닿는 경계와 설명 끝의 공백을 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
@@ -110,6 +113,7 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
    - 자원 종류의 비트 0 번호에 0.48포인트 공백까지 들어간 24칸과 8칸에서는 [../37-_resource_grid/design.md](../37-_resource_grid/design.md)로 인쇄선과 실제 바깥 설명의 끝을 대조한다.
    - Lockdown과 Discovery의 바이트·비트·값이 겹칠 때는 [../41-_log_columns/design.md](../41-_log_columns/design.md)의 열과 끝 공백을 확인한 인쇄 격자만 사용한다. 비어 있는 구판 바이트에 번호를 덧붙이지 않는다.
    - Send Discovery Log Page 명령 Dword 10은 [../42-_sdlp_columns/design.md](../42-_sdlp_columns/design.md)로 상태 10b의 밑줄이 닿는 인쇄선을 확인한다.
+   - Voltage Threshold Event의 Event Specific Parameter 및 Predictable Latency Per NVM Set Log Page는 [../44-_event_columns/design.md](../44-_event_columns/design.md)에서 17:16의 두 줄 인용, 00 또는 03:02의 설명과 안표 끝을 확인한다.
 4. 근거가 모두 맞은 첫 묶음만 교체하며 이웃 표와 나머지 원문은 건드리지 않는다.
 
 ## 검증

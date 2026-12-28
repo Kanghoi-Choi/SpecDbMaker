@@ -42,6 +42,10 @@ def change_label(
     lockdown = "Command and Feature Lockdown Log Page – Enhanced"
 
     if parent is None:
+        if title == "Predictable Latency Per NVM Set Log Page":
+            return (rows == 10 and (row, location, child) == (3, "03:02 ", 7)
+                    and text.startswith("Event Type (ETYP): "))
+
         if title == "Lockdown – Command Dword 14":
             return ((rows, row, location, child) == (4, 1, "31:16 ", 6)
                     and text.startswith("Controller Select Specific (CSS): "))

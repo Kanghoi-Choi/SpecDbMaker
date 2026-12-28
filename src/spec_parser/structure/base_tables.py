@@ -1124,13 +1124,16 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 
         name = title.text.partition(": ")[2].strip()
 
+        event = name in ("Voltage Threshold Event – Event Specific Parameter",
+                         "Predictable Latency Per NVM Set Log Page")
         legacy = name == "Get Log Page – Command and Feature Lockdown Log"
         log = legacy or name in ("Command and Feature Lockdown Log Page",
                                  "Command and Feature Lockdown Log Page – Enhanced",
                                  "Discovery Log Page Entry Data Structure",
                                  "Send Discovery Log Page (SDLP) – Command Dword 10")
 
-        if not log and name not in ("CDP Response Data Frame", "UUID List Entry", "ANA Group Descriptor format",
+        if not event and not log and name not in ("CDP Response Data Frame", "UUID List Entry",
+                        "ANA Group Descriptor format",
                         "Identify – Primary Controller Capabilities Data Structure",
                         "Identify – Identify Controller Data Structure, I/O Command Set Independent",
                         "Connect Response – Dword 0 Value Based on Status Code"):
@@ -1162,7 +1165,9 @@ def inset_grids(page: LayoutPage, excluded: set[str]) -> LayoutPage:
 
         chars = framed_chars(page, title, grids[0], excluded)
 
-        if name == "Send Discovery Log Page (SDLP) – Command Dword 10":
+        if event:
+            accepted = _event_columns(name, original, grids, chars)
+        elif name == "Send Discovery Log Page (SDLP) – Command Dword 10":
             accepted = _sdlp_columns(original, grids, chars)
         elif log:
             accepted = _log_columns(name, original, grids, chars)
@@ -1410,7 +1415,9 @@ def _log_spaces(grids: tuple[TableCandidate, ...], chars: tuple[Char, ...], disc
     bits = grids[2 if discovery else 1]
 
     if not discovery and len(grids) == 2:
-        pairs = [(bits, outer.cells[3])]
+        pairs = [(bits, outer.cells[7 if len(outer.cells) == 8 else 3])]
+    elif not discovery and len(grids) == 4 and len(outer.cells) in (19, 26):
+        pairs = [(bits, outer.cells[3]), (grids[2], bits.cells[5]), (grids[3], outer.cells[7])]
     else:
         desc = 5 if discovery else 3 if len(grids) == 4 else 6
         pairs = [(bits, outer.cells[desc]), (grids[3 if discovery else 2], bits.cells[5]),
@@ -1522,3 +1529,80 @@ def _sdlp_columns(
             and states[6] == "10b " and states[7].startswith("Not Allowed Log Page: ")
             and re.search(r"command \(refer to (Figure [1-9][0-9]{2})\1\)\. $", states[7]) is not None
             and states[8] == "11b " and states[9].startswith("Not Successful: "))
+
+
+def _event_values(values: tuple[tuple[str, ...], ...]) -> bool:
+    """전압 임계 사건의 값 표와 예측 지연 로그의 두 비트 표 및 값 표를 구분한다."""
+
+    outer = values[0]
+
+    if len(values) == 2:
+        levels = values[1]
+
+        return (outer[:5] == ("Bits ", "Description ", "31:18 ", "Reserved ", "17:16 ")
+                and outer[5].startswith("Voltage Sensor Triggered (VSENT): ")
+                and re.search(r"defined in (Figure [1-9][0-9]{2})\1 that triggered the voltage threshold event\. $",
+                              outer[5]) is not None
+                and outer[6] == "15:14 " and outer[7].startswith("Voltage Threshold Type (VTHT): ")
+                and outer[7].endswith("".join(levels) + " ")
+                and levels == ("Value ", "Definition ", "00b ", "Overvoltage Threshold ", "01b ",
+                               "Undervoltage Threshold ", "10b to 11b ", "Reserved "))
+
+    status, levels, events = values[1:]
+    fields = ("39:32 ", "47:40 ", "55:48 ", "63:56 ")
+
+    if len(outer) == 26 and (outer[19] != "71:64 "
+                             or outer[21:25] != ("127:72 ", "Reserved ", "Reliable Estimates ", "135:128 ")):
+        return False
+
+    return (outer[:3] == ("Bytes ", "Description ", "00 ") and outer[3].startswith("Status (STSNVMS): ")
+            and outer[3].endswith("".join(status) + " ") and outer[4:7] == ("01 ", "Reserved ", "03:02 ")
+            and outer[7].startswith("Event Type (ETYP): ") and outer[7].endswith("".join(events) + " ")
+            and outer[8:11] == ("31:04 ", "Reserved ", "Typical, Maximum, and Minimum Values ")
+            and outer[11:19:2] == fields and status[:5] == ("Bits ", "Description ", "7:3 ", "Reserved ", "2:0 ")
+            and status[5].startswith("Predictable Latency Mode Window (PLMW): ")
+            and status[5].endswith("".join(levels) + " ")
+            and levels[::2] == ("Value ", "000b ", "001b ", "010b ", "011b to 111b ")
+            and levels[1] == "Definition " and levels[-1] == "Reserved "
+            and events[::2] == ("Bits ", "15 ", "14 ", "13:03 ", "02 ", "01 ", "00 ")
+            and events[1] == "Description " and events[7] == "Reserved ")
+
+
+def _event_columns(
+    name: str, original: tuple[TableCandidate, ...], grids: tuple[TableCandidate, ...], chars: tuple[Char, ...],
+) -> bool:
+    """전압 사건과 예측 지연 로그에서 안표에 닿은 경계와 설명 끝의 공백을 확인한다."""
+
+    voltage = name == "Voltage Threshold Event – Event Specific Parameter"
+    original = tuple(sorted(original, key=lambda t: t.bbox[1]))
+    grids = tuple(sorted(grids, key=lambda t: t.bbox[1]))
+    counts = tuple(len(t.cells) for t in grids)
+
+    if (not chars or not (voltage or name == "Predictable Latency Per NVM Set Log Page")
+            or (counts != (8, 8) if voltage else counts not in ((19, 6, 10, 14), (26, 6, 10, 14)))
+            or counts != tuple(len(t.cells) for t in original)
+            or any(None in t.cells or len(set(t.cells)) != len(t.cells) for t in original + grids)):
+        return False
+
+    for old, printed in zip(original, grids):
+        limit = 1.28 if voltage else .57
+
+        if any(abs(a - b) > limit + 1e-9 for u, v in zip(sorted(old.cells), sorted(printed.cells))
+               for a, b in zip(u, v)):
+            return False
+
+    if voltage:
+        shift = grids[0].cells[5][3] - sorted(original[0].cells)[6][3]
+
+        if not 1.27 + 1e-9 < shift < 1.28 - 1e-9:
+            return False
+    else:
+        shift = grids[0].cells[3][3] - sorted(original[0].cells)[1][3]
+
+        if not .47 + 1e-9 < shift < .53 - 1e-9:
+            return False
+
+    values = tuple(framed_values(q, chars) for q in grids)
+
+    return (all(values) and all(v.strip() for group in values for v in group)
+            and _log_spaces(grids, chars, False) and _event_values(values))
