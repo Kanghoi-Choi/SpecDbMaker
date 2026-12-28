@@ -34,7 +34,7 @@ from spec_parser.structure.base_references import body_reference, event_tail, ma
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_support import separate_support, support_frame, support_header
 from spec_parser.structure.base_tables import (
-    buffer_list_frame, log_header_tip, log_note_boxes, log_note_parent,
+    buffer_attribute_marks, buffer_list_frame, log_header_tip, log_note_boxes, log_note_parent,
     framed_chars, framed_tables, framed_values, inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields,
     speed_columns,
 )
@@ -23782,9 +23782,19 @@ def compose_document(
                         and not region["unknown"] and not region["uncertain"] and box == sanitize_group[1].bbox):
                     marked_bits = True
 
-                # 전력과 전압 측정의 비트 설명도 실제로 표시한 참조만 표의 근거로 남긴다.
+                # 인쇄선으로 변경 표시의 범위를 확인하되 원래 셀 배정은 유지한다.
                 measure_grid = ()
 
+                # 속성 표 15:12의 두 번째 인용이 검출된 밑선에 걸려도 원래 칸 배정이 같을 때만 대조한다.
+                if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed and table_bars
+                        and host is None and not child_regions and not region["unknown"] and not uncertain
+                        and caption and len(caption["lines"]) == 1 and owner == "section" and role == "target"
+                        and (region["rows"], region["columns"], len(region["cells"])) == (6, 2, 12)
+                        and caption["run"].text.endswith(": Host Memory Buffer – Attributes Data Structure ")):
+                    letters = tuple(sorted(region["chars"], key=lambda c: (len(c.id), c.id)))
+                    measure_grid = buffer_attribute_marks(page, caption["lines"][0], box, letters, excluded_ids)
+
+                # 전력과 전압 측정의 비트 설명도 실제로 표시한 참조만 표의 근거로 남긴다.
                 if (spec.kind == "nvme_base" and scope.target_prefixes is None and host and host["caption"]
                         and host["parent"] is None and host["columns"] == region["columns"] == 2
                         and not any(t["unknown"] or t["uncertain"] for t in (host, region)) and not child_regions):

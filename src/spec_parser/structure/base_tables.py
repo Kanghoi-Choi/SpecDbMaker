@@ -2201,3 +2201,39 @@ def buffer_list_frame(
     printed = framed_tables(page, outer)
 
     return outer if len(printed) == 1 and _buffer_list_cells(grid, printed[0], chars) else None
+
+
+def buffer_attribute_marks(
+    page: LayoutPage, label: Line, box: Box, chars: tuple[Char, ...], excluded: set[str],
+) -> tuple[TableCandidate, ...]:
+    """호스트 메모리 속성 표에 두 번씩 인쇄된 목록과 항목 인용의 실제 칸을 대조한다."""
+
+    match = re.fullmatch(r"Figure ([1-9][0-9]{2}): Host Memory Buffer – Attributes Data Structure ", label.text)
+
+    if not match or not chars or label.fragment.page != page.number:
+        return ()
+
+    rows = framed_tables(page, box)
+
+    if len(rows) != 1 or len(rows[0].cells) != 12 or framed_chars(page, label, rows[0], excluded) != chars:
+        return ()
+
+    # 목록은 두 주소의 설명과 항목 수의 마지막 인용에, 항목 자체는 그 앞 인용에 나타난다.
+    listing = f"Figure {int(match[1]) - 3}" * 2
+    entry = f"Figure {int(match[1]) - 2}" * 2
+    values = framed_values(rows[0], chars)
+    names = ("Host Memory Buffer Size (HSIZE): ",
+             "Host Memory Descriptor List Address Lower (HMDLAL): ",
+             "Host Memory Descriptor List Address Upper (HMDLAU): ",
+             "Host Memory Descriptor List Entry Count (HMDLEC): ")
+
+    if (values[::2] != ("Bytes ", "3:0 ", "7:4 ", "11:8 ", "15:12 ", "4095:16 ")
+            or values[1] != "Description " or values[-1] != "Reserved "
+            or any(not value.startswith(name) for value, name in zip(values[3:10:2], names))
+            or any(f"(refer to {listing}) for the host memory buffer." not in values[i] for i in (5, 7))
+            or not values[9].endswith(f"Host Memory Descriptor Entries (refer to {entry}) in the Host Memory "
+                                      f"Descriptor List (refer to {listing}). ")
+            or "".join(values).count("Figure ") != 8):
+        return ()
+
+    return rows
