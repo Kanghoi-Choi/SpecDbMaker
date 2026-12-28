@@ -2076,3 +2076,128 @@ def log_header_tip(
             and tip[3] == max(e.bbox[3] for e in page.edges[i:i + 4])
             and not any(e.bbox[2] > z and e.bbox[3] >= y - 1 and e.bbox[1] <= y + 1
                         for j, e in enumerate(page.edges) if not a <= j < i + 24))
+
+
+def _buffer_list_values(values: tuple[str, ...]) -> bool:
+    """호스트 메모리 기술자 목록에서 처음 네 항목과 생략 행 및 마지막 항목을 대조한다."""
+
+    # 판본에 따라 같은 설명에서 인용한 번호가 다르므로 인쇄된 숫자를 고치지 않는다.
+    return (len(values) == 13 and values[:3] == ("Bytes ", "Description ", "15:0 ")
+            and bool(re.fullmatch(r"Host Memory Buffer Descriptor \(refer to Figure [1-9][0-9]{2}\) Entry 0 ",
+                                  values[3]))
+            and values[4:10:2] == ("31:16 ", "47:32 ", "63:48 ")
+            and all(values[2 * i + 3] == f"Host Memory Buffer Descriptor Entry {i} " for i in range(1, 4))
+            and values[10:12] == ("… ", "16*n+15:16*n ")
+            and bool(re.fullmatch(r"Host Memory Buffer Descriptor Entry n \(where n = HMDLEC - 1 "
+                                  r"\(refer to Figure [1-9][0-9]{2}\)\) ", values[12])))
+
+
+def _buffer_list_cells(grid: TableCandidate, printed: TableCandidate, chars: tuple[Char, ...]) -> bool:
+    """안으로 좁아진 원래 격자와 세로선 중심에서 복원한 일곱 행을 대조한다."""
+
+    if len(grid.cells) != 13 or None in grid.cells or len(printed.cells) != 13 or None in printed.cells:
+        return False
+
+    cells = tuple(sorted(grid.cells, key=lambda b: (b[1], b[0])))
+    x, y, z, w = grid.bbox
+    xs = sorted({p for c in cells for p in c[::2]})
+    ys = sorted({p for c in cells for p in c[1::2]})
+
+    if (len(xs) != 3 or len(ys) != 8 or (xs[0], ys[0], xs[-1], ys[-1]) != (x, y, z, w)
+            or cells != tuple((a, u, b, v) for i, (u, v) in enumerate(zip(ys, ys[1:]))
+                              for a, b in (((x, z),) if i == 5 else zip(xs, xs[1:])))):
+        return False
+
+    left, _, right, _ = printed.bbox
+
+    if not (3 + 1e-9 < x - left < 3.2 - 1e-9 and 3 + 1e-9 < right - z < 3.2 - 1e-9):
+        return False
+
+    for (a, b, c, d), (l, u, r, v) in zip(cells, printed.cells):
+        if (abs((left if a == x else a) - l) > .01 + 1e-9 or abs((right if c == z else c) - r) > .01 + 1e-9
+                or abs(b - u) > (.2 if b == y else .01) + 1e-9 or abs(d - v) > .01 + 1e-9):
+            return False
+
+    values = framed_values(printed, chars)
+
+    return (_buffer_list_values(values) and values == framed_values(TableCandidate(grid.bbox, cells), chars)
+            and "".join(values) == "".join(c.text for c in chars))
+
+
+def _buffer_list_sides(edges: tuple[Edge, ...], boxes: tuple[Box, ...], strokes: tuple[Edge, ...]) -> bool:
+    """표의 양쪽 세로선과 모서리를 그린 사각형에서 독립 그림에 남은 세 변씩을 확인한다."""
+
+    parts = _printed_boxes(edges)
+
+    if len(boxes) != 2 or len(parts) not in (68, 74):
+        return False
+
+    expected = []
+    eps = 1e-9
+
+    for i, (x, y, z, w) in enumerate(boxes):
+        spans = []
+
+        for j, bar in enumerate(parts):
+            if bar[::2] == (x, z):
+                spans.append(bar[1::2])
+                expected.extend(edges[4 * j + k] for k in (0, 1, 2 + i))
+
+        if (len(spans) != (16 if i and len(parts) == 68 else 17) or abs(z - x - .72) > .001 + eps
+                or sum(10.3 + eps < b - a < 10.6 - eps for a, b in spans) != 7
+                or sum(abs(b - a - .06) <= .001 + eps for a, b in spans) != int(i == 1 and len(parts) == 74)):
+            return False
+
+        end = y
+
+        for a, b in sorted(spans):
+            if (a - end > .006 + eps or a < y - eps
+                    or not (.058 + eps < b - a < .062 - eps or .7 + eps < b - a < .8 - eps
+                            or 10.3 + eps < b - a < 10.6 - eps)):
+                return False
+
+            end = max(end, b)
+
+        if abs(w - end) > eps:
+            return False
+
+    return sorted((e.orientation, e.bbox) for e in expected) == sorted((e.orientation, e.bbox) for e in strokes)
+
+
+def buffer_list_frame(
+    page: LayoutPage, label: Line, grid: TableCandidate, chars: tuple[Char, ...],
+    boxes: tuple[Box, ...], strokes: tuple[Edge, ...],
+) -> Box | None:
+    """호스트 메모리 기술자 목록의 양쪽 세로선을 원래 격자와 대조해 인쇄 외곽을 구한다."""
+
+    if (page.failed or len(boxes) != 2 or not label.bold or not label.caption or label.rotation != 0 or not label.chars
+            or not re.fullmatch(r"Figure [1-9][0-9]{2}: Host Memory Buffer – Host Memory Descriptor List ", label.text)
+            or label.text != "".join(c.text for c in label.chars) or label.fragment.raw_text != label.text
+            or label.fragment.char_ids != tuple(c.id for c in label.chars) or label.fragment.page != page.number):
+        return None
+
+    x, y, _, w = boxes[0]
+    z = boxes[1][2]
+    outer = (x, y, z, w)
+    first = re.fullmatch(rf"p{page.number}:c([0-9]+)", label.chars[0].id)
+
+    if (not first or boxes[1][1::2] != (y, w) or not x < label.bbox[0] < label.bbox[2] < z
+            or not 4.7 + 1e-9 < grid.bbox[1] - label.bbox[3] < 8.2 - 1e-9
+            or not 3.4 + 1e-9 < grid.bbox[0] - x < 3.6 - 1e-9 or not 3.4 + 1e-9 < z - grid.bbox[2] < 3.6 - 1e-9
+            or [g for g in page.table_candidates if g.bbox[3] >= label.bbox[1] and g.bbox[1] <= w] != [grid]
+            or any(i.bbox[1] <= w and label.bbox[1] <= i.bbox[3] for i in page.image_boxes)
+            or any(c.id != f"p{page.number}:c{i}" or c.rotation != 0 or len(c.text) != 1
+                   for i, c in enumerate(label.chars + chars, int(first[1])))):
+        return None
+
+    letters = tuple(c for l in page.lines for c in l.chars for a, b, h, k in (c.bbox,)
+                    if x <= (a + h) / 2 <= z and y <= (b + k) / 2 <= w)
+    edges = tuple(e for e in page.edges if e.bbox[3] >= y - 1 and e.bbox[1] <= w + 1)
+
+    if (tuple(sorted(letters, key=lambda c: (len(c.id), c.id))) != chars
+            or not _buffer_list_sides(edges, boxes, strokes)):
+        return None
+
+    printed = framed_tables(page, outer)
+
+    return outer if len(printed) == 1 and _buffer_list_cells(grid, printed[0], chars) else None

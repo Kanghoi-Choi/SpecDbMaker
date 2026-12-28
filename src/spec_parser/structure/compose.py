@@ -34,7 +34,7 @@ from spec_parser.structure.base_references import body_reference, event_tail, ma
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_support import separate_support, support_frame, support_header
 from spec_parser.structure.base_tables import (
-    log_header_tip, log_note_boxes, log_note_parent,
+    buffer_list_frame, log_header_tip, log_note_boxes, log_note_parent,
     framed_chars, framed_tables, framed_values, inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields,
     speed_columns,
 )
@@ -23622,41 +23622,60 @@ def compose_document(
                     confirmed_marks.update(boxes)
                     target["support_frames"] = frames
 
-            # 별도 표제와 칸이 있는 로그 식별자 표에서만 우상단에 붙은 짧은 선을 근거로 남긴다.
+            # 절과 표제 소속이 확인된 독립 표 옆에 남은 테두리만 원문 선과 다시 대조한다.
             for index, target in enumerate(regions):
                 label = target["caption"]
 
                 if (target["kind"] != "table" or target["parent"] is not None or target.get("samples")
                         or target["skip"] or target["uncertain"] or target["unknown"] or not label
                         or target["owner"][1:4] != ("section", "target", False) or len(target["candidates"]) != 1
-                        or label["bound"] != index or len(label["lines"]) != 1
-                        or not label["run"].text.endswith(", NVM Command Set Specific ")
-                        or ownership.get(label["lines"][0].bbox) != target["owner"]
-                        or (target["rows"], target["columns"], len(target["cells"])) != (5, 4, 15)
+                        or label["bound"] != index or len(label["lines"]) != 1):
+                    continue
+
+                shape = target["rows"], target["columns"], len(target["cells"])
+                logs = shape == (5, 4, 15) and label["run"].text.endswith(", NVM Command Set Specific ")
+                buffers = (shape == (7, 2, 13) and "frame_bbox" not in target
+                           and label["run"].text.endswith(": Host Memory Buffer – Host Memory Descriptor List "))
+
+                if (not (logs or buffers) or ownership.get(label["lines"][0].bbox) != target["owner"]
                         or any(r["parent"] == index for r in regions)):
                     continue
 
-                _, y, z, _ = target["bbox"]
-                tips = [r for i, r in enumerate(regions) if r["kind"] == "figure" and r["unknown"]
-                        and not r["caption"] and not r["skip"] and r["parent"] is None and not r["chars"]
-                        and r["owner"] == target["owner"] and i not in proposal_owners
-                        and r["bbox"] not in confirmed_marks and len(r["candidates"]) == 1
-                        and not r["candidates"][0].get("image_ids") and not r["candidates"][0].get("cells")
-                        and r["bbox"] == r["candidates"][0]["bbox"] and len(r["candidates"][0].get("edges", ())) == 3
-                        and 1 < r["bbox"][0] - z < 1.2 and r["bbox"][1] < y < r["bbox"][3]]
+                x, y, z, w = target["bbox"]
+                pieces = [r for i, r in enumerate(regions) if r["kind"] == "figure" and r["unknown"]
+                          and not r["caption"] and not r["skip"] and r["parent"] is None and not r["chars"]
+                          and r["owner"] == target["owner"] and i not in proposal_owners
+                          and r["bbox"] not in confirmed_marks and len(r["candidates"]) == 1
+                          and not r["candidates"][0].get("image_ids") and not r["candidates"][0].get("cells")
+                          and r["bbox"] == r["candidates"][0]["bbox"] and r["bbox"][1] < y < r["bbox"][3]
+                          and (logs and 1 < r["bbox"][0] - z < 1.2
+                               or buffers and r["bbox"][3] > w and (r["bbox"][2] < x or r["bbox"][0] > z))]
                 grids = [g for g in page.table_candidates if g.bbox == target["bbox"] and g.cells == target["cells"]]
 
-                if len(tips) != 1 or len(grids) != 1:
+                if (len(pieces) != (1 if logs else 2) or len(grids) != 1
+                        or any(not (a <= p <= s <= h and b <= q <= t <= k) for r in pieces
+                               for a, b, h, k in (r["bbox"],) for e in r["candidates"][0].get("edges", ())
+                               for p, q, s, t in (e["bbox"],))):
                     continue
 
-                tip = tips[0]["bbox"]
+                boxes = tuple(sorted(r["bbox"] for r in pieces))
                 letters = tuple(sorted(target["chars"], key=lambda c: (len(c.id), c.id)))
                 strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"])
-                                for e in tips[0]["candidates"][0]["edges"])
+                                for r in pieces for e in r["candidates"][0].get("edges", ()))
 
-                if log_header_tip(page, label["lines"][0], grids[0], letters, tip, strokes):
-                    confirmed_marks.add(tip)
-                    target["samples"] = (tip,)
+                if logs:
+                    if not log_header_tip(page, label["lines"][0], grids[0], letters, boxes[0], strokes):
+                        continue
+                else:
+                    frame = buffer_list_frame(page, label["lines"][0], grids[0], letters, boxes, strokes)
+
+                    if not frame:
+                        continue
+
+                    target["frame_bbox"] = frame
+
+                confirmed_marks.update(boxes)
+                target["samples"] = boxes
 
         # 일반 그림으로 처리하기 전에 표의 변경 근거와 대조할 독립된 여백 표시만 따로 둔다.
         table_bars = []
