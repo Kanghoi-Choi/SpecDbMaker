@@ -588,6 +588,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 492 `spec_parser.structure.compose._field_interval` | 함수 | 비트 설명의 인용을 앞뒤의 같은 셀 안 문장과 구분하여 변경 막대의 해당 부분을 찾는다. | [492-_field_interval/design.md](492-_field_interval/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 493 `spec_parser.structure.compose._feature_tail` | 함수 | 한 막대 안에서 Set Features의 마지막 셀과 아래쪽 독립 문단의 변경 표시를 구분한다. | [493-_feature_tail/design.md](493-_feature_tail/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 494 `spec_parser.structure.compose._event_interval` | 함수 | 네임스페이스 변경 사건의 주 번호를 둘러싼 막대에서 인용 본문의 한 줄을 확인한다. | [494-_event_interval/design.md](494-_event_interval/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 495 `spec_parser.structure.compose._transition_marks` | 함수 | 전원 상태 0과 1의 공통 변경선에서 한 행의 원문과 세 획을 확인한다. | [495-_transition_marks/design.md](495-_transition_marks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

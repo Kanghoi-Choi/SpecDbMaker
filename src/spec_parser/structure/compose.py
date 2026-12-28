@@ -1144,6 +1144,7 @@ def _table_bar(
     field: Box | None = None, shared: bool = False,
     values: tuple[Box, ...] = (),
     notes: tuple[Box, ...] = (),
+    transitions: bool = False,
 ) -> bool:
     """쪽 바깥의 세로 표시와 한 표 안에서 바뀐 참조를 위치와 길이로 대조한다."""
 
@@ -1176,6 +1177,14 @@ def _table_bar(
     near = [e for e in page.edges if e.bbox[0] <= z + eps and e.bbox[2] >= x - eps
             and e.bbox[1] <= w + eps and e.bbox[3] >= y - eps]
     candidates = [marks for marks in groups if any(f.bbox[1] < w and y < f.bbox[3] for f in marks)]
+
+    if transitions:
+        if (abs(w - y - 41.88) >= .001 - eps or [len(c) for c in candidates] != [3, 3]
+                or not _wrapped_change(page, (x, y, z, y + 20.64), candidates[0])
+                or not _wrapped_change(page, (x, w - 20.76, z, w), candidates[1])):
+            return False
+
+        candidates = [candidates[0] + candidates[1]]
 
     # 인용 뒤에 남는 문단 간격과 그 다음 설명 또는 비트 머리의 실제 시작 위치를 확인한다.
     count = len(candidates[0]) if len(candidates) == 1 else 0
@@ -1220,7 +1229,7 @@ def _table_bar(
             and all(f.page == page.number and f.role == "evidence" and not f.char_ids
                     and left < f.bbox[0] < f.bbox[2] < right and top < f.bbox[1] < f.bbox[3] < bottom
                     for f in candidates[0])
-            and (_change_rows(area, candidates[0]) or _wrapped_change(page, area, candidates[0])
+            and (transitions or _change_rows(area, candidates[0]) or _wrapped_change(page, area, candidates[0])
                  or field is not None and count == 6 and abs(w - y - 34.44) < .001 - 1e-9
                  and field[1] < y < w < field[3] and all(field[0] < f.bbox[0] < f.bbox[2] < field[2]
                                                         for f in candidates[0])
@@ -1339,6 +1348,33 @@ def _cell_changes(
             evidence.append(Fragment(page.number, area, (), "", "evidence", None))
 
     return tuple(evidence)
+
+
+def _transition_marks(
+    page: LayoutPage, caption: str, row: int, chars: tuple[Char, ...], run: TextRun, cell: Box, bar: Box,
+) -> tuple[Fragment, ...]:
+    """전원 상태 0과 1에 걸친 변경 막대에서 해당 행의 인쇄선과 인용을 확인한다."""
+
+    match = re.fullmatch(r"Figure ([1-9][0-9]{0,3}): Autonomous Power State Transition Data Structure ", caption)
+    x, y, z, w = bar
+
+    if not match or row not in (1, 2) or abs(w - y - 41.88) >= .001 - 1e-9:
+        return ()
+
+    order = "first" if row == 1 else "second"
+    reference = f"Figure {int(match[1]) + 1}"
+    expected = (f"Power State {row - 1} (PS{row - 1}): This field specifies the {order} entry containing "
+                f"the data structure defined in {reference}{reference}. ")
+    letters = sorted(chars, key=lambda c: (len(c.id), c.id))
+
+    if (not letters or "".join(c.text for c in letters) != expected
+            or any(c.rotation != 0 or abs(c.size - 9) > .001 + 1e-9 for c in letters)):
+        return ()
+
+    # 두 행 사이 0.48포인트 가로획의 윗변과 아랫변을 각각 앞 행의 끝과 뒤 행의 시작으로 본다.
+    part = (x, y, z, y + 20.64) if row == 1 else (x, w - 20.76, z, w)
+
+    return _border_changes(chars, run, cell, part, page)
 
 
 def _linked_changes(
@@ -23734,6 +23770,7 @@ def compose_document(
                                and child_regions[0]["rows"] == 4 and child_regions[0]["columns"] == 2
                                and any(l.text.startswith("Bits Description ") for l in original_lines))
                 border_marks = {}
+                transition_marks = {}
 
                 # 원래의 후보가 열 우선일 수도 있으므로 왼쪽 필드를 같은 행 번호에서 찾는다.
                 field_names = {}
@@ -24030,6 +24067,19 @@ def compose_document(
                                     else:
                                         extra = ()
 
+                                if (not extra and not marks and cell["column"] == 1 and cell["row"] in (1, 2)
+                                        and command_title.endswith(
+                                            ": Autonomous Power State Transition Data Structure ")
+                                        and region["rows"] == 5 and len(region["grid"]) == 10
+                                        and field_names == {
+                                            0: "Bytes ", 1: "07:00 ", 2: "15:08 ", 3: "… ", 4: "255:248 "}
+                                        and headings == {0: "Bytes", 1: "Description"}):
+                                    pair = _transition_marks(
+                                        page, command_title, cell["row"], chars, run, cell["bbox"], area)
+
+                                    if pair:
+                                        transition_marks.setdefault(area, []).append((cell["row"], cell_index, pair))
+
                                 if extra:
                                     border_marks.setdefault(area, []).append((cell_index, extra))
 
@@ -24043,7 +24093,8 @@ def compose_document(
 
                 header_rows = []
 
-                if (table_bars and (cell_marks or border_marks) and (not uncertain or marked_bits and crossings)
+                if (table_bars and (cell_marks or border_marks or transition_marks)
+                        and (not uncertain or marked_bits and crossings)
                         and owner == "section" and role == "target"
                         and (region["parent"] is None or marked_bits or linked_host)
                         and not any(r["unknown"] or r["uncertain"] or r["kind"] != "table" for r in child_regions)):
@@ -24071,6 +24122,14 @@ def compose_document(
 
                         area = item["bbox"]
                         pending = border_marks.get(area, ())
+                        transitions = sorted(transition_marks.get(area, ()), key=lambda record: record[0])
+
+                        if transitions:
+                            if pending or [row for row, _, _ in transitions] != [1, 2]:
+                                continue
+
+                            pending = tuple((i, pair) for _, i, pair in transitions)
+
                         groups = tuple(cell_marks) + tuple(pair for _, pair in pending)
                         extent = host["bbox"] if marked_bits or linked_host else box
                         bounds = (*extent[:3], max(extent[3], area[3])) if pending else extent
@@ -24084,12 +24143,11 @@ def compose_document(
                         if _table_bar(bar_page, strokes, bounds, groups, obstacles + section_boxes,
                                       paragraph=marked_info or marked_cap, bits=format_box, timestamp=timestamp_box,
                                       power=power, field=field_box, shared=area in feature_ids, values=values,
-                                      notes=tuple(event_digits)):
+                                      notes=tuple(event_digits), transitions=bool(transitions)):
                             if area in feature_ids:
                                 revision_bars.append((area, feature_ids[area]))
 
-                            if pending:
-                                i, pair = pending[0]
+                            for i, pair in (pending if transitions else pending[:1]):
                                 cells[i] = replace(cells[i], fragments=cells[i].fragments + pair)
 
                             fragments.append(Fragment(page.number, area, (), "", "evidence", None))
