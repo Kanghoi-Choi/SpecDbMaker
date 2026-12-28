@@ -38,6 +38,7 @@ from spec_parser.structure.base_tables import (
     framed_chars, framed_tables, framed_values, inset_grids, limit_parts, limit_rows, ruled_fields, separate_fields,
     speed_columns,
 )
+from spec_parser.structure.base_titles import separate_titles
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -26113,7 +26114,8 @@ def compose_document(
                     and left_page.width == right_page.width and left_page.height == right_page.height
                     and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
                     and (separate_fields(left, right, page_number) or voltage_boundary(left, right, page_number)
-                         or separate_support(left, right, page_number))):
+                         or separate_support(left, right, page_number)
+                         or separate_titles(left, right, left_page, right_page))):
                 continue
 
             # 연속 주소와 비연속 주소 예시는 두 열을 같은 모양으로 그려도 서로 다른 번호의 완결된 표다.

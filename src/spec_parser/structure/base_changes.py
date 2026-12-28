@@ -42,6 +42,10 @@ def change_label(
     lockdown = "Command and Feature Lockdown Log Page – Enhanced"
 
     if parent is None:
+        if title == "Fabrics Command – Submission Queue Entry Format":
+            return ((rows, row, location, child) == (6, 2, "04 ", 3)
+                    and text.startswith("Fabrics Command Type (FCTYPE): "))
+
         if title == "Predictable Latency Per NVM Set Log Page":
             return (rows == 10 and (row, location, child) == (3, "03:02 ", 7)
                     and text.startswith("Event Type (ETYP): "))

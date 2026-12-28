@@ -88,6 +88,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | event_notes, note_cuts, prp_cuts, related_marks | [../26-base_notes/design.md](../26-base_notes/design.md) | 항상·실행용 | `from spec_parser.structure.base_notes import event_notes, note_cuts, prp_cuts, related_marks`로 한 칸 안의 명칭·목록·주 번호·공백과 올려 찍은 범위를 확인한다. |
 | change_label, value_interval | [../27-base_changes/design.md](../27-base_changes/design.md) | 항상·실행용 | `from spec_parser.structure.base_changes import change_label, value_interval`로 안표 근처의 표 안 인용과 그 아래 값 표의 머리를 대조한다. |
 | descriptor_child, descriptor_page, descriptor_pair | [../28-base_descriptors/design.md](../28-base_descriptors/design.md) | 항상·실행용 | `from spec_parser.structure.base_descriptors import descriptor_child, descriptor_page, descriptor_pair`로 네임스페이스 식별 기술자의 단일 쪽과 두 쪽에 나뉜 값 표를 대조한다. |
+| separate_titles | [../29-base_titles/design.md](../29-base_titles/design.md) | 항상·실행용 | `from spec_parser.structure.base_titles import separate_titles`로 표제의 원문과 양쪽 필드의 독립성을 확인한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계
