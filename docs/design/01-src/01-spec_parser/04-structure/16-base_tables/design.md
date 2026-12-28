@@ -41,6 +41,7 @@
 | `inset_grids` | 필드 설명 안에 섞인 격자를 분리한다. | [32-inset_grids/design.md](32-inset_grids/design.md) | 직접 정의 |
 | `log_note_boxes` | 표제를 반복하지 않은 로그 식별자 주석의 앞뒤 두 쪽 인쇄 범위를 확인한다. | [53-log_note_boxes/design.md](53-log_note_boxes/design.md) | 직접 정의 |
 | `log_note_parent` | 조립된 로그 식별자 표의 마지막 두 행과 뒤쪽 원문 주석의 소속을 확인한다. | [54-log_note_parent/design.md](54-log_note_parent/design.md) | 직접 정의 |
+| `log_header_tip` | NVM 명령 집합별 로그 표의 오른쪽 윗선 끝이 독립 그림으로 검출됐는지 확인한다. | [57-log_header_tip/design.md](57-log_header_tip/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -113,6 +114,9 @@
 | 52 `_legend_tail` | 함수 | 뒤쪽 주석의 직접 문자와 바깥 문단에 속한 독립 공백을 확인한다. | [52-_legend_tail/design.md](52-_legend_tail/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 53 `log_note_boxes` | 함수 | 표제를 반복하지 않은 로그 식별자 주석의 앞뒤 두 쪽 인쇄 범위를 확인한다. | [53-log_note_boxes/design.md](53-log_note_boxes/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 | 54 `log_note_parent` | 함수 | 조립된 로그 식별자 표의 마지막 두 행과 뒤쪽 원문 주석의 소속을 확인한다. | [54-log_note_parent/design.md](54-log_note_parent/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 55 `_log_specific_grid` | 함수 | NVM 명령 집합별 로그 표의 머리와 원문을 확인해 마지막 열 머리의 범위를 구한다. | [55-_log_specific_grid/design.md](55-_log_specific_grid/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 56 `_log_tip_frame` | 함수 | 마지막 열의 윗선과 모서리 및 오른쪽 세로선의 접합을 확인한다. | [56-_log_tip_frame/design.md](56-_log_tip_frame/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
+| 57 `log_header_tip` | 함수 | NVM 명령 집합별 로그 표의 오른쪽 윗선 끝이 독립 그림으로 검출됐는지 확인한다. | [57-log_header_tip/design.md](57-log_header_tip/design.md) | [../../../../../../src/spec_parser/structure/base_tables.py](../../../../../../src/spec_parser/structure/base_tables.py) |
 
 ## 사용 대상과 선행 조건
 

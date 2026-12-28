@@ -1968,3 +1968,111 @@ def log_note_parent(parent: Element, boxes: tuple[Box, ...], page: int, chars: t
     return (bool(expected) and "".join(c.text for c in chars) == expected + " "
             and all(abs(c.size - 9) < .001 - 1e-9 for c in chars[:-1])
             and abs(chars[-1].size - .48) < .001 - 1e-9)
+
+
+def _log_specific_grid(grid: TableCandidate, chars: tuple[Char, ...]) -> Box | None:
+    """NVM 명령 집합별 로그 표의 네 열과 전폭 범례를 대조해 마지막 열 머리를 구한다."""
+
+    if len(grid.cells) != 15 or None in grid.cells:
+        return None
+
+    x, y, z, w = grid.bbox
+    cells = tuple(sorted(grid.cells, key=lambda b: (b[1], b[0])))
+    xs = sorted({p for c in cells for p in c[::2]})
+    ys = sorted({p for c in cells for p in c[1::2]})
+
+    if len(xs) != 5 or len(ys) != 6 or (xs[0], ys[0], xs[-1], ys[-1]) != (x, y, z, w):
+        return None
+
+    rows = tuple((a, u, b, v) for u, v in zip(ys, ys[1:4]) for a, b in zip(xs, xs[1:]))
+    tail = ((x, ys[3], xs[1], ys[4]), (xs[1], ys[3], z, ys[4]), (x, ys[4], z, w))
+
+    if cells != rows + tail:
+        return None
+
+    values = framed_values(TableCandidate(grid.bbox, cells), chars)
+    expected = ("Log Identifier ", "Scope ", "Description ", "Reference Section ",
+                "80h  ", "Controller ", "Reservation Notification ", "5.14.1.16.1 ",
+                "81h ", "NVM subsystem ", "Sanitize Status ", "5.14.1.16.2 ",
+                "82h to BFh ", "Reserved ",
+                "KEY: Controller = The log page contains information about the controller that is processing "
+                "the command. NVM subsystem = The log page contains information about the NVM subsystem. ")
+
+    return cells[3] if values == expected and "".join(values) == "".join(c.text for c in chars) else None
+
+
+def _log_tip_frame(header: Box, rules: tuple[Box, ...], side: Box) -> bool:
+    """마지막 열의 윗선과 직각 모서리 및 오른쪽 세로선이 실제로 이어지는지 확인한다."""
+
+    if len(rules) not in (4, 6):
+        return False
+
+    x, y, z, w = header
+    line, *joins, corner, extra, tip = rules
+    top, bottom = line[1::2]
+    eps = 1e-9
+
+    if (not 2.3 + eps < line[0] - x < 2.7 - eps or abs(line[2] - corner[0]) > .002 + eps
+            or abs(bottom - top - .72) > .001 + eps or abs((corner[0] + corner[2]) / 2 - z) > .001 + eps
+            or any(b[1::2] != (top, bottom) for b in (corner, extra, tip))
+            or any(abs(b[2] - b[0] - .72) > .001 + eps for b in (corner, extra))
+            or abs(corner[2] - extra[0]) > .001 + eps or abs(extra[2] - tip[0]) > .001 + eps
+            or not 2.7 + eps < tip[2] - tip[0] < 2.9 - eps or side[::2] != corner[::2]
+            or abs(w - side[3] - .36) > .001 + eps):
+        return False
+
+    if not joins:
+        return abs(y - top - .36) <= .001 + eps and abs(side[1] - bottom) <= .001 + eps
+
+    # 얇은 덧선 두 개는 긴 윗선과 모서리 아래에만 있고 바깥으로 연장되지는 않는다.
+    return (abs(y - top - .555) <= .001 + eps and abs(side[1] - bottom - .06) <= .001 + eps
+            and all(j[::2] == b[::2] and j[1] == bottom and abs(j[3] - side[1]) <= .001 + eps
+                    and abs(j[3] - bottom - .06) <= .001 + eps for j, b in zip(joins, (line, corner))))
+
+
+def log_header_tip(
+    page: LayoutPage, label: Line, grid: TableCandidate, chars: tuple[Char, ...], tip: Box, strokes: tuple[Edge, ...],
+) -> bool:
+    """표제와 직접 문자가 일치하는 NVM 명령 집합별 로그 표의 윗선 끝을 판별한다."""
+
+    x, y, z, w = grid.bbox
+
+    if (page.failed or not label.caption or not label.bold or not label.chars or label.rotation != 0
+            or not re.fullmatch(r"Figure [1-9][0-9]{2}: Get Log Page – Log Page Identifiers, NVM Command Set Specific ",
+                                label.text)
+            or label.text != "".join(c.text for c in label.chars)
+            or label.fragment.char_ids != tuple(c.id for c in label.chars)
+            or not x < label.bbox[0] < label.bbox[2] < z or not 4.7 + 1e-9 < y - label.bbox[3] < 6.5 - 1e-9
+            or [g for g in page.table_candidates if g.bbox[3] >= label.bbox[1] and g.bbox[1] <= w] != [grid]
+            or any(i.bbox[1] <= w and label.bbox[1] <= i.bbox[3] for i in page.image_boxes)):
+        return False
+
+    start = re.fullmatch(rf"p{page.number}:c([0-9]+)", label.chars[0].id)
+    header = _log_specific_grid(grid, chars)
+
+    if (not header or not start or any(c.id != f"p{page.number}:c{i}" or len(c.text) != 1 or c.rotation != 0
+                                      for i, c in enumerate(label.chars + chars, int(start[1])))):
+        return False
+
+    # 네 열의 세로선 다섯 개는 윗선을 인쇄한 직후에 나온다.
+    ends = [i for i, e in enumerate(page.edges) if e.orientation == "h" and e.bbox[:3] == tip[:3]]
+
+    if len(ends) != 1 or len(strokes) != 3:
+        return False
+
+    i = ends[0]
+    a = i - (20 if y - tip[1] > .5 else 12)
+    rules = _printed_boxes(page.edges[a:i + 4]) if a >= 0 else ()
+    sides = _printed_boxes(page.edges[i + 4:i + 24])
+    lefts = sorted(c[0] for c in grid.cells if c[1] == y)
+
+    # 앞 조각과 겹치는 왼쪽 변은 표 안에 있고 나머지 세 변만 그림으로 남는다.
+    return (len(sides) == 5 and bool(rules) and _log_tip_frame(header, rules, sides[-1])
+            and 9 < sides[-1][3] - sides[-1][1] < 11
+            and all(abs(b[2] - b[0] - .72) <= .001 + 1e-9 and b[1::2] == sides[-1][1::2] for b in sides)
+            and all(abs((a + c) / 2 - x0) <= .001 + 1e-9 for (a, _, c, _), x0 in zip(sides, lefts[:3]))
+            and abs(sides[3][2] - rules[0][0]) <= .001 + 1e-9
+            and all(page.edges[j] in strokes for j in (i, i + 1, i + 3))
+            and tip[3] == max(e.bbox[3] for e in page.edges[i:i + 4])
+            and not any(e.bbox[2] > z and e.bbox[3] >= y - 1 and e.bbox[1] <= y + 1
+                        for j, e in enumerate(page.edges) if not a <= j < i + 24))
