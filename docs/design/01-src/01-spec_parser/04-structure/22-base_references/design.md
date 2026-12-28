@@ -57,6 +57,7 @@
 | 04 `metadata_lines` | 함수 | 두 쪽에 나뉜 Host Metadata 문단의 인용과 이어지는 실제 표제를 구분한다. | [04-metadata_lines/design.md](04-metadata_lines/design.md) | [../../../../../../src/spec_parser/structure/base_references.py](../../../../../../src/spec_parser/structure/base_references.py) |
 | 05 `event_tail` | 함수 | 초기화 목록의 마지막 알림 요청과 다음 문단의 시작을 대조한다. | [05-event_tail/design.md](05-event_tail/design.md) | [../../../../../../src/spec_parser/structure/base_references.py](../../../../../../src/spec_parser/structure/base_references.py) |
 | 06 `marked_item` | 함수 | 목록의 주 문장과 들여 쓴 줄에서 같은 번호가 두 번 인쇄된 인용의 문자를 찾는다. | [06-marked_item/design.md](06-marked_item/design.md) | [../../../../../../src/spec_parser/structure/base_references.py](../../../../../../src/spec_parser/structure/base_references.py) |
+| 07 `_buffer_reply` | 함수 | 호스트 메모리 버퍼의 응답 항목에서 첫 줄에 시작한 인용과 다음 줄의 관계를 확인한다. | [07-_buffer_reply/design.md](07-_buffer_reply/design.md) | [../../../../../../src/spec_parser/structure/base_references.py](../../../../../../src/spec_parser/structure/base_references.py) |
 
 ## 사용 대상과 선행 조건
 

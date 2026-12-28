@@ -167,12 +167,14 @@ def marked_item(lines: tuple[Line, ...], marker: str, width: float) -> tuple[Cha
     raw = "".join(l.text for l in lines)
     match = re.search(r"(Figure [1-9][0-9]{2})\1", raw)
 
-    if not match or match.start() < len(lines[0].text):
+    if not match:
         return ()
 
     before, after = raw[:match.start()], raw[match.end():]
 
-    if marker == "2.":
+    if match.start() < len(lines[0].text):
+        valid = marker == "•" and _buffer_reply(lines, match[1])
+    elif marker == "2.":
         valid = (before == "2. Issue the Identify command specifying each of the following data structures (refer to "
                  and after.removeprefix(")") == ": the I/O Command Set specific Identify Namespace data structure, "
                  "the I/O Command Set specific Identify Controller data structure, "
@@ -196,3 +198,21 @@ def marked_item(lines: tuple[Line, ...], marker: str, width: float) -> tuple[Cha
         return ()
 
     return tuple(c for l in lines for c in l.chars)[match.start():match.end()]
+
+
+def _buffer_reply(lines: tuple[Line, ...], reference: str) -> bool:
+    """호스트 메모리 버퍼 응답 두 항목에서 첫 줄에 시작한 두 벌 인용과 나머지 줄을 확인한다."""
+
+    if (len(lines) != 2 or not lines[0].chars or lines[0].chars[0].font != "SymbolMT"
+            or not re.fullmatch(r"Figure [1-9][0-9]{2}", reference)):
+        return False
+
+    first, last = lines[0].text, lines[1].text
+
+    if last == "entry; and ":
+        return first == (f"• the attributes specified in {reference}{reference} are returned in Dword 0 "
+                         "of the completion queue ")
+
+    return (first == ("• the Host Memory Buffer Attributes data structure, whose structure is defined in "
+                      f"{reference}Figure ")
+            and last == f"{reference.removeprefix('Figure ')}, is returned in the data buffer for that command. ")

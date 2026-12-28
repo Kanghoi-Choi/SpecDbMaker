@@ -20,6 +20,7 @@
 - [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)의 `Char` 계약을 따른다.
 - [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md)의 `Line` 계약을 따른다.
 - [../01-_source_lines/design.md](../01-_source_lines/design.md)에 따라 호출자가 고른 한 쪽 안의 줄들이 실제 문자와 같은 순서로 이어지는지 대조한다.
+- [../07-_buffer_reply/design.md](../07-_buffer_reply/design.md)에 따라 호스트 메모리 버퍼의 응답 항목에서 첫 줄에 시작한 인용과 다음 줄의 관계를 확인한다.
 
 ## 사용 조건과 보장
 
@@ -70,11 +71,13 @@ def marked_item(lines: tuple[Line, ...], marker: str, width: float) -> tuple[Cha
 | --- | --- | --- | --- |
 | [../01-_source_lines/design.md](../01-_source_lines/design.md) | 호출자가 고른 한 쪽 안의 줄들이 실제 문자와 같은 순서로 이어지는지 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../01-_source_lines/design.md](../01-_source_lines/design.md) | 호출자가 고른 한 쪽 안의 줄들이 실제 문자와 같은 순서로 이어지는지 대조한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
+| [../07-_buffer_reply/design.md](../07-_buffer_reply/design.md) | 호스트 메모리 버퍼의 응답 항목에서 첫 줄에 시작한 인용과 다음 줄의 관계를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../07-_buffer_reply/design.md](../07-_buffer_reply/design.md) | 호스트 메모리 버퍼의 응답 항목에서 첫 줄에 시작한 인용과 다음 줄의 관계를 확인한다. | 구현 완료·필수 검증 통과 | 연결 검증 전 |
 
 ## 상세 동작
 
 1. 두 줄에서 네 줄까지 같은 쪽 글자층과 줄 간격·들여쓰기, 앞줄이 차지한 폭을 대조한다.
-2. 첫 줄 뒤에 두 번 연속한 같은 세 자리 Figure 인용이 있고 항목의 표지와 문구가 일치해야 한다. Identify의 2번과 Profile의 ii., VERS·APST·Sanitize Progress의 표지와 앞뒤 설명을 비교한다.
+2. 두 번 연속한 같은 세 자리 Figure 인용이 있고 항목의 표지와 문구가 일치해야 한다. 인용이 첫 줄에서 시작하면 글머리표가 있는 호스트 메모리 버퍼 응답 한 항목인지 [../07-_buffer_reply/design.md](../07-_buffer_reply/design.md)로 확인한다. 그 밖에는 첫 줄 뒤에서 시작해야 하며 Identify의 2번과 Profile의 ii., VERS·APST·Sanitize Progress의 표지와 앞뒤 설명을 비교한다.
 3. 닫는 괄호가 없는 인쇄도 그대로 보존한다. 원래 문장 안에서 두 인용만 연속으로 잘라낸다. 실제 변경선과 막대의 문자 근거는 호출자가 확인한다.
 
 ## 검증
@@ -83,3 +86,4 @@ def marked_item(lines: tuple[Line, ...], marker: str, width: float) -> tuple[Cha
 | --- | --- | --- | --- |
 | marked-item-01 정상 | ii. 다음 두 줄의 19h부터 Figure 354 두 벌과 뒤 문장이 이어진다. | 맨 마지막 354까지 두 인용 문자만 반환한다. | 괄호 유무가 다른 두 곳의 원문 ID를 대조한다. |
 | marked-item-02 경계·실패 | 다른 숫자·일반 목록 번호·ID 단절 또는 간격이 넓어진 곳 | 빈 튜플이다. | 대조판의 한 벌 인용과 인접 목록 경계를 유지하는지 확인한다. |
+| marked-item-03 첫 줄 | 호스트 메모리 응답 항목의 첫 줄에서 시작한 인용이 한 줄 또는 두 줄에 인쇄됨 | 두 벌의 실제 문자만 반환한다. | 글머리표·두 줄·띄어쓰기·두 번째 번호와 이어지는 설명을 바꾸어 대조한다. |
