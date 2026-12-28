@@ -1145,6 +1145,7 @@ def _table_bar(
     values: tuple[Box, ...] = (),
     notes: tuple[Box, ...] = (),
     transitions: bool = False,
+    log_notes: bool = False,
 ) -> bool:
     """쪽 바깥의 세로 표시와 한 표 안에서 바뀐 참조를 위치와 길이로 대조한다."""
 
@@ -1157,10 +1158,17 @@ def _table_bar(
     left, top, right, bottom = table
     eps = 1e-9
     expected = page.width - 35.9 if page.number % 2 else 36
+    inside = .1 * page.width <= left < right <= .9 * page.width
+
+    if log_notes:
+        # 폭이 넓은 로그 표의 왼쪽 선은 표 외곽의 3포인트 허용차 안에 들어간다.
+        inside = (page.number % 2 == 0 and not transitions and len(groups) == 1 and len(groups[0]) == 6
+                  and 1.3 + eps < left - z < 1.35 - eps and abs(page.width - right - left) < .03 - eps
+                  and abs(w - y - 10.32) < .001 - eps and top < y < w < bottom)
 
     if (abs(x - expected) > .01 + eps or abs(z - x - .72) > .001 + eps
             or not .07 * page.height <= y < w <= .93 * page.height
-            or not .1 * page.width <= left < right <= .9 * page.width
+            or not inside
             or y < top - 2 - eps or w > bottom + 2 + eps
             or any(b <= w + eps and y - eps <= d for _, b, _, d in obstacles)
             or any(v.bbox[1] <= w + eps and v.bbox[3] >= y - eps
@@ -1375,6 +1383,80 @@ def _transition_marks(
     part = (x, y, z, y + 20.64) if row == 1 else (x, w - 20.76, z, w)
 
     return _border_changes(chars, run, cell, part, page)
+
+
+def _scope_changes(caption: str, table: TableContent, page: int) -> tuple[Fragment, ...]:
+    """로그 식별자 표의 주 3·6·8에 속한 두 벌 인용과 여섯 획을 확인한다."""
+
+    title = re.fullmatch(r"Figure ([1-9][0-9]{2}): Get Log Page – Log Page Identifiers ", caption)
+    headers = ("Log Page Identifier ", "CSI8 ", "Scope ", "Log Page Name ", "Reference Section ",
+               "Restore to Default Content9 ")
+    cells = table.cells
+
+    if (not title or table.columns != 6 or table.header_rows != (0,) or table.rows < 3 or len(cells) < 9
+            or any(c.row != 0 or c.column != i or c.colspan != 1 or c.rowspan != 1 or c.text != headers[i]
+                   for i, c in enumerate(cells[:6]))
+            or any(c.value_state == "unread" or c.nested_table_ids for c in cells)):
+        return ()
+
+    notes, space = cells[-2:]
+
+    if ((notes.row, notes.column, notes.rowspan, notes.colspan) != (table.rows - 1, 0, 1, 5)
+            or (space.row, space.column, space.rowspan, space.colspan) != (notes.row, 5, 1, 1)
+            or space.text != " " or len(space.fragments) != 1 or space.fragments[0].raw_text != " "
+            or space.fragments[0].role != "content" or space.fragments[0].page != page):
+        return ()
+
+    marks = tuple(f for f in notes.fragments if f.role == "evidence")
+    body = tuple(f for f in notes.fragments if f.role == "content")
+    text = "".join(f.raw_text for f in body)
+    parts = re.split(r" [1-9]\. ", text)
+    refs = re.findall(r"(Figure [1-9][0-9]{2})\1", text)
+
+    if (len(marks) != 6 or len(body) + len(marks) != len(notes.fragments)
+            or any(f.rotation != 0 or f.page != page or len(f.char_ids) != len(f.raw_text) for f in body)
+            or not text.startswith("Notes: 1. ") or not text.endswith("Y = Yes, N = No ")
+            or re.findall(r" ([1-9])\. ", text) != list("123456789") or text.count("Figure ") != 6
+            or len(refs) != 3 or refs[0] != refs[1] or refs[2] != f"Figure {int(title[1]) - 1}"
+            or not parts[3].startswith("The Single Device Self-test Operation (SDSO)")
+            or not parts[6].startswith("For NVM subsystems that support multiple domains")
+            or not parts[8].startswith("If multiple I/O Command Sets are supported, then the CDW14.CSI field")
+            or any(ref * 2 not in parts[n] for n, ref in zip((3, 6, 8), refs))):
+        return ()
+
+    return marks
+
+
+def _scope_bars(
+    page: LayoutPage, table: Box, marks: tuple[Fragment, ...], obstacles: tuple[Box, ...],
+) -> tuple[Fragment, ...]:
+    """표 테두리의 검출 허용차 안에 들어간 로그 식별자 주석의 변경선 세 개를 대조한다."""
+
+    if page.failed or len(marks) != 6:
+        return ()
+
+    x, y, _, w = table
+    edges = tuple(e for e in page.edges if x - 3 <= e.bbox[0] and e.bbox[2] < x - .5
+                  and y < e.bbox[1] and e.bbox[3] < w)
+
+    if len(edges) != 12:
+        return ()
+
+    result = []
+
+    for i in range(3):
+        strokes = edges[4 * i:4 * i + 4]
+        area = _revision_frame(strokes)
+        pair = marks[2 * i:2 * i + 2]
+
+        if (not area or not _change_rows(area, pair)
+                or result and result[-1].bbox[3] >= area[1]
+                or not _table_bar(page, strokes, table, (marks,), obstacles, log_notes=True)):
+            return ()
+
+        result.append(Fragment(page.number, area, (), "", "evidence", None))
+
+    return tuple(result)
 
 
 def _linked_changes(
@@ -24339,6 +24421,17 @@ def compose_document(
                 header_estimated = bool(header_rows)
                 content = TableContent(region["rows"], region["columns"], tuple(header_rows),
                                        tuple(sorted(cells, key=lambda cell: (cell.row, cell.column))))
+
+                if (not table_failed and base_title.endswith(": Get Log Page – Log Page Identifiers ")
+                        and not uncertain and not child_regions and role == "target" and owner == "section"
+                        and section_id and len(fragments) == 1):
+                    marks = _scope_changes(base_title, content, page.number)
+
+                    if marks:
+                        others = tuple(r["bbox"] for r in regions if r is not region)
+                        headings = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                        fragments.extend(_scope_bars(page, box, marks, others + headings))
+
                 consumed_region_ids.update(char.id for char in region["chars"])
             else:
                 asset_id = "region:" + hashlib.sha256(json.dumps(

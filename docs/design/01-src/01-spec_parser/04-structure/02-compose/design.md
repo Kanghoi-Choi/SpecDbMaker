@@ -589,6 +589,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 493 `spec_parser.structure.compose._feature_tail` | 함수 | 한 막대 안에서 Set Features의 마지막 셀과 아래쪽 독립 문단의 변경 표시를 구분한다. | [493-_feature_tail/design.md](493-_feature_tail/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 494 `spec_parser.structure.compose._event_interval` | 함수 | 네임스페이스 변경 사건의 주 번호를 둘러싼 막대에서 인용 본문의 한 줄을 확인한다. | [494-_event_interval/design.md](494-_event_interval/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 495 `spec_parser.structure.compose._transition_marks` | 함수 | 전원 상태 0과 1의 공통 변경선에서 한 행의 원문과 세 획을 확인한다. | [495-_transition_marks/design.md](495-_transition_marks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 496 `spec_parser.structure.compose._scope_changes` | 함수 | 로그 식별자 표의 여섯 열과 마지막 주석 행에서 두 벌의 인용 세 쌍을 확인한다. | [496-_scope_changes/design.md](496-_scope_changes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 497 `spec_parser.structure.compose._scope_bars` | 함수 | 표에 근접한 세 여백선을 주석의 변경 인용과 하나씩 대응시킨다. | [497-_scope_bars/design.md](497-_scope_bars/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
