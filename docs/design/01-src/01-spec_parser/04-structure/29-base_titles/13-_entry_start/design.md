@@ -71,6 +71,7 @@ def _entry_start(left: str, right: str, tail: tuple[str, ...], head: tuple[str, 
 1. 재설정 정보 목록의 EL-VSIL-1과 Controller ID를 확인한다. PCIe 오류 정보의 끝 79:64와 준비 시간 초과 오류의 처음 0은 약호가 양쪽에 함께 있거나 없어야 한다.
 2. 포트 목록의 40바이트식과 EPID, 보조 제어기 목록의 32바이트식과 SCID, 예약 상태의 마지막 등록자와 등록 제어기 또는 확장 형식의 첫 필드를 대조한다.
 3. 자가 시험의 스무 번째 결과와 DSTS, 전력 측정의 공급업체 필드와 PHBC, 두 SGL 기술자의 구별, Connect 명령의 마지막 예약과 HOSTID도 표제·범위·설명이 모두 맞아야 한다.
+4. Ports List의 마지막 항목은 576바이트 단위의 NUMENT 식과 마지막 Underlying Fabrics Transport Entry 설명으로 식별한다. 다음 표제는 그 한 항목의 자료 구조이고 첫 바이트는 255:00, 필드 이름은 Transport Address (TRADDR)다. 두 표제가 각각 자기 쪽에 새로 시작해야 하는지는 호출자가 확인한다.
 
 ## 검증
 
@@ -78,3 +79,4 @@ def _entry_start(left: str, right: str, tail: tuple[str, ...], head: tuple[str, 
 | --- | --- | --- | --- |
 | entry-start-01 정상 | 40바이트 포트 기술자 N 다음의 EPID | 참이다. | 두 줄로 나뉜 식과 01:00 및 표제를 대조한다. |
 | entry-start-02 경계·실패 | PCIe·제어기 상태 중 한쪽에만 약호가 있음 | 거짓이다. | PCIEATPLR과 CST의 동시 사용 여부를 확인한다. |
+| entry-start-03 목록과 한 항목 | 576바이트 포트 목록 다음의 전송 주소 | 두 표제와 NUMENT·TRADDR가 모두 일치할 때만 참이다. | 40바이트 포트 목록과 구별하고 표제·식·첫 바이트·설명의 약호를 바꾼다. |

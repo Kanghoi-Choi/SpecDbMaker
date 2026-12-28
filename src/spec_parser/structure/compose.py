@@ -1148,6 +1148,7 @@ def _table_bar(
     notes: tuple[Box, ...] = (),
     transitions: bool = False,
     log_notes: bool = False,
+    transport: bool = False,
 ) -> bool:
     """쪽 바깥의 세로 표시와 한 표 안에서 바뀐 참조를 위치와 길이로 대조한다."""
 
@@ -1188,7 +1189,16 @@ def _table_bar(
             and e.bbox[1] <= w + eps and e.bbox[3] >= y - eps]
     candidates = [marks for marks in groups if any(f.bbox[1] < w and y < f.bbox[3] for f in marks)]
 
-    if transitions:
+    if transport:
+        if (transitions or log_notes or paragraph or bits or timestamp or power or field or shared or values or notes
+                or abs(w - y - 52.68) >= .001 - eps or [len(c) for c in candidates] != [2, 3, 3]
+                or not _change_rows((x, y, z, y + 10.32), candidates[0])
+                or not _wrapped_change(page, (x, y + 10.8, z, w - 21.12), candidates[1])
+                or not _wrapped_change(page, (x, w - 20.64, z, w), candidates[2])):
+            return False
+
+        candidates = [candidates[0] + candidates[1] + candidates[2]]
+    elif transitions:
         if (abs(w - y - 41.88) >= .001 - eps or [len(c) for c in candidates] != [3, 3]
                 or not _wrapped_change(page, (x, y, z, y + 20.64), candidates[0])
                 or not _wrapped_change(page, (x, w - 20.76, z, w), candidates[1])):
@@ -1239,7 +1249,8 @@ def _table_bar(
             and all(f.page == page.number and f.role == "evidence" and not f.char_ids
                     and left < f.bbox[0] < f.bbox[2] < right and top < f.bbox[1] < f.bbox[3] < bottom
                     for f in candidates[0])
-            and (transitions or _change_rows(area, candidates[0]) or _wrapped_change(page, area, candidates[0])
+            and (transitions or transport or _change_rows(area, candidates[0])
+                 or _wrapped_change(page, area, candidates[0])
                  or field is not None and count == 6 and abs(w - y - 34.44) < .001 - 1e-9
                  and field[1] < y < w < field[3] and all(field[0] < f.bbox[0] < f.bbox[2] < field[2]
                                                         for f in candidates[0])
@@ -1385,6 +1396,72 @@ def _transition_marks(
     part = (x, y, z, y + 20.64) if row == 1 else (x, w - 20.76, z, w)
 
     return _border_changes(chars, run, cell, part, page)
+
+
+def _port_rules(edges: tuple[Edge, ...], cell: Box, part: Box) -> bool:
+    """포트 설명 한 행과 맞닿은 두 가로선의 인쇄 범위를 확인한다."""
+
+    x, y, z, w = cell
+    top, bottom = part[1], part[3]
+    eps = 1e-9
+
+    if not (x < z and y < top < bottom and top - y < 1.6 - eps and abs(w - bottom) < 1.1 - eps):
+        return False
+
+    for start in (top - .48, bottom):
+        hits = [i for i, edge in enumerate(edges) if edge.orientation == "h"
+                and start - .01 < edge.bbox[1] < start + .49
+                and edge.bbox[0] < x + 1 and edge.bbox[2] > z - 1]
+
+        if len(hits) != 2 or hits[1] != hits[0] + 1:
+            return False
+
+        sides = edges[hits[0]:hits[0] + 4]
+        frame = _revision_frame(sides)
+
+        if (not frame or tuple(e.orientation for e in sides) != ("h", "h", "v", "v")
+                or abs(frame[0] - x) > .75 + eps or abs(frame[2] - z) > .75 + eps
+                or abs(frame[1] - start) >= .001 - eps or abs(frame[3] - start - .48) >= .001 - eps):
+            return False
+
+    return True
+
+
+def _port_marks(
+    page: LayoutPage, row: int, chars: tuple[Char, ...], run: TextRun, cell: Box, bar: Box,
+    marks: tuple[Fragment, ...],
+) -> tuple[str, tuple[Fragment, ...]] | None:
+    """포트 설명 세 행에서 해당 행의 반복 인용과 인쇄된 변경 획을 찾는다."""
+
+    x, y, z, w = bar
+    prefixes = {
+        3: "Port ID of the Underlying Port (PIDUP): Refer to the PORTID field in ",
+        4: "Transport Type (TRTYPE): This field indicates the NVMe Transport Type. Refer to ",
+        5: "Transport Address Family (ADRFAM): This field indicates the Address Family. Refer to ",
+    }
+
+    if row not in prefixes or abs(w - y - 52.68) >= .001 - 1e-9 or bool(marks) != (row == 4):
+        return None
+
+    letters = sorted(chars, key=lambda c: (len(c.id), c.id))
+    text = "".join(c.text for c in letters)
+    match = re.fullmatch(re.escape(prefixes[row]) + r"(Figure [1-9][0-9]{2})\1\. ", text)
+
+    if not match or any(c.rotation != 0 or abs(c.size - 9) > .001 + 1e-9 for c in letters):
+        return None
+
+    # 514는 기존 세 획을 그대로 쓴다. 양쪽 행은 검출된 밑변과 인쇄된 밑변 사이에 밑줄이 있다.
+    part = {3: (x, y, z, y + 10.32), 4: (x, y + 10.8, z, w - 21.12), 5: (x, w - 20.64, z, w)}[row]
+
+    if not _port_rules(page.edges, cell, part):
+        return None
+
+    group = marks or _border_changes(chars, run, cell, part, page)
+
+    if len(group) != (2 if row == 3 else 3):
+        return None
+
+    return match[1], group
 
 
 def _scope_changes(caption: str, table: TableContent, page: int) -> tuple[Fragment, ...]:
@@ -23975,6 +24052,7 @@ def compose_document(
                                and any(l.text.startswith("Bits Description ") for l in original_lines))
                 border_marks = {}
                 transition_marks = {}
+                port_marks = {}
 
                 # 원래의 후보가 열 우선일 수도 있으므로 왼쪽 필드를 같은 행 번호에서 찾는다.
                 field_names = {}
@@ -24284,6 +24362,20 @@ def compose_document(
                                     if pair:
                                         transition_marks.setdefault(area, []).append((cell["row"], cell_index, pair))
 
+                                if (not extra and cell["column"] == 1 and cell["row"] in (3, 4, 5)
+                                        and region["rows"] == 8 and len(region["grid"]) == 16
+                                        and re.fullmatch(
+                                            r"Figure [1-9][0-9]{2}: Underlying Fabrics Transport Entry Data Structure ",
+                                            command_title)
+                                        and headings == {0: "Bytes", 1: "Description"}
+                                        and field_names == {
+                                            0: "Bytes ", 1: "255:00 ", 2: "511:256 ", 3: "513:512 ",
+                                            4: "514 ", 5: "515 ", 6: "516 ", 7: "575:517 "}):
+                                    port = _port_marks(page, cell["row"], chars, run, cell["bbox"], area, marks)
+
+                                    if port:
+                                        port_marks.setdefault(area, []).append((cell["row"], cell_index, *port))
+
                                 if extra:
                                     border_marks.setdefault(area, []).append((cell_index, extra))
 
@@ -24334,7 +24426,17 @@ def compose_document(
 
                             pending = tuple((i, pair) for _, i, pair in transitions)
 
-                        groups = tuple(cell_marks) + tuple(pair for _, pair in pending)
+                        ports = sorted(port_marks.get(area, ()), key=lambda record: record[0])
+
+                        if ports:
+                            if (pending or [row for row, _, _, _ in ports] != [3, 4, 5]
+                                    or len({name for _, _, name, _ in ports}) != 1):
+                                continue
+
+                            pending = tuple((i, group) for row, i, _, group in ports if row != 4)
+                            groups = (pending[0][1], *cell_marks, pending[1][1])
+                        else:
+                            groups = tuple(cell_marks) + tuple(pair for _, pair in pending)
                         extent = host["bbox"] if marked_bits or linked_host else box
                         bounds = (*extent[:3], max(extent[3], area[3])) if pending else extent
 
@@ -24347,11 +24449,12 @@ def compose_document(
                         if _table_bar(bar_page, strokes, bounds, groups, obstacles + section_boxes,
                                       paragraph=marked_info or marked_cap, bits=format_box, timestamp=timestamp_box,
                                       power=power, field=field_box, shared=area in feature_ids, values=values,
-                                      notes=tuple(event_digits), transitions=bool(transitions)):
+                                      notes=tuple(event_digits), transitions=bool(transitions),
+                                      transport=bool(ports)):
                             if area in feature_ids:
                                 revision_bars.append((area, feature_ids[area]))
 
-                            for i, pair in (pending if transitions else pending[:1]):
+                            for i, pair in (pending if transitions or ports else pending[:1]):
                                 cells[i] = replace(cells[i], fragments=cells[i].fragments + pair)
 
                             fragments.append(Fragment(page.number, area, (), "", "evidence", None))

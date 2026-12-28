@@ -486,6 +486,9 @@ def _entry_start(left: str, right: str, tail: tuple[str, ...], head: tuple[str, 
     cases = {
         ("Exported Ports List Data Structure", "Exported Port Descriptor"):
             ("(N * 40) + 7: ((N-1) * 40) + 8", "Exported Port Descriptor N: ", "01:00", "Exported Port ID (EPID): "),
+        ("Ports List Data Structure", "Underlying Fabrics Transport Entry Data Structure"):
+            ("576*NUMENT+15: 576*(NUMENT-1)+16", "Fabrics Transport Entry NUMENT: The last Underlying Fabrics ",
+             "255:00", "Transport Address (TRADDR): "),
         ("Secondary Controller List", "Secondary Controller Entry"):
             ("(N*32+63): (N*32+32)", "SC Entry N: ", "01:00", "Secondary Controller Identifier (SCID): "),
         ("Reservation Status Extended Data Structure", "Registered Controller Data Structure"):

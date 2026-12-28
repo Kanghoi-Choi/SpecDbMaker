@@ -592,6 +592,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 495 `spec_parser.structure.compose._transition_marks` | 함수 | 전원 상태 0과 1의 공통 변경선에서 한 행의 원문과 세 획을 확인한다. | [495-_transition_marks/design.md](495-_transition_marks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 496 `spec_parser.structure.compose._scope_changes` | 함수 | 로그 식별자 표의 여섯 열과 마지막 주석 행에서 두 벌의 인용 세 쌍을 확인한다. | [496-_scope_changes/design.md](496-_scope_changes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 497 `spec_parser.structure.compose._scope_bars` | 함수 | 표에 근접한 세 여백선을 주석의 변경 인용과 하나씩 대응시킨다. | [497-_scope_bars/design.md](497-_scope_bars/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 498 `spec_parser.structure.compose._port_rules` | 함수 | 포트 설명 한 행의 위아래를 가르는 가로선이 모두 실제 인쇄 영역에 있는지 확인한다. | [498-_port_rules/design.md](498-_port_rules/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 499 `spec_parser.structure.compose._port_marks` | 함수 | 포트 설명 한 칸의 인용과 세 행에 걸친 변경선 중 해당 부분의 획을 대조한다. | [499-_port_marks/design.md](499-_port_marks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
