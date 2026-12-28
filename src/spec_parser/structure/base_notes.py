@@ -256,3 +256,234 @@ def prp_cuts(title: str, cell: Cell, chars: tuple[Char, ...]) -> tuple[int, ...]
             return ()
 
     return _ordered_cuts(cell, chars, marks)
+
+
+def _command_marks(
+    label: str, column: int, row: tuple[str, ...], raw: str, nested: bool,
+) -> tuple[tuple[int, int], ...]:
+    """명령의 필드 및 상태 설명에서 올려 찍은 숫자의 시작과 끝을 짝지어 찾는다."""
+
+    end = len(raw) - 1
+    last = ((end - 1, end),)
+    size = len(row)
+
+    if nested:
+        if (label == "Get Log Page – Command Dword 11" and size == 2 and column == 1
+                and row[0] in ("Media Unit Status", "Supported Capacity Configuration List")
+                and raw == "Domain Identifier (refer to section 3.2.4) 1 "):
+            return last
+
+        return ()
+
+    if label == "Capacity Management – Command Dword 10" and size == 2 and row[0] == "31:16":
+        ending = ": This field contains a value specific to the value of the Operation field.1 "
+
+        if column == 1 and raw in ("Element Identifier" + ending, "Element Identifier (ELID)" + ending):
+            return last
+
+    if (label == "Device Self-test – Command Processing" and column == 0 and size == 3
+            and row[1:] == ("Self-test Code value in new Drive Self-test command", "Controller Action")
+            and raw in ("Self-test in Progress1 ", "Self-test in Progress 1 ")):
+        return last
+
+    if label == "Asynchronous Event Information – Notice" and size == 2 and column == 0:
+        names = {"05h 1 ": "LBA Status Information Alert", "0Ah 1 ": "Rate Limiting Configuration Change"}
+
+        if raw in names and row[1].startswith(names[raw] + ": "):
+            return last
+
+    if label == "Asynchronous Event Configuration – Command Dword 11" and size == 2 and column == 1:
+        suffix = ": I/O Command Set specific definition. "
+        names = ("LBA Status Information Notices1", "LBA Status Information Alert Notices1",
+                 "LBA Status Information Alert Notices1 (LSIAN)")
+
+        if row[0] == "13" and raw in (name + suffix for name in names):
+            return ((raw.index("1"), raw.index("1") + 1),)
+
+        if row[0] == "27" and raw in ("Zone Descriptor Changed Notices2" + suffix,
+                                      "Zone Descriptor Changed Notices2 (ZDCN)" + suffix):
+            start = raw.index("2")
+
+            return ((start, start + (2 if "(ZDCN)" in raw else 1)),)
+
+    if (label == "Interactions between APSTE and NOPPME" and size == 4 and column == 2
+            and row[:2] in (("1", "1"), ("1", "0")) and raw == "Entered by host request3 or by ITPT idle timer4 "):
+        return ((raw.index("3"), raw.index("3") + 1), *last)
+
+    return ()
+
+
+def _row_marks(label: str, column: int, row: tuple[str, ...], raw: str) -> tuple[tuple[int, int], ...]:
+    """명령 이름·전송 방향·범위 및 지원 여부에 붙은 주를 행과 열의 값으로 확인한다."""
+
+    end = len(raw) - 1
+    last = ((end - 1, end),)
+
+    if label == "Opcodes for I/O Commands":
+        if ((len(row) == 6 and column == 4 and row[:4] == ("0b", "111 11b", "11b", "7Fh")
+             and raw == "Fabrics Commands5 ")
+                or (len(row) == 5 and column == 3 and row[:3] == ("0001 10b", "00b", "18h") and raw == "Cancel4 ")
+                or (len(row) == 5 and column == 1 and row[0] == "0111 11b" and row[2] == "7Fh" and raw == "11b5 ")):
+            return last
+
+    if (label == "Get Log Page – Log Page Identifiers" and len(row) in (5, 6)
+            and column == 2 and row[1] == "N"):
+        if (row[0] == "02h" and raw == "Controller 1/ Namespace 2 "
+                or row[0] == "81h" and row[3] == "Sanitize Status" and raw == "NVM subsystem1 / Namespace2 "):
+            return ((raw.index("1"), raw.index("1") + 1), *last)
+
+        if row[0] == "06h" and raw == "Controller / Domain / NVM subsystem 3, 4, 6 ":
+            return ((raw.index("3"), end),)
+
+        if row[0] == "07h" and raw == "Controller / NVM subsystem 7 ":
+            return last
+
+    if (label == "Extended Discovery Information Entry – Applicable Fields" and column == 1 and len(row) == 3
+            and row[0].endswith(("(SUBTYPE)", "(TREQ)", "(PORTID)", "(CNTLID)", "(ASQSZ)", "(TRSVCID)"))
+            and raw == "Ignored1 " and row[2] == "Used"):
+        return last
+
+    if (label == "Admin Command Support Requirements" and len(row) == 6 and column == 2
+            and row[:2] == ("Keep Alive", "18h") and raw == "M 2 "):
+        return last
+
+    if label == "Log Page Support Requirements" and len(row) == 6:
+        if ((row[:2] == ("Feature Identifiers Supported and Effects", "12h") and column == 3 and raw == "M3,9 ")
+                or (row[:2] == ("NVMe-MI Commands Supported and Effects", "13h")
+                    and column in (2, 3) and raw == "M3,7 ")
+                or (row[:2] == ("Reachability Groups", "1Ah") and column == 2 and raw in ("M6 ", "O6 "))):
+            return ((1, end),)
+
+    return ()
+
+
+def _raised_span(chars: tuple[Char, ...], start: int, end: int, raw: str) -> bool:
+    """주 번호와 그 안의 구분자, 바로 앞과 뒤 본문의 서체·기준선·간격을 대조한다."""
+
+    if not 0 < start < end < len(chars):
+        return False
+
+    if raw.startswith("Zone Descriptor Changed Notices2 (ZDCN)"):
+        return _zone_note(chars, start, end)
+
+    head, note, tail = chars[start - 1], chars[start], chars[end]
+    test = raw.startswith("Self-test in Progress")
+    element = raw.startswith("Element Identifier")
+    alert = raw.startswith(("LBA Status Information ", "Zone Descriptor Changed Notices2:"))
+    font = "Arial-BoldMT" if test or alert else "ArialMT"
+    final_font = "Arial-BoldMT" if element else font
+    large = test and abs(head.size - 9.12) <= .01 + 1e-9
+    small = abs(tail.size - 6) <= .01 + 1e-9
+    size = 9.12 if large else 9.
+    descents = (.6552,) if large else (.63, 1.128) if test else (.63,)
+
+    if (head.font != font or tail.font != final_font or abs(head.size - size) > .01 + 1e-9
+            or any(c.font != ("Arial-BoldMT" if test else "ArialMT") or abs(c.size - note.size) > .01 + 1e-9
+                   or abs(c.bbox[1] - note.bbox[1]) > .01 + 1e-9 for c in chars[start:end])
+            or any(abs(b.bbox[0] - a.bbox[2]) > (.4 if element else .3) + 1e-9
+                   for a, b in zip(chars[start - 1:end], chars[start:end + 1]))):
+        return False
+
+    if small:
+        if (not (test or raw in ("0Ah 1 ", "Fabrics Commands5 ", "Cancel4 ", "M 2 ", "M6 ", "O6 ",
+                                   "Controller / NVM subsystem 7 "))
+                or min(abs(head.bbox[1] - tail.bbox[1] - delta) for delta in descents) > .01 + 1e-9):
+            return False
+    elif element and abs(note.size - 7.98) <= .01 + 1e-9:
+        return (abs(tail.size - 9) <= .01 + 1e-9 and abs(tail.bbox[1] - head.bbox[1] - .459) <= .01 + 1e-9
+                and abs(head.bbox[1] - note.bbox[1] - 3.3315) <= .01 + 1e-9)
+    elif test or abs(tail.size - 9) > .01 + 1e-9 or abs(head.bbox[1] - tail.bbox[1]) > .01 + 1e-9:
+        return False
+
+    styles = ((9.12, 4.56),) if large else ((9., 4.98), (9., 5.04))
+
+    if element:
+        styles += ((8.04, 3.2016),)
+    elif alert and tail.text == ":":
+        styles = ((9., 5.04), (9., 5.439))
+    elif raw == "Ignored1 ":
+        styles += ((9., 5.07),)
+
+    return any(abs(note.size - pt) <= .01 + 1e-9 and abs(head.bbox[1] - note.bbox[1] - rise) <= .01 + 1e-9
+               for pt, rise in styles)
+
+
+def related_marks(
+    title: str, cell: Cell, row: tuple[str, ...], nested: bool, chars: tuple[Char, ...],
+) -> tuple[int, ...]:
+    """같은 행의 값과 번호의 인쇄 위치가 맞고 주만 앞섰을 때 복원할 조각의 경계를 구한다."""
+
+    match = re.fullmatch(r"Figure [1-9][0-9]{0,3}: (.+) ", title)
+
+    if (not match or not 0 <= cell.column < len(row) or not 3 <= len(chars) <= 120
+            or any(len(c.text) != 1 or c.rotation != 0 for c in chars)):
+        return ()
+
+    label = match[1]
+    raw = "".join(c.text for c in chars)
+    spans = _command_marks(label, cell.column, row, raw, nested)
+
+    if not spans and not nested:
+        spans = _row_marks(label, cell.column, row, raw)
+
+    if raw.startswith("Entered by host request"):
+        if not _idle_marks(chars, spans):
+            return ()
+    elif not spans or not all(_raised_span(chars, a, b, raw) for a, b in spans):
+        return ()
+
+    marks = tuple(i for a, b in spans for i in range(a, b))
+
+    return _ordered_cuts(cell, chars, marks)
+
+
+def _zone_note(chars: tuple[Char, ...], start: int, end: int) -> bool:
+    """영역 설명자 변경 통지의 주 2와 함께 앞서 읽은 큰 공백의 실제 기준선을 확인한다."""
+
+    if not 0 < start < end < len(chars) or end != start + 2:
+        return False
+
+    head, digit, gap, brace = chars[start - 1:end + 1]
+
+    if ("".join(c.text for c in (head, digit, gap, brace)) != "s2 ("
+            or any(c.font != "Arial-BoldMT" or c.rotation != 0 for c in (head, digit, gap, brace))
+            or any(abs(c.size - 9) > .01 + 1e-9 for c in (head, digit, brace))
+            or abs(brace.bbox[1] - head.bbox[1]) > .01 + 1e-9
+            or any(abs(a.bbox[2] - b.bbox[0]) > .1 + 1e-9 for a, b in ((head, digit), (digit, gap), (gap, brace)))):
+        return False
+
+    styles = ((13.98, 3.9342, 4.98), (14.04, 3.9816, 5.04))
+
+    return any(abs(gap.size - size) <= .01 + 1e-9 and abs(head.bbox[1] - gap.bbox[1] - offset) <= .01 + 1e-9
+               and abs(head.bbox[1] - digit.bbox[1] - rise) <= .01 + 1e-9 for size, offset, rise in styles)
+
+
+def _idle_marks(chars: tuple[Char, ...], spans: tuple[tuple[int, int], ...]) -> bool:
+    """호스트 요청 뒤의 주 3과 유휴 시간 뒤의 주 4를 한 칸의 두 위치로 확인한다."""
+
+    if len(spans) != 2 or any(not 0 < a < b < len(chars) or b - a != 1 for a, b in spans):
+        return False
+
+    size = chars[spans[0][0]].size
+    rise = chars[spans[0][0] - 1].bbox[1] - chars[spans[0][0]].bbox[1]
+    large = abs(size - 9.12) <= .01 + 1e-9
+    heights = (5.04,) if large else (4.98, 5.04, 5.07)
+
+    if (not large and abs(size - 9) > .01 + 1e-9
+            or min(abs(rise - h) for h in heights) > .01 + 1e-9):
+        return False
+
+    for (a, b), expected in zip(spans, ("t3 ", "r4 ")):
+        before, digit, space = chars[a - 1:b + 1]
+        bold = space.font == "Arial-BoldMT" and b == len(chars) - 1
+        offsets = (0., .459) if bold and not large else (0.,)
+
+        if (before.text + digit.text + space.text != expected or before.font != digit.font
+                or digit.font != "ArialMT" or not bold and space.font != "ArialMT"
+                or any(c.rotation != 0 or abs(c.size - size) > .01 + 1e-9 for c in (before, digit, space))
+                or abs(before.bbox[1] - digit.bbox[1] - rise) > .01 + 1e-9
+                or min(abs(space.bbox[1] - before.bbox[1] - h) for h in offsets) > .01 + 1e-9
+                or max(abs(before.bbox[2] - digit.bbox[0]), abs(digit.bbox[2] - space.bbox[0])) > .3 + 1e-9):
+            return False
+
+    return True

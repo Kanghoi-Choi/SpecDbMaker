@@ -33,6 +33,7 @@
 | `note_cuts` | 같은 칸에 직접 인쇄한 주 번호의 글자 순서를 복원할 경계를 구한다. | [03-note_cuts/design.md](03-note_cuts/design.md) | 직접 정의 |
 | `event_notes` | 네임스페이스 변경 사건의 네 설명 안에서 그림 인용과 주 번호의 문자 경계를 찾는다. | [05-event_notes/design.md](05-event_notes/design.md) | 직접 정의 |
 | `prp_cuts` | 공통 명령 PRP2 설명에서 네 목록 머리의 인쇄 위치와 순서를 확인한다. | [07-prp_cuts/design.md](07-prp_cuts/design.md) | 직접 정의 |
+| `related_marks` | 필드와 행, 주 숫자의 인쇄 위치가 일치하면 원문 조각을 복원할 경계를 구한다. | [11-related_marks/design.md](11-related_marks/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -57,6 +58,12 @@
 | 05 `event_notes` | 함수 | 네임스페이스 변경 사건의 네 설명 안에서 그림 인용과 주 번호의 문자 경계를 찾는다. | [05-event_notes/design.md](05-event_notes/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
 | 06 `_ordered_cuts` | 함수 | 한 칸 안의 지정한 글자만 순서를 달리 읽은 경우 원문 차례의 조각 경계를 구한다. | [06-_ordered_cuts/design.md](06-_ordered_cuts/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
 | 07 `prp_cuts` | 함수 | 공통 명령 PRP2 설명에서 네 목록 머리의 인쇄 위치와 순서를 확인한다. | [07-prp_cuts/design.md](07-prp_cuts/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
+| 08 `_command_marks` | 함수 | 명령과 상태 설명에서 주 번호에 해당하는 반열린 위치 구간을 찾는다. | [08-_command_marks/design.md](08-_command_marks/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
+| 09 `_row_marks` | 함수 | 명령·로그·지원 요건의 같은 행을 대조해 주가 붙은 원문 구간을 찾는다. | [09-_row_marks/design.md](09-_row_marks/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
+| 10 `_raised_span` | 함수 | 주 구간 전체의 글꼴과 높이, 바로 앞뒤 글자와의 간격을 대조한다. | [10-_raised_span/design.md](10-_raised_span/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
+| 11 `related_marks` | 함수 | 필드와 행, 주 숫자의 인쇄 위치가 일치하면 원문 조각을 복원할 경계를 구한다. | [11-related_marks/design.md](11-related_marks/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
+| 12 `_zone_note` | 함수 | 영역 설명자 변경 통지에서 주 2와 함께 이동한 큰 공백을 기준선으로 판정한다. | [12-_zone_note/design.md](12-_zone_note/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
+| 13 `_idle_marks` | 함수 | 호스트 요청 뒤의 주 3과 유휴 시간 뒤의 주 4가 같은 크기와 높이인지 함께 확인한다. | [13-_idle_marks/design.md](13-_idle_marks/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
 
 ## 사용 대상과 선행 조건
 

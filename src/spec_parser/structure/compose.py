@@ -29,7 +29,7 @@ from spec_parser.structure.base_identify import (
     controller_area, controller_bits, controller_crossings, controller_field, controller_grids,
 )
 from spec_parser.structure.base_logs import log_grids, telemetry_note
-from spec_parser.structure.base_notes import event_notes, note_cuts, prp_cuts
+from spec_parser.structure.base_notes import event_notes, note_cuts, prp_cuts, related_marks
 from spec_parser.structure.base_references import body_reference, event_tail, marked_item, metadata_lines
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_support import separate_support, support_frame, support_header
@@ -24222,6 +24222,42 @@ def compose_document(
                             run = _script_text(page.number, ordered_chars, list(bounds), set(),
                                                set(range(len(ordered_chars))))
                             cells[i] = replace(cells[i], text=run.text, fragments=run.fragments, maps=run.maps)
+
+                if (not table_failed and not region["unknown"] and not region["uncertain"]
+                        and spec.kind == "nvme_base" and scope.target_prefixes is None
+                        and (not child_regions or base_title.endswith(": Capacity Management – Command Dword 10 ")
+                             and all(r["kind"] == "table" and r["parent_cell"] == (3, 1)
+                                     and not r["unknown"] and not r["uncertain"] for r in child_regions))
+                        and (base_title or host and host["parent"] is None and host["caption"]
+                             and not host["unknown"] and not host["uncertain"] and host["columns"] == 2
+                             and region["parent_cell"] == (1, 1))):
+                    note_title = base_title or host["caption"]["run"].text
+
+                    if note_title.endswith((
+                        ": Get Log Page – Command Dword 11 ", ": Capacity Management – Command Dword 10 ",
+                        ": Device Self-test – Command Processing ", ": Asynchronous Event Information – Notice ",
+                        ": Asynchronous Event Configuration – Command Dword 11 ",
+                        ": Interactions between APSTE and NOPPME ",
+                        ": Opcodes for I/O Commands ", ": Get Log Page – Log Page Identifiers ",
+                        ": Extended Discovery Information Entry – Applicable Fields ",
+                        ": Admin Command Support Requirements ", ": Log Page Support Requirements ",
+                    )):
+                        # 머리·설명의 격자 순서와 무관하게 같은 행의 열 번호로 주가 가리키는 대상을 확인한다.
+                        row_values = {(c.row, c.column): (c.text or "").strip() for c in cells
+                                      if c.rowspan == c.colspan == 1 and c.value_state == "present"}
+
+                        for i, cell in enumerate(cells):
+                            if len(cell.fragments) < 2 or len(assignments[i]) > 120:
+                                continue
+
+                            row_text = tuple(row_values.get((cell.row, j), "") for j in range(region["columns"]))
+                            ordered_chars = tuple(sorted(assignments[i], key=lambda c: (len(c.id), c.id)))
+                            bounds = related_marks(note_title, cell, row_text, host is not None, ordered_chars)
+
+                            if bounds:
+                                run = _script_text(page.number, ordered_chars, list(bounds), set(),
+                                                   set(range(len(ordered_chars))))
+                                cells[i] = replace(cell, text=run.text, fragments=run.fragments, maps=run.maps)
 
                 if region.get("split_limit") == "last" or region.get("continued_bits"):
                     header_rows = []
