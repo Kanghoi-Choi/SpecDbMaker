@@ -32,7 +32,7 @@
 - [14-mi_tables/design.md](14-mi_tables/design.md)는 NVMe-MI 중첩 표의 인쇄 경계와 원문을 대조한다.
 - [15-spdm_tables/design.md](15-spdm_tables/design.md)는 SPDM의 인쇄 열과 원문 필드, 쪽 경계를 확인한다.
 - [16-base_tables/design.md](16-base_tables/design.md)는 NVMe Base의 인쇄 경계와 표제, 필드 순서를 대조한다.
-- [17-base_drawings/design.md](17-base_drawings/design.md)는 NVMe Base의 격자 조각과 도해의 인쇄 범위를 대조한다.
+- [17-base_drawings/design.md](17-base_drawings/design.md)는 NVMe Base의 격자 조각과 도해의 인쇄 범위, 전송 방식의 절 번호 이미지를 대조한다.
 - [18-base_identify/design.md](18-base_identify/design.md)는 NVMe Base Identify Controller의 바깥 필드·비트·값 격자와 쪽 경계를 대조한다.
 - [19-base_sanitize/design.md](19-base_sanitize/design.md)는 NVMe Base에서 Sanitize Status의 쪽을 넘는 상태값·비트·바이트와 안표 소속을 확인한다.
 - [20-base_fields/design.md](20-base_fields/design.md)는 NVMe Base Identify Controller의 반복 열과 필드 안에서 이어지는 비트 표·주석을 대조한다.
@@ -109,7 +109,7 @@ structure/
 | 14 `spec_parser.structure.mi_tables` | 소스 파일 | NVMe-MI의 중첩 표와 칸 판정 | [14-mi_tables/design.md](14-mi_tables/design.md) | [../../../../../src/spec_parser/structure/mi_tables.py](../../../../../src/spec_parser/structure/mi_tables.py) |
 | 15 `spec_parser.structure.spdm_tables` | 소스 파일 | SPDM 표의 인쇄 칸과 쪽 연결 | [15-spdm_tables/design.md](15-spdm_tables/design.md) | [../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../src/spec_parser/structure/spdm_tables.py) |
 | 16 `spec_parser.structure.base_tables` | 소스 파일 | NVMe Base 표의 격자·필드 대조 | [16-base_tables/design.md](16-base_tables/design.md) | [../../../../../src/spec_parser/structure/base_tables.py](../../../../../src/spec_parser/structure/base_tables.py) |
-| 17 `spec_parser.structure.base_drawings` | 소스 파일 | NVMe Base 도해의 격자 조각·범위 대조 | [17-base_drawings/design.md](17-base_drawings/design.md) | [../../../../../src/spec_parser/structure/base_drawings.py](../../../../../src/spec_parser/structure/base_drawings.py) |
+| 17 `spec_parser.structure.base_drawings` | 소스 파일 | NVMe Base 도해의 격자 조각·범위 및 절 번호 이미지 대조 | [17-base_drawings/design.md](17-base_drawings/design.md) | [../../../../../src/spec_parser/structure/base_drawings.py](../../../../../src/spec_parser/structure/base_drawings.py) |
 | 18 `spec_parser.structure.base_identify` | 소스 파일 | NVMe Base Identify Controller의 안표·행 연결 | [18-base_identify/design.md](18-base_identify/design.md) | [../../../../../src/spec_parser/structure/base_identify.py](../../../../../src/spec_parser/structure/base_identify.py) |
 | 19 `spec_parser.structure.base_sanitize` | 소스 파일 | NVMe Base Sanitize Status의 쪽 연결 | [19-base_sanitize/design.md](19-base_sanitize/design.md) | [../../../../../src/spec_parser/structure/base_sanitize.py](../../../../../src/spec_parser/structure/base_sanitize.py) |
 | 20 `spec_parser.structure.base_fields` | 소스 파일 | NVMe Base Identify Controller의 계속 행 판독 | [20-base_fields/design.md](20-base_fields/design.md) | [../../../../../src/spec_parser/structure/base_fields.py](../../../../../src/spec_parser/structure/base_fields.py) |
@@ -146,7 +146,7 @@ structure/
 | [14-mi_tables/design.md](14-mi_tables/design.md) | NVMe-MI 중첩 표와 인쇄 근거 | 계약 확정·선언 준비 | 구현 착수 전 |
 | [15-spdm_tables/design.md](15-spdm_tables/design.md) | SPDM의 열 복원 및 쪽 경계 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [16-base_tables/design.md](16-base_tables/design.md) | NVMe Base의 인쇄 격자 판정 | 계약 확정·선언 준비 | 호출부 작성 전 |
-| [17-base_drawings/design.md](17-base_drawings/design.md) | NVMe Base의 도해 범위 판정 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [17-base_drawings/design.md](17-base_drawings/design.md) | NVMe Base의 도해 범위 및 번호 이미지 판정 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [18-base_identify/design.md](18-base_identify/design.md) | NVMe Base Identify Controller의 계층별 원문과 비트 경계 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [19-base_sanitize/design.md](19-base_sanitize/design.md) | 단독 바이트와 상태값 안표의 원문 경계 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [20-base_fields/design.md](20-base_fields/design.md) | 계속 행과 주석의 소속 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |

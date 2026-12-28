@@ -17,7 +17,7 @@ from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type
 from spec_parser.structure.base_boundaries import register_bits, segment_start
 from spec_parser.structure.base_changes import change_label, value_interval
 from spec_parser.structure.base_descriptors import descriptor_child, descriptor_page, descriptor_pair
-from spec_parser.structure.base_drawings import panel_boundary, printed_drawings, scale_number
+from spec_parser.structure.base_drawings import panel_boundary, printed_drawings, scale_number, transport_numbers
 from spec_parser.structure.base_examples import lba_examples
 from spec_parser.structure.base_figures import (
     admin_controller, queue_definition, round_robin, sgl_read, storage_hierarchy, utf_processing, write_after_write,
@@ -19277,6 +19277,13 @@ def compose_document(
     # 원본을 보존하면서 여러 쪽에 반복된 절 번호 이미지만 별도의 그림에서 제외한다.
     numbered = _heading_images(layout, section_records, lines_by_id)
     number_images = set()
+
+    if spec.kind == "nvme_base" and scope.target_prefixes is None:
+        transport_images = transport_numbers(layout, section_records)
+
+        if (not numbered.keys() & transport_images.keys()
+                and not any(q in numbered.values() for q in transport_images.values())):
+            numbered.update(transport_images)
 
     for index, section in enumerate(section_records):
         image = numbered.get(section.id)

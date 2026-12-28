@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from spec_parser.structure.spdm_figures import Diagram
-from spec_parser.types import Box, Char, Edge, Element, ImageBox, LayoutPage, Line, Section, TableCandidate
+from spec_parser.types import Box, Char, Edge, Element, ImageBox, Layout, LayoutPage, Line, Section, TableCandidate
 
 
 def _scale_boxes(tables: tuple[TableCandidate, ...]) -> bool:
@@ -434,3 +434,144 @@ def panel_boundary(left: Element, right: Element, previous: LayoutPage, followin
             and re.fullmatch(r"A host uses Capacity Management \(refer to section \d+\.\d+\.\d+\) to allocate:", b) is not None
             and any(l.text.strip() == "a) Domain capacity to Endurance Groups;" for l in following.lines)
             and sum(label.endswith(": Simple NVM Subsystem ") for label in labels) == 1)
+
+
+def _transport_rows(page: LayoutPage, section: Section) -> tuple[Line, Line] | None:
+    """전송 방식 제목과 그 다음 설명 한 줄의 원문·문자 ID와 PDF 책갈피 대응을 확인한다."""
+
+    lead = section.title.partition("-")[0].strip()
+    text = f"This section describes Identify data structures that are specific to the {lead}-based transport model. "
+    titles = [l for l in page.lines if l.text.strip() == section.title.strip()]
+    bodies = [l for l in page.lines if l.text.strip() == text.strip()]
+
+    if len(titles) != 1 or len(bodies) != 1:
+        return None
+
+    head, body = titles[0], bodies[0]
+    marks = [h for h in page.heading_hints if h.number == section.number or h.line_id == head.id]
+
+    if (len(marks) != 1 or marks[0].source != "outline" or marks[0].line_id != head.id
+            or marks[0].page != page.number or marks[0].number != section.number
+            or marks[0].title != section.title.strip()
+            or section.support != ({"number": section.number, "title": marks[0].title, "line_id": head.id,
+                                    "page": page.number, "source": "outline"},)
+            or head.fragment != section.anchor or head.text != section.title or not head.bold
+            or body.text != text or body.bold or not 9.4 + 1e-9 < body.bbox[1] - head.bbox[3] < 9.54 - 1e-9
+            or not head.chars or not body.chars):
+        return None
+
+    first = re.fullmatch(rf"p{page.number}:c([0-9]{{1,12}})", head.chars[0].id)
+
+    if not first:
+        return None
+
+    start = int(first[1])
+
+    for row, font in ((head, "Arial-BoldMT"), (body, "ArialMT")):
+        part = row.fragment
+
+        if (row.caption or row.rotation != 0 or part.page != page.number or part.role != "content"
+                or part.rotation != 0 or part.bbox != row.bbox or part.raw_text != row.text
+                or "".join(c.text for c in row.chars) != row.text or tuple(c.id for c in row.chars) != part.char_ids
+                or abs(row.size - head.size) > .001 + 1e-9 or any(
+                    c.id != f"p{page.number}:c{start + i}" or c.font != font or c.rotation != 0
+                    or len(c.text) != 1 or abs(c.size - head.size) > .001 + 1e-9
+                    or abs(c.bbox[1] - row.bbox[1]) > .001 + 1e-9 or i and c.bbox[0] <= row.chars[i - 1].bbox[0]
+                    for i, c in enumerate(row.chars))):
+            return None
+
+        start += len(row.chars)
+
+    return head, body
+
+
+def _transport_image(page: LayoutPage, section: Section) -> ImageBox | None:
+    """전송 방식 제목의 왼쪽에 고립된 번호 이미지의 폭과 같은 줄의 정렬을 대조한다."""
+
+    if page.failed or (page.width, page.height) != (612, 792) or len(page.image_boxes) != 1:
+        return None
+
+    rows = _transport_rows(page, section)
+
+    if not rows:
+        return None
+
+    title, body = rows
+    picture = page.image_boxes[0]
+    x, y, z, w = picture.bbox
+    a, top, _, bottom = title.bbox
+    second = section.number.endswith(".4")
+    eps = 1e-9
+    wide = abs(title.size - 9.96) <= .001 + eps
+    width = (35.7 if wide else 35.55) + (.24 if second else 0)
+
+    if ((not wide and abs(title.size - 10.02) > .001 + eps) or picture.id != f"p{page.number}:i0"
+            or abs(z - x - width) > .01 + eps or abs(w - y - (7.86 if wide else 7.65)) > .01 + eps
+            or abs(x - body.bbox[0] - (.096 if wide else .3)) > .01 + eps
+            or abs(a - z - ((.32 if wide else .29) - (.24 if second else 0))) > .01 + eps
+            or abs(title.chars[1].bbox[0] - a - 7.08) > .01 + eps
+            or not .34 + eps < y - top < .54 - eps or not top < y < w < bottom):
+        return None
+
+    if any(l is not title and l is not body and l.bbox[1] < body.bbox[3] and top < l.bbox[3] for l in page.lines):
+        return None
+
+    objects = (*page.edges, *page.table_candidates, *page.margin_numbers, *(e.fragment for e in page.excluded))
+
+    if any(left <= body.bbox[2] and right >= min(x, body.bbox[0]) and start <= body.bbox[3] and end >= top
+           for obj in objects for left, start, right, end in (obj.bbox,)):
+        return None
+
+    return picture
+
+
+def transport_numbers(layout: Layout, sections: list[Section]) -> dict[str, ImageBox]:
+    """같은 Identify 명령 아래의 PCIe·Fabrics 제목 둘과 그 절 번호 이미지를 짝지어 반환한다."""
+
+    names = (" Memory-Based Transport Identify Data Structures (PCIe) ",
+             " Message-Based Transport Identify Data Structures (Fabrics) ")
+    pair = [s for s in sections if s.title in names]
+
+    if tuple(s.title for s in pair) != names:
+        return {}
+
+    left, right = pair
+    parent = left.number.rpartition(".")[0]
+    chain = left.path[:-1]
+    pages = {s.anchor.page for s in pair}
+
+    if (not re.fullmatch(r"5\.[1-9]\.[1-9][0-9]", parent) or left.number != parent + ".3"
+            or right.number != parent + ".4" or left.id == right.id or left.anchor.page + 2 != right.anchor.page
+            or len(chain) != 3 or not 1 <= left.anchor.page < right.anchor.page <= len(layout.pages)
+            or any(e.code == "TABLE_CANDIDATE_FAILED" and any(t.get("page") in pages for t in e.targets)
+                   for e in layout.issues)):
+        return {}
+
+    certain = {s.id: s for s in sections if not s.uncertain}
+
+    if (len(set(chain)) != 3 or any(
+        k not in certain or certain[k].path != chain[:i + 1]
+        or certain[k].number != ".".join(parent.split(".")[:i + 1]) for i, k in enumerate(chain)
+    ) or certain[chain[-1]].title.strip() != "Identify command"):
+        return {}
+
+    result = {}
+
+    for row in pair:
+        marks = [h for h in layout.outline if h.number == row.number]
+        page = layout.pages[row.anchor.page - 1]
+
+        if (row.uncertain or row.id in chain or row.path != chain + (row.id,) or row.parent_id != chain[-1]
+                or sum(s.id == row.id for s in sections) != 1
+                or sum(s.number == row.number for s in sections) != 1 or page.number != row.anchor.page
+                or len(marks) != 1 or marks[0].page != page.number or marks[0].title != row.title.strip()):
+            return {}
+
+        image = _transport_image(page, row)
+
+        if not image:
+            return {}
+
+        result[row.id] = image
+
+    return result

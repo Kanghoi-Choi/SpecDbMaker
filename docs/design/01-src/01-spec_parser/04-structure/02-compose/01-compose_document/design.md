@@ -717,6 +717,8 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../17-base_drawings/11-scale_number/design.md](../../17-base_drawings/11-scale_number/design.md) | 비트 눈금 절의 번호 자리 이미지를 같은 쪽의 다른 절과 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../17-base_drawings/12-panel_boundary/design.md](../../17-base_drawings/12-panel_boundary/design.md) | 도해 인접 문단과 기호로 새로 시작하는 목록 항목의 경계를 구별한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../17-base_drawings/12-panel_boundary/design.md](../../17-base_drawings/12-panel_boundary/design.md) | 도해 인접 문단과 기호로 새로 시작하는 목록 항목의 경계를 구별한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../17-base_drawings/15-transport_numbers/design.md](../../17-base_drawings/15-transport_numbers/design.md) | Identify 명령 아래의 PCIe·Fabrics 두 절에 대응하는 번호 이미지를 함께 찾는다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../17-base_drawings/15-transport_numbers/design.md](../../17-base_drawings/15-transport_numbers/design.md) | Identify 명령 아래의 PCIe·Fabrics 두 절에 대응하는 번호 이미지를 함께 찾는다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 상세 동작
 
@@ -804,6 +806,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
   - 첫 줄에서 인용이 시작하는 호스트 메모리 버퍼의 두 응답 항목은 각각 같은 절 안에서 두 줄이 한 항목으로 이어져야 한다. 완료 큐 항목은 첫 줄에 두 인용이 모두 있고 속성 항목은 둘째 인용의 숫자를 다음 줄에서 읽는다. 도입 문장·다른 항목·뒤쪽 표제나 다른 줄의 표시와 합치지 않는다.
 - 같은 조건에서 인쇄 표를 보완한 쪽과 제외 ID를 [../../17-base_drawings/10-printed_drawings/design.md](../../17-base_drawings/10-printed_drawings/design.md)에 전달한다. 표제와 그림에 포함된 줄·선·격자 조각을 일반 조합에서 빼고 원문 문자와 표제를 가진 그림을 각각 한 번 생성한다. 표제 번호는 원문을 따른다. 본체는 표식의 문자 근거와 원래 선·검출 후보를 보존하고 종류 확인 지적을 남긴다. 그림 내부 글자를 별도 본문으로 읽지 않는다.
 - 전체 범위 NVMe Base의 번호 이미지 중 통상 정렬로 판정되지 않은 비트 눈금 절은 [../../17-base_drawings/11-scale_number/design.md](../../17-base_drawings/11-scale_number/design.md)에서 두 제목을 대조한다. 해당 번호 이미지는 절의 근거로만 남긴다. 그림의 여백 속에만 들어온 외부 공백은 내부 표식으로 배정하지 않는다. 인접한 두 쪽에서 [../../17-base_drawings/12-panel_boundary/design.md](../../17-base_drawings/12-panel_boundary/design.md)로 독립 문단이나 목록 항목의 시작을 확인하면 병합하거나 연결 의심을 추가하지 않는다.
+- 대상 절을 제한하지 않은 NVMe Base에서 [../../17-base_drawings/15-transport_numbers/design.md](../../17-base_drawings/15-transport_numbers/design.md)로 Identify 명령의 PCIe·Fabrics 제목과 원문 그림을 대조한다. 두 절의 번호 그림이 함께 확인되고 보통 정렬로 먼저 찾은 절이나 이미지와 겹치지 않을 때만 두 이미지를 절의 근거에 추가한다. 번호 그림에 문자를 만들지 않는다. 하위 절 번호 중복과 확인되지 않은 표의 연결은 그대로 둔다.
 - 시간표 설명 열은 같은 조건 아래 표시를 만든 다음 [../478-_timing_spacing/design.md](../478-_timing_spacing/design.md)에 인쇄 쪽·표시 결과·문자를 주어 둥근 코드 배경 뒤의 구두점 앞에서 합성된 공백만 뺀다.
 
 - SPDM의 여백 번호를 확인하고 표 후보 추출이 성공한 쪽에서, 10·12·16·34칸 원래 후보에 문자가 온전히 들어가지 않을 때 [../../15-spdm_tables/05-message_grid/design.md](../../15-spdm_tables/05-message_grid/design.md)에 쪽·원래 후보·제외 ID를 준다. 반환된 외곽과 칸에 모든 문자가 포함되고 다른 표·그림·절 시작점과 닿지 않아야 한다. 원래 후보는 그대로 기록하고 이후 모서리 판정과 문자 배정에 복원 경계를 사용한다.
@@ -1623,3 +1626,4 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | buffer-reply | 같은 응답 도입 문장 뒤에 두 목록 항목과 실제 표제가 있는 쪽 | 두 항목의 다음 줄과 해당 변경 표시를 각 항목에 보존한다. | 두 벌 인용의 2획과 3획, 두 항목의 원문 ID, 실제 표제·인쇄선과 이웃 쪽 및 다른 판본의 한 문단을 대조한다. |
 | base-drawing | 두 큐 대응도, NSID와 앞쪽 표, 전송 그림의 숫자·해설·범례, 스트림, 여섯 비트 격자 | 내부 표식과 바깥 설명을 한 그림에 보존하며 표제는 원문 그대로 한 번만 사용한다. | 판본별 도형 및 문자 ID, 인접 표·연결·제목, 그림 자산과 재개봉, 잘못된 표제·선 반례를 확인한다. |
 | base-drawing-ends | 비트 눈금 절의 위로 이동한 번호, 큐·서브시스템 그림 전후 문단·목록과 외부 공백 | 표제·외부 문자를 중복 소비하지 않고 새 절·문단·목록의 경계를 유지한다. | 원문 문자 ID와 절 근거·인접 두 쪽 및 저장 결과를 대조한다. |
+| transport-numbers | 신판의 Identify 아래 전송 방식 두 제목과 번호 이미지, 구판의 본문 절 번호 | 두 이미지의 소속만 절로 옮긴다. | 제목·도입부 ID와 옆 표의 칸·열 및 연결, 바뀐 그림 요청과 저장·재개봉, 한쪽만 맞거나 절을 제한한 반례를 확인한다. |
