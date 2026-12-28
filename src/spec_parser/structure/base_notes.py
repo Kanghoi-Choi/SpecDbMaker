@@ -189,3 +189,70 @@ def event_notes(title: str, location: str, chars: tuple[Char, ...]) -> tuple[int
         return ()
 
     return marks
+
+
+def _ordered_cuts(cell: Cell, chars: tuple[Char, ...], marks: tuple[int, ...]) -> tuple[int, ...]:
+    """한 칸에서 지정한 글자만 자리를 옮겼을 때 원문 차례의 조각 경계를 구한다."""
+
+    if (not chars or not marks or cell.value_state != "present" or cell.nested_table_ids
+            or cell.rowspan != 1 or cell.colspan != 1 or len(cell.fragments) < 2
+            or any(i < 0 or i >= len(chars) for i in marks) or list(marks) != sorted(set(marks))):
+        return ()
+
+    page = cell.fragments[0].page
+    first = re.fullmatch(rf"p{page}:c([0-9]+)", chars[0].id)
+
+    if (not first or any(len(c.text) != 1 or c.rotation != 0 or c.id != f"p{page}:c{i}"
+                        for i, c in enumerate(chars, int(first[1])))
+            or any(f.page != page or f.role != "content" or f.rotation != 0 or not f.char_ids
+                   or len(f.char_ids) != len(f.raw_text) for f in cell.fragments)):
+        return ()
+
+    source = [(c.id, c.text) for c in chars]
+    pairs = [(k, t) for f in cell.fragments for k, t in zip(f.char_ids, f.raw_text)]
+    moved = {source[i] for i in marks}
+
+    if (pairs == source or sorted(pairs) != sorted(source)
+            or [p for p in pairs if p not in moved] != [p for p in source if p not in moved]
+            or [p for p in pairs if p in moved] != [source[i] for i in marks]):
+        return ()
+
+    group = {k: i for i, f in enumerate(cell.fragments) for k in f.char_ids}
+    cuts = {0, len(chars), *marks, *(i + 1 for i in marks)}
+    cuts.update(i for i, c in enumerate(chars[1:], 1) if group[c.id] != group[chars[i - 1].id])
+
+    return tuple(sorted(cuts))
+
+
+def prp_cuts(title: str, cell: Cell, chars: tuple[Char, ...]) -> tuple[int, ...]:
+    """공통 명령의 PRP2 설명에서 첫 줄 뒤로 밀린 네 목록 머리의 글자 순서를 확인한다."""
+
+    if (not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Common Command Format ", title)
+            or (cell.row, cell.column) != (0, 1) or any(len(c.text) != 1 for c in chars)):
+        return ()
+
+    text = "".join(c.text for c in chars)
+    marks = tuple(i for i, c in enumerate(chars) if c.font == "CourierNewPSMT")
+
+    if (not text.startswith("PRP Entry 2 (PRP2): This field: • is reserved ")
+            or not text.endswith("the Offset portion of the PBAO field of PRP1 is equal to 0h. ")
+            or text.count("• ") != 3 or len(marks) != 4 or text.count(" o the ") != 4):
+        return ()
+
+    for j, i in enumerate(marks):
+        prefix = "Offset portion of the PBAO" if j == 1 else "command data transfer length"
+
+        if i == 0 or not text.startswith(" o the " + prefix, i - 1):
+            return ()
+
+        head, gap, word = chars[i:i + 3]
+
+        if (gap.font != "ArialMT" or word.font != "ArialMT"
+                or any(abs(c.size - 9) > .01 + 1e-9 for c in (head, gap, word))
+                or abs(head.bbox[1] - word.bbox[1] - 3.195) > .01 + 1e-9
+                or abs(gap.bbox[1] - word.bbox[1]) > .01 + 1e-9
+                or abs(gap.bbox[0] - head.bbox[2]) > .01 + 1e-9
+                or abs(word.bbox[0] - head.bbox[0] - 18) > .01 + 1e-9):
+            return ()
+
+    return _ordered_cuts(cell, chars, marks)

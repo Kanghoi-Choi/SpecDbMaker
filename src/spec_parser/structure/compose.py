@@ -29,7 +29,7 @@ from spec_parser.structure.base_identify import (
     controller_area, controller_bits, controller_crossings, controller_field, controller_grids,
 )
 from spec_parser.structure.base_logs import log_grids, telemetry_note
-from spec_parser.structure.base_notes import event_notes, note_cuts
+from spec_parser.structure.base_notes import event_notes, note_cuts, prp_cuts
 from spec_parser.structure.base_references import body_reference, event_tail, marked_item, metadata_lines
 from spec_parser.structure.base_sanitize import log_child, sanitize_children, sanitize_grids, sanitize_info
 from spec_parser.structure.base_support import separate_support, support_frame, support_header
@@ -24202,6 +24202,26 @@ def compose_document(
                             limits = set(range(bounds[-3], bounds[-2]))
                             run = _script_text(page.number, ordered_chars, list(bounds), set(), limits)
                             cells[i] = replace(cell, text=run.text, fragments=run.fragments, maps=run.maps)
+
+                if (not table_failed and not region["unknown"] and not region["uncertain"] and not child_regions
+                        and spec.kind == "nvme_base" and scope.target_prefixes is None
+                        and host and host["parent"] is None and host["caption"] and not host["unknown"]
+                        and not host["uncertain"] and host["columns"] == 2 and region["parent_cell"] == (2, 1)
+                        and region["rows"] == region["columns"] == 2
+                        and host["caption"]["run"].text.endswith(": Common Command Format ")):
+                    positions = {(c.row, c.column): i for i, c in enumerate(cells)}
+
+                    if (len(positions) == len(cells) == 4 and (0, 0) in positions and (0, 1) in positions
+                            and cells[positions[0, 0]].text == "39:32 "):
+                        i = positions[0, 1]
+                        ordered_chars = tuple(sorted(assignments[i], key=lambda c: (len(c.id), c.id)))
+                        bounds = prp_cuts(host["caption"]["run"].text, cells[i], ordered_chars)
+
+                        if bounds:
+                            # 원문에 각 항목과 줄 끝의 실제 공백이 있으므로 표시용 공백을 더하지 않는다.
+                            run = _script_text(page.number, ordered_chars, list(bounds), set(),
+                                               set(range(len(ordered_chars))))
+                            cells[i] = replace(cells[i], text=run.text, fragments=run.fragments, maps=run.maps)
 
                 if region.get("split_limit") == "last" or region.get("continued_bits"):
                     header_rows = []

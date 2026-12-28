@@ -7,9 +7,9 @@
 - 종류: 소스 파일
 - 이름: `spec_parser.structure.base_notes`
 - 구현 위치: [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py)
-- 역할: 한 셀 안에서 주 번호가 명칭 앞으로 이동한 경우의 직접 원문을 대조한다.
+- 역할: 한 셀 안에서 주 번호나 목록 머리가 이동한 경우의 직접 원문을 대조한다.
 - 직접 구현하는 범위: 타입 표기의 평가 연기, 표준 모듈·원문 자료형 참조와 함수 선언
-- 하위가 담당하는 범위: 표제와 각 열의 표시, 번호와 기본 글자의 높이 차이, 문자 ID의 일치 확인
+- 하위가 담당하는 범위: 표제와 각 열의 표시, 주 번호와 목록 머리의 높이·위치, 문자 ID의 일치 확인
 
 ## 범위·전제·실행 환경
 
@@ -22,7 +22,7 @@
 ## 사용 조건과 보장
 
 - 사용 전 조건: 직접 문자들의 원래 순서와 셀의 소속이 준비됐다.
-- 정상 완료 시 보장: 원문과 인쇄 위치가 확인된 셀의 주 번호 경계만 반환한다.
+- 정상 완료 시 보장: 원문과 인쇄 위치가 확인된 셀의 주 번호와 목록 머리 경계만 반환한다.
 - 실패 시 보장: 원본·외부 상태를 유지하고 불러오기 실패는 호출자에게 전달한다.
 - 사용자 책임: 호출자가 명칭을 구성하는 줄과 주 번호를 분리하고 원문 공백을 보존한다.
 
@@ -32,6 +32,7 @@
 | --- | --- | --- | --- |
 | `note_cuts` | 같은 칸에 직접 인쇄한 주 번호의 글자 순서를 복원할 경계를 구한다. | [03-note_cuts/design.md](03-note_cuts/design.md) | 직접 정의 |
 | `event_notes` | 네임스페이스 변경 사건의 네 설명 안에서 그림 인용과 주 번호의 문자 경계를 찾는다. | [05-event_notes/design.md](05-event_notes/design.md) | 직접 정의 |
+| `prp_cuts` | 공통 명령 PRP2 설명에서 네 목록 머리의 인쇄 위치와 순서를 확인한다. | [07-prp_cuts/design.md](07-prp_cuts/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -54,6 +55,8 @@
 | 03 `note_cuts` | 함수 | 같은 칸에 직접 인쇄한 주 번호의 글자 순서를 복원할 경계를 구한다. | [03-note_cuts/design.md](03-note_cuts/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
 | 04 `_event_marker` | 함수 | 변경 사건의 그림 인용 끝과 괄호 사이에 든 주 1을 글자 크기·간격·높이로 구분한다. | [04-_event_marker/design.md](04-_event_marker/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
 | 05 `event_notes` | 함수 | 네임스페이스 변경 사건의 네 설명 안에서 그림 인용과 주 번호의 문자 경계를 찾는다. | [05-event_notes/design.md](05-event_notes/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
+| 06 `_ordered_cuts` | 함수 | 한 칸 안의 지정한 글자만 순서를 달리 읽은 경우 원문 차례의 조각 경계를 구한다. | [06-_ordered_cuts/design.md](06-_ordered_cuts/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
+| 07 `prp_cuts` | 함수 | 공통 명령 PRP2 설명에서 네 목록 머리의 인쇄 위치와 순서를 확인한다. | [07-prp_cuts/design.md](07-prp_cuts/design.md) | [../../../../../../src/spec_parser/structure/base_notes.py](../../../../../../src/spec_parser/structure/base_notes.py) |
 
 ## 사용 대상과 선행 조건
 
