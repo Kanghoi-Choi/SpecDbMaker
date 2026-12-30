@@ -263,8 +263,195 @@ def _formula_intro(intro: Element, formula: Element, explanation: Element, box: 
             or end.page == start.page + 1 and head.fragment.page == start.page)
 
 
+def _siis_references(
+    lines: tuple[Line, ...], sections: list[Section], scopes: dict[str, str | None], excluded_ids: set[str],
+) -> dict[str, str]:
+    """같은 보조 절의 문헌 번호·출처 안내와 함께 인쇄한 주소를 찾는다."""
+    by_id = {section.id: section for section in sections}
+    approved = (("1", "Introduction "), ("1.5", "References to Other Documents "))
+    normative = (("2", "Introduction "), ("2.4", "Document References "))
+    paths = {
+        (("1", "Introduction "), ("1.4", "References to Other Documents "), ("1.4.2", "Approved References ")),
+        approved + (("1.5.2", "Approved References "),),
+        approved + (("1.5.3", "References under development "),),
+        normative + (("2.4.2", "Normative References "),),
+    }
+    links = {}
+
+    for i, line in enumerate(lines):
+        if "https://" not in line.text:
+            continue
+
+        start = (line.fragment.page, line.bbox[1], line.bbox[0])
+        section = next((s for s in reversed(sections) if (s.anchor.page, s.anchor.bbox[1], s.anchor.bbox[0]) <= start), None)
+
+        if section is None or len(section.path) != 3 or section.path[-1] != section.id:
+            continue
+
+        path = [by_id[key] for key in section.path]
+
+        if (any(s.uncertain or scopes.get(s.id) != "auxiliary" for s in path)
+                or tuple((s.number, s.title) for s in path) not in paths):
+            continue
+
+        previous = lines[i - 1] if i else None
+
+        if previous and (previous.fragment.page, previous.bbox[1], previous.bbox[0]) < (
+            section.anchor.page, section.anchor.bbox[1], section.anchor.bbox[0]
+        ):
+            previous = None
+
+        if _siis_citation(line, previous, excluded_ids):
+            links[line.id] = section.number
+
+    return links
+
+
+def _siis_citation(line: Line, previous: Line | None, excluded_ids: set[str]) -> bool:
+    """번호·출처 안내·주소가 이어진 원문 한두 줄만 받는다."""
+    rows = (line,)
+
+    if line.text.startswith(("https://", "from https://", "Available from https://")):
+        if (previous is None or not 63 - 1e-9 <= line.bbox[0] <= 65 + 1e-9
+                or not -.5 - 1e-9 <= line.bbox[1] - previous.bbox[3] <= 1.6 + 1e-9):
+            return False
+
+        rows = (previous, line)
+
+    if abs(rows[0].bbox[0] - 36) > .03 + 1e-9:
+        return False
+
+    for row in rows:
+        if (row.rotation != 0 or row.caption or not excluded_ids.isdisjoint(row.fragment.char_ids)
+                or row.fragment.char_ids != tuple(c.id for c in row.chars)
+                or row.fragment.raw_text != row.text or row.text != "".join(c.text for c in row.chars)
+                or any(len(c.text) != 1 for c in row.chars)):
+            return False
+
+    if not _source_sequence(tuple(c for row in rows for c in row.chars)):
+        return False
+
+    address = r"https://(?:[a-z0-9]+\.)+[a-z]{2,24}(?:/[./]?)? {1,3}"
+    citation = r"\[[1-9][0-9]?\] \S.* Available from " + address
+    text = "".join(row.text for row in rows)
+
+    if line.text.startswith("Available from "):
+        return (text.count("https://") == 2 and re.fullmatch(citation, rows[0].text) is not None
+                and re.fullmatch("Available from " + address, line.text) is not None
+                and rows[0].text.split("https://")[-1].strip() != line.text.split("https://")[-1].strip())
+
+    return text.count("https://") == 1 and re.fullmatch(citation, text) is not None
+
+
+def _siis_link_position(chars: list[Char], box: Box, number: str) -> bool:
+    """문헌 절의 인쇄 양식마다 실제 글자와 밑줄 양끝·간격을 대조한다."""
+    left, top, right, bottom = box
+
+    if len(chars) < 2 or not _source_sequence(tuple(chars)) or abs(bottom - top - .72) > .001 + 1e-9:
+        return False
+
+    start, end = chars[0].bbox[0] - left, chars[-1].bbox[2] - right
+    font = chars[0].font
+    size, scale = 10.02, 1
+
+    if number == "2.4.2":
+        if not re.fullmatch(r"[A-Z]{6}\+ArialMT", font) or abs(start) > .001 + 1e-9 or not .035 - 1e-9 <= -end <= .23 + 1e-9:
+            return False
+
+        size, low, high = 9.96, .029, .03
+    elif number == "1.4.2":
+        if font != "ArialMT" or abs(start) > .001 + 1e-9 or not -1e-9 <= end <= .03 + 1e-9:
+            return False
+
+        low, high = .03, .031
+    elif number in ("1.5.2", "1.5.3"):
+        if font != "ArialMT" or not -.023 - 1e-9 <= start <= .015 + 1e-9 or not -1e-9 <= end <= .095 + 1e-9:
+            return False
+
+        low, high, scale = .145, .148, 10.02
+    else:
+        return False
+
+    for char in chars:
+        height = char.bbox[3] - char.bbox[1]
+
+        if (len(char.text) != 1 or char.rotation != 0 or char.font != font or abs(char.size - size) > .001 + 1e-9
+                or char.matrix[:4] != (scale, 0, 0, scale) or abs(height - size) > .001 + 1e-9
+                or abs(char.bbox[1] - chars[0].bbox[1]) > .001 + 1e-9
+                or not low * height - 1e-9 <= char.bbox[3] - bottom <= high * height + 1e-9):
+            return False
+
+    return all(abs(a.bbox[2] - b.bbox[0]) <= .17 + 1e-9 for a, b in zip(chars, chars[1:]))
+
+
+def _siis_before_comment(
+    page: LayoutPage, marker: Line, links: dict[str, str], underline: tuple[Box, set[str]], excluded_ids: set[str],
+) -> bool:
+    """주소 다음의 굵은 주석 표식이 별도 배경에 속하는지만 확인한다."""
+    box, ids = underline
+    rows = [row for row in page.lines if links.get(row.id) == "2.4.2" and ids.issubset(row.fragment.char_ids)]
+
+    if (page.failed or (page.width, page.height) != (612, 792) or len(rows) != 1
+            or not ids or not marker.bold or not marker.caption or marker.text != "Start of Informative Comment "):
+        return False
+
+    row = rows[0]
+    chars = [c for c in row.chars if c.id in ids]
+
+    if (not chars or "".join(c.text for c in chars) != "https://" + row.text.rstrip().split("https://")[-1]
+            or not _siis_link_position(chars, box, "2.4.2") or not _source_sequence(row.chars + marker.chars)):
+        return False
+
+    strip = _siis_comment_strip(page, row, marker)
+
+    return (strip is not None and _comment_marker(marker, strip, "Start of Informative Comment", True)
+            and _comment_row(page, strip, excluded_ids, True) == marker)
+
+
+def _siis_comment_strip(page: LayoutPage, row: Line, marker: Line) -> Box | None:
+    """첫 설명 띠의 외곽과 문헌 사이의 공백을 확인한다."""
+    tops = [e.bbox for e in page.edges if e.orientation == "h" and e.bbox[::2] == (34.56, 577.54)
+            and 1.46 - 1e-9 <= marker.bbox[1] - e.bbox[1] <= 1.54 + 1e-9]
+
+    if len(tops) != 1 or row.bbox[3] >= tops[0][1]:
+        return None
+
+    x, y, z, _ = tops[0]
+    sides = [e.bbox for e in page.edges if e.orientation == "v" and e.bbox[0] in (x, z) and e.bbox[1] == y]
+
+    if len(sides) != 2 or sides[0][3] != sides[1][3] or {s[0] for s in sides} != {x, z}:
+        return None
+
+    w = sides[0][3]
+    strip = (x, y, z, w)
+
+    floor = Edge((x, w, z, w), "h")
+    shared = page.edges.count(floor)
+    obstacles = [o.bbox for o in (*page.image_boxes, *page.table_candidates, *page.margin_numbers)]
+    obstacles.extend(e.fragment.bbox for e in page.excluded)
+    touching = [e for e in page.edges if e.bbox[0] <= z and x <= e.bbox[2]
+                and e.bbox[1] < w and row.bbox[3] < e.bbox[3]]
+
+    if (not 11.9 - 1e-9 <= w - y <= 24.1 + 1e-9 or shared not in (1, 2) or len(touching) != 3
+            or any(a <= z and x <= c and b < w and row.bbox[3] < d for a, b, c, d in obstacles)
+            or any(a <= z and x <= c and b < y and row.bbox[3] < d
+                   for line in page.lines for char in line.chars for a, b, c, d in (char.bbox,))):
+        return None
+
+    if shared == 2:
+        following = [e.bbox for e in page.edges if e.orientation == "v" and e.bbox[0] in (x, z) and e.bbox[1] == w]
+
+        if (len(following) != 2 or {s[0] for s in following} != {x, z} or following[0][3] != following[1][3]
+                or not 11.9 - 1e-9 <= following[0][3] - w <= 24.1 + 1e-9
+                or Edge((x, following[0][3], z, following[0][3]), "h") not in page.edges):
+            return None
+
+    return strip
+
+
 def _text_underline(
     edges: tuple[Edge, ...], lines: tuple[Line, ...], excluded_ids: set[str],
+    *, siis_links: dict[str, str] | None = None,
 ) -> tuple[Box, set[str]] | None:
     """같은 줄의 일부 글자 아래에 밀착한 직사각형만 밑줄로 인정한다."""
 
@@ -312,11 +499,18 @@ def _text_underline(
     url = (visible[-1] == chars[-1] and re.fullmatch(r"https?://(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\.)+[A-Za-z]{2,24}/", address)
            and (line.text.rstrip() == address or line.text.rstrip().endswith(" " + address)))
 
-    if not url and (visible[0] == chars[0] or visible[-1] == chars[-1]):
+    box = (left, top, right, bottom)
+    siis = False
+
+    if siis_links is not None and line.id in siis_links:
+        siis = (address.startswith("https://") and line.text.rstrip().endswith(address)
+                and _siis_link_position(chars, box, siis_links[line.id]))
+
+    if not (url or siis) and (visible[0] == chars[0] or visible[-1] == chars[-1]):
         return None
 
     if set(edges) != border:
-        if not url:
+        if not (url or siis):
             return None
 
         # 웹 주소의 얇은 사각형에서 같은 끝점의 표현 오차만 허용한다.
@@ -328,6 +522,9 @@ def _text_underline(
                 return None
 
             border.remove(options[0])
+
+    if siis:
+        return box, {char.id for char in chars}
 
     if abs(chars[0].bbox[0] - left) > .1 + 1e-9 or abs(chars[-1].bbox[2] - right) > .1 + 1e-9:
         return None
@@ -21050,6 +21247,8 @@ def compose_document(
         formula_lines = {}
         decoration_blocks = []
         page_lines = tuple(original_lines)
+        siis_links = (_siis_references(page_lines, section_records, direct_scopes, excluded_ids)
+                      if spec.kind == "tcg_siis" and not table_failed else None)
 
         for figure in figures:
             box = figure["bbox"]
@@ -21144,6 +21343,7 @@ def compose_document(
             # 같은 본문에 남길 변경 표시와 독립 밑줄은 담당 문자의 위치도 대조한다.
             if can_recover:
                 marks = ()
+                before_comment = False
 
                 if not near_caption and len(strokes) == 8:
                     marks = _revision_marks(tuple(strokes), page_lines, excluded_ids)
@@ -21151,10 +21351,18 @@ def compose_document(
                       and scope.target_prefixes is None and nearby_captions[0]["key"]
                       and nearby_captions[0]["key"][0] == "figure"):
                     marks = _marks_before_title(page_lines, tuple(nearby_captions[0]["lines"]), tuple(strokes), excluded_ids)
-                elif not near_caption and box[3] - box[1] <= 1 + 1e-9:
-                    underline = _text_underline(tuple(strokes), page_lines, excluded_ids)
+                elif box[3] - box[1] <= 1 + 1e-9 and (not near_caption or (
+                    siis_links and len(nearby_captions) == 1 and nearby_captions[0]["key"] is None
+                    and len(nearby_captions[0]["lines"]) == 1
+                )):
+                    underline = _text_underline(tuple(strokes), page_lines, excluded_ids, siis_links=siis_links)
 
-                    if underline:
+                    if underline and near_caption:
+                        before_comment = _siis_before_comment(
+                            page, nearby_captions[0]["lines"][0], siis_links, underline, excluded_ids,
+                        )
+
+                    if underline and (not near_caption or before_comment):
                         marks = (underline,)
 
                 if marks and not any(
@@ -21163,7 +21371,7 @@ def compose_document(
                     for _, ids in marks for char_id in ids for char in (page_chars[char_id],)
                     for other in regions + figures if other is not figure for area in (other["bbox"],)
                 ):
-                    if near_caption:
+                    if near_caption and not before_comment:
                         titled_marks[(box,)] = (nearby_captions[0], marks, ())
                     else:
                         text_decorations.extend(marks)
