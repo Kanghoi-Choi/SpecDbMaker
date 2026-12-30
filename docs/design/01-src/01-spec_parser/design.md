@@ -52,6 +52,7 @@ spec_parser/
 | `spec_parser.review`의 수정안·미리보기 모듈 | 수정 의도를 명시한 한 판의 후보를 저장하지 않고 확인한다. | [06-review/design.md](06-review/design.md) |
 | `spec_parser.api.approve_pdf` | approve_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [02-api/04-approve_pdf/design.md](02-api/04-approve_pdf/design.md) |
 | `spec_parser.confirmed` | 확인한 수정안 반영과 결과 재확인을 분리한다. | [08-confirmed/design.md](08-confirmed/design.md) |
+| `spec_parser.review.handoff` | 실제 현재 결과로 사람에게 검수와 승인 조건을 전달한다. | [06-review/17-handoff/design.md](06-review/17-handoff/design.md) |
 
 초기화·선언 연결은 [02-api/design.md](02-api/design.md)가 담당한다. 이 폴더 자체에 함수 처리 단계를 부여하지 않는다.
 

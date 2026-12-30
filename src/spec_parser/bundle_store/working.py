@@ -173,27 +173,8 @@ def create_working_copy(original_dir: Path, bundle_dir: Path) -> StoredSnapshot:
 
 
 def read_working_copy(original_dir: Path, bundle_dir: Path) -> StoredSnapshot:
-    """다른 판이나 다른 계보의 저장본이 원본의 작업 사본으로 연결되는 것을 막는다."""
-    original = read_bundle(original_dir)
-    generation, expected = original.generation, original.snapshot_id
-    source, spec = original.snapshot.document.doc_id, original.snapshot.document.spec
-    _separate(original.bundle_dir, bundle_dir)
-    del original
-    base = read_bundle(bundle_dir)
-    document = base.snapshot.document
-
-    if base.generation < generation or document.doc_id != source or document.spec != spec:
-        raise StoreError("STORE_INTEGRITY", {"reason": "DIFFERENT_SOURCE"})
-
-    identifier = base.snapshot_id
-
-    for number in range(base.generation, generation, -1):
-        identifier = _envelope(base.bundle_dir, number, identifier, source)["parent_id"]
-
-    if identifier != expected:
-        raise StoreError("STORE_INTEGRITY", {"reason": "DIFFERENT_HISTORY"})
-
-    return base
+    """보호할 원본에서 이어진 작업 사본을 확인해 현재 상태만 반환한다."""
+    return _lineage(original_dir, bundle_dir)[0]
 
 
 def expected_id(base: StoredSnapshot, candidate: Snapshot, assets: tuple[AssetResult, ...]) -> str:
@@ -226,3 +207,32 @@ def expected_id(base: StoredSnapshot, candidate: Snapshot, assets: tuple[AssetRe
         return hashlib.sha256(data).hexdigest()
     except (KeyError, TypeError, ValueError, RecursionError, OverflowError) as exc:
         raise StoreError("STORE_INTEGRITY", {"reason": "EXPECTED_ID"}) from exc
+
+
+def _lineage(original_dir: Path, bundle_dir: Path) -> tuple[StoredSnapshot, int, str, str | None]:
+    """다른 판이나 다른 계보의 저장본이 원본의 작업 사본으로 연결되는 것을 막는다."""
+    original = read_bundle(original_dir)
+    generation, expected = original.generation, original.snapshot_id
+    source, spec = original.snapshot.document.doc_id, original.snapshot.document.spec
+    _separate(original.bundle_dir, bundle_dir)
+    del original
+    base = read_bundle(bundle_dir)
+    document = base.snapshot.document
+
+    if base.generation < generation or document.doc_id != source or document.spec != spec:
+        raise StoreError("STORE_INTEGRITY", {"reason": "DIFFERENT_SOURCE"})
+
+    identifier = base.snapshot_id
+
+    parent = None
+
+    for number in range(base.generation, generation, -1):
+        identifier = _envelope(base.bundle_dir, number, identifier, source)["parent_id"]
+
+        if number == base.generation:
+            parent = identifier
+
+    if identifier != expected:
+        raise StoreError("STORE_INTEGRITY", {"reason": "DIFFERENT_HISTORY"})
+
+    return base, generation, expected, parent

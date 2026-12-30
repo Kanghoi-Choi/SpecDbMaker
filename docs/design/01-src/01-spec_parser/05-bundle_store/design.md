@@ -45,6 +45,7 @@ bundle_store/
 | `spec_parser.bundle_store.read_bundle` | load_bundle의 패키지 공개 호출 경계를 제공한다. | [03-__init__/01-read_bundle/design.md](03-__init__/01-read_bundle/design.md) |
 | `spec_parser.bundle_store.commit_snapshot` | publish_bundle의 패키지 공개 호출 경계를 제공한다. | [03-__init__/02-commit_snapshot/design.md](03-__init__/02-commit_snapshot/design.md) |
 | `spec_parser.bundle_store.working` | 이력과 자료를 복제하고 확인할 다음 세대 ID를 계산한다. | [04-working/design.md](04-working/design.md) |
+| 이전 세대 비교 | 작업 사본의 부모 ID로 직접 지정한 세대를 현재 포인터 변경 없이 동일한 조건으로 복원한다. | [01-load/02-_load_version/design.md](01-load/02-_load_version/design.md) |
 | `spec_parser.bundle_store.create_bundle` | 원본 일치 여부를 확인하고 첫 저장을 연결한다. | [03-__init__/03-create_bundle/design.md](03-__init__/03-create_bundle/design.md) |
 
 초기화·선언 연결은 [03-__init__/design.md](03-__init__/design.md)가 담당한다. 이 폴더 자체에 함수 처리 단계를 부여하지 않는다.

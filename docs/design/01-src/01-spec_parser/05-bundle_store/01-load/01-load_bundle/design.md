@@ -10,13 +10,15 @@
 - 동작: CURRENT 한 세대의 형식·경로·해시·자료를 검증해 읽는다.
 - 호출 형태: 일반 함수.
 - 실행 형태: 동기 일반 호출; 제너레이터가 아니다.
-- 분해 검토: 검사·계산의 우선순위와 부분 실패의 경계가 동일 결과를 정하므로 현재 단계 순서를 한 함수에 유지한다. 자료 정의와 외부 작업 프로세스는 별도 소유 대상으로 분리했다. 40줄 초과 가능성을 검토했으며 이 함수의 한 결과를 확정하는 지역 상태를 여러 보조 호출로 전달하지 않도록 유지한다.
+- 현재 포인터로 선택하는 공개 호출을 유지한다. 세대 복원과 공통 오류 처리는 하위 호출에 맡긴다.
 
 ## 범위·전제·실행 환경
 
 - [../../../../../design.md](../../../../../design.md#범위전제실행-환경): Python 3.12 가상환경과 고정 도구 버전을 적용한다.
 
 ## 참조 계약
+
+- [../02-_load_version/design.md](../02-_load_version/design.md)에서 포인터 한 번 읽기와 해당 세대 전체 복원을 맡는다.
 
 - [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md): 확인이 필요한 항목
 - [../../../01-types/44-snapshot/design.md](../../../01-types/44-snapshot/design.md): 한 버전의 문서와 검수 근거
@@ -71,6 +73,7 @@ def load_bundle(bundle_dir: Path) -> StoredSnapshot:
 
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
+| [../02-_load_version/design.md](../02-_load_version/design.md) | 현재 포인터로 선택하도록 None을 전달한다. | 계약·선언 준비, 연결 시 구현과 검증 완료 | 구현 착수 전·연결 검증 전 |
 | [../../../01-types/58-check_snapshot_records/design.md](../../../01-types/58-check_snapshot_records/design.md) | 기록 형식 검사 | 계약·선언 준비 후 구현 및 검증 통과 | 착수 전에는 계약·선언, 실제 연결 검증 전에는 검증 통과 |
 | `spec_parser.types.Issue`: [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md) | 확인이 필요한 항목 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Snapshot`: [../../../01-types/44-snapshot/design.md](../../../01-types/44-snapshot/design.md) | 한 버전의 문서와 검수 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
@@ -87,24 +90,8 @@ def load_bundle(bundle_dir: Path) -> StoredSnapshot:
 
 ## 상세 동작
 
-7단계 기록 복원 후 공통 검사를 수행한다. 실패는 STORE_INTEGRITY의 REVIEW로 변환한다.
-
-1. Path·절대경로·폴더 존재를 검사한다. 실패는 STORE_IO. root=bundle_dir.resolve(strict=True)로 고정한다.
-2. CURRENT를 한 번 읽어 UTF-8로 엄격히 해석한다. JSON 중복 키, NaN·Infinity, 잘못된 타입·추가 키는 STORE_INTEGRITY다. generation은 bool이 아닌 양의 정수, snapshot_id는 64자리 소문자 16진수다. path는 정확히 snapshots/{generation:08d}-{snapshot_id}.json이어야 한다.
-3. CURRENT의 경로를 root 기준으로 resolve(strict=True)하고 root 내부인지 확인한다. 원본·자료·스냅숏 경로의 각 구성요소에 심볼릭 링크 또는 Windows reparse point가 있으면 STORE_INTEGRITY다. 일반 파일만 읽는다.
-4. Envelope 바이트를 읽고 SHA-256==CURRENT.snapshot_id인지 검사한다. UTF-8 엄격 JSON 파싱 후 실제 바이트==C(Envelope), schema_version=1, generation==CURRENT.generation인지 확인한다. 1세대 parent_id는 null, 이후는 64자리 해시다. 과거 파일 전체를 순회하지 않는다.
-5. source.pdf 바이트 해시==Envelope.source_sha256==snapshot.document.doc_id인지 확인한다. source.pdf는 일반 파일이고 경로 검사를 통과해야 한다. 원본 내용의 재파싱은 하지 않는다.
-6. Snapshot 필드 집합을 확인한다. document는 spec_parser.structure.validate_document(document)를 호출한다. 이 함수는 유효 미확정 상태의 Issue 튜플을 반환하며 무결성 위반 시 StructureError를 발생시킨다. 이때 반환 지적은 읽기 중 추가하지 않고, StructureError만 STORE_INTEGRITY로 변환한다.
-7. issues→review_records→human_decisions→approval→review_policy 순서로 필드 집합·타입·상수·null 허용을 검사한다. Issue는 공통 값 계약, 검수 기록은 [../../../01-types/design.md](../../../01-types/design.md#공개-인터페이스)의 전체 정의를 따른다. 문서와 기록은 선언된 dataclass의 필드를 대조한 뒤 안쪽부터 복원한다. 튜플 필드는 배열만 받아 튜플로 바꾸고 자유 JSON의 배열은 리스트로 유지한다. Element.content는 kind에 맞는 자료형으로 복원한다. 기록이 현재 내용에 유효한지와 승인 가능 여부는 검수 계층이 판단한다.
-8. asset_manifest는 (asset_id,format) 정렬·유일성을 검사한다. document.asset_requests의 각 asset_id·format 조합과 정확히 같아야 한다. 성공 path는 assets/{sha256}.{format},size는 양의 정수이며 파일 길이·해시를 검사한다. 실패 항목의 issue_id는 snapshot.issues에 있어야 한다. 실패 항목에는 파일 경로가 없다.
-9. 페이지·요소·자료 파일에 기록된 임의 경로를 따라가지 않는다. 모든 원문 자료는 앞에서 검증한 고정 원본·manifest 경로로만 읽는다. 전체 검증이 끝나면 CURRENT를 다시 읽지 않고 그때 읽은 세대의 StoredSnapshot(bundle_dir=root, snapshot_id=CURRENT.snapshot_id, generation=CURRENT.generation, snapshot=복원한 Snapshot, source_bytes=5단계에서 읽고 해시를 확인한 원본 바이트)을 반환한다. 원본을 다시 읽지 않는다.
-
-### 공통 오류 처리·자원 정리
-
-- 읽은 CURRENT·Envelope는 지역 변수다. 검증한 원본 바이트의 참조는 StoredSnapshot으로 전달한다. 모든 파일을 with로 닫는다. 정상 반환에 파일 핸들은 없다.
-- 파일 누락·권한·I/O 예외는 STORE_IO, JSON·경로·내용·해시·구조 불일치는 STORE_INTEGRITY다. details={path:묶음 내부 상대경로,reason:고정 코드}로 기록하며 인증 값은 없다.
-- reason은 INPUT/CURRENT/PATH/ENVELOPE/SOURCE/DOCUMENT/REVIEW/ASSET 중 단계 이름이다. 같은 단계는 위 검사 순서의 첫 오류를 사용한다. 재시도·복구·CURRENT 변경은 하지 않는다.
-- 다른 프로세스가 새 CURRENT를 게시해도 이전 불변 파일은 유지되므로 현재 호출은 먼저 읽은 세대를 반환한다. 이 버전에서 변경하려면 게시 단계가 ID를 재검사한다.
+1. `_load_version(bundle_dir, None)`을 한 번 호출한다. 현재 포인터를 읽는 기본 동작을 고정하고 별도 세대를 받지 않는다.
+2. 확인한 `StoredSnapshot`을 그대로 반환한다. 전달받은 저장 오류와 사유도 바꾸지 않는다. 아래 검증의 단계 번호는 공통 복원 절차에 해당한다.
 
 ## 검증
 

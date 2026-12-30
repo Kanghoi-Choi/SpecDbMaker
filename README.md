@@ -18,6 +18,7 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 | AI 검수 | `review_pdf` | 성공·실패 기록과 지적, 검수 정책 |
 | 수정 미리보기 | `spec_parser.review.preview.preview_file`, `spec_parser.review.draft.preview_feedback` | 저장 없이 내용·원문 근거·검수 영향 비교 |
 | 확인 후 반영 | `spec_parser.confirmed.apply_confirmed` | 검증한 작업 사본에만 반영하고 다시 연 결과와 대조 |
+| 검수 현황과 다음 작업 | `spec_parser.review.handoff.review_handoff` | 저장된 세대의 지적·미검수·원문 질문과 승인 조건 확인 |
 | 사람 수정 | `apply_corrections` | 변경된 문서, 필요한 영역 자료와 지적 처리 이력 |
 | 최종 승인 | `approve_pdf` | 사람이 확인한 문서와 검수 근거의 해시, 승인자 |
 
@@ -327,6 +328,29 @@ print(result.outcome, result.snapshot_id, result.state, result.error)
 - `put`은 전체 객체를 받고 `delete`의 값은 `null`이다. 페이지·섹션·요소·영역 요청과 지적 처리 중 하나라도 잘못되면 파일 전체를 반영하지 않는다. 새 ID와 그림·표 전환, 병합·분리 예시는 [docs/design/01-src/01-spec_parser/06-review/03-correct/01-apply_changes/design.md](docs/design/01-src/01-spec_parser/06-review/03-correct/01-apply_changes/design.md)에 따른다.
 - `STALE_SNAPSHOT`이면 현재 버전과 수정 파일을 다시 대조한다. 같은 영역 요청의 `put`은 PDF·PNG를 다시 만들며, 그 밖의 변경 없는 요청은 기존 세대를 유지한다. 자료 재생성만으로 지적이 해결되지는 않는다.
 - 지적을 처리할 때는 `resolutions`에 지적 ID·처리 방식·이유와 원문 근거를 넣는다. `partial`은 미해결 지적이 남은 상태다. 내용이나 사람 처리 기록을 변경하면 기존 승인이 해제된다.
+
+## 작업 사본의 검수 현황과 다음 작업
+
+[src/spec_parser/review/handoff.py](src/spec_parser/review/handoff.py)는 작업 사본을 다시 열어 현재 상태와 바로 앞 세대를 대조한다. 원본과 같은 세대이거나 변경 없는 반영의 확인 정보를 넘기면 같은 세대를 기준으로 삼는다. 조회와 [src/spec_parser/review/handoff_view.py](src/spec_parser/review/handoff_view.py)의 HTML 생성은 파일을 쓰거나 외부 검수·승인을 요청하지 않는다.
+
+```python
+from pathlib import Path
+
+from spec_parser.review.handoff import review_handoff
+from spec_parser.review.handoff_view import handoff_sections, render_handoff
+
+
+def read_next(original: Path, working: Path, *, receipt=None, slug=None, publications=()):
+    report = review_handoff(original, working, receipt=receipt, slug=slug, publications=publications)
+
+    return report, handoff_sections(report), render_handoff(report)
+```
+
+- 방금 확인한 `published` 또는 `unchanged` 결과는 `receipt=result.receipt`로 조회한다. 그 뒤 세대가 바뀌면 이전 요청과 연결하지 않는다. 현재 현황만 새로 보려면 확인 정보를 생략한다. `unknown`은 먼저 `recheck_application`으로 확인한다.
+- `report.current`에 문서 상태와 지문, 열린 지적과 미검수 단위가 있다. `report.issues`는 일반 지적을 계속 열림·다시 열림·새로 열림·더 이상 열려 있지 않음으로 나눈다. 검수 실패는 열린 지적과 미검수에 함께 포함되며 `report.units`에서 실패 코드를 확인한다. 이전 실패가 사라져도 새 성공이 보장되지는 않는다.
+- 단위 ID·내용·검수 정책이 일치하는 성공만 유효하다. 수정이나 재검수로 승인 근거가 바뀌면 현재 세대의 상태를 다시 확인한다. 원문을 외부에 전송하는 검수와 사람의 최종 승인은 각각 별도로 요청한다.
+- 발행 당시의 판본 식별자 `slug`와 출처를 확인한 `PublishedList` 튜플 `publications`를 함께 넘기면 발행한 원문 질문과 관련 지적의 현재 상태도 표시한다. 원문 질문 목록을 포함해야 한다. 둘 다 생략한 경우 `report.questions`는 `None`이고, 대조한 판본의 질문이 0건이면 빈 튜플이다. 질문을 답변으로 간주하거나 승인 조건에 더하지 않는다.
+- 두 번째 반환값은 화면에 쓸 표이고 세 번째는 오프라인 HTML 문자열이다. 보고서에는 판본의 원문·지적·질문과 승인자 이름이 포함될 수 있어 로컬에서 보관한다. 보고서에 표시된 저장 ID가 지금 검토하는 버전과 일치하는지 확인한다.
 
 ## 최종 승인
 

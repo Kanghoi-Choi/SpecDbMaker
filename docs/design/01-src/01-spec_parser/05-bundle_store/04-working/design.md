@@ -85,6 +85,7 @@ from spec_parser.types import AssetEntry, AssetResult, Snapshot, StoreError, Sto
 | 08 `spec_parser.bundle_store.working.create_working_copy` | 함수 | 보존할 묶음을 확인하고 새 작업 사본을 생성해 다시 연다. | [08-create_working_copy/design.md](08-create_working_copy/design.md) | [../../../../../../src/spec_parser/bundle_store/working.py](../../../../../../src/spec_parser/bundle_store/working.py) |
 | 09 `spec_parser.bundle_store.working.read_working_copy` | 함수 | 확인한 원본에서 이어진 별도 작업 사본인지 검사한다. | [09-read_working_copy/design.md](09-read_working_copy/design.md) | [../../../../../../src/spec_parser/bundle_store/working.py](../../../../../../src/spec_parser/bundle_store/working.py) |
 | 10 `spec_parser.bundle_store.working.expected_id` | 함수 | 실제 추가 게시 전에 대조할 정규 세대 ID를 계산한다. | [10-expected_id/design.md](10-expected_id/design.md) | [../../../../../../src/spec_parser/bundle_store/working.py](../../../../../../src/spec_parser/bundle_store/working.py) |
+| 11 `spec_parser.bundle_store.working._lineage` | 함수 | 작업 사본의 현재 세대와 원본 세대·ID, 그 사이에 있는 직전 버전의 ID를 구한다. | [11-_lineage/design.md](11-_lineage/design.md) | [../../../../../../src/spec_parser/bundle_store/working.py](../../../../../../src/spec_parser/bundle_store/working.py) |
 
 ## 사용 대상과 선행 조건
 

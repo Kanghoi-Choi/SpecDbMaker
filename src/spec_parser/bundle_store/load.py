@@ -20,6 +20,11 @@ from spec_parser.types import (
 
 def load_bundle(bundle_dir: Path) -> StoredSnapshot:
     """포인터를 한 번만 읽고 그 세대의 검증된 값과 원본 바이트를 반환한다."""
+    return _load_version(bundle_dir, None)
+
+
+def _load_version(bundle_dir: Path, version: tuple[int, str] | None) -> StoredSnapshot:
+    """이전 세대는 확인한 이력의 번호와 ID만 받아 같은 경로·자료 검사를 적용한다."""
     reason = "INPUT"
     path = "."
 
@@ -40,19 +45,33 @@ def load_bundle(bundle_dir: Path) -> StoredSnapshot:
 
         reason = "CURRENT"
         path = "CURRENT"
-        pointer = root / path
-        info = pointer.lstat()
 
-        if not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise StoreError("STORE_INTEGRITY", {"path": path, "reason": "PATH"})
+        if version is None:
+            pointer = root / path
+            info = pointer.lstat()
 
-        # 배열과 구별되는 키·값 쌍으로 읽어 같은 키가 두 번 나온 경우도 거부한다.
-        pairs = json.loads(pointer.read_bytes().decode("utf-8"), object_pairs_hook=tuple)
+            if not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise StoreError("STORE_INTEGRITY", {"path": path, "reason": "PATH"})
 
-        if type(pairs) is not tuple or len(pairs) != 3:
-            raise ValueError
+            # 배열과 구별되는 키·값 쌍으로 읽어 같은 키가 두 번 나온 경우도 거부한다.
+            pairs = json.loads(pointer.read_bytes().decode("utf-8"), object_pairs_hook=tuple)
 
-        current = dict(pairs)
+            if type(pairs) is not tuple or len(pairs) != 3:
+                raise ValueError
+
+            current = dict(pairs)
+        else:
+            if (
+                type(version) is not tuple or len(version) != 2 or type(version[0]) is not int
+                or version[0] < 1 or type(version[1]) is not str
+            ):
+                raise ValueError
+
+            number, identifier = version
+            current = {
+                "generation": number, "snapshot_id": identifier,
+                "path": f"snapshots/{number:08d}-{identifier}.json",
+            }
 
         if current.keys() != {"generation", "snapshot_id", "path"}:
             raise ValueError

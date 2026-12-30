@@ -45,7 +45,9 @@ review/
 ├─ preview_evidence.py
 ├─ preview.py
 ├─ draft.py
-└─ preview_html.py
+├─ preview_html.py
+├─ handoff.py
+└─ handoff_view.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -67,6 +69,8 @@ review/
 | `spec_parser.review.preview` | `preview_corrections, preview_file`으로 한 판의 수정 전후와 검수 영향 계산 | [14-preview/design.md](14-preview/design.md) |
 | `spec_parser.review.draft` | `draft_corrections`으로 사람이 선택한 검수 의견으로 한 판의 수정안 구성 | [15-draft/design.md](15-draft/design.md) |
 | `spec_parser.review.preview_html` | `render_preview`으로 저장 전 변경과 근거를 비교하는 오프라인 보고서 | [16-preview_html/design.md](16-preview_html/design.md) |
+| `spec_parser.review.handoff` | `review_handoff`로 재개봉한 세대의 지적·검수·승인 조건을 구한다. | [17-handoff/design.md](17-handoff/design.md) |
+| `spec_parser.review.handoff_view` | `handoff_sections`와 `render_handoff`로 검수할 위치와 다음 작업을 표시한다. | [18-handoff_view/design.md](18-handoff_view/design.md) |
 
 패키지 초기화는 [06-__init__/design.md](06-__init__/design.md)가 담당한다. `triage`, `feedback`, `feedback_report`, `feedback_html`은 각 모듈에서 직접 가져온다. 검토 묶음은 열람용이다. 답변은 개별 지적·질문에 연결하며 대조 결과를 수정·검수·승인 호출에 자동으로 전달하지 않는다.
 
@@ -75,6 +79,8 @@ review/
 답변 파일과 발행 목록은 [08-feedback/design.md](08-feedback/design.md)의 계약을 따른다. [../05-bundle_store/03-__init__/01-read_bundle/design.md](../05-bundle_store/03-__init__/01-read_bundle/design.md)의 저장 묶음과 분리하며 기존 저장 형식을 바꾸지 않는다.
 
 수정안의 다섯 필드는 [../01-types/42-correctionset/design.md](../01-types/42-correctionset/design.md)를 따른다. 출처·선택·검수 영향은 이 파일 밖의 미리보기 정보다. 실제 게시 경로는 [../02-api/03-apply_corrections/design.md](../02-api/03-apply_corrections/design.md)가 소유한다.
+
+이전 세대와 현재 세대의 확인 뒤에 만드는 인계 보고서는 읽기 전용이다. 검수 기록과 승인 여부는 기존 평가 결과를 그대로 따른다. 실제 승인은 사람이 별도로 기준 버전을 명시해 요청한다.
 
 ## 하위 설계
 
@@ -96,6 +102,8 @@ review/
 | 14 `preview.py` | 소스 파일 | 한 판의 수정 전후와 검수 영향 계산 | [14-preview/design.md](14-preview/design.md) | [../../../../../src/spec_parser/review/preview.py](../../../../../src/spec_parser/review/preview.py) |
 | 15 `draft.py` | 소스 파일 | 사람이 선택한 검수 의견으로 한 판의 수정안 구성 | [15-draft/design.md](15-draft/design.md) | [../../../../../src/spec_parser/review/draft.py](../../../../../src/spec_parser/review/draft.py) |
 | 16 `preview_html.py` | 소스 파일 | 저장 전 변경과 근거를 비교하는 오프라인 보고서 | [16-preview_html/design.md](16-preview_html/design.md) | [../../../../../src/spec_parser/review/preview_html.py](../../../../../src/spec_parser/review/preview_html.py) |
+| 17 `handoff.py` | 소스 파일 | 지적·검수 단위·원문 질문과 승인 상태의 인계 | [17-handoff/design.md](17-handoff/design.md) | [../../../../../src/spec_parser/review/handoff.py](../../../../../src/spec_parser/review/handoff.py) |
+| 18 `handoff_view.py` | 소스 파일 | 검수·승인 인계 표시와 오프라인 보고서 | [18-handoff_view/design.md](18-handoff_view/design.md) | [../../../../../src/spec_parser/review/handoff_view.py](../../../../../src/spec_parser/review/handoff_view.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -108,6 +116,7 @@ review/
 | [09-feedback_report/design.md](09-feedback_report/design.md) · [11-feedback_view/design.md](11-feedback_view/design.md) | `feedback_html`에서 보고서와 패키지의 표시 틀을 결합한다. | 자료형·표식 계약 확정, 연결 시 집계 구현 검증과 표시 틀 준비 | HTML 생성 구현 전, 표시 연결 검증 전 |
 | [12-correction_io/design.md](12-correction_io/design.md) · [13-preview_evidence/design.md](13-preview_evidence/design.md) · [14-preview/design.md](14-preview/design.md) | 수정안 복원·근거·예상 영향의 경계 | 공통 계약과 선언 준비, 실제 연결에는 사용 함수 검증 통과 | 각 구현 착수 전, 연결 검증 전 |
 | [15-draft/design.md](15-draft/design.md) · [16-preview_html/design.md](16-preview_html/design.md) | 의견 선택과 미리보기 표시 | 입력·출력 계약 확정, 실제 연결에는 대조와 미리보기 검증 통과 | 구현 착수 전, 연결 검증 전 |
+| [17-handoff/design.md](17-handoff/design.md) · [18-handoff_view/design.md](18-handoff_view/design.md) | 저장 결과 인계와 읽기 전용 안내 | 결과 계약 확정, 실제 연결에는 저장·평가·표시 검증 | 구현 착수 전, 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 

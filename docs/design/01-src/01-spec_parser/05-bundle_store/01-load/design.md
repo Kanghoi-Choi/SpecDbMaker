@@ -51,6 +51,7 @@
 | 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
 | --- | --- | --- | --- | --- |
 | 01 `spec_parser.bundle_store.load.load_bundle` | 함수 | CURRENT 한 세대의 형식·경로·해시·자료를 검증해 읽는다. | [01-load_bundle/design.md](01-load_bundle/design.md) | [../../../../../../src/spec_parser/bundle_store/load.py](../../../../../../src/spec_parser/bundle_store/load.py) |
+| 02 `spec_parser.bundle_store.load._load_version` | 함수 | 현재 또는 검증한 이력의 한 세대와 자료를 같은 규칙으로 검사한다. | [02-_load_version/design.md](02-_load_version/design.md) | [../../../../../../src/spec_parser/bundle_store/load.py](../../../../../../src/spec_parser/bundle_store/load.py) |
 
 ## 사용 대상과 선행 조건
 
