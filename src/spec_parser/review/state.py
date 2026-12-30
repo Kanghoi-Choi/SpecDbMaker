@@ -5,13 +5,28 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict, deque
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 
+from spec_parser.review.automatic import CheckResult, check_plan, check_results, response_bindings
+from spec_parser.review.protocol import check_request, current_response
+from spec_parser.review.targets import CheckTarget
 from spec_parser.structure import validate_document
 from spec_parser.types import Assessment, ReviewError, Snapshot, StructureError, Unit, check_snapshot_records
 
 
 def evaluate(snapshot: Snapshot) -> Assessment:
+    return explain(snapshot).assessment
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewEvaluation:
+    assessment: Assessment
+    plan: dict[str, tuple[CheckTarget, ...]]
+    checks: tuple[CheckResult, ...]
+    request_bindings: dict[str, str]
+
+
+def explain(snapshot: Snapshot) -> ReviewEvaluation:
     """현재 문서·검수·사람 처리 근거만으로 상태와 승인용 해시를 계산한다."""
     try:
         check_snapshot_records(snapshot)
@@ -130,6 +145,8 @@ def evaluate(snapshot: Snapshot) -> Assessment:
     except (ValueError, RecursionError, OverflowError) as exc:
         raise ReviewError("INTEGRITY", {"path": "review_policy"}) from exc
 
+    automatic = policy is not None and policy["instruction_version"] == "3"
+    plan = check_plan(document, tuple(units)) if automatic else {}
     successes = {}
     failures = set()
 
@@ -141,26 +158,14 @@ def evaluate(snapshot: Snapshot) -> Assessment:
                 raise ReviewError("INTEGRITY", {"path": "review_records"})
 
             successes[key] = record
+            failures.discard(key)
         else:
             failures.add(key)
 
-    valid_reviews = []
-    missing = []
-    opened = set()
-    unit_refs = {}
+            if automatic:
+                successes.pop(key, None)
 
-    for unit in units:
-        key = (unit.id, unit.content_hash, policy_hash)
-        unit_refs[unit.id] = {"id": unit.id, "content_hash": unit.content_hash}
-
-        if key in successes:
-            valid_reviews.append(successes[key])
-        else:
-            missing.append(unit.id)
-
-            if key in failures:
-                failure = {"unit_id": unit.id, "content_hash": unit.content_hash, "policy_hash": policy_hash}
-                opened.add("review_failed:" + hashlib.sha256(encoder.encode(failure).encode("utf-8")).hexdigest())
+    unit_refs = {unit.id: {"id": unit.id, "content_hash": unit.content_hash} for unit in units}
 
     # 지적마다 현재 대상과 그 대상에 영향받는 검수 단위를 함께 묶는다.
     objects = sections | elements | requests | {document.doc_id: content}
@@ -196,6 +201,35 @@ def evaluate(snapshot: Snapshot) -> Assessment:
         }
         bindings[issue_id] = hashlib.sha256(encoder.encode(binding).encode("utf-8")).hexdigest()
 
+    valid_reviews = []
+    missing = []
+    opened = set()
+
+    for unit in units:
+        key = (unit.id, unit.content_hash, policy_hash)
+
+        record = successes.get(key)
+
+        if automatic and record is not None:
+            request = check_request(unit, policy_hash, plan.get(unit.id, ()), bindings)
+
+            if not current_response(record, unit, request):
+                record = None
+
+        if record is not None:
+            valid_reviews.append(record)
+        else:
+            missing.append(unit.id)
+
+            if key in failures:
+                failure = {"unit_id": unit.id, "content_hash": unit.content_hash, "policy_hash": policy_hash}
+                opened.add("review_failed:" + hashlib.sha256(encoder.encode(failure).encode("utf-8")).hexdigest())
+
+    request_bindings = bindings
+
+    if automatic:
+        bindings = response_bindings(request_bindings, plan, valid_reviews)
+
     decisions = {}
 
     for decision in snapshot.human_decisions:
@@ -212,6 +246,22 @@ def evaluate(snapshot: Snapshot) -> Assessment:
         ):
             opened.add(issue_id)
 
+    automatic_ids = ()
+    checks = ()
+
+    if automatic:
+        reviews = {record.unit_id: record for record in valid_reviews}
+        risks = {key: issue for key, issue in issues.items() if key in opened}
+        risks.update((issue.id, issue) for record in valid_reviews for issue in record.findings)
+        protected = {item.issue_id for item in snapshot.human_decisions}
+        checks = check_results(document, tuple(units), plan, reviews, tuple(risks.values()),
+                               held=tuple(sorted(protected & opened)))
+        automatic_ids = tuple(sorted(
+            key for result in checks if result.status == "match"
+            for key in result.target.issue_ids if key in opened and key not in protected
+        ))
+        opened.difference_update(automatic_ids)
+
     open_ids = tuple(sorted(opened))
 
     try:
@@ -220,6 +270,10 @@ def evaluate(snapshot: Snapshot) -> Assessment:
             "valid_decisions": [asdict(decisions[key]) for key in sorted(decisions)],
             "open_issue_ids": open_ids, "missing_unit_ids": missing,
         }
+
+        if automatic:
+            evidence["automatic_issue_ids"] = automatic_ids
+
         evidence_hash = hashlib.sha256(encoder.encode(evidence).encode("utf-8")).hexdigest()
     except (ValueError, RecursionError, OverflowError) as exc:
         raise ReviewError("INTEGRITY", {"path": "review_records"}) from exc
@@ -238,4 +292,6 @@ def evaluate(snapshot: Snapshot) -> Assessment:
     else:
         state = "ready_for_approval"
 
-    return Assessment(state, tuple(units), open_ids, tuple(missing), bindings, document_hash, evidence_hash)
+    assessment = Assessment(state, tuple(units), open_ids, tuple(missing), bindings, document_hash, evidence_hash, automatic_ids)
+
+    return ReviewEvaluation(assessment, plan, checks, request_bindings)

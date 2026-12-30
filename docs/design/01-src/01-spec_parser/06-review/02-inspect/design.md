@@ -32,7 +32,7 @@
 
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
-| `inspect_units` | 검수 단위를 원문 이미지와 API로 대조하여 지적만 반환한다. | [01-inspect_units/design.md](01-inspect_units/design.md) | 직접 정의 |
+| `inspect_units` | 검수 단위를 원문 이미지와 API로 대조하여 지적과 확인 근거를 반환한다. | [01-inspect_units/design.md](01-inspect_units/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -43,8 +43,9 @@
 | SourceError | [../../03-pdf_source/01-read/01-sourceerror/design.md](../../03-pdf_source/01-read/01-sourceerror/design.md) | 항상·실행용 | 페이지 생성 실패를 검수 단위에 기록 |
 | render_regions | `spec_parser.pdf_source`: [../../03-pdf_source/03-__init__/design.md](../../03-pdf_source/03-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | spec_parser.review.http_worker | `spec_parser.review.http_worker`: [../05-http_worker/design.md](../05-http_worker/design.md) | -m 프로세스 실행; 직접 import하지 않음 | 계약·선언 또는 실제 하위 호출 |
-| evaluate | `spec_parser.review.state`: [../01-state/design.md](../01-state/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
-| DocumentData, Issue, RegionRequest, ReviewConfig, ReviewDelta, Snapshot, ReviewError, ReviewPolicy, ReviewRecord | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 입력·페이지 요청·검수 정책·지적과 증분 |
+| evaluate, explain | `spec_parser.review.state`: [../01-state/design.md](../01-state/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| check_request, decode_findings, validate_checks | [../20-protocol/design.md](../20-protocol/design.md) | 항상·실행용 | 확인 요청과 응답 지적·추가 근거 검사 |
+| DocumentData, RegionRequest, ReviewConfig, ReviewDelta, Snapshot, ReviewError, ReviewPolicy, ReviewRecord | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 입력·페이지 요청·검수 정책·지적과 증분 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -52,7 +53,7 @@
 
 | 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
 | --- | --- | --- | --- | --- |
-| 01 `spec_parser.review.inspect.inspect_units` | 함수 | 검수 단위를 원문 이미지와 API로 대조하여 지적만 반환한다. | [01-inspect_units/design.md](01-inspect_units/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
+| 01 `spec_parser.review.inspect.inspect_units` | 함수 | 검수 단위를 원문 이미지와 API로 대조하여 지적과 확인 근거를 반환한다. | [01-inspect_units/design.md](01-inspect_units/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -73,6 +74,8 @@
 | `spec_parser.types.ReviewPolicy`: [../../01-types/33-reviewpolicy/design.md](../../01-types/33-reviewpolicy/design.md) | 재사용을 판정하는 검수 정책 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.ReviewRecord`: [../../01-types/35-reviewrecord/design.md](../../01-types/35-reviewrecord/design.md) | 검수 한 번의 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `types.py`: [../../01-types/design.md](../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../01-state/03-explain/design.md](../01-state/03-explain/design.md) | 현재 상태와 같은 확인 목록 | 사용할 계약 확정 및 선언 준비, 연결 시 해당 구현 검증 | 구현 착수 전과 연결 검증 전 |
+| [../20-protocol/design.md](../20-protocol/design.md) | 확인 요청과 응답 지적·추가 근거 검사 | 사용할 계약 확정 및 선언 준비, 연결 시 해당 구현 검증 | 구현 착수 전과 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 

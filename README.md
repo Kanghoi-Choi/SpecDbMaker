@@ -15,7 +15,7 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 | 작업 | 공개 함수 | 저장 결과 |
 | --- | --- | --- |
 | 최초 파싱 | `parse_pdf` | 원본 PDF, 문서와 영역 자료, 첫 세대 |
-| AI 검수 | `review_pdf` | 성공·실패 기록과 지적, 검수 정책 |
+| AI 검수 | `review_pdf` | 성공·실패 기록과 지적, 선택한 검수 방식의 항목별 근거와 정책 |
 | 수정 미리보기 | `spec_parser.review.preview.preview_file`, `spec_parser.review.draft.preview_feedback` | 저장 없이 내용·원문 근거·검수 영향 비교 |
 | 확인 후 반영 | `spec_parser.confirmed.apply_confirmed` | 검증한 작업 사본에만 반영하고 다시 연 결과와 대조 |
 | 검수 현황과 다음 작업 | `spec_parser.review.handoff.review_handoff` | 저장된 세대의 지적·미검수·원문 질문과 승인 조건 확인 |
@@ -78,6 +78,15 @@ print("판별 방법별 표", Counter(row.method for row in targets))
 
 ## AI 검수와 이어서 실행하기
 
+직접 검수를 줄이려면 검수 설정에 `auto_resolve=True`를 지정한다. 이 설정은 **지침 3**을 선택한다. 기존 호출은 생략하거나 `False`로 두면 지침 2를 유지한다. 정책 변경은 이전 정책의 검수를 재사용하지 않으므로 전송량과 비용을 먼저 확인한다.
+
+1. 파서에 보존한 물리 표와 현재 표·칸·본문·머리글의 대응을 확인한다. 모든 원문 위치를 볼 수 있는 단위 한 곳에 대상별 확인 요청을 붙인다.
+2. AI는 원문 이미지와 파싱 결과를 대조하고 각 위치에서 읽은 머리행 수와 모든 머리칸 표기, 판단과 근거를 돌려준다. `match`에서 원문 판독값이 전부 일치해야 한다. 일치 여부를 따로 묻지 않은 옛 응답이나 빈 지적 목록만으로 처리하지 않는다.
+3. 관련 단위에서 빠진 검수가 없고 같은 대상에 다른 지적이 없을 때만 해소한다. `error`, `uncertain`, 다른 판독값 또는 충돌이 있는 항목은 확인 대상으로 둔다. 불완전하거나 잘못된 응답은 단위 전체 실패로 기록한다.
+4. 원래 지적, 확인 근거 및 사람의 처리 이력을 그대로 보존한다. 사람이 이미 다룬 ID는 자동으로 처리하지 않는다. 새 검수가 해당 지적에서 불일치나 판단 불가를 보고하면 과거 처리가 있어도 다시 확인한다. 정책·문서와 근거가 바뀌면 유효성을 다시 계산한다. 최종 승인에는 사람이 별도로 확인한 최신 버전이 필요하다.
+
+지침 3의 서비스 응답은 [docs/design/01-src/01-spec_parser/06-review/20-protocol/02-validate_checks/design.md](docs/design/01-src/01-spec_parser/06-review/20-protocol/02-validate_checks/design.md)의 필드 계약을 따른다. 실제 요청 전에는 별도 작업 사본과 제공자, 모델, 전송 가능한 자료와 호출 한도를 지정한다.
+
 `review_pdf`를 호출하면 **설정한 주소로 원문 페이지 전체 이미지와 해당 단위의 파싱 데이터가 전송**된다. 전송을 허용한 자료와 제공자만 사용한다. 호출 비용이 발생할 수 있다. 파싱과 수정은 이 작업을 자동으로 실행하지 않는다.
 
 가상환경에 프로젝트를 설치한 뒤 이미지 입력을 지원하는 모델과 [docs/design/01-src/01-spec_parser/06-review/02-inspect/01-inspect_units/design.md](docs/design/01-src/01-spec_parser/06-review/02-inspect/01-inspect_units/design.md)의 요청·응답 형식에 맞는 HTTPS 주소를 지정한다. 아래 예시는 주소와 모델 이름을 별도 환경변수에서 읽어 한 번만 요청한다. 인증 키는 `SPEC_REVIEW_KEY` 환경변수에만 설정한다.
@@ -102,6 +111,7 @@ config = ReviewConfig(
     max_output_tokens=4096,
     max_calls=1,
     parameters={},
+    auto_resolve=True,
 )
 result = review_pdf(bundle, config)
 
@@ -112,11 +122,12 @@ else:
     assessment = evaluate(stored.snapshot)
     print(result.outcome, assessment.state)
     print(len(assessment.missing_unit_ids), len(assessment.open_issue_ids))
+    print("자동 해소", len(assessment.automatic_issue_ids))
 ```
 
 - 각 요청에는 한 검수 단위에 필요한 모든 페이지가 들어간다. 크기를 넘으면 자르지 않고 `REQUEST_SIZE`로 기록한다. 시간 초과나 서버 오류 때에는 같은 실행에서 자동으로 재전송하지 않는다. 시간 초과 전에 서버가 요청을 받았을 수 있다.
 - 미검수 단위·실패·미해결 지적이 있으면 `partial`이다. 다시 호출하면 같은 내용·정책의 성공은 건너뛰고 미검수 단위를 처리한다. 실행 한도만 바꿔도 기존 성공을 재사용한다. 제공자·주소·모델·모델 옵션·출력 토큰 상한·검수 지침·렌더 배율은 정책에 포함된다.
-- 새 지적은 `stored.snapshot.issues`에 `AI_FINDING`으로, 단위별 결과와 실패 코드는 `stored.snapshot.review_records`에 남는다. 원문과 파싱 결과는 보존한다. 지적을 해소하려면 아래 수정 파일을 사용한다.
+- 새 지적은 `stored.snapshot.issues`에 `AI_FINDING`으로, 단위별 결과와 실패 코드는 `stored.snapshot.review_records`에 남는다. 원문과 파싱 결과는 보존한다. 남은 지적을 사람이 처리하려면 아래 수정 파일을 사용한다.
 
 ## 열린 지적을 대상별로 확인하기
 

@@ -35,9 +35,10 @@ class Assessment:
     issue_bindings: dict[str, str]
     document_hash: str
     evidence_hash: str
+    automatic_issue_ids: tuple[str, ...] = ()
 ```
 
-- 생성자: Python 3.12 dataclass 자동 생성. 선언 순서의 필드를 위치 또는 이름으로 모두 제공한다. 기본값·default_factory는 없으며 None 허용도 생략 허용을 뜻하지 않는다.
+- 생성자는 Python 3.12 dataclass가 만든다. 선언 순서의 필드를 위치 또는 이름으로 제공한다. 마지막 필드만 선언 시의 불변 기본값을 사용하며 default_factory는 없다.
 - 생성 기능: init=True, repr=True, eq=True, order=False, unsafe_hash=False. 모든 필드는 init·repr·compare에 참여하고 hash는 compare를 따른다.
 - 변경·저장 방식: frozen=True, slots=True, weakref_slot=False. 직접 작성 메서드·상속 필드는 없다.
 - 호출·패턴 대응: kw_only=False, match_args=True. 선언 순서가 __match_args__ 순서다.
@@ -51,13 +52,16 @@ class Assessment:
 | `units` | `tuple[Unit, ...]` | 페이지순 후 병합 ID순 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `open_issue_ids` | `tuple[str, ...]` | 정렬한 열린 지적·실패 ID | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `missing_unit_ids` | `tuple[str, ...]` | Unit 순서의 미검수 ID | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
-| `issue_bindings` | `dict[str, str]` | 각 지적과 현재 영향 범위 해시 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
+| `issue_bindings` | `dict[str, str]` | 각 지적과 현재 영향 범위 및 지침 3의 유효한 이의를 결합한 처리 지문 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `document_hash` | `str` | 지적을 제외한 문서 해시 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `evidence_hash` | `str` | 유효 검수·처리·열린 항목 근거 해시 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
+| `automatic_issue_ids` | `tuple[str, ...]` | 검증한 원문 대조로 해소한 지적 ID의 오름차순 | 위치 또는 이름 인자, 생략 시 빈 튜플 |
 
-모든 행은 인스턴스에 저장하는 필드다. 초기값은 호출자가 제공한 값이며 별도 값 생성·복사·객체 간 공유 기본값은 없다. 생성 기능 참여는 선언·생성 설정에 따른다. 고정값 필드도 필수 인자로 전달하고 사용 경계에서 값을 검사한다.
+각 필드는 인스턴스에 저장한다. 전달한 참조를 복사하지 않는다. 마지막 필드를 생략하면 위 기본값을 사용한다. 생성 기능 참여는 선언·생성 설정에 따른다.
 
 ## 필드 간 제약
+
+자동 해소 ID는 중복 없이 issue_bindings에 포함된다. 현재 열린 지적 및 유효한 사람의 결정과 겹치지 않는다. 검수 지침 1·2 또는 미검수 정책에서는 빈 튜플이다. 현재 평가의 파생값으로 Snapshot에 별도로 기록하지 않는다.
 
 빈 검수 단위는 INTEGRITY이며 승인 가능한 결과로 반환하지 않는다.
 

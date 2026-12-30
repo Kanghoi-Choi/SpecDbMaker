@@ -48,7 +48,9 @@ review/
 ├─ preview_html.py
 ├─ handoff.py
 ├─ handoff_view.py
-└─ targets.py
+├─ targets.py
+├─ protocol.py
+└─ automatic.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -73,10 +75,14 @@ review/
 | `spec_parser.review.handoff` | `review_handoff`로 재개봉한 세대의 지적·검수·승인 조건을 구한다. | [17-handoff/design.md](17-handoff/design.md) |
 | `spec_parser.review.handoff_view` | `handoff_sections`와 `render_handoff`로 검수할 위치와 다음 작업을 표시한다. | [18-handoff_view/design.md](18-handoff_view/design.md) |
 | `spec_parser.review.targets` | `header_checks`로 현재 표와 확인 요청의 대응을 원문 위치별로 선별한다. | [19-targets/design.md](19-targets/design.md) |
+| `spec_parser.review.protocol` | 검수 응답과 현재 확인 목록·판독 근거를 검증한다. | [20-protocol/design.md](20-protocol/design.md) |
+| `spec_parser.review.automatic` | 원문 대조가 충분하고 충돌이 없는 지적을 판별한다. | [21-automatic/design.md](21-automatic/design.md) |
 
 패키지 초기화는 [06-__init__/design.md](06-__init__/design.md)가 담당한다. `triage`, `feedback`, `feedback_report`, `feedback_html`은 각 모듈에서 직접 가져온다. 검토 묶음은 열람용이다. 답변은 개별 지적·질문에 연결하며 대조 결과를 수정·검수·승인 호출에 자동으로 전달하지 않는다.
 
 ## 외부 형식
+
+지침 1·2는 기존 기록과 승인 해시를 유지한다. 지침 3은 검수 단위의 원래 내용과 별도로 확인 요청을 보낸다. 응답은 기존 검수 기록 안에 보존한다. 지적별 판단은 평가 때마다 다시 구하며 사람의 처리 기록에 넣지 않는다.
 
 확인 대상은 검증된 문서에서 계산한다. 원래 지적과 근거는 삭제하지 않는다. 대상 선별과 실제 지적 해소, 사람의 수정·최종 승인을 분리한다.
 
@@ -109,6 +115,8 @@ review/
 | 17 `handoff.py` | 소스 파일 | 지적·검수 단위·원문 질문과 승인 상태의 인계 | [17-handoff/design.md](17-handoff/design.md) | [../../../../../src/spec_parser/review/handoff.py](../../../../../src/spec_parser/review/handoff.py) |
 | 18 `handoff_view.py` | 소스 파일 | 검수·승인 인계 표시와 오프라인 보고서 | [18-handoff_view/design.md](18-handoff_view/design.md) | [../../../../../src/spec_parser/review/handoff_view.py](../../../../../src/spec_parser/review/handoff_view.py) |
 | 19 `targets.py` | 소스 파일 | 검수 대상 선별과 머리글 대조 근거 | [19-targets/design.md](19-targets/design.md) | [../../../../../src/spec_parser/review/targets.py](../../../../../src/spec_parser/review/targets.py) |
+| 20 `protocol.py` | 소스 파일 | 공통 지적 응답 검사와 지침 3의 대조 형식 | [20-protocol/design.md](20-protocol/design.md) | [../../../../../src/spec_parser/review/protocol.py](../../../../../src/spec_parser/review/protocol.py) |
+| 21 `automatic.py` | 소스 파일 | 단위 배정과 자동 해소 근거 계산 | [21-automatic/design.md](21-automatic/design.md) | [../../../../../src/spec_parser/review/automatic.py](../../../../../src/spec_parser/review/automatic.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -123,6 +131,7 @@ review/
 | [15-draft/design.md](15-draft/design.md) · [16-preview_html/design.md](16-preview_html/design.md) | 의견 선택과 미리보기 표시 | 입력·출력 계약 확정, 실제 연결에는 대조와 미리보기 검증 통과 | 구현 착수 전, 연결 검증 전 |
 | [17-handoff/design.md](17-handoff/design.md) · [18-handoff_view/design.md](18-handoff_view/design.md) | 저장 결과 인계와 읽기 전용 안내 | 결과 계약 확정, 실제 연결에는 저장·평가·표시 검증 | 구현 착수 전, 연결 검증 전 |
 | [19-targets/design.md](19-targets/design.md) | 파서 근거에 맞는 확인 대상 선별 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
+| [20-protocol/design.md](20-protocol/design.md) · [21-automatic/design.md](21-automatic/design.md) | 명시적 확인 요청과 판독값·근거·현재 유효성 대조 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 

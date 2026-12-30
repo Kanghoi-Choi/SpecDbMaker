@@ -20,7 +20,7 @@
 - [../../../01-types/32-reviewconfig/design.md](../../../01-types/32-reviewconfig/design.md): 호출자가 지정한 AI 검수 설정
 - [../../../01-types/38-reviewdelta/design.md](../../../01-types/38-reviewdelta/design.md): 문서를 변경하지 않은 검수 증분
 - [../../../01-types/44-snapshot/design.md](../../../01-types/44-snapshot/design.md): 한 버전의 문서와 검수 근거
-- [../../02-inspect/01-inspect_units/design.md](../../02-inspect/01-inspect_units/design.md): 검수 단위를 원문 이미지와 API로 대조하여 지적만 반환한다.
+- [../../02-inspect/01-inspect_units/design.md](../../02-inspect/01-inspect_units/design.md): 검수 단위를 원문 이미지와 API로 대조하여 지적과 확인 근거를 반환한다.
 
 ## 사용 조건과 보장
 
@@ -68,7 +68,7 @@ def inspect(snapshot: Snapshot, source_bytes: bytes, config: ReviewConfig) -> Re
 | `spec_parser.types.ReviewConfig`: [../../../01-types/32-reviewconfig/design.md](../../../01-types/32-reviewconfig/design.md) | 호출자가 지정한 AI 검수 설정 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.ReviewDelta`: [../../../01-types/38-reviewdelta/design.md](../../../01-types/38-reviewdelta/design.md) | 문서를 변경하지 않은 검수 증분 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Snapshot`: [../../../01-types/44-snapshot/design.md](../../../01-types/44-snapshot/design.md) | 한 버전의 문서와 검수 근거 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
-| `spec_parser.review.inspect.inspect_units`: [../../02-inspect/01-inspect_units/design.md](../../02-inspect/01-inspect_units/design.md) | 검수 단위를 원문 이미지와 API로 대조하여 지적만 반환한다. | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| `spec_parser.review.inspect.inspect_units`: [../../02-inspect/01-inspect_units/design.md](../../02-inspect/01-inspect_units/design.md) | 검수 단위를 원문 이미지와 API로 대조하여 지적과 확인 근거를 반환한다. | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.review.inspect.inspect_units`: [../../02-inspect/01-inspect_units/design.md](../../02-inspect/01-inspect_units/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.

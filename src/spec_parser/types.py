@@ -298,6 +298,7 @@ class ReviewConfig:
     max_output_tokens: int
     max_calls: int
     parameters: dict[str, JsonValue]
+    auto_resolve: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,7 +308,7 @@ class ReviewPolicy:
     model: str
     parameters: dict[str, JsonValue]
     max_output_tokens: int
-    instruction_version: Literal["1", "2"]
+    instruction_version: Literal["1", "2", "3"]
     render_scale: float
 
 
@@ -368,6 +369,7 @@ class Assessment:
     issue_bindings: dict[str, str]
     document_hash: str
     evidence_hash: str
+    automatic_issue_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -681,7 +683,7 @@ def check_snapshot_records(snapshot: Snapshot) -> None:
                 type(policy) is not ReviewPolicy or type(policy.provider) is not str or not policy.provider.strip()
                 or type(policy.endpoint) is not str or type(policy.model) is not str or not policy.model.strip()
                 or type(policy.parameters) is not dict or type(policy.max_output_tokens) is not int
-                or policy.max_output_tokens <= 0 or policy.instruction_version not in ("1", "2")
+                or policy.max_output_tokens <= 0 or policy.instruction_version not in ("1", "2", "3")
                 or type(policy.render_scale) not in (int, float) or policy.render_scale != 2.0
             ):
                 raise ValueError("review_policy")

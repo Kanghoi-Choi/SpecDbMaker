@@ -32,7 +32,7 @@ class ReviewPolicy:
     model: str
     parameters: dict[str, JsonValue]
     max_output_tokens: int
-    instruction_version: Literal["1", "2"]
+    instruction_version: Literal["1", "2", "3"]
     render_scale: float
 ```
 
@@ -51,7 +51,7 @@ class ReviewPolicy:
 | `model` | `str` | ReviewConfig의 모델 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `parameters` | `dict[str, JsonValue]` | ReviewConfig의 모델 옵션 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `max_output_tokens` | `int` | 응답 상한 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
-| `instruction_version` | `Literal["1", "2"]` | 새 검수는 2, 과거 기록 1은 읽기용 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
+| `instruction_version` | `Literal["1", "2", "3"]` | 1은 과거 기록, 2는 기존 검수, 3은 항목별 확인과 자동 해소를 포함한 검수 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `render_scale` | `float` | 고정값 2.0 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 
 모든 행은 인스턴스에 저장하는 필드다. 초기값은 호출자가 제공한 값이며 별도 값 생성·복사·객체 간 공유 기본값은 없다. 생성 기능 참여는 선언·생성 설정에 따른다. 고정값 필드도 필수 인자로 전달하고 사용 경계에서 값을 검사한다.

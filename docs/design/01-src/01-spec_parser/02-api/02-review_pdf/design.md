@@ -105,7 +105,7 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 1. bundle_store.read_bundle(bundle_dir)로 base를 읽는다. config의 필수 값·인증 환경변수는 다음 검수 호출의 진입 시 원문 렌더링·전송보다 먼저 검사한다.
 2. review.inspect(base.snapshot, base.source_bytes, config)를 호출해 delta를 얻는다.
 3. 정책의 정규 JSON이 같고 재사용만 수행했으며 새 기록·지적·실패가 없으면 base를 그대로 반환한다. 정규 JSON에서 구별하는 정수·실수·논리형은 정책 해시와 동일하게 구분한다.
-4. delta.policy를 review_policy에 설정하고 새 기록을 순서대로 추가한다. 지적은 ID로 합친다. 검수 정책 또는 유효 근거 해시가 바뀌면 approval=null로 만든다. 새 상태를 저장 전에 계산한다.
+4. delta.policy를 review_policy에 설정하고 새 기록을 순서대로 추가한다. 지적은 ID로 합친다. 검수 정책 또는 유효 근거 해시가 바뀌면 approval=null로 만든다. 새 상태를 저장 전에 계산한다. 지침 3에서 자동 해소가 있더라도 원래 지적과 사람의 처리 기록은 보존하고 별도 승인 호출 없이 승인 상태를 만들지 않는다.
 5. bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, 새 snapshot, ())을 호출한다.
 6. 새 기록에 실패 또는 미검수 단위가 남거나 새 상태가 needs_correction이면 partial, 아니면 ok로 반환한다.
 7. max_calls를 소진하면 나머지 단위는 미검수 상태로 남긴다. 이를 성공 대조로 기록하지 않는다.
