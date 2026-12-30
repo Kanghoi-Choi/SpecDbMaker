@@ -6,7 +6,7 @@
 
 - 종류: 소스 파일
 - 이름: `spec_parser.review.feedback`의 `feedback.py`
-- 구현 위치: [../../../../../../src/spec_parser/review/](../../../../../../src/spec_parser/review/)`feedback.py` (예정)
+- 구현 위치: [../../../../../../src/spec_parser/review/feedback.py](../../../../../../src/spec_parser/review/feedback.py)
 - 역할: 검토자가 내보낸 답변을 발행 당시의 개별 지적·미판독 칸·원문 질문에 연결하고, 현재 저장본에서도 같은 근거를 확인할 수 있는지 알려 준다.
 - 직접 구현하는 범위: 모듈 참조, 형식과 입력 상한을 나타내는 상수, 공개 선언의 등록
 - 하위가 담당하는 범위: 발행 목록과 대조 결과의 자료형, 파일별 입력 검사, 항목 식별, 판본별 현재 근거 조회와 판정
@@ -52,7 +52,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Literal
 
@@ -65,7 +65,7 @@ from spec_parser.types import (
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
-| `annotations`, `dataclass`, `fields`, `Literal` | 위 표준 라이브러리 | 항상, 선언 전 | 타입 평가 연기, 불변 결과 선언과 문서 필드 열람 |
+| `annotations`, `dataclass`, `fields`, `replace`, `Literal` | 위 표준 라이브러리 | 항상, 선언 전 | 타입 평가 연기, 불변 결과 선언과 문서 필드 열람·근거별 사본 생성 |
 | `hashlib`, `json`, `Path` | 위 표준 라이브러리 | 항상, 선언 전 | 파일 읽기, JSON 검사와 지문 계산 |
 | 자료형과 예외 | [../../01-types/design.md](../../01-types/design.md) | 항상, 선언 전 | 규격·판독 문서·표·버전·검수 결과·오류 구분 |
 | `read_bundle` | [../../05-bundle_store/03-__init__/01-read_bundle/design.md](../../05-bundle_store/03-__init__/01-read_bundle/design.md) | 항상, 선언 전 | 원본과 자산을 검증한 현재 버전 조회 |
@@ -257,18 +257,38 @@ slug  id  source  parsed  doc  revision  group  binding
 
 | 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
 | --- | --- | --- | --- | --- |
-| 01 `PublishedItem` | 자료형(dataclass) | 발행한 항목 하나의 참조·원문 위치·선택지·관련 지적 | 작성 예정 | `feedback.py` |
-| 02 `PublishedList` | 자료형(dataclass) | 한 화면의 발행 근거와 순서 있는 항목 | 작성 예정 | `feedback.py` |
-| 03 `FeedbackProblem` | 자료형(dataclass) | 파일 단위의 제외 코드와 오류 위치 | 작성 예정 | `feedback.py` |
-| 04 `CurrentEvidence` | 자료형(dataclass) | 조회한 버전의 지문·지적·칸 상태 | 작성 예정 | `feedback.py` |
-| 05 `FeedbackMatch` | 자료형(dataclass) | 유효 행 하나의 발행 항목·의견과 현재 판정 | 작성 예정 | `feedback.py` |
-| 06 `FeedbackFile` | 자료형(dataclass) | 입력별 출처·행 수와 대조 결과 또는 제외 사유 | 작성 예정 | `feedback.py` |
-| 07 `match_feedback` | 함수 | 파일 판정과 판본별 조회의 연결, 입력 순서에 맞춘 반환 | 작성 예정 | `feedback.py` |
-| 08 `_index_publications` | 함수 | 발행 목록의 식별과 항목 일치·모호성 구분 | 작성 예정 | `feedback.py` |
-| 09 `_read_feedback` | 함수 | 단일 파일의 제한 읽기·지문·JSON·행 전체 검사 | 작성 예정 | `feedback.py` |
-| 10 `_check_entry` | 함수 | 참조·포함 관계·파일 안의 중복과 선택·서술 검사 | 작성 예정 | `feedback.py` |
-| 11 `_current_evidence` | 함수 | 한 판의 현재 저장본을 열어 필요한 행의 근거만 추출 | 작성 예정 | `feedback.py` |
-| 12 `_compare_item` | 함수 | 발행 당시와 현재 근거의 차이 및 판정 사유 결정 | 작성 예정 | `feedback.py` |
+| 01 `PublishedItem` | 자료형(dataclass) | 발행한 항목 하나의 참조·원문 위치·선택지·관련 지적 | [01-publisheditem/design.md](01-publisheditem/design.md) | `feedback.py` |
+| 02 `PublishedList` | 자료형(dataclass) | 한 화면의 발행 근거와 순서 있는 항목 | [02-publishedlist/design.md](02-publishedlist/design.md) | `feedback.py` |
+| 03 `FeedbackProblem` | 자료형(dataclass) | 파일 단위의 제외 코드와 오류 위치 | [03-feedbackproblem/design.md](03-feedbackproblem/design.md) | `feedback.py` |
+| 04 `CurrentEvidence` | 자료형(dataclass) | 조회한 버전의 지문·지적·칸 상태 | [04-currentevidence/design.md](04-currentevidence/design.md) | `feedback.py` |
+| 05 `FeedbackMatch` | 자료형(dataclass) | 유효 행 하나의 발행 항목·의견과 현재 판정 | [05-feedbackmatch/design.md](05-feedbackmatch/design.md) | `feedback.py` |
+| 06 `FeedbackFile` | 자료형(dataclass) | 입력별 출처·행 수와 대조 결과 또는 제외 사유 | [06-feedbackfile/design.md](06-feedbackfile/design.md) | `feedback.py` |
+| 07 `match_feedback` | 함수 | 파일 판정과 판본별 조회의 연결, 입력 순서에 맞춘 반환 | [07-match_feedback/design.md](07-match_feedback/design.md) | `feedback.py` |
+| 08 `_index_publications` | 함수 | 발행 목록의 식별과 항목 일치·모호성 구분 | [08-_index_publications/design.md](08-_index_publications/design.md) | `feedback.py` |
+| 09 `_read_feedback` | 함수 | 단일 파일의 제한 읽기·지문·JSON·행 전체 검사 | [09-_read_feedback/design.md](09-_read_feedback/design.md) | `feedback.py` |
+| 10 `_check_entry` | 함수 | 참조·포함 관계·파일 안의 중복과 선택·서술 검사 | [10-_check_entry/design.md](10-_check_entry/design.md) | `feedback.py` |
+| 11 `_current_evidence` | 함수 | 한 판의 현재 저장본을 열어 필요한 행의 근거만 추출 | [11-_current_evidence/design.md](11-_current_evidence/design.md) | `feedback.py` |
+| 12 `_compare_item` | 함수 | 발행 당시와 현재 근거의 차이 및 판정 사유 결정 | [12-_compare_item/design.md](12-_compare_item/design.md) | `feedback.py` |
+| 13 `_Origin` | 자료형(dataclass) | 검증된 한 출발 목록의 항목 색인과 화면 지문 | [13-_origin/design.md](13-_origin/design.md) | `feedback.py` |
+| 14 `_Entry` | 자료형(dataclass) | 발행 자료와 일치한 행 및 파일 내 위치 | [14-_entry/design.md](14-_entry/design.md) | `feedback.py` |
+| 15 `_Accepted` | 자료형(dataclass) | 파일 전체의 발행 대조를 통과한 출처와 행 | [15-_accepted/design.md](15-_accepted/design.md) | `feedback.py` |
+| 16 `_as_fields` | 함수 | 정규 JSON으로 인코딩할 자료형의 필드 열람 | [16-_as_fields/design.md](16-_as_fields/design.md) | `feedback.py` |
+| 17 `_canonical` | 함수 | 발행 항목의 전체 비교와 지문 계산용 정규 바이트 | [17-_canonical/design.md](17-_canonical/design.md) | `feedback.py` |
+| 18 `_is_digest` | 함수 | 소문자 SHA-256 지문의 형식 확인 | [18-_is_digest/design.md](18-_is_digest/design.md) | `feedback.py` |
+| 19 `_valid_item` | 함수 | 발행 항목의 참조·문구·관계·위치 확인 | [19-_valid_item/design.md](19-_valid_item/design.md) | `feedback.py` |
+| 20 `_valid_detail` | 함수 | 범위별 위치·선택지와 질문 지문 확인 | [20-_valid_detail/design.md](20-_valid_detail/design.md) | `feedback.py` |
+| 21 `_valid_bundle` | 함수 | 발행 순서로 목록 식별자 대조 | [21-_valid_bundle/design.md](21-_valid_bundle/design.md) | `feedback.py` |
+| 22 `_unique_object` | 함수 | 중복 JSON 키 거절 | [22-_unique_object/design.md](22-_unique_object/design.md) | `feedback.py` |
+| 23 `_decode` | 함수 | UTF-8 및 JSON 값 검사 | [23-_decode/design.md](23-_decode/design.md) | `feedback.py` |
+| 24 `_first_field` | 함수 | 누락·추가·잘못된 필드의 우선순위 결정 | [24-_first_field/design.md](24-_first_field/design.md) | `feedback.py` |
+| 25 `_check_header` | 함수 | 형식 버전 및 최상위 값 검사 | [25-_check_header/design.md](25-_check_header/design.md) | `feedback.py` |
+| 26 `_check_rows` | 함수 | 목록 내 행 수와 파일 전체 검증 | [26-_check_rows/design.md](26-_check_rows/design.md) | `feedback.py` |
+| 27 `_check_opinion` | 함수 | 선택 코드와 텍스트 길이·공백 확인 | [27-_check_opinion/design.md](27-_check_opinion/design.md) | `feedback.py` |
+| 28 `_find_evidence` | 함수 | 현재 개별 지적·표의 시작 칸 조회 | [28-_find_evidence/design.md](28-_find_evidence/design.md) | `feedback.py` |
+| 29 `_differences` | 함수 | 확인한 항목의 차이를 정해진 순서로 수집 | [29-_differences/design.md](29-_differences/design.md) | `feedback.py` |
+| 30 `_publication_conflicts` | 함수 | 같은 판본과 같은 항목에 서로 다른 발행 값이 있는 목록 식별 | [30-_publication_conflicts/design.md](30-_publication_conflicts/design.md) | `feedback.py` |
+| 31 `_entry_field` | 함수 | 행 구조와 조회 키의 필수 이름·값 타입 검사 | [31-_entry_field/design.md](31-_entry_field/design.md) | `feedback.py` |
+| 32 `_review_current` | 함수 | 같은 저장 버전의 규격·원본 확인과 검수 상태 계산 | [32-_review_current/design.md](32-_review_current/design.md) | `feedback.py` |
 
 ## 사용 대상과 선행 조건
 
@@ -277,6 +297,7 @@ slug  id  source  parsed  doc  revision  group  binding
 | [../../01-types/design.md](../../01-types/design.md) | 정규 JSON, 문서·원본 지문, 판본·표·검수 자료형과 오류 | 해당 선언과 계산 계약 확정 | 모듈의 선언·참조 구현 전 |
 | 이 문서의 하위 01~06 | 입력과 반환, 자료형 사이의 필드 참조 | 개별 선언 계약 확정, 참조하는 선언 준비 | 해당 자료형을 생성하는 함수 구현 전 |
 | 이 문서의 하위 08~12 | 하위 07에서 사용할 파일·항목·판본별 처리 | 각 호출 계약 확정, 실제 연결에는 해당 함수의 구현과 필수 검증 통과 | 각각 호출부 구현 전, 실제 연결 검증 전 |
+| 이 문서의 하위 13~32 | 내부 자료형과 발행·입력·현재 근거 검사의 세부 연산 | 사용할 선언과 계약 확정, 연결 시 해당 구현과 검증 | 해당 호출부 작성 전, 연결 검증 전 |
 | [../../05-bundle_store/03-__init__/01-read_bundle/design.md](../../05-bundle_store/03-__init__/01-read_bundle/design.md) | 지정한 기존 묶음의 현재 세대와 원본을 한 번에 읽는다. | 호출·오류 계약과 선언 준비, 실제 조회에는 해당 구현 검증 통과 | 각각 하위 11 구현 전, 실제 묶음 연결 검증 전 |
 | [../01-state/01-evaluate/design.md](../01-state/01-evaluate/design.md) | 동일 스냅숏의 문서 해시·열린 ID·근거 지문을 얻는다. | 호출·오류 계약과 선언 준비, 실제 계산에는 해당 구현 검증 통과 | 각각 하위 11 구현 전, 상태 계산 연결 검증 전 |
 | 발행 자료 제공자 | 검증한 원문·화면·발행 버전에서 이 문서의 입력을 준비한다. | 합성 목록은 입력 계약만 필요하다. 실제 발행 자료에는 판본별 대응 근거가 필요하다. | 각각 독립 시험 전, 기존 발행 자료와의 호환성 확인 전 |
@@ -286,7 +307,7 @@ slug  id  source  parsed  doc  revision  group  binding
 ## 상세 동작
 
 1. 위 import를 마친 뒤 상수를 표 순서로 바인딩한다. 자료형을 하위 01~06 순서로 선언한다.
-2. 비공개 함수를 하위 번호순으로 정의하고 마지막에 `match_feedback`을 정의한다. 모듈 초기화 중에는 파일 검사·저장본 조회·대조 함수를 호출하지 않는다. import·선언 오류는 그대로 전달한다.
+2. 내부 자료형 13~15를 선언한다. 비공개 함수는 하위 번호순으로 정의하고 마지막에 `match_feedback`을 정의한다. 모듈 초기화 중에는 파일 검사·저장본 조회·대조 함수를 호출하지 않는다. import·선언 오류는 그대로 전달한다.
 
 ## 검증
 

@@ -70,7 +70,7 @@ review/
 | 05 `http_worker.py` | 소스 파일 | http_worker 소스의 선언·import·파일 상태 | [05-http_worker/design.md](05-http_worker/design.md) | [../../../../../src/spec_parser/review/http_worker.py](../../../../../src/spec_parser/review/http_worker.py) |
 | 06 `__init__.py` | 소스 파일 | __init__ 소스의 선언·import·파일 상태 | [06-__init__/design.md](06-__init__/design.md) | [../../../../../src/spec_parser/review/__init__.py](../../../../../src/spec_parser/review/__init__.py) |
 | 07 `triage.py` | 소스 파일 | 원문 근거별 검토 목록의 선언과 연결 | [07-triage/design.md](07-triage/design.md) | [../../../../../src/spec_parser/review/triage.py](../../../../../src/spec_parser/review/triage.py) |
-| 08 `feedback.py` | 소스 파일 | 발행 항목과 답변의 대응 및 현재 근거의 읽기 전용 대조 | [08-feedback/design.md](08-feedback/design.md) | [../../../../../src/spec_parser/review/](../../../../../src/spec_parser/review/)`feedback.py` (예정) |
+| 08 `feedback.py` | 소스 파일 | 발행 항목과 답변의 대응 및 현재 근거의 읽기 전용 대조 | [08-feedback/design.md](08-feedback/design.md) | [../../../../../src/spec_parser/review/feedback.py](../../../../../src/spec_parser/review/feedback.py) |
 
 ## 사용 대상과 선행 조건
 
