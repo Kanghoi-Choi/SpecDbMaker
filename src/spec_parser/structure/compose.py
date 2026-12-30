@@ -17987,6 +17987,156 @@ def _signature_formula(
     return False
 
 
+def _spdm_printed_line(line: Line, box: Box, font: str, excluded: set[str]) -> bool:
+    """원래 글자들의 너비와 다음 글자까지의 공백이 표시 문구 한 줄과 일치하는지 확인한다."""
+    size = 7.65
+    width = (.549 if font.endswith("Consolas") else .602) * size
+    eps = .001 + 1e-9
+    gap_eps = .012 + 1e-9
+    x, y, z, w = box
+
+    if (not line.chars or line.rotation != 0 or line.bold or line.caption
+            or build_lines(line.fragment.page, line.chars) != (line,)):
+        return False
+
+    for i, char in enumerate(line.chars):
+        a, b, r, d = char.bbox
+
+        if (len(char.text) != 1 or char.font != font or char.id in excluded
+                or char.rotation != 0 or char.matrix[:4] != (1, 0, 0, 1)
+                or not (x < a < r < z and y < b < d < w)
+                or abs(b - line.bbox[1]) > eps or abs(char.size - size) > eps
+                or abs(r - a - width) > eps or abs(d - b - size) > eps):
+            return False
+
+        if i:
+            previous = line.chars[i - 1]
+            gap = a - previous.bbox[2]
+
+            if abs(gap) <= gap_eps:
+                continue
+
+            if (abs(gap - width) > gap_eps or previous.text not in ",=" and char.text != "="
+                    or previous.text.isspace() or char.text.isspace()):
+                return False
+
+    return True
+
+
+def _spdm_call_syntax(lines: tuple[Line, ...]) -> bool:
+    """한 줄의 호출 이름과 독립된 식의 표기를 함께 확인하고 원래 문자열은 그대로 둔다."""
+
+    if len(lines) not in (1, 2) or not _function_lines(lines):
+        return False
+
+    forms = []
+    names = []
+
+    for line in lines:
+        text = line.text
+
+        if re.search(r",(?! )", text):
+            return False
+
+        # 이름을 찾고 인수의 첫 글자 대소문자와 부호·위치를 대조한다.
+        names.append(text.partition("(")[0].split(" = ")[-1])
+        shape = re.sub(r"[A-Za-z][A-Za-z0-9_-]*", lambda m: "A" if m[0][0].isupper() else "a", text)
+        forms.append(shape.replace(", ", ",").replace(" = ", "="))
+
+    first = forms[0]
+
+    if len(forms) == 1:
+        if names[0] == "SPDMsign":
+            return first == "a=A(A,a,a);" and lines[0].text.startswith("signature = SPDMsign(PrivKey, ")
+
+        if names[0] == "SPDMsignatureVerify":
+            return first == "A(A,a,a,a);" and lines[0].text.startswith("SPDMsignatureVerify(PubKey, signature, ")
+
+        return (names[0], first) in (
+            ("BinConcat", "A(A,A,A,A)"), ("HKDF-Expand", "A(a,a,A.A)"),
+            ("HKDF-Extract", "A(a,A);"), ("HMAC-Hash", "A(a,A);"),
+        )
+
+    if names == ["AEAD_Encrypt", "AEAD_Decrypt"]:
+        return first == forms[1] == "A(a,a,a,a);"
+
+    return (names == ["HKDF-Expand", "BinConcat"] and first in ("a=A(a,a,A.A);", "A A A=A(A,a,A.A);")
+            and re.fullmatch(r'a=A\(A\.A,A,"a(?: a)?",[Aa]\);', forms[1]) is not None)
+
+
+def _spdm_printed_box(
+    page: LayoutPage, box: Box, lines: tuple[Line, ...], edges: tuple[Edge, ...], excluded: set[str],
+) -> bool:
+    """같은 판형의 여백 번호·글자 순서와 넓은 배경의 실제 인쇄 위치를 함께 확인한다."""
+    eps = .01 + 1e-9
+    x, y, z, w = box
+
+    if (len(lines) not in (1, 2) or page.failed
+            or abs(page.width - 612) > eps or abs(page.height - 792) > eps
+            or abs(x - 72.75) > eps or abs(z - 539.25) > eps or not 0 <= y < w <= page.height
+            or not _rounded_frame(box, edges)
+            or any(not line.chars or line.fragment.page != page.number for line in lines)):
+        return False
+
+    chars = tuple(char for line in lines for char in line.chars)
+    first = chars[0]
+    indent = first.bbox[0] - x
+
+    if (not first.id.startswith(f"p{page.number}:c") or not _source_sequence(chars)
+            or not _spdm_printed_area(page, box, chars)
+            or min(abs(indent - 12), abs(indent - 50.25)) > eps
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?(?:Consolas|Menlo-Regular|DejaVuSansMono)", first.font)):
+        return False
+
+    top, bottom = (13.719, 13.724) if first.font.endswith("Consolas") else (1.875 * 7.65, 1.7125 * 7.65)
+
+    if (abs(first.bbox[1] - y - top) > eps or abs(w - chars[-1].bbox[3] - bottom) > eps
+            or any(abs(line.bbox[0] - first.bbox[0]) > eps
+                   or abs(line.bbox[1] - first.bbox[1] - i * 1.45 * 7.65) > eps
+                   or not _spdm_printed_line(line, box, first.font, excluded) for i, line in enumerate(lines))):
+        return False
+
+    return _spdm_call_syntax(lines)
+
+
+def _spdm_printed_area(page: LayoutPage, box: Box, chars: tuple[Char, ...]) -> bool:
+    """원문에 찍힌 여백 번호와 수식 영역을 가로지르는 모든 글자의 소속을 확인한다."""
+    x, y, z, w = box
+    intended = {c.id: c for c in chars}
+    occupied = set(intended)
+
+    if len(intended) != len(chars) or not page.margin_numbers:
+        return False
+
+    for mark in page.margin_numbers:
+        a, b, r, d = mark.bbox
+
+        if (mark.page != page.number or mark.role != "content" or mark.rotation != 0
+                or not re.fullmatch(r"[1-9][0-9]{0,3}", mark.raw_text)
+                or len(mark.raw_text) != len(mark.char_ids) or not 34 <= a <= 36 or not a < r <= 58
+                or not 0 <= b < d <= page.height or b < w and y < d
+                or abs(d - b - 9.75) > .01 + 1e-9 or not 5 <= (r - a) / len(mark.raw_text) <= 5.5):
+            return False
+
+        for key in mark.char_ids:
+            if key in occupied or not re.fullmatch(rf"p{page.number}:c(0|[1-9][0-9]{{0,18}})", key):
+                return False
+
+            occupied.add(key)
+
+    for line in page.lines:
+        for char in line.chars:
+            a, b, r, d = char.bbox
+
+            if max(x, a) < min(z, r) and max(y, b) < min(w, d):
+                if intended.pop(char.id, None) != char:
+                    return False
+            elif char.id in occupied:
+                return False
+
+    return not intended
+
+
 def _measurement_tail(
     item: Element, end: Element, left: LayoutPage, right: LayoutPage, head: Line, tail: Line,
 ) -> bool:
@@ -21607,7 +21757,9 @@ def compose_document(
             if (not near_caption and background_lines
                     and (_framed_formula(box, tuple(background_lines), tuple(strokes), excluded_ids)
                          or rules.detect_margin_numbers and page.margin_numbers
-                         and _signature_formula(box, tuple(background_lines), tuple(strokes), excluded_ids))):
+                         and (_signature_formula(box, tuple(background_lines), tuple(strokes), excluded_ids)
+                              or spec.kind == "spdm"
+                              and _spdm_printed_box(page, box, tuple(background_lines), tuple(strokes), excluded_ids)))):
                 text_decorations.append((box, {char.id for line in background_lines for char in line.chars}))
                 background_starts.update(background_lines[0].fragment.char_ids)
                 background_ends.update(background_lines[-1].fragment.char_ids)

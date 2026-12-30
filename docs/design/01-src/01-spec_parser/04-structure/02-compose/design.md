@@ -607,6 +607,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 509 `spec_parser.structure.compose._spdm_code_gaps` | 함수 | 고정폭 코드 안과 바깥의 공백을 글꼴·높이·원문의 간격으로 구분한다. | [509-_spdm_code_gaps/design.md](509-_spdm_code_gaps/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 510 `spec_parser.structure.compose._spdm_body_codes` | 함수 | 같은 쪽의 코드 후보들을 모아 표·그림이 될 수 있는 위치에서 이웃 문자가 분리되지 않는지 확인한다. | [510-_spdm_body_codes/design.md](510-_spdm_body_codes/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 511 `spec_parser.structure.compose._spdm_code_obstacles` | 함수 | 한 쪽에서 주어진 선과 영역을 묶어 본문인지 보류할 위치의 상한을 구한다. | [511-_spdm_code_obstacles/design.md](511-_spdm_code_obstacles/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 512 `spec_parser.structure.compose._spdm_printed_line` | 함수 | 고정폭 인쇄 한 줄의 자형·공백·매핑이 원래 문자 근거와 정확하게 대응하는지 확인한다. | [512-_spdm_printed_line/design.md](512-_spdm_printed_line/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 513 `spec_parser.structure.compose._spdm_call_syntax` | 함수 | 한 줄에 한 식이 있는 인쇄 사례를 목록·표·일반 설명과 구분한다. | [513-_spdm_call_syntax/design.md](513-_spdm_call_syntax/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 514 `spec_parser.structure.compose._spdm_printed_box` | 함수 | SPDM의 고정폭 독립 수식 한두 줄이 든 넓은 둥근 배경을 확인한다. | [514-_spdm_printed_box/design.md](514-_spdm_printed_box/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 515 `spec_parser.structure.compose._spdm_printed_area` | 함수 | 실제 여백 번호와 원래 지면의 각 문자를 대조해 수식 영역의 일부만 확인하는 경우를 막는다. | [515-_spdm_printed_area/design.md](515-_spdm_printed_area/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
