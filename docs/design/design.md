@@ -16,6 +16,7 @@
 - 여러 페이지에 걸친 동일 문단·표·행·셀을 병합하고 표의 반복 머리글은 한 번만 남긴다.
 - 원문 위치를 보존해 향후 요구사항과 spec-test script를 연결하는 DB의 입력으로 제공한다. 현재 범위는 파싱·파일 출력·검수·수정·승인까지다.
 - 구현은 PDF 원문 추출과 구조 구성부터 진행한다. 저장·검수·수정·승인은 그 결과를 바탕으로 연결하며, 원문 추출의 선행 조건이 아니다.
+- 검토 화면에서 내보낸 사람의 답변은 발행 당시의 항목과 현재 저장본에 대조한다. 이 조회는 원문·답변·저장본을 바꾸지 않으며 검수 성공, 수정 요청 또는 승인으로 처리하지 않는다.
 - 요구사항 분리·requirement ID 부여와 다른 파일 형식 지원은 후속 범위다. 현재 요소 ID는 파싱 결과의 내부 참조용이다.
 - 문서 전체의 읽기 순서는 출력 요건이 아니다. 요소 내부의 의미와 소속 섹션은 보존한다.
 - 요소가 섹션 경계를 넘거나 배치·캡션·설명 사이에 소속 충돌이 없는 원문을 전제로 한다. 이 전제와 다른 사례는 불확실성으로 기록한다.
@@ -146,6 +147,8 @@ pypdfium2의 PDFium 호출은 동시에 여러 스레드에서 실행하지 않�
 초기화·선언 연결은 [01-src/01-spec_parser/02-api/design.md](01-src/01-spec_parser/02-api/design.md)가 담당한다. 이 폴더 자체에 함수 처리 단계를 부여하지 않는다.
 
 ## 외부 형식
+
+검토 화면의 답변 파일은 저장 묶음과 별도로 주어진다. [01-src/01-spec_parser/06-review/08-feedback/design.md](01-src/01-spec_parser/06-review/08-feedback/design.md)에서 발행 목록과 답변의 형식, 현재 저장본과의 대조 결과를 정의한다. 기존 공개 네 작업의 입력과 반환 형식은 유지한다.
 
 저장 묶음은 source.pdf·CURRENT·snapshots/·assets/로 구성한다. 정확한 포인터·스냅숏·자료 manifest는 [01-src/01-spec_parser/01-types/50-current/design.md](01-src/01-spec_parser/01-types/50-current/design.md), [01-src/01-spec_parser/01-types/49-envelope/design.md](01-src/01-spec_parser/01-types/49-envelope/design.md), [01-src/01-spec_parser/01-types/48-assetentry/design.md](01-src/01-spec_parser/01-types/48-assetentry/design.md)에 정의한다. 잠금·임시 파일은 [01-src/01-spec_parser/05-bundle_store/02-publish/01-publish_bundle/design.md](01-src/01-spec_parser/05-bundle_store/02-publish/01-publish_bundle/design.md)가 소유한다.
 

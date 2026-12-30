@@ -65,7 +65,7 @@ spec_parser/
 | 03 `pdf_source` | 폴더 | PDF 값 추출과 영역 자료 생성 | [03-pdf_source/design.md](03-pdf_source/design.md) | [../../../../src/spec_parser/pdf_source](../../../../src/spec_parser/pdf_source) |
 | 04 `structure` | 폴더 | 문서 배치·섹션·요소 구성과 무결성 검사 | [04-structure/design.md](04-structure/design.md) | [../../../../src/spec_parser/structure](../../../../src/spec_parser/structure) |
 | 05 `bundle_store` | 폴더 | 불변 원본·자료·스냅숏 저장과 읽기 | [05-bundle_store/design.md](05-bundle_store/design.md) | [../../../../src/spec_parser/bundle_store](../../../../src/spec_parser/bundle_store) |
-| 06 `review` | 폴더 | 검수 근거·사람 수정·승인 상태 계산 | [06-review/design.md](06-review/design.md) | [../../../../src/spec_parser/review](../../../../src/spec_parser/review) |
+| 06 `review` | 폴더 | 검수 근거·답변 대조·사람 수정·승인 상태 계산 | [06-review/design.md](06-review/design.md) | [../../../../src/spec_parser/review](../../../../src/spec_parser/review) |
 | 07 `__init__.py` | 소스 파일 | 패키지 식별; 실행 부작용 없는 초기화 | [07-__init__/design.md](07-__init__/design.md) | [../../../../src/spec_parser/__init__.py](../../../../src/spec_parser/__init__.py) |
 
 ## 사용 대상과 선행 조건

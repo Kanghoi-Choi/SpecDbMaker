@@ -17,7 +17,8 @@
 | PDF 값 추출과 영역 자료 생성 | [01-src/01-spec_parser/03-pdf_source/design.md](01-src/01-spec_parser/03-pdf_source/design.md) |
 | 문서 배치·섹션·요소 구성과 무결성 검사 | [01-src/01-spec_parser/04-structure/design.md](01-src/01-spec_parser/04-structure/design.md) |
 | 불변 원본·자료·스냅숏 저장과 읽기 | [01-src/01-spec_parser/05-bundle_store/design.md](01-src/01-spec_parser/05-bundle_store/design.md) |
-| 검수 근거·사람 수정·승인 상태 계산 | [01-src/01-spec_parser/06-review/design.md](01-src/01-spec_parser/06-review/design.md) |
+| 검수 근거·답변 대조·사람 수정·승인 상태 계산 | [01-src/01-spec_parser/06-review/design.md](01-src/01-spec_parser/06-review/design.md) |
+| 발행 항목과 검수 답변의 연결, 현재 저장본과의 읽기 전용 대조 | [01-src/01-spec_parser/06-review/08-feedback/design.md](01-src/01-spec_parser/06-review/08-feedback/design.md) |
 | 7종 규격별 파서·다중 버전 등록·불변 규칙 | [01-src/01-spec_parser/04-structure/06-parsers/design.md](01-src/01-spec_parser/04-structure/06-parsers/design.md) |
 | 방향별 줄·셀 텍스트·원문 매핑 | [01-src/01-spec_parser/04-structure/05-text/design.md](01-src/01-spec_parser/04-structure/05-text/design.md) |
 

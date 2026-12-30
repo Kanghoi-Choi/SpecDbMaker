@@ -7,7 +7,7 @@
 - 종류: 폴더
 - 이름: `review`
 - 구현 위치: [../../../../../src/spec_parser/review](../../../../../src/spec_parser/review)
-- 역할: 검수 근거·사람 수정·승인 상태 계산과 열린 지적의 검토 목록 구성
+- 역할: 검수 근거·사람 수정·승인 상태 계산, 열린 지적의 검토 목록 구성 및 사람의 답변 대조
 - 책임 경계: 소스의 포함 범위·담당 위치·연결만 정의한다. 실행 처리는 소유 소스 파일과 함수가 담당한다.
 
 ## 범위·전제·실행 환경
@@ -36,7 +36,8 @@ review/
 ├─ approve.py
 ├─ http_worker.py
 ├─ __init__.py
-└─ triage.py
+├─ triage.py
+└─ feedback.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -50,8 +51,13 @@ review/
 | `spec_parser.review.correct` | apply_changes의 패키지 공개 호출 경계를 제공한다. | [06-__init__/03-correct/design.md](06-__init__/03-correct/design.md) |
 | `spec_parser.review.approve` | approve_snapshot의 패키지 공개 호출 경계를 제공한다. | [06-__init__/04-approve/design.md](06-__init__/04-approve/design.md) |
 | `spec_parser.review.triage` | `review_cases`로 현재 열린 항목을, `group_issues`로 선택 지적을 `ReviewCase` 단위로 읽는다. | [07-triage/design.md](07-triage/design.md) |
+| `spec_parser.review.feedback` | `match_feedback`으로 지정한 파일의 답변을 발행 항목 및 현재 저장본과 대조한다. 파일 제외 사유와 개별 항목의 재확인 사유를 구분한다. | [08-feedback/design.md](08-feedback/design.md) |
 
-초기화·선언 연결은 [06-__init__/design.md](06-__init__/design.md)가 담당한다. 이 폴더 자체에 함수 처리 단계를 부여하지 않는다.
+패키지 초기화는 [06-__init__/design.md](06-__init__/design.md)가 담당한다. `triage`와 `feedback`은 각 모듈에서 직접 가져온다. 검토 묶음은 열람용이다. 답변은 개별 지적·질문에 연결하며 대조 결과를 수정·검수·승인 호출에 자동으로 전달하지 않는다.
+
+## 외부 형식
+
+답변 파일과 발행 목록은 [08-feedback/design.md](08-feedback/design.md)의 계약을 따른다. [../05-bundle_store/03-__init__/01-read_bundle/design.md](../05-bundle_store/03-__init__/01-read_bundle/design.md)의 저장 묶음과 분리하며 기존 저장 형식을 바꾸지 않는다.
 
 ## 하위 설계
 
@@ -64,6 +70,7 @@ review/
 | 05 `http_worker.py` | 소스 파일 | http_worker 소스의 선언·import·파일 상태 | [05-http_worker/design.md](05-http_worker/design.md) | [../../../../../src/spec_parser/review/http_worker.py](../../../../../src/spec_parser/review/http_worker.py) |
 | 06 `__init__.py` | 소스 파일 | __init__ 소스의 선언·import·파일 상태 | [06-__init__/design.md](06-__init__/design.md) | [../../../../../src/spec_parser/review/__init__.py](../../../../../src/spec_parser/review/__init__.py) |
 | 07 `triage.py` | 소스 파일 | 원문 근거별 검토 목록의 선언과 연결 | [07-triage/design.md](07-triage/design.md) | [../../../../../src/spec_parser/review/triage.py](../../../../../src/spec_parser/review/triage.py) |
+| 08 `feedback.py` | 소스 파일 | 발행 항목과 답변의 대응 및 현재 근거의 읽기 전용 대조 | [08-feedback/design.md](08-feedback/design.md) | [../../../../../src/spec_parser/review/](../../../../../src/spec_parser/review/)`feedback.py` (예정) |
 
 ## 사용 대상과 선행 조건
 
@@ -71,6 +78,7 @@ review/
 | --- | --- | --- | --- |
 | `types.py`: [../01-types/design.md](../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `__init__.py`: [06-__init__/design.md](06-__init__/design.md) | __init__ 소스의 선언·import·파일 상태 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../05-bundle_store/03-__init__/01-read_bundle/design.md](../05-bundle_store/03-__init__/01-read_bundle/design.md) · [01-state/01-evaluate/design.md](01-state/01-evaluate/design.md) | `feedback`에서 같은 저장 버전의 원본 식별 정보와 열린 지적·근거를 대조한다. | 두 호출의 계약·선언 준비, 실제 연결에는 해당 구현 검증 통과 | 각각 답변 대조 구현 착수 전, 실제 저장본 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 
@@ -81,3 +89,4 @@ review/
 | DIR-01 구성·소유 | 실제 소스 경로·직속 하위 목록 | 하위의 상위는 이 문서 하나; 경로와 선언 소유 일치 | 경로·하위 표·상위 링크 대조 |
 | DIR-02 공개·연결 | 공개 함수·파일 import와 계약 | 공개 위치 일치·순환 import 및 구현 선행 조건 순환 없음 | 실행용·타입 검사·동적 사용을 포함한 소스 파일 그래프 검사 |
 | DIR-03 완료 조건 | 하위 결과물·검증 기록 | 모든 직속 하위와 폴더 구성·연결이 기준 충족 | 실적은 설계서 밖에서 확인; 하위 내부 알고리즘 검증을 반복하지 않음 |
+| DIR-04 답변 대조의 경계 | 같은 묶음에 속하는 두 지적 중 하나에만 답변한 파일과 현재 저장본 | 해당 지적만 대조하며 저장·외부 검수·지적 처리·승인 호출은 0회 | 모듈별 호출 기록과 전후 저장 버전·검수 상태를 대조한다. |
