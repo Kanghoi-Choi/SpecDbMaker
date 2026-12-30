@@ -19,6 +19,7 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 | AI 검수 | `review_pdf` | 성공·실패 기록과 지적, 선택한 검수 방식의 항목별 근거와 정책 |
 | 수정 미리보기 | `spec_parser.review.preview.preview_file`, `spec_parser.review.draft.preview_feedback` | 저장 없이 내용·원문 근거·검수 영향 비교 |
 | 그림별 직접 확인 | `figure_cases`, `draft_figures` | 같은 그림의 구조·종류·캡션과 내부 문자 지적을 함께 확인하는 수정안 |
+| 주석 한 줄의 방향 확인 | `comment_lines`, `draft_comments` | 원문에서 직접 읽은 줄의 문자 방향 지적만 기각하는 수정안 |
 | 확인 후 반영 | `spec_parser.confirmed.apply_confirmed` | 검증한 작업 사본에만 반영하고 다시 연 결과와 대조 |
 | 검수 현황과 다음 작업 | `spec_parser.review.handoff.review_handoff` | 저장된 세대의 지적·미검수·원문 질문과 승인 조건 확인 |
 | 사람 수정 | `apply_corrections` | 변경된 문서, 필요한 영역 자료와 지적 처리 이력 |
@@ -466,6 +467,36 @@ def prepare_figures(base, choices, *, actor):
 - `as_figure`는 그림으로 직접 확인한 경우에만 참이다. `grids_checked`는 내부 격자가 있고 모두 확인했을 때 참이며 격자가 없으면 거짓이다. 판단 근거인 `reason`과 수정자 `actor`를 직접 지정한다.
 - 후보의 `row.region`, `row.caption`, `row.asset_id`를 `preview.changes`의 요소와 대조한다. 바뀌지 않은 자산 ID는 변경 필드 표에 표시되지 않는다. 미리보기에서 내부 문자 근거와 쪽의 제외 영역, 처리 이유 및 재검수 범위를 확인한다. 방향을 읽을 수 없던 글자를 그림 내부로 분리하고 원래 문자와 위치를 근거에 보존한다. 없는 캡션의 지적만 기각한다. `preview.reopened`에 지적이 있으면 원문과 이전 처리 근거를 다시 대조한다. 이미 확정한 그림의 오래된 판단을 이번 선택으로 이어 쓰지 않는다.
 - 일부 선택이 어긋나면 전체 작성을 중단한다. 사본이 바뀌면 현재 후보를 다시 읽고 선택한다. 확인 후에만 위의 `save_confirmed(original, working, data, preview, confirmed=True)`를 호출한다. 이 절차로 검수 실행이나 최종 승인이 이뤄지지 않는다.
+
+## 주석 한 줄의 문자 방향 확인
+
+SPDM의 otherName 정의 예시에는 한 줄 안의 기울인 글자가 각각 방향 지적을 가질 수 있다. 아래 함수는 현재 확인할 수 있는 주석 줄을 구해 사람이 원문과 일치한다고 명시한 줄만 수정안에 담는다.
+
+1. `comment_lines(base.snapshot)`으로 줄을 찾는다. `row.region`과 `row.caption`으로 원래 쪽에서 예시 전체를 확인하고 `row.bbox`에 해당하는 한 줄을 왼쪽부터 읽는다.
+2. `row.text`와 원래 주석의 글자·순서·공백이 일치하고 방향 수정이 필요 없을 때만 그 줄을 선택한다. 줄의 일부라도 모호하면 보류한다. `row.letters`에 각 문자의 지적 ID와 원래 위치가 있다.
+3. 직접 확인한 줄들만 같은 사본에 묶어 미리 본다. 기존 결정을 덮어쓰거나 다른 판에 복제하지 않는다.
+
+```python
+from spec_parser.review.comment_draft import CommentChoice, draft_comments
+from spec_parser.review.comment_lines import comment_lines
+from spec_parser.review.preview import preview_corrections
+from spec_parser.review.preview_html import render_preview
+
+
+def choose_comment(row, *, matches_left_to_right, reason):
+    return CommentChoice(row.letters[0][0], row.binding, matches_left_to_right, reason)
+
+
+def prepare_comments(base, choices, *, actor):
+    data = draft_comments(
+        base, tuple(choices), expected_snapshot_id=base.snapshot_id, expected_generation=base.generation, actor=actor,
+    )
+    preview = preview_corrections(base, data)
+
+    return data, preview, render_preview(preview)
+```
+
+기각 대상은 선택한 줄의 문자 방향 지적이다. 각 글자의 원문 조각과 방향 미상 기록을 보존한다. 예시 상자의 미확정 종류와 구조, 본문·코드 표기는 따로 확인한다. 수정안과 영향을 보고 명시적으로 확인한 경우에만 위의 `save_confirmed(original, working, data, preview, confirmed=True)`를 사용한다.
 
 ## 자동 해소에 이의가 있을 때
 
