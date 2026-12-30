@@ -53,12 +53,13 @@ class CheckTarget:
 | `element_ids` | `tuple[str, ...]` | 이 단위에서 확인할 현재 요소 ID |
 | `locations` | `tuple[tuple[int, Box], ...]` | 순서가 있는 물리 쪽 번호와 원문 영역 |
 | `expected` | `tuple[str, ...]` | 일치 여부를 검사할 정규화된 판독값 |
-| `method` | `str` | visual은 명시적 원문 대조, bit_ranges·byte_ranges·enum_values·byte_offsets는 본문 수열로 입증한 형식이다. 추가 확인은 math·footnote·columns·split_paragraph·split_list·split_table·split_mixed로 구분한다. |
+| `method` | `str` | visual은 명시적 원문 대조, bit_ranges·byte_ranges·enum_values·byte_offsets는 본문 수열로 입증한 형식이다. 추가 확인은 math·footnote·columns·split_paragraph·split_list·split_table·split_mixed·linked_text로 구분한다. |
 
 ## 필드 간 제약
 
 - 표 머리글은 ID 하나와 물리 쪽 순서의 지적·위치를 갖는다. expected에는 십진 머리행 수, 행·열순 칸별 원문을 넣는다.
 - 추가 대조에는 지적 하나와 그 대상 순서대로 원래 위치를 담는다. 분류는 종류·실제 본문, 여러 단은 현재 읽기 순서의 줄, 경계는 분리 여부와 양쪽의 종류 및 판독할 값을 사용한다. 한 페이지는 page, 쪽 사이의 경계는 boundary에 해당 쪽 또는 시작 쪽 번호를 붙인다.
+- 연결된 경계의 linked_text는 분리 여부와 양쪽 본문 뒤에 관련 문구의 관계·종류·본문을 세 값씩 더한다. 원래 두 요소 다음에 같은 쪽의 연결 요소를 쪽 순서대로 붙인다.
 - unit_id에 전체 근거가 들어 있어야 한다. 호출자는 현재 단위 존재와 위치 포함 여부를 확인한다. 각 지적은 한 번만 배정한다.
 - 판정이나 사용자 결정을 저장하지 않는다. 같은 지적이라도 근거가 바뀌면 다시 선별한다.
 

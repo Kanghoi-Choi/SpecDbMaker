@@ -61,7 +61,8 @@ review/
 ├─ figure_draft.py
 ├─ comment_lines.py
 ├─ comment_draft.py
-└─ conflicts.py
+├─ conflicts.py
+└─ linked.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -99,6 +100,7 @@ review/
 | `spec_parser.review.comment_lines` | 기울인 주석과 원문 방향 지적의 줄별 대조 | [30-comment_lines/design.md](30-comment_lines/design.md) |
 | `spec_parser.review.comment_draft` | 확인한 한 줄의 문자 방향 기각안 | [31-comment_draft/design.md](31-comment_draft/design.md) |
 | `spec_parser.review.conflicts` | 충돌로 보류된 지적의 원인과 순서를 구한다. | [32-conflicts/design.md](32-conflicts/design.md) |
+| `spec_parser.review.linked` | 같은 쪽의 도입 문단과 설명까지 대조할 경계를 선별한다. | [33-linked/design.md](33-linked/design.md) |
 
 패키지 초기화는 [06-__init__/design.md](06-__init__/design.md)가 담당한다. `triage`, `feedback`, `feedback_report`, `feedback_html`은 각 모듈에서 직접 가져온다. 검토 묶음은 열람용이다. 답변은 개별 지적·질문에 연결하며 대조 결과를 수정·검수·승인 호출에 자동으로 전달하지 않는다.
 
@@ -110,13 +112,13 @@ review/
 
 미리보기는 검수 실행과 같은 설정·지침·요청 형식을 사용하며 인증 환경 변수 조회·서버 전송·검수 기록을 생략한다. 실행에서만 다루는 인증과 제공자 호환 여부는 보장하지 않는다.
 
-지침 4의 경계 대조는 양쪽 기본 검수와 함께 사용한다. 기존 지침에서 경계 단위나 그 비용을 추가하지 않는다. 요청을 바꾸는 지침 선택과 현재의 승인·자동 해소 판정은 서로 구분한다.
+지침 4·5의 경계 대조는 양쪽 기본 검수와 함께 사용한다. 지침 5에서는 같은 두 쪽에 있어 관련 문구 전체를 확인할 수 있는 경우도 포함한다. 지침 1~3에서 경계 단위나 그 비용을 추가하지 않는다. 요청을 바꾸는 지침 선택과 현재의 승인·자동 해소 판정은 서로 구분한다.
 
 현재 문서에서 유형·순서 또는 두 쪽의 분리 여부를 확인할 원문 위치를 별도로 조회할 수 있다. 판독 대상이 될 수 있는지와 실제 판독의 성공·지적 해소 여부를 구분한다. 조회 자체는 전송 범위와 검수 이력을 바꾸지 않는다.
 
 자동 해소 조건을 선택하지 않은 판본은 적용 가능성만 보여 준다. 검수 전에는 대조 계획에 들어간 지적과 현재 남는 지적을 나누고 실제 해소는 해당 판본의 평가로만 확인한다. 별도 점검 표본은 대조 방법과 반복 쪽 여부에 따라 나누어 고른다. 표본은 재검토 여부를 판단할 때 사용하며 승인 요건을 추가하지 않는다.
 
-지침 1·2는 기존 기록과 승인 해시를 유지한다. 지침 3·4는 검수 단위의 원래 내용과 별도로 확인 요청을 보낸다. 응답은 기존 검수 기록 안에 보존한다. 지적별 판단은 평가 때마다 다시 구하며 사람의 처리 기록에 넣지 않는다.
+지침 1·2는 기존 기록과 승인 해시를 유지한다. 지침 3·4·5는 검수 단위의 원래 내용과 별도로 확인 요청을 보낸다. 응답은 기존 검수 기록 안에 보존한다. 지적별 판단은 평가 때마다 다시 구하며 사람의 처리 기록에 넣지 않는다.
 
 확인 대상은 검증된 문서에서 계산한다. 원래 지적과 근거는 삭제하지 않는다. 대상 선별과 실제 지적 해소, 사람의 수정·최종 승인을 분리한다. 기존 수정안에서 선택한 자동 해소 ID와 원문 근거, 사람의 재검토 사유를 받아 다시 열 수 있다.
 
@@ -149,7 +151,7 @@ review/
 | 17 `handoff.py` | 소스 파일 | 지적·검수 단위·원문 질문과 승인 상태의 인계 | [17-handoff/design.md](17-handoff/design.md) | [../../../../../src/spec_parser/review/handoff.py](../../../../../src/spec_parser/review/handoff.py) |
 | 18 `handoff_view.py` | 소스 파일 | 검수·승인 인계 표시와 오프라인 보고서 | [18-handoff_view/design.md](18-handoff_view/design.md) | [../../../../../src/spec_parser/review/handoff_view.py](../../../../../src/spec_parser/review/handoff_view.py) |
 | 19 `targets.py` | 소스 파일 | 검수 대상 선별과 머리글 대조 근거 | [19-targets/design.md](19-targets/design.md) | [../../../../../src/spec_parser/review/targets.py](../../../../../src/spec_parser/review/targets.py) |
-| 20 `protocol.py` | 소스 파일 | 공통 지적 응답 검사와 지침 3·4의 대조 형식 | [20-protocol/design.md](20-protocol/design.md) | [../../../../../src/spec_parser/review/protocol.py](../../../../../src/spec_parser/review/protocol.py) |
+| 20 `protocol.py` | 소스 파일 | 공통 지적 응답 검사와 지침 3·4·5의 대조 형식 | [20-protocol/design.md](20-protocol/design.md) | [../../../../../src/spec_parser/review/protocol.py](../../../../../src/spec_parser/review/protocol.py) |
 | 21 `automatic.py` | 소스 파일 | 단위 배정과 자동 해소 근거 계산 | [21-automatic/design.md](21-automatic/design.md) | [../../../../../src/spec_parser/review/automatic.py](../../../../../src/spec_parser/review/automatic.py) |
 | 22 `audit.py` | 소스 파일 | 예외와 자동 해소 내역·표본 구성 | [22-audit/design.md](22-audit/design.md) | [../../../../../src/spec_parser/review/audit.py](../../../../../src/spec_parser/review/audit.py) |
 | 23 `audit_view.py` | 소스 파일 | 개별 지적·대조 내역·표본의 읽기 전용 표시 | [23-audit_view/design.md](23-audit_view/design.md) | [../../../../../src/spec_parser/review/audit_view.py](../../../../../src/spec_parser/review/audit_view.py) |
@@ -162,6 +164,7 @@ review/
 | 30 `comment_lines.py` | 소스 파일 | SPDM 정의 예시의 한 줄 주석과 인쇄 근거 선별 | [30-comment_lines/design.md](30-comment_lines/design.md) | [../../../../../src/spec_parser/review/comment_lines.py](../../../../../src/spec_parser/review/comment_lines.py) |
 | 31 `comment_draft.py` | 소스 파일 | 직접 읽은 원문의 지적별 처리와 이전 결정 보존 | [31-comment_draft/design.md](31-comment_draft/design.md) | [../../../../../src/spec_parser/review/comment_draft.py](../../../../../src/spec_parser/review/comment_draft.py) |
 | 32 `conflicts.py` | 소스 파일 | 직접 확인 묶음을 원인과 연결하고 목록 밖의 근거 및 다시 계산할 묶음을 구분한다. | [32-conflicts/design.md](32-conflicts/design.md) | [../../../../../src/spec_parser/review/conflicts.py](../../../../../src/spec_parser/review/conflicts.py) |
+| 33 `linked.py` | 소스 파일 | 연결된 두 쪽의 문구와 확인 순서 | [33-linked/design.md](33-linked/design.md) | [../../../../../src/spec_parser/review/linked.py](../../../../../src/spec_parser/review/linked.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -179,11 +182,12 @@ review/
 | [20-protocol/design.md](20-protocol/design.md) · [21-automatic/design.md](21-automatic/design.md) | 명시적 확인 요청과 판독값·근거·현재 유효성 대조 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [22-audit/design.md](22-audit/design.md) · [23-audit_view/design.md](23-audit_view/design.md) | 현재 평가·유효 응답과 사람의 처리, 예외와 별도 표본의 읽기 전용 표시 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [24-content_checks/design.md](24-content_checks/design.md) | 파서에 보존한 후보와 현재 원문·본문·순서의 일치 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
-| [25-extended/design.md](25-extended/design.md) | 지침 4의 기존 단위 유지와 선택한 경계의 확인 범위 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
+| [25-extended/design.md](25-extended/design.md) | 지침 4·5의 기존 단위 유지와 선택한 경계의 확인 범위 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [26-preflight/design.md](26-preflight/design.md) · [27-preflight_view/design.md](27-preflight_view/design.md) | 같은 검수 세대와 선택 정책에서의 로컬 전송량 확인 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [28-figure_cases/design.md](28-figure_cases/design.md) · [29-figure_draft/design.md](29-figure_draft/design.md) | 현재 그림의 선별과 사용자 선택에 따른 수정안 작성 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [30-comment_lines/design.md](30-comment_lines/design.md) · [31-comment_draft/design.md](31-comment_draft/design.md) | 기울인 주석의 원문 대조와 지적별 처리 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [32-conflicts/design.md](32-conflicts/design.md) | 보류 사유와 같은 원인에 연결된 묶음의 표시 순서 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
+| [33-linked/design.md](33-linked/design.md) | 지침 5에서 한 쪽의 직접 관계와 대조에 필요한 원문 전체 선별 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 

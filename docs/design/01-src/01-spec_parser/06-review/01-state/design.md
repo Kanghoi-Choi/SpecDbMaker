@@ -42,9 +42,9 @@
 | --- | --- | --- | --- |
 | check_snapshot_records | [../../01-types/58-check_snapshot_records/design.md](../../01-types/58-check_snapshot_records/design.md) | 항상·실행용 | 스냅숏 기록 형식 검사 |
 | CheckResult, check_plan, check_results, response_bindings | [../21-automatic/design.md](../21-automatic/design.md) | 항상·실행용 | 자동 해소 후보와 충돌·유효 범위 |
-| extended_plan | [../25-extended/design.md](../25-extended/design.md) | 항상·실행용 | 지침 4에서 추가 원문과 필요한 연속 쪽 배정 |
+| extended_plan | [../25-extended/design.md](../25-extended/design.md) | 항상·실행용 | 지침 4·5에서 추가 원문과 필요한 연속 쪽 배정 |
 | CheckTarget | [../19-targets/design.md](../19-targets/design.md) | 항상·실행용 | 단위에 배정한 대상 자료 |
-| check_request, current_response | [../20-protocol/design.md](../20-protocol/design.md) | 항상·실행용 | 지침 3·4의 확인 범위와 저장 응답 검증 |
+| check_request, current_response | [../20-protocol/design.md](../20-protocol/design.md) | 항상·실행용 | 지침 3·4·5의 확인 범위와 저장 응답 검증 |
 | collections.defaultdict, deque, dataclasses.asdict, dataclass, replace, json, hashlib | Python 표준 라이브러리 | 항상·실행용 | 관계 폐쇄·불변 값 구성·정규 JSON·해시 |
 | validate_document | `spec_parser.structure`: [../../04-structure/04-__init__/design.md](../../04-structure/04-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | Assessment, Issue, ReviewError, Snapshot, StructureError, Unit | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
@@ -79,7 +79,7 @@
 | [../21-automatic/design.md](../21-automatic/design.md) | 자동 해소 후보와 충돌·유효 범위 | 사용할 계약 확정 및 선언 준비, 연결 시 해당 구현 검증 | 구현 착수 전과 연결 검증 전 |
 | [../25-extended/design.md](../25-extended/design.md) | 기본 단위를 유지한 추가 원문 배정 | 선언·계약 확정 및 실행 시 구현 검증 | 구현 착수 전·연결 검증 전 |
 | [../19-targets/design.md](../19-targets/design.md) | 요청 대상 선언 | 계약·선언 준비 | 구현 착수 전 |
-| [../20-protocol/design.md](../20-protocol/design.md) | 지침 3·4의 확인 범위와 저장 응답 검증 | 사용할 계약 확정 및 선언 준비, 연결 시 해당 구현 검증 | 구현 착수 전과 연결 검증 전 |
+| [../20-protocol/design.md](../20-protocol/design.md) | 지침 3·4·5의 확인 범위와 저장 응답 검증 | 사용할 계약 확정 및 선언 준비, 연결 시 해당 구현 검증 | 구현 착수 전과 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 

@@ -8,6 +8,7 @@ from collections import defaultdict
 
 from spec_parser.review.automatic import _owners, check_plan
 from spec_parser.review.content_checks import content_checks
+from spec_parser.review.linked import linked_targets
 from spec_parser.review.targets import CheckTarget
 from spec_parser.types import DocumentData, TableContent, Unit
 
@@ -54,7 +55,7 @@ def _boundary(start: int, targets: list[CheckTarget], pages: dict[int, Unit]) ->
 
 
 def extended_plan(
-    document: DocumentData, units: tuple[Unit, ...],
+    document: DocumentData, units: tuple[Unit, ...], *, linked: bool = False,
 ) -> tuple[tuple[Unit, ...], dict[str, tuple[CheckTarget, ...]]]:
     """추가 대조를 기존 쪽에 배정하고 두 쪽이 함께 필요한 경우에만 새 단위를 만든다."""
     initial = check_plan(document, units)
@@ -65,13 +66,16 @@ def extended_plan(
 
     owners = _owners(document)
     pages = {int(unit.id[5:]): unit for unit in units if unit.kind == "page"}
-    attached = _attached(document)
+    attached = set() if linked else _attached(document)
     checks = defaultdict(list)
     borders = defaultdict(list)
     extra = []
 
     for key, rows in initial.items():
         checks[key].extend(rows)
+
+    if linked:
+        candidates = linked_targets(document, candidates)
 
     for target in candidates:
         ids = set(target.element_ids)

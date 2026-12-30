@@ -32,7 +32,7 @@ class ReviewPolicy:
     model: str
     parameters: dict[str, JsonValue]
     max_output_tokens: int
-    instruction_version: Literal["1", "2", "3", "4"]
+    instruction_version: Literal["1", "2", "3", "4", "5"]
     render_scale: float
 ```
 
@@ -51,14 +51,14 @@ class ReviewPolicy:
 | `model` | `str` | ReviewConfig의 모델 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `parameters` | `dict[str, JsonValue]` | ReviewConfig의 모델 옵션 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `max_output_tokens` | `int` | 응답 상한 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
-| `instruction_version` | `Literal["1", "2", "3", "4"]` | 1은 과거 기록, 2는 기존 검수, 3은 머리글 확인, 4는 본문·경계까지 포함한 검수 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
+| `instruction_version` | `Literal["1", "2", "3", "4", "5"]` | 1은 과거 기록, 2는 기존 검수, 3은 머리글 확인, 4는 본문·경계까지 포함한 검수, 5는 연결 문구까지 함께 확인하는 검수 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `render_scale` | `float` | 고정값 2.0 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 
 모든 행은 인스턴스에 저장하는 필드다. 초기값은 호출자가 제공한 값이며 별도 값 생성·복사·객체 간 공유 기본값은 없다. 생성 기능 참여는 선언·생성 설정에 따른다. 고정값 필드도 필수 인자로 전달하고 사용 경계에서 값을 검사한다.
 
 ## 필드 간 제약
 
-대응 필드는 ReviewConfig와 같은 제약이다. 인증·시간·호출 횟수·요청 크기 상한은 정책 해시에서 제외한다. render_scale=2.0은 inspect_units가 새 정책 생성 시 제공하는 필수 고정값이며 생성자 기본값이 아니다. 지침 3·4는 명시적인 일치만 선별해 해소할 수 있다. 두 정책의 성공 기록과 승인 근거는 지침이 바뀌면 재사용하지 않는다.
+대응 필드는 ReviewConfig와 같은 제약이다. 인증·시간·호출 횟수·요청 크기 상한은 정책 해시에서 제외한다. render_scale=2.0은 inspect_units가 새 정책 생성 시 제공하는 필수 고정값이며 생성자 기본값이 아니다. 지침 3·4·5는 명시적인 일치만 선별해 해소할 수 있다. 각 정책의 성공 기록과 승인 근거는 지침이 바뀌면 재사용하지 않는다.
 
 ## 생성·변경 규칙
 

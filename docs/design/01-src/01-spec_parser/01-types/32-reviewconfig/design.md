@@ -38,6 +38,7 @@ class ReviewConfig:
     parameters: dict[str, JsonValue]
     auto_resolve: bool = False
     extended_checks: bool = False
+    linked_checks: bool = False
 ```
 
 - 생성자는 Python 3.12 dataclass가 만든다. 선언 순서의 필드를 위치 또는 이름으로 제공한다. 마지막 필드만 선언 시의 불변 기본값을 사용하며 default_factory는 없다.
@@ -59,14 +60,15 @@ class ReviewConfig:
 | `max_output_tokens` | `int` | bool이 아닌 양수; 응답 토큰 상한 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `max_calls` | `int` | bool이 아닌 양수; 이번 호출의 요청 횟수 상한 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `parameters` | `dict[str, JsonValue]` | 유한 JSON 모델 옵션 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
-| `auto_resolve` | `bool` | 확인한 일치에 따라 자동 해소를 사용하는 지침 3·4 선택 | 위치 또는 이름 인자, 생략 시 False |
-| `extended_checks` | `bool` | 유형·단 순서·두 쪽의 경계도 함께 확인하는 지침 4 선택 | 위치 또는 이름 인자, 생략 시 False |
+| `auto_resolve` | `bool` | 확인한 일치에 따라 자동 해소를 사용하는 지침 3·4·5 선택 | 위치 또는 이름 인자, 생략 시 False |
+| `extended_checks` | `bool` | 유형·단 순서·두 쪽의 경계도 함께 확인하는 지침 4·5 선택 | 위치 또는 이름 인자, 생략 시 False |
+| `linked_checks` | `bool` | 같은 쪽의 연결 문구도 전부 읽을 수 있는 경계를 추가하는 지침 5 선택 | 위치 또는 이름 인자, 생략 시 False |
 
 각 필드는 인스턴스에 저장한다. 전달한 참조를 복사하지 않는다. 마지막 필드를 생략하면 위 기본값을 사용한다. 생성 기능 참여는 선언·생성 설정에 따른다.
 
 ## 필드 간 제약
 
-두 값이 모두 False이면 지침 2, auto_resolve만 True이면 지침 3을 사용한다. 두 값이 모두 True이면 지침 4에서 추가 항목과 필요한 두 쪽의 경계 단위를 포함한다. extended_checks만 True인 조합은 거부한다. 두 값 모두 정수나 문자열을 거부하며 인증 정보와 모델 옵션에는 포함하지 않는다.
+세 값이 모두 False이면 지침 2, auto_resolve만 True이면 지침 3, auto_resolve와 extended_checks만 True이면 지침 4, 셋 모두 True이면 지침 5를 사용한다. extended_checks는 auto_resolve가, linked_checks는 extended_checks가 참일 때만 켤 수 있다. 세 값은 정수나 문자열을 거부하며 인증 정보와 모델 옵션에는 포함하지 않는다.
 
 parameters는 model/messages/stream/max_tokens/max_completion_tokens를 덮어쓰지 않으며 n은 지정 시 1만 허용한다. 비밀키는 api_key_env가 지정한 환경변수에서 읽는다. 제공자·모델·요청 주소 또는 매개변수의 중첩 문자열과 키에 비밀키 값이 들어 있으면 검수 전에 거부한다. 정책·오류·기록에도 비밀키를 저장하지 않는다. 실제 모델 지원은 호출자의 전제이며 제공자 이름만으로 호환성을 보장하지 않는다.
 

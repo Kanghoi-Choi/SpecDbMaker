@@ -52,7 +52,7 @@ class Assessment:
 | `units` | `tuple[Unit, ...]` | 페이지순 후 병합 ID순 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `open_issue_ids` | `tuple[str, ...]` | 정렬한 열린 지적·실패 ID | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `missing_unit_ids` | `tuple[str, ...]` | Unit 순서의 미검수 ID | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
-| `issue_bindings` | `dict[str, str]` | 각 지적과 현재 영향 범위 및 지침 3·4의 유효한 이의를 결합한 처리 지문 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
+| `issue_bindings` | `dict[str, str]` | 각 지적과 현재 영향 범위 및 지침 3·4·5의 유효한 이의를 결합한 처리 지문 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `document_hash` | `str` | 지적을 제외한 문서 해시 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `evidence_hash` | `str` | 유효 검수·처리·열린 항목 근거 해시 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `automatic_issue_ids` | `tuple[str, ...]` | 검증한 원문 대조로 해소한 지적 ID의 오름차순 | 위치 또는 이름 인자, 생략 시 빈 튜플 |

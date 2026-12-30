@@ -21,6 +21,7 @@ Python 3.12 가상환경에서 사용한다. 추가 확인을 명시적으로 �
 - [../21-automatic/03-check_plan/design.md](../21-automatic/03-check_plan/design.md)에서 기존 머리글 배정 계약을 따른다.
 - [../21-automatic/02-_owners/design.md](../21-automatic/02-_owners/design.md)에서 위치별 소유자 계약을 따른다.
 - [../19-targets/01-checktarget/design.md](../19-targets/01-checktarget/design.md)에서 대조 범위와 원문 확인 자료 계약을 따른다.
+- [../33-linked/04-linked_targets/design.md](../33-linked/04-linked_targets/design.md)에서 연결된 경계의 원문 범위와 대조 순서 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -43,6 +44,7 @@ Python 3.12 가상환경에서 사용한다. 추가 확인을 명시적으로 �
 | `defaultdict` | `collections` | 모듈을 읽을 때 항상 | 시작 쪽에 따른 묶음 |
 | `_owners, check_plan` | [../21-automatic/design.md](../21-automatic/design.md) | 모듈을 읽을 때 항상 | 위치의 소유자와 머리글 계획 |
 | `content_checks` | [../24-content_checks/design.md](../24-content_checks/design.md) | 모듈을 읽을 때 항상 | 본문·경계 대조 후보 |
+| `linked_targets` | [../33-linked/design.md](../33-linked/design.md) | 모듈을 읽을 때 항상 | 같은 쪽의 도입과 설명까지 확인할 경계 |
 | `CheckTarget` | [../19-targets/design.md](../19-targets/design.md) | 모듈을 읽을 때 항상 | 하나의 판독 대상 |
 | `DocumentData, TableContent, Unit` | [../../01-types/design.md](../../01-types/design.md) | 모듈을 읽을 때 항상 | 문서·중첩 관계와 단위 |
 
@@ -55,6 +57,7 @@ from collections import defaultdict
 
 from spec_parser.review.automatic import _owners, check_plan
 from spec_parser.review.content_checks import content_checks
+from spec_parser.review.linked import linked_targets
 from spec_parser.review.targets import CheckTarget
 from spec_parser.types import DocumentData, TableContent, Unit
 ```
@@ -89,6 +92,7 @@ from spec_parser.types import DocumentData, TableContent, Unit
 | [../21-automatic/03-check_plan/design.md](../21-automatic/03-check_plan/design.md) | 기존 머리글 배정 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../21-automatic/02-_owners/design.md](../21-automatic/02-_owners/design.md) | 위치별 소유자 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../19-targets/01-checktarget/design.md](../19-targets/01-checktarget/design.md) | 대조 범위와 원문 확인 자료 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
+| [../33-linked/04-linked_targets/design.md](../33-linked/04-linked_targets/design.md) | 연결된 경계의 원문 범위와 대조 순서 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
 
 ## 상세 동작
 

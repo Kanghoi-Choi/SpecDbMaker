@@ -58,7 +58,7 @@ class ReviewAudit:
 | `policy_version` | `str \| None` | 검수 지침 버전, 미설정이면 None |
 | `current` | `PreviewState` | 현재 평가의 상태와 지문·ID 및 단위 수 |
 | `direct` | `tuple[AuditCase, ...]` | 사람의 확인이 필요한 예외 묶음 |
-| `waiting` | `tuple[AuditCase, ...]` | 대조를 기다리는 지적의 묶음, 지침 3·4 미사용 시 적용 가능 범위 |
+| `waiting` | `tuple[AuditCase, ...]` | 대조를 기다리는 지적의 묶음, 지침 3·4·5 미사용 시 적용 가능 범위 |
 | `failures` | `tuple[HandoffUnit, ...]` | 현재 실패한 단위와 오류 코드 |
 | `automatic` | `tuple[AuditMatch, ...]` | 현재 자동 해소만 포함한 대조 결과 |
 | `sample` | `tuple[AuditMatch, ...]` | 추출 순서에 따른 자동 해소 표본 |

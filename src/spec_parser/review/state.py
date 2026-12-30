@@ -149,12 +149,12 @@ def explain(snapshot: Snapshot) -> ReviewEvaluation:
         raise ReviewError("INTEGRITY", {"path": "review_policy"}) from exc
 
     version = policy["instruction_version"] if policy else None
-    automatic = version in ("3", "4")
+    automatic = version in ("3", "4", "5")
     # 경계 단위는 기존 두 쪽에 담긴 자료만 다룬다. 영향 지문은 기본 단위를 기준으로 유지한다.
     unit_refs = {unit.id: {"id": unit.id, "content_hash": unit.content_hash} for unit in units}
 
-    if version == "4":
-        boundaries, plan = extended_plan(document, tuple(units))
+    if version in ("4", "5"):
+        boundaries, plan = extended_plan(document, tuple(units), linked=version == "5")
         units.extend(boundaries)
     else:
         plan = check_plan(document, tuple(units)) if automatic else {}

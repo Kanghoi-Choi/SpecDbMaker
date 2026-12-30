@@ -75,9 +75,9 @@ def _request_policy(
 
 ## 상세 동작
 
-1. HTTPS URL에 host가 있고 userinfo·fragment가 없어야 한다. provider·model·api_key_env는 공백 제거 후 비어 있지 않아야 한다. provider는 이름 목록으로 제한하지 않고 입력값 그대로 정책에 기록하며 요청 형식의 분기 조건으로 쓰지 않는다. timeout은 bool이 아닌 유한 양수, 세 max 값은 bool이 아닌 양의 정수다. parameters는 유한 JSON 객체이며 model/messages/stream/max_tokens/max_completion_tokens를 포함할 수 없다. n이 있다면 1만 허용한다. auto_resolve와 extended_checks는 논리값이어야 한다. extended_checks는 auto_resolve가 참인 경우에만 참일 수 있다.
+1. HTTPS URL에 host가 있고 userinfo·fragment가 없어야 한다. provider·model·api_key_env는 공백 제거 후 비어 있지 않아야 한다. provider는 이름 목록으로 제한하지 않고 입력값 그대로 정책에 기록하며 요청 형식의 분기 조건으로 쓰지 않는다. timeout은 bool이 아닌 유한 양수, 세 max 값은 bool이 아닌 양의 정수다. parameters는 유한 JSON 객체이며 model/messages/stream/max_tokens/max_completion_tokens를 포함할 수 없다. n이 있다면 1만 허용한다. auto_resolve, extended_checks, linked_checks는 논리값이어야 한다. extended_checks는 auto_resolve가 참인 경우에만 참일 수 있다. linked_checks는 앞의 두 옵션이 모두 참인 경우에만 참일 수 있다.
 2. authenticate가 참일 때만 지정한 환경 변수에서 인증 값을 읽고 비어 있지 않으며 개행이 없고 헤더로 사용할 수 있는지 검사한다. 이름·모델·주소와 재귀 모델 옵션에 이 값이 들어간 경우를 거부한다. 거짓이면 환경 변수를 읽지 않고 실제 인증의 유효성과 누출 여부도 추정하지 않는다.
-3. 호출 설정에서 정책의 필드를 복사한다. 기본 2, 자동 해소 3, 추가 확인까지 선택하면 4다. 모델 옵션은 깊은 복사로 분리한다. 원문 바이트를 다시 해시하고 배율 2.0인 정책과 지문을 돌려준다.
+3. 호출 설정에서 정책의 필드를 복사한다. 기본 2, 자동 해소 3, 추가 확인까지 선택하면 4, 연결 문구까지 선택하면 5다. 모델 옵션은 깊은 복사로 분리한다. 원문 바이트를 다시 해시하고 배율 2.0인 정책과 지문을 돌려준다.
 
 ## 검증
 

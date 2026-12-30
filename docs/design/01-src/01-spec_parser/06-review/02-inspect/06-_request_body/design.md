@@ -51,7 +51,7 @@ def _request_body(
 | `unit` | `Unit` | 위치 또는 이름 | 현재 요청할 단위와 해당 쪽 목록 |
 | `policy` | `ReviewPolicy` | 위치 또는 이름 | 정책 지문까지 확인한 설정 |
 | `instruction` | `str` | 위치 또는 이름 | 선택한 지침의 전체 문자열 |
-| `additional` | `dict[str, JsonValue]` | 위치 또는 이름 | 지침 3·4의 확인 요청. 지침 2는 빈 사전 |
+| `additional` | `dict[str, JsonValue]` | 위치 또는 이름 | 지침 3·4·5의 확인 요청. 지침 2는 빈 사전 |
 | `pages` | `dict[int, PageData]` | 위치 또는 이름 | 현재 원문 쪽 번호별 자료 |
 | `source_bytes` | `bytes` | 위치 또는 이름 | 원본 PDF 전체 바이트 |
 | `images` | `dict[int, str \| None]` | 위치 또는 이름 | 현재 호출에서만 공유하는 쪽별 임시 이미지 또는 실패 |
@@ -69,7 +69,7 @@ def _request_body(
 
 user.content는 첫 항목 {type:"text",text:C({unit_id,content_hash,kind,payload}).decode("utf-8")}, 이후 페이지 오름차순으로 {type:"text",text:"PDF page {p}"}, {type:"image_url",image_url:{url:"data:image/png;base64,"+PNG의 표준 Base64}}를 번갈아 넣는다. payload의 원문 Fragment.raw_text는 직접 추출된 문자 근거이며 전체 원문을 추출했다는 의미가 아니다. 전체 페이지 이미지를 함께 대조한다.
 
-지침 3·4는 첫 text의 기존 네 필드에 [../../20-protocol/01-check_request/design.md](../../20-protocol/01-check_request/design.md)로 준비한 두 필드를 합친다. 전체 요청은 `{model,messages,stream:false,max_tokens:max_output_tokens,...parameters}`이다. 첫 메시지의 역할은 system, 다음은 user다.
+지침 3·4·5는 첫 text의 기존 네 필드에 [../../20-protocol/01-check_request/design.md](../../20-protocol/01-check_request/design.md)로 준비한 두 필드를 합친다. 전체 요청은 `{model,messages,stream:false,max_tokens:max_output_tokens,...parameters}`이다. 첫 메시지의 역할은 system, 다음은 user다.
 
 ## 사용 대상과 선행 조건
 

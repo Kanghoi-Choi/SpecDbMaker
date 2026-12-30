@@ -29,6 +29,7 @@ _METHODS = {
     "bit_ranges": "비트 범위", "byte_ranges": "바이트 범위", "byte_offsets": "바이트 위치와 크기",
     "enum_values": "열거값", "visual": "원문 이미지",
     "math": "수식 분류", "footnote": "각주 분류", "columns": "단 읽기 순서",
+    "linked_text": "도입 문단과 목록·수식이 연결된 경계",
     "split_paragraph": "문단 경계", "split_list": "목록 경계", "split_table": "표 경계", "split_mixed": "요소 경계",
 }
 _AUDIT_STYLE = _STYLE + """
@@ -126,7 +127,7 @@ def _header(report: ReviewAudit) -> str:
     direct = sum(len(case.issues) for case in report.direct)
     waiting = sum(len(case.issues) for case in report.waiting)
     version = "지침 " + report.policy_version if report.policy_version else "정책 미설정"
-    enabled = report.policy_version in ("3", "4")
+    enabled = report.policy_version in ("3", "4", "5")
     note = (
         "지금 유효한 판독만 반영합니다. 최종 승인은 사람이 별도로 결정합니다." if enabled else
         "지침 3을 사용할 경우의 선별 결과입니다. 현재 검수 기록과 승인 상태는 그대로입니다."
@@ -168,6 +169,12 @@ def _comparison(check: CheckResult, anchors: dict[str, int] | None = None) -> st
         guide = "<p>첫 줄은 종류이고 다음은 원문입니다. math는 수식, footnote는 각주입니다.</p>"
     elif target.code == "COLUMN_LAYOUT":
         guide = "<p>각 줄을 원문에서 읽는 순서로 비교하세요.</p>"
+    elif target.method == "linked_text":
+        guide = (
+            "<p>separate 뒤에 앞쪽 끝과 다음 쪽 처음의 종류·본문을 표시합니다. "
+            "intro는 앞쪽의 도입 문단, detail은 다음 쪽의 목록이나 수식입니다. "
+            "각 관계 뒤의 종류와 원문 전체, 연결 방향을 함께 확인하세요.</p>"
+        )
     elif target.method.startswith("split_"):
         guide = (
             "<p>separate는 앞뒤가 나뉜다는 뜻입니다. 앞쪽부터 종류와 내용을 차례로 표시합니다. "
