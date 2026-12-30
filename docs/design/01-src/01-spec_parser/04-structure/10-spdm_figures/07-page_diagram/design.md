@@ -32,6 +32,8 @@
 - [../24-_key_schedule/design.md](../24-_key_schedule/design.md)에 따라 키 일정 그림의 독립 상자 여덟 개와 바깥쪽 이름을 구분하고 아래 동명 표를 제외한다.
 - [../25-_flow_intro/design.md](../25-_flow_intro/design.md)에 따라 직전 쪽 표제 앞의 설명에서 같은 그림 번호·이름과 이어지는 여백 번호·문자 순서를 맞춘다.
 - [../30-_update_flow/design.md](../30-_update_flow/design.md)에 따라 상단의 두 참여자, 중앙 이름표와 범례를 대조해 직전 쪽의 유사한 두 표제를 구분한다.
+- [../35-_short_flow/design.md](../35-_short_flow/design.md)에서 상단 두 이름, 짧은 두 메시지와 그 화살표·설명를 확인한다.
+- [../36-_basic_flow/design.md](../36-_basic_flow/design.md)에서 세로선과 아래 세 칸이 있는 기본 상호 인증 예제의 문구를 확인한다.
 
 ## 사용 조건과 보장
 
@@ -100,15 +102,18 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
 | [../24-_key_schedule/design.md](../24-_key_schedule/design.md) | 키 일정 그림의 독립 상자 여덟 개와 바깥쪽 이름을 구분하고 아래 동명 표를 제외한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../25-_flow_intro/design.md](../25-_flow_intro/design.md) | 직전 쪽 표제 앞의 설명에서 같은 그림 번호·이름과 이어지는 여백 번호·문자 순서를 맞춘다. | 선언·계약 확정, 연결 시 구현 검증 통과 | 호출부 작성 전, 연결 검증 전 |
 | [../30-_update_flow/design.md](../30-_update_flow/design.md) | 상단의 두 참여자, 중앙 이름표와 범례를 대조해 직전 쪽의 유사한 두 표제를 구분한다. | 선언·계약 확정, 연결 시 구현 검증 통과 | 호출부 작성 전, 연결 검증 전 |
+| [../35-_short_flow/design.md](../35-_short_flow/design.md) | 상단 두 이름, 짧은 두 메시지와 그 화살표·설명 | 선언·계약 확정, 연결 시 구현 검증 통과 | 호출부 작성 전, 연결 검증 전 |
+| [../36-_basic_flow/design.md](../36-_basic_flow/design.md) | 세로선과 아래 세 칸이 있는 기본 상호 인증 예제의 문구 | 선언·계약 확정, 연결 시 구현 검증 통과 | 호출부 작성 전, 연결 검증 전 |
 
 ## 상세 동작
 
 1. 읽기에 실패하거나 여백 번호 또는 선이 없는 현재 쪽은 보류한다. 직전 쪽이 있으면 먼저 살피고 현재 쪽을 살핀다. 번호가 붙은 굵은 캡션은 전체 원문이 `Figure `, 0으로 시작하지 않는 1~4자리 ASCII 번호와 ` — `에 이어 지정한 표제 본문으로 끝나야 한다. 표제 본문에 맞는 판독 함수를 한 개 지정한다.
    - 무번호 굵은 캡션은 Mutual authentication key exchange example 또는 Optimized mutual authentication key exchange example인 경우에 한해 상호 인증 후보로 추가한다.
    - 번호가 붙은 KEY_UPDATE protocol example flow와 KEY_UPDATE protocol change all keys example flow는 직전 쪽의 단독 표제로 제한한다. [../25-_flow_intro/design.md](../25-_flow_intro/design.md)에 직전 쪽, 표제, `illustrates a typical key update`, 각각 2~3행과 3행을 전달한다. 제목과 설명이 맞지 않거나 직전 쪽의 표제 뒤로 다른 문장이 오거나 그림 쪽에 동일한 표제 한 줄이 중복 인쇄되면 보류한다.
+   - 같은 조건으로 직전 쪽 표제 앞에서 `Responder authentication: Runtime challenge-response flow`는 두 줄, `Measurement retrieval flow`는 네 줄과 공통 첫 구절 `shows the high-level request-response`를 확인한다. `Mutual authentication basic flow`는 한 줄의 설명과 `illustrates, as an example, the basic mutual authentication flow.`를 확인한다. 여백 번호를 별도로 인쇄한 판의 순서도 직전 쪽 전체 여백 번호의 위치·순서를 확인한 후에만 허용한다.
 2. 표제 후보가 있으면 현재 쪽 선에서 [../02-_rectangles/design.md](../02-_rectangles/design.md)로 닫힌 외곽을 찾는다. 쪽의 네 경계 안쪽이고 폭은 쪽의 절반 초과, 높이는 쪽의 15% 초과이며 위쪽 위치가 쪽 높이의 20% 미만인 후보만 쓴다. 단, RESPOND_IF_READY 둘레에 백틱이 있는 표제는 아래쪽 제목으로 한정하고 그 도해의 위쪽은 쪽 높이의 40% 초과 50% 미만이어야 한다. 백틱이 없는 같은 제목은 직전 쪽의 제목으로 한정한다.
 3. 각 외곽과 표제 쌍에 현재 쪽·직전 쪽을 함께 전달해 [../05-_caption_position/design.md](../05-_caption_position/design.md)의 위치 조건을 확인한다. 참일 때만 [../06-_panel/design.md](../06-_panel/design.md)에 현재 쪽과 외곽·표제를 주어 도해를 얻는다.
-4. `SPDM certificate chain models`이면 [../04-_certificate_models/design.md](../04-_certificate_models/design.md)에, `Measurement Extension Log Example`이면 [../09-_measurement_log/design.md](../09-_measurement_log/design.md)에, `Example for Verifying Measurement Extension Log Entries`이면 [../12-_log_example/design.md](../12-_log_example/design.md)에, `Event flow diagram`이면 [../16-_event_flow/design.md](../16-_event_flow/design.md)에 도해를 주어 확인한다. 응답 준비 흐름은 RESPOND_IF_READY 뒤에 flow leading to completion이 있는 두 표기를 [../20-_ready_flow/design.md](../20-_ready_flow/design.md)에서 확인한다. 상호 인증의 두 무번호 표제와 번호 있는 Optimized session-based mutual authentication example은 [../23-_exchange_flow/design.md](../23-_exchange_flow/design.md)에, 번호 있는 Key schedule은 [../24-_key_schedule/design.md](../24-_key_schedule/design.md)에 원래 도해를 주어 확인한다. 두 KEY_UPDATE 표제는 [../30-_update_flow/design.md](../30-_update_flow/design.md)에서 내부 격자와 줄을 대조한다. 모든 후보 중 대응이 정확히 하나일 때만 해당 그림을 반환한다.
+4. `SPDM certificate chain models`이면 [../04-_certificate_models/design.md](../04-_certificate_models/design.md)에, `Measurement Extension Log Example`이면 [../09-_measurement_log/design.md](../09-_measurement_log/design.md)에, `Example for Verifying Measurement Extension Log Entries`이면 [../12-_log_example/design.md](../12-_log_example/design.md)에, `Event flow diagram`이면 [../16-_event_flow/design.md](../16-_event_flow/design.md)에 도해를 주어 확인한다. 응답 준비 흐름은 RESPOND_IF_READY 뒤에 flow leading to completion이 있는 두 표기를 [../20-_ready_flow/design.md](../20-_ready_flow/design.md)에서 확인한다. 상호 인증의 두 무번호 표제와 번호 있는 Optimized session-based mutual authentication example은 [../23-_exchange_flow/design.md](../23-_exchange_flow/design.md)에, 번호 있는 Key schedule은 [../24-_key_schedule/design.md](../24-_key_schedule/design.md)에 원래 도해를 주어 확인한다. 두 KEY_UPDATE 표제는 [../30-_update_flow/design.md](../30-_update_flow/design.md)에서 내부 격자와 줄을 대조한다. 두 짧은 흐름은 [../35-_short_flow/design.md](../35-_short_flow/design.md), 기본 상호 인증은 [../36-_basic_flow/design.md](../36-_basic_flow/design.md)와 대조한다. 모든 후보 중 대응이 정확히 하나일 때만 해당 그림을 반환한다.
 
 ## 검증
 
@@ -122,4 +127,5 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
 | diagram-ready | 같은 쪽 아래 또는 직전 쪽 표제가 코드 이름을 가진 응답 준비 그림 | 원래 백틱과 표제 위치를 보존해 하나만 연결 | 다른 도해 또는 중복 표제와 실제 소개 문장·아래쪽 표를 구분한다. |
 | flow-key-exchange | 상호 인증 예제 및 Key schedule의 인접한 두 표제 | 내부 그림과 위치가 모두 일치하는 제목만 선택 | 앞뒤 도해의 제목과 같은 이름의 표를 교환한다. |
 | flow-update | 이전 쪽에 있는 표제가 한 줄인 유사한 예제 두 개와 연달아 있는 도해 | 설명과 내부 모양까지 맞는 표제만 원문과 함께 연결 | 인쇄 번호·설명·경계·다른 표제와 선을 바꾸고 미확정 상태와 다른 근거를 대조한다. |
+| flow-pairs | 비슷한 격자의 짧은 응답 그림 두 개와 기본 상호 인증 그림 | 직전 설명·화살표·메시지와 아래쪽 격자가 맞는 제목만 연결 | 세 그림의 제목과 이름표·좌우 설명·획·아래쪽 표를 바꾸어 비교한다. |
 | flow-update-duplicate | 그림 아래에 앞쪽과 동일한 제목이 또 있는 경우 | 두 제목 모두 연결하지 않는다. | 다른 번호의 다음 그림 제목이 있는 경우와 대조한다. |

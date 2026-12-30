@@ -359,7 +359,10 @@ def _panel(page: LayoutPage, box: Box, title: Line) -> Diagram | None:
             or any(c.rotation != line.rotation for line in lines for c in line.chars)):
         return None
 
-    if update:
+    paired = title.text.endswith((" — Responder authentication: Runtime challenge-response flow",
+                                  " — Measurement retrieval flow", " — Mutual authentication basic flow"))
+
+    if update or paired:
         ids = [c.id for line in lines for c in line.chars]
         numbers = [m for m in page.margin_numbers if m.bbox[1] < w and y < m.bbox[3]]
 
@@ -1138,6 +1141,250 @@ def _flow_edges(diagram: Diagram) -> tuple[Edge, ...]:
     return tuple(strokes)
 
 
+def _participant_axes(diagram: Diagram, tables: tuple[TableCandidate, ...]) -> tuple[float, float] | None:
+    """이름표의 가운데 칸에 수직선이 닿아 아래로 길게 이어지는지 확인한다."""
+
+    if len(tables) != 3:
+        return None
+
+    tables = (*sorted(tables[:2], key=lambda t: t.bbox[0]), tables[2])
+
+    if (any(len(t.cells) != 3 or None in t.cells for t in tables[:2])
+            or abs(tables[0].bbox[1] - tables[1].bbox[1]) >= 1 or tables[0].bbox[2] >= tables[1].bbox[0]
+            or max(t.bbox[3] for t in tables[:2]) >= tables[2].bbox[1]):
+        return None
+
+    lines = diagram.lines
+
+    if (not lines or any(r.rotation != 0 or r.caption or r.fragment.rotation != 0 or r.fragment.bbox != r.bbox
+                         or r.fragment.page != lines[0].fragment.page
+                         or r.fragment.char_ids != tuple(c.id for c in r.chars) for r in lines)):
+        return None
+
+    rails = []
+    start, end = diagram.box[1::2]
+
+    for table, name in zip(tables[:2], ("Requester", "Responder")):
+        x, y, z, w = table.bbox
+        left, middle, right = sorted(c for c in table.cells if c is not None)
+        heads = [r for r in lines if r.fragment.raw_text == name]
+        inside = [r for r in lines for a, b, c, d in (r.bbox,) if x < a < c < z and y < b < d < w]
+        touching = [r for r in lines for a, b, c, d in (r.bbox,) if a < z and x < c and b < w and y < d]
+
+        if (left != (x, y, middle[0], w) or middle[1::2] != (y, w) or right != (middle[2], y, z, w)
+                or len(heads) != 1 or inside != heads or touching != heads):
+            return None
+
+        strokes = [(a, d) for edge in diagram.edges if edge.orientation == "v" for a, b, c, d in (edge.bbox,)
+                   if a == c and middle[0] < a < middle[2] and abs(b - w) < 1 and start + .8 * (end - start) < d < end]
+
+        if len(strokes) != 1:
+            return None
+
+        rails.append(strokes[0])
+
+    if abs(rails[0][1] - rails[1][1]) >= 1:
+        return None
+
+    return rails[0][0], rails[1][0]
+
+
+def _short_arrows(
+    diagram: Diagram, axes: tuple[float, float], messages: tuple[Line, ...],
+) -> bool:
+    """중앙 메시지를 지나는 두 가로선의 끝과 반대 방향의 화살촉 두 쌍을 맞춘다."""
+
+    edges = _flow_edges(diagram)
+    left, right = axes
+
+    for line, request in ((messages[0], True), (messages[2], False)):
+        x, y, z, w = line.bbox
+        spans = [(a, b, c) for e in edges if e.orientation == "h" for a, b, c, d in (e.bbox,)
+                 if y < b == d < w and a < x < z < c and abs(a - left) < 6 and abs(c - right) < 6]
+
+        if len(spans) != 1:
+            return False
+
+        start, height, end = spans[0]
+        gap = (end, right) if request else (left, start)
+        error = abs(start - left) if request else abs(end - right)
+
+        if error >= .1 or not 4 < gap[1] - gap[0] < 5:
+            return False
+
+        tips = sorted((b, d) for e in edges if e.orientation == "other" for a, b, c, d in (e.bbox,)
+                      if abs(a - gap[0]) < .1 and abs(c - gap[1]) < .1 and b - .1 < height < d + .1)
+
+        if (len(tips) != 2 or abs(tips[0][1] - height) >= .1 or abs(tips[1][0] - height) >= .1
+                or any(not 2 < d - b < 3 for b, d in tips)):
+            return False
+
+    return True
+
+
+def _short_corners(
+    edges: tuple[Edge, ...], table: TableCandidate, response: Line, measurement: bool,
+) -> bool:
+    """화살촉 외에 남은 사선이 격자 경계와 응답의 접힌 모서리에 해당하는지 확인한다."""
+
+    counts = (sum(e.orientation == "h" for e in edges), sum(e.orientation == "v" for e in edges))
+    slants = [e.bbox for e in edges if e.orientation == "other"]
+    corners = sorted((s for s in slants if s[2] - s[0] > 10), key=lambda s: s[1])
+
+    if (counts != ((18, 20) if measurement else (16, 18)) or len(edges) != sum(counts) + len(slants)
+            or not corners or len(slants) != 4 + len(corners)):
+        return False
+
+    upper, _ = sorted(c for c in table.cells if c is not None)
+    _, y, z, w = table.bbox
+    a, b, c, d = corners[-1]
+
+    if (not w < b < response.bbox[1] < response.bbox[3] < d or not 16 < d - b < 17
+            or abs(a - upper[2]) >= .6 or abs(c - z) >= .3):
+        return False
+
+    if measurement and c > z:
+        p, q, r, s = corners[0]
+
+        return len(corners) == 2 and (p, q, r) == (upper[2], y, c) and 0 < s - upper[3] < 1
+
+    return len(corners) == 1
+
+
+def _short_flow(diagram: Diagram) -> bool:
+    """짧은 문답 두 종류의 참여자·화살표·격자와 양쪽 안내 문구를 구분한다."""
+
+    measurement = diagram.title.text.endswith(" — Measurement retrieval flow")
+    tables = tuple(sorted(diagram.tables, key=lambda q: (q.bbox[1], q.bbox[0])))
+    axes = _participant_axes(diagram, tables)
+
+    if (axes is None or not measurement and not diagram.title.text.endswith(
+            " — Responder authentication: Runtime challenge-response flow")
+            or len(diagram.lines) != (19 if measurement else 15)
+            or len(tables[2].cells) != 2 or None in tables[2].cells):
+        return False
+
+    first, last, rows = _flow_columns(diagram, axes)
+    origin = "1.TheRequestersendsa"
+    target = "1.TheResponder"
+
+    if measurement:
+        origin += "GET_MEASUREMENTSrequestmessage.2.Verifysignatureandverifymeasurementsmatchexpectedvalues."
+        target += "sendsaMEASUREMENTSresponsemessage."
+        labels = ("GET_MEASUREMENTS", "Nonce", "MEASUREMENTS", "Numberof", "measurements,",
+                  "length,Nonce,", "measurement", "blocks,", "signature.")
+    else:
+        origin += "CHALLENGErequestmessage.2.TheRequesterverifiesResponder'ssignature."
+        target += "computessignatureusingtheNonceandgeneratesaCHALLENGE_AUTHresponsemessage"
+        labels = ("CHALLENGE", "Nonce", "CHALLENGE_AUTH", "CertChainHash,Nonce,", "MeasurementSummaryHash,",
+                  "OpaqueData,Signature")
+
+    if first != origin or last != target or tuple("".join(r.fragment.raw_text.split()) for r in rows) != labels:
+        return False
+
+    x, y, z, w = tables[2].bbox
+    upper, lower = sorted(c for c in tables[2].cells if c is not None)
+    a, b, c, d = rows[1].bbox
+
+    left, _, right, _ = rows[0].bbox
+    fits = left < x < z < right if measurement else x < left < right < z
+
+    return (fits and axes[0] < x < (left + right) / 2 < upper[2] < z < axes[1] and upper[:2] == (x, y) and lower == (x, upper[3], z, w)
+            and rows[0].bbox[1] < upper[3] < rows[0].bbox[3] and x < a < c < z and upper[3] < b < d < w
+            and _short_corners(_flow_edges(diagram), tables[2], rows[2], measurement)
+            and _short_arrows(diagram, axes, rows))
+
+
+def _basic_flow(diagram: Diagram) -> bool:
+    """기본 상호 인증 예제의 첫 열두 경로와 하단 격자 안 여덟 행을 대조한다."""
+
+    tables = tuple(sorted(diagram.tables, key=lambda q: (q.bbox[1], q.bbox[0])))
+    axes = _participant_axes(diagram, tables)
+    edges = _flow_edges(diagram)
+
+    if (not diagram.title.text.endswith(" — Mutual authentication basic flow") or axes is None
+            or len(diagram.lines) != 32 or len(edges) != 429 or len(tables[2].cells) != 3 or None in tables[2].cells):
+        return False
+
+    x, y, z, w = tables[2].bbox
+    a, b, c = sorted(cell for cell in tables[2].cells if cell is not None)
+    left, right = axes
+
+    if (a != (x, y, b[0], w) or b[1::2] != (y, w) or c != (b[2], y, z, w)
+            or abs(b[0] - left) >= 1 or abs(b[2] - right) >= 1):
+        return False
+
+    first, last, rows = _flow_columns(diagram, axes)
+    labels = ("GET_VERSION", "VERSION", "GET_CAPABILITIES", "CAPABILITIES", "NEGOTIATE_ALGORITHMS", "ALGORITHMS",
+              "GET_DIGESTS", "DIGESTS", "GET_CERTIFICATE", "CERTIFICATE", "CHALLENGE", "CHALLENGE_AUTH",
+              "GET_ENCAPSULATED_REQUEST()", "ENCAPSULATED_REQUEST(GET_DIGEST)",
+              "DELIVER_ENCAPSULATED_RESPONSE(DIGEST)", "ENCAPSULATED_RESPONSE_ACK(GET_CERTIFICATE)",
+              "DELIVER_ENCAPSULATED_RESPONSE(CERTIFICATE)", "ENCAPSULATED_RESPONSE_ACK(CHALLENGE)",
+              "DELIVER_ENCAPSULATED_RESPONSE(CHALLENGE_AUTH)", "ENCAPSULATED_RESPONSE_ACK()")
+
+    if (first != "BASICMUTUALAUTHENTICATIONFLOW"
+            or last != "BothRequesterandRespondersetMUT_AUTH_CAPbits.BasicMutAuthReqissetintheresponse."
+            or tuple("".join(r.fragment.raw_text.split()) for r in rows) != labels
+            or any(not (b[0] < p < r < b[2] and y < q < s < w) for row in rows[12:] for p, q, r, s in (row.bbox,))):
+        return False
+
+    for row in diagram.lines:
+        p, q, r, s = row.bbox
+
+        if r < left and row.fragment.raw_text != "Requester" and not (x < p < r < a[2] and y < q < s < w):
+            return False
+
+        if p > right and s >= y:
+            return False
+
+    for row in rows[:12]:
+        p, q, r, s = row.bbox
+        paths = [e for e in edges if e.orientation in ("h", "v") for i, j, k, l in (e.bbox,)
+                 if q < j <= l < s < y and i < p < r < k and abs(i - left) < 15 and abs(k - right) < 15]
+
+        if len(paths) != 1:
+            return False
+
+    return True
+
+
+def _flow_columns(
+    diagram: Diagram, axes: tuple[float, float],
+) -> tuple[str, str, tuple[Line, ...]]:
+    """축을 넘는 줄을 거부하고 참여자 둘을 제외한 설명과 중앙 메시지를 분리한다."""
+
+    left, right = axes
+    first, last, messages = [], [], []
+    bottoms = {}
+
+    for line in sorted(diagram.lines, key=lambda r: (r.bbox[1], r.bbox[0])):
+        raw = line.fragment.raw_text
+
+        if raw in ("Requester", "Responder"):
+            continue
+
+        x, y, z, w = line.bbox
+
+        if z < left:
+            column = 0
+            first.extend(raw.split())
+        elif x > right:
+            column = 2
+            last.extend(raw.split())
+        elif left < x < z < right:
+            column = 1
+            messages.append(line)
+        else:
+            return "", "", ()
+
+        if column in bottoms and y <= bottoms[column]:
+            return "", "", ()
+
+        bottoms[column] = w
+
+    return "".join(first), "".join(last), tuple(messages)
+
+
 def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | None:
     """SPDM의 격자와 겹치는 한 도해에 대응하는 표제와 닫힌 외곽을 찾는다."""
 
@@ -1153,8 +1400,18 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
               "Event flow diagram": _event_flow,
               "KEY_UPDATE protocol example flow": _update_flow,
               "KEY_UPDATE protocol change all keys example flow": _update_flow,
+              "Responder authentication: Runtime challenge-response flow": _short_flow,
+              "Measurement retrieval flow": _short_flow,
+              "Mutual authentication basic flow": _basic_flow,
               "RESPOND_IF_READY flow leading to completion": _ready_flow,
               "`RESPOND_IF_READY` flow leading to completion": _ready_flow}
+    introductions = {
+        "KEY_UPDATE protocol example flow": ("illustrates a typical key update", (2, 3)),
+        "KEY_UPDATE protocol change all keys example flow": ("illustrates a typical key update", (3,)),
+        "Responder authentication: Runtime challenge-response flow": ("shows the high-level request-response", (2,)),
+        "Measurement retrieval flow": ("shows the high-level request-response", (4,)),
+        "Mutual authentication basic flow": ("illustrates, as an example, the basic mutual authentication flow.", (1,)),
+    }
     titles = [(line, checks[m[1]]) for owner in sources for line in owner.lines if line.caption and line.bold
               and (m := re.fullmatch(r"Figure [1-9][0-9]{0,3} — (.+)", line.text)) and m[1] in checks]
     titles.extend((line, _exchange_flow) for owner in sources for line in owner.lines
@@ -1186,13 +1443,12 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
             if not _caption_position(page, previous, box, title):
                 continue
 
-            if check is _update_flow:
-                counts = (3,) if "change all keys" in title.text else (2, 3)
+            intro = introductions.get(title.text.partition(" — ")[2])
 
-                if (not previous or title.fragment.page != previous.number
-                        or any(title.text in (r.text.strip(), r.fragment.raw_text.strip()) for r in page.lines)
-                        or not _flow_intro(previous, title, "illustrates a typical key update", counts)):
-                    continue
+            if intro and (not previous or title.fragment.page != previous.number
+                          or any(title.text in (r.text.strip(), r.fragment.raw_text.strip()) for r in page.lines)
+                          or not _flow_intro(previous, title, *intro)):
+                continue
 
             diagram = _panel(page, box, title)
 
