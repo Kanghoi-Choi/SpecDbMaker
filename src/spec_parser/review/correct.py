@@ -17,6 +17,7 @@ from spec_parser.types import (
     Change, CorrectionError, CorrectionSet, Element, FigureContent, Fragment,
     HumanDecision, JsonValue, PageData, RegionRequest, Resolution, ReviewError, Section,
     Snapshot, StructureError, TableContent,
+    recheck_text,
 )
 
 
@@ -82,7 +83,7 @@ def apply_changes(snapshot: Snapshot, current_id: str, corrections: CorrectionSe
             if (
                 type(resolution) is not Resolution or type(resolution.issue_id) is not str
                 or not digest.fullmatch(resolution.issue_id)
-                or type(resolution.action) is not str or resolution.action not in ("fixed", "rejected")
+                or type(resolution.action) is not str or resolution.action not in ("fixed", "rejected", "reopen")
                 or type(resolution.reason) is not str or type(resolution.evidence) is not tuple
                 or any(type(item) is not Fragment for item in resolution.evidence)
             ):
@@ -171,11 +172,17 @@ def apply_changes(snapshot: Snapshot, current_id: str, corrections: CorrectionSe
 
         before = evaluate(snapshot)
         bindings = before.issue_bindings
+        automatic = set(before.automatic_issue_ids)
         original_hash = before.document_hash
         del before
 
         if duplicates:
             raise CorrectionError("INVALID_CORRECTION", {"path": duplicates[0], "reason": "DUPLICATE"})
+
+        if any(item.action == "reopen" for item in resolutions.values()) and (
+            corrections.changes or any(item.action != "reopen" for item in resolutions.values())
+        ):
+            raise CorrectionError("INVALID_CORRECTION", {"path": "resolutions", "reason": "RESOLUTION"})
 
         candidate = copy.deepcopy(snapshot)
         document = candidate.document
@@ -506,7 +513,18 @@ def apply_changes(snapshot: Snapshot, current_id: str, corrections: CorrectionSe
                 ):
                     raise ValueError
 
-            if resolution.action == "rejected":
+            if resolution.action == "reopen":
+                if (
+                    issue_id not in automatic or not recheck_text(corrections.actor)
+                    or not recheck_text(resolution.reason)
+                ):
+                    raise ValueError
+
+                source = {encoder.encode(f) for f in issue.evidence["fragments"]}
+
+                if any(encoder.encode(asdict(replace(f, role="evidence"))) not in source for f in resolution.evidence):
+                    raise ValueError
+            elif resolution.action == "rejected":
                 if issue_id in active or issue.code == "ASSET_FAILED":
                     raise ValueError
             elif issue.code == "ASSET_FAILED":

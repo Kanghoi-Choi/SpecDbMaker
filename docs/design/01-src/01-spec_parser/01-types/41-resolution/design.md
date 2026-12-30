@@ -28,7 +28,7 @@
 @dataclass(frozen=True, slots=True)
 class Resolution:
     issue_id: str
-    action: Literal["fixed", "rejected"]
+    action: Literal["fixed", "rejected", "reopen"]
     reason: str
     evidence: tuple[Fragment, ...]
 ```
@@ -44,13 +44,15 @@ class Resolution:
 | 필드 | 타입 | 의미·허용값 | 제공·접근 |
 | --- | --- | --- | --- |
 | `issue_id` | `str` | 현재 처리할 지적 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
-| `action` | `Literal["fixed", "rejected"]` | 수정·기각 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
+| `action` | `Literal["fixed", "rejected", "reopen"]` | 수정·기각·재검토 요청 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `reason` | `str` | 공백 제거 후 비어 있지 않은 처리 이유 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `evidence` | `tuple[Fragment, ...]` | 유효한 필수 원문 위치 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 
 모든 행은 인스턴스에 저장하는 필드다. 초기값은 호출자가 제공한 값이며 별도 값 생성·복사·객체 간 공유 기본값은 없다. 생성 기능 참여는 선언·생성 설정에 따른다. 고정값 필드도 필수 인자로 전달하고 사용 경계에서 값을 검사한다.
 
 ## 필드 간 제약
+
+reopen은 현재 자동 해소한 원래 지적의 재검토 요청에만 사용한다. 문서 변경과 다른 처리를 섞지 않는다. 지적에 기록된 원문 위치와 사유를 명시한다.
 
 프로그램이 현재 대상의 해시를 계산하며 호출자가 AI·승인 기록을 넣지 않는다.
 
@@ -73,6 +75,8 @@ class Resolution:
 | `types.py`: [../design.md](../design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
+
+`reopen`의 요청자와 사유는 [../59-recheck_text/design.md](../59-recheck_text/design.md)의 글자 조건을 각각 충족해야 한다.
 
 ## 검증
 

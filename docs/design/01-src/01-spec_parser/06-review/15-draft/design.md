@@ -43,6 +43,7 @@ Python 3.12 가상환경에서 사용한다. 한 판의 같은 저장 버전에�
 | `FeedbackPreview` | 자료형 · 출처가 보존된 검수 답변의 미리보기 | [03-feedbackpreview/design.md](03-feedbackpreview/design.md) | 모듈에서 직접 정의 |
 | `draft_corrections` | 함수 · 선택한 검수 의견으로 표준 수정안 한 개를 만든다. | [10-draft_corrections/design.md](10-draft_corrections/design.md) | 모듈에서 직접 정의 |
 | `preview_feedback` | 함수 · 선택 의견을 검증된 미리보기와 출처로 연결한다. | [11-preview_feedback/design.md](11-preview_feedback/design.md) | 모듈에서 직접 정의 |
+| `draft_recheck` | 함수 · 자동 해소한 한 항목을 재검토하는 수정안 바이트를 만든다. | [13-draft_recheck/design.md](13-draft_recheck/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -57,9 +58,11 @@ from spec_parser.review.correction_io import decode_corrections
 from spec_parser.review.feedback import _canonical, _is_digest
 from spec_parser.review.feedback_report import FeedbackOpinion, FeedbackReport, FeedbackTarget
 from spec_parser.review.preview import CorrectionPreview, preview_corrections
-from spec_parser.review.preview_evidence import current_issues
+from spec_parser.review.preview_evidence import current_issues, evidence_options
+from spec_parser.review.state import explain
 from spec_parser.types import (
     Change, CorrectionError, CorrectionSet, Element, Fragment, Issue, Resolution, StoredSnapshot, TableContent,
+    recheck_text,
 )
 ```
 
@@ -89,6 +92,7 @@ from spec_parser.types import (
 | 10 `draft_corrections` | 함수 | 선택한 검수 의견으로 표준 수정안 한 개를 만든다. | [10-draft_corrections/design.md](10-draft_corrections/design.md) | [../../../../../../src/spec_parser/review/draft.py](../../../../../../src/spec_parser/review/draft.py) |
 | 11 `preview_feedback` | 함수 | 선택 의견을 검증된 미리보기와 출처로 연결한다. | [11-preview_feedback/design.md](11-preview_feedback/design.md) | [../../../../../../src/spec_parser/review/draft.py](../../../../../../src/spec_parser/review/draft.py) |
 | 12 `_sources` | 함수 | 선택 의견과 원본 보고서의 파일·행을 대조한다. | [12-_sources/design.md](12-_sources/design.md) | [../../../../../../src/spec_parser/review/draft.py](../../../../../../src/spec_parser/review/draft.py) |
+| 13 `spec_parser.review.draft.draft_recheck` | 함수 | 자동 해소된 지적 하나를 다시 열기 위한 검토용 수정안 바이트를 만든다. | [13-draft_recheck/design.md](13-draft_recheck/design.md) | [../../../../../../src/spec_parser/review/draft.py](../../../../../../src/spec_parser/review/draft.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -99,10 +103,12 @@ from spec_parser.types import (
 | [../../01-types/42-correctionset/design.md](../../01-types/42-correctionset/design.md) | 한 판의 다섯 필드와 변경·처리 구조 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
 | [../12-correction_io/design.md](../12-correction_io/design.md) | 중첩 변경과 처리 전체 복원 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
 | [../13-preview_evidence/design.md](../13-preview_evidence/design.md) | 현재 지적과 원문 대조 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
+| [../01-state/03-explain/design.md](../01-state/03-explain/design.md) | 현재 자동 해소 지적과 위치 | 계약·선언 준비와 실제 연결 시험 | 구현 전과 연동 검증 전 |
 | [../14-preview/design.md](../14-preview/design.md) | 한 번의 후보 계산과 영향 확인 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
 | [../../01-types/45-storedsnapshot/design.md](../../01-types/45-storedsnapshot/design.md) | 기준 저장본의 판본과 원문 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
 | [../../01-types/04-issue/design.md](../../01-types/04-issue/design.md) | 개별 지적의 실제 대상 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
 | [../../01-types/21-cell/design.md](../../01-types/21-cell/design.md) | 미판독·빈칸의 표기와 셀별 원문 조각 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
+| [../../01-types/59-recheck_text/design.md](../../01-types/59-recheck_text/design.md) | 재검토의 요청자와 사유에 판독 가능한 글자가 있는지 확인 | 선언·계약 확정, 연결 검증 전 구현 준비 | 착수 전과 연결 검증 전 |
 
 ## 검증
 

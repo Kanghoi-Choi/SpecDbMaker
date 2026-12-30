@@ -69,7 +69,7 @@ class ReviewHandoff:
 | `baseline_generation` | `int` | 현재와 같거나 하나 작은 세대다. |
 | `before` | `PreviewState` | 기준 세대에서 실제로 계산한 상태다. |
 | `current` | `PreviewState` | 현재 세대에서 실제로 계산한 상태다. |
-| `issues` | `tuple[HandoffIssue, ...]` | 두 세대에서 한 번이라도 열린 일반 지적이다. |
+| `issues` | `tuple[HandoffIssue, ...]` | 두 세대에서 한 번이라도 열린 일반 지적과 현재 자동 해소된 지적이다. |
 | `units` | `tuple[HandoffUnit, ...]` | 모든 현재 필수 검수 단위다. |
 | `expired_failures` | `tuple[str, ...]` | 현재 열린 목록에 남지 않은 직전 검수 실패 표시다. |
 | `policy_hash` | `str \| None` | 현재 검수 정책 지문이다. 미설정은 None이다. |

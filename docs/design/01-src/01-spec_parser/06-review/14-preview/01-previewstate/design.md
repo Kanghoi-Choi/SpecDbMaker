@@ -37,9 +37,10 @@ class PreviewState:
     open_issue_ids: tuple[str, ...]
     missing_unit_ids: tuple[str, ...]
     unit_count: int
+    automatic_issue_ids: tuple[str, ...] = ()
 ```
 
-- 생성자: 자동 생성한다. 모든 필드를 선언 순서대로 위치 또는 이름으로 제공한다.
+- 생성자: 자동 생성한다. 모든 필드를 선언 순서대로 위치 또는 이름으로 제공한다. 마지막 필드는 생략할 수 있다.
 - 생성 기능: init·repr·eq는 True, order·unsafe_hash는 False다. 모든 필드가 생성·표시·동등 비교에 참여하고 해시는 비교 필드를 따른다.
 - 변경·저장 방식: frozen·slots는 True, weakref_slot은 False다. 직접 작성한 메서드나 상속 필드는 없다.
 - 호출·패턴 대응: kw_only는 False, match_args는 True다. 선언 순서대로 위치 패턴에 대응한다.
@@ -54,8 +55,9 @@ class PreviewState:
 | `open_issue_ids` | `tuple[str, ...]` | 해당 시점의 열린 지적과 검수 실패 표시 | 필수 · 위치 또는 이름 |
 | `missing_unit_ids` | `tuple[str, ...]` | 유효한 성공 기록이 없는 단위의 ID | 필수 · 위치 또는 이름 |
 | `unit_count` | `int` | 당시 검수 단위 수 | 필수 · 위치 또는 이름 |
+| `automatic_issue_ids` | `tuple[str, ...]` | 평가 시점에 자동 해소한 지적 ID 오름차순 | 위치 또는 이름, 생략 시 빈 튜플 |
 
-모든 행은 인스턴스 필드이며 기본값·팩터리가 없다. 생성자가 전달받은 값을 그대로 보관한다. 생성 기능은 위 공통 설정을 따른다.
+모든 행은 인스턴스 필드이며 마지막의 불변 튜플 외에는 기본값과 팩터리가 없다. 생성자가 전달받은 값을 그대로 보관한다. 생성 기능은 위 공통 설정을 따른다.
 
 ## 필드 간 제약
 

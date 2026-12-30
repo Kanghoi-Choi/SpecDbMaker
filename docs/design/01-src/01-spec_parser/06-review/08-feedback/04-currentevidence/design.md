@@ -36,7 +36,7 @@ class CurrentEvidence:
     source: str
     parsed: str | None
     doc: str | None
-    issue_status: Literal["unknown", "open", "closed", "missing", "none"]
+    issue_status: Literal["unknown", "open", "closed", "automatic", "missing", "none"]
     binding: str | None
     cell_state: Literal["present", "empty", "unread"] | None
 ```
@@ -58,14 +58,14 @@ class CurrentEvidence:
 | `source` | `str` | 현재 원본 PDF의 지문 | 읽은 문서의 `doc_id`다. |
 | `parsed` | `str \| None` | 지적 포함 문서 지문 | 상태 계산 성공 시 `H(snapshot.document)`다. |
 | `doc` | `str \| None` | 지적 제외 문서 지문 | 상태 계산 성공 시 `document_hash`다. |
-| `issue_status` | `Literal["unknown", "open", "closed", "missing", "none"]` | 대조한 개별 지적 상태 | 차례로 미조회, 열림, 처리됨, 근거 없음, 대상 지적 없음이다. |
+| `issue_status` | `Literal["unknown", "open", "closed", "automatic", "missing", "none"]` | 대조한 개별 지적 상태 | 차례로 미조회, 열림, 처리됨, 자동 해소, 근거 없음, 대상 지적 없음이다. |
 | `binding` | `str \| None` | 현재 지적의 근거 | 해당 지적이 확인되면 지문을 둔다. 질문 지문을 대입하지 않는다. |
 | `cell_state` | `Literal["present", "empty", "unread"] \| None` | 현재 표의 같은 시작 칸 상태 | 해당 칸을 찾았을 때만 값이 있다. |
 
 ## 필드 간 제약
 
 - 규격·원본이 다르거나 검수 상태 계산이 실패하면 `issue_status="unknown"`이고 `parsed, doc, binding, cell_state`는 모두 `None`이다. 계산 성공이면 문서 지문은 둘 다 있다. 모든 지문은 64자리 소문자 16진수다.
-- 상태가 `open, closed`일 때만 `binding`이 있다. `missing`은 조회할 지적이 있으나 근거가 없고, `none`은 독립 질문이다. 연결 질문은 관련 지적 상태를 기록한다.
+- 상태가 `open, closed, automatic`일 때만 `binding`이 있다. `missing`은 조회할 지적이 있으나 근거가 없고, `none`은 독립 질문이다. 연결 질문은 관련 지적 상태를 기록한다.
 - 미판독 지적이 사라져도 해당 칸을 찾아 상태를 남긴다. 병합된 다른 칸의 내부 좌표만 남으면 `cell_state=None`이다.
 
 ## 생성·변경 규칙

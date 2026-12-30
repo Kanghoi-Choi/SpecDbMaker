@@ -126,7 +126,7 @@ else:
 ```
 
 - 각 요청에는 한 검수 단위에 필요한 모든 페이지가 들어간다. 크기를 넘으면 자르지 않고 `REQUEST_SIZE`로 기록한다. 시간 초과나 서버 오류 때에는 같은 실행에서 자동으로 재전송하지 않는다. 시간 초과 전에 서버가 요청을 받았을 수 있다.
-- 미검수 단위·실패·미해결 지적이 있으면 `partial`이다. 다시 호출하면 같은 내용·정책의 성공은 건너뛰고 미검수 단위를 처리한다. 실행 한도만 바꿔도 기존 성공을 재사용한다. 제공자·주소·모델·모델 옵션·출력 토큰 상한·검수 지침·렌더 배율은 정책에 포함된다.
+- 미검수 단위·실패·미해결 지적이 있으면 `partial`이다. 다시 호출하면 현재 유효한 성공만 재사용하고 미검수 단위를 처리한다. 지침 3에서는 같은 단위·내용·정책 조합의 마지막 결과와 현재 확인 요청의 범위·지문(`check_set`)까지 대조한다. 실행 한도만 바꾸면 기존의 유효한 성공을 재사용한다. 제공자·주소·모델·모델 옵션·출력 토큰 상한·검수 지침·렌더 배율은 정책에 포함된다.
 - 새 지적은 `stored.snapshot.issues`에 `AI_FINDING`으로, 단위별 결과와 실패 코드는 `stored.snapshot.review_records`에 남는다. 원문과 파싱 결과는 보존한다. 남은 지적을 사람이 처리하려면 아래 수정 파일을 사용한다.
 
 ## 열린 지적을 대상별로 확인하기
@@ -327,6 +327,31 @@ def save_confirmed(original: Path, working: Path, correction: Path | bytes, prev
 
 `receipt`에는 사본 경로, 이전·예상 ID와 예상 세대, 원본과 수정안 지문, 예상 상태가 있다. 예상 ID에는 부모 세대, 전체 문서와 지적·처리·검수·승인, 자료 목록과 파일 지문이 반영된다. 확인 시점에 후속 세대만 보이면 이번 요청의 결과는 미확인으로 남긴다. 예상 내용이 일치해도 어느 프로세스가 저장했는지까지 식별할 수는 없다. 실제 재검수나 승인을 실행하지 않는다. `outcome.outcome`이 `partial`이면 지적이 남아 있으며 `ok`여도 미검수 단위가 남을 수 있다.
 
+## 자동 해소에 이의가 있을 때
+
+표본이나 검수 내역에서 원문과 맞지 않는 판독을 발견하면 지적 ID 한 건을 선택해 다시 검토하도록 요청할 수 있다. 현재 작업 사본의 저장 ID와 원문 근거를 확인한다. 아래 함수는 수정안과 미리보기를 만들며 저장하지 않는다.
+
+```python
+from pathlib import Path
+
+from spec_parser.bundle_store import read_bundle
+from spec_parser.review.draft import draft_recheck
+from spec_parser.review.preview import preview_corrections
+from spec_parser.review.preview_html import render_preview
+
+
+def prepare_recheck(working: Path, issue_id: str, *, actor: str, reason: str):
+    base = read_bundle(working)
+    data = draft_recheck(base, issue_id, actor=actor, reason=reason)
+    preview = preview_corrections(base, data)
+
+    return data, preview, render_preview(preview)
+```
+
+- 요청자와 사유를 직접 입력한다. 각각 문자나 숫자가 필요하다. 보이지 않는 채움 문자만 입력하거나 표시 방향을 바꾸는 문자를 포함하면 거부한다.
+- 미리보기에서 대상·근거·이유와 승인 해제를 확인한 뒤 반영을 결정했을 때만 위의 `save_confirmed(original, working, data, preview, confirmed=True)`를 호출한다. 원문 변경이나 다른 종류의 처리와 섞지 않는다.
+- 반영하면 해당 지적은 사람이 다시 확인할 목록에 남는다. 다른 지적의 유효한 대조 응답은 유지된다. 단, 연결된 상·하위 표처럼 다시 열린 지적과 충돌하는 대상은 자동 해소가 함께 보류될 수 있다. 미리보기에서 영향을 받는 지적을 모두 확인한다. 자동 해소에 대한 기존 검수 의견은 `AUTOMATIC_RECHECK`로 구별하므로 그대로 기각이나 수정으로 반영하지 않는다.
+
 ## 사람의 수정 반영
 
 기존 `apply_corrections`는 수정 파일을 바로 반영한다. 위의 미리보기 대조와 원본·사본 분리는 이 호출에 자동으로 적용되지 않는다.
@@ -378,7 +403,7 @@ def read_next(original: Path, working: Path, *, receipt=None, slug=None, publica
 ```
 
 - 방금 확인한 `published` 또는 `unchanged` 결과는 `receipt=result.receipt`로 조회한다. 그 뒤 세대가 바뀌면 이전 요청과 연결하지 않는다. 현재 현황만 새로 보려면 확인 정보를 생략한다. `unknown`은 먼저 `recheck_application`으로 확인한다.
-- `report.current`에 문서 상태와 지문, 열린 지적과 미검수 단위가 있다. `report.issues`는 일반 지적을 계속 열림·다시 열림·새로 열림·더 이상 열려 있지 않음으로 나눈다. 검수 실패는 열린 지적과 미검수에 함께 포함되며 `report.units`에서 실패 코드를 확인한다. 이전 실패가 사라져도 새 성공이 보장되지는 않는다.
+- `report.current`에 문서 상태와 지문, 열린 지적과 미검수 단위가 있다. `report.issues`는 일반 지적을 계속 열림·다시 열림·새로 열림·더 이상 열려 있지 않음·자동 해소로 나눈다. 자동 해소 목록은 `report.current.automatic_issue_ids`로도 볼 수 있다. 검수 실패는 열린 지적과 미검수에 함께 포함되며 `report.units`에서 실패 코드를 확인한다. 이전 실패가 사라져도 새 성공이 보장되지는 않는다.
 - 단위 ID·내용·검수 정책이 일치하는 성공만 유효하다. 수정이나 재검수로 승인 근거가 바뀌면 현재 세대의 상태를 다시 확인한다. 원문을 외부에 전송하는 검수와 사람의 최종 승인은 각각 별도로 요청한다.
 - 발행 당시의 판본 식별자 `slug`와 출처를 확인한 `PublishedList` 튜플 `publications`를 함께 넘기면 발행한 원문 질문과 관련 지적의 현재 상태도 표시한다. 원문 질문 목록을 포함해야 한다. 둘 다 생략한 경우 `report.questions`는 `None`이고, 대조한 판본의 질문이 0건이면 빈 튜플이다. 질문을 답변으로 간주하거나 승인 조건에 더하지 않는다.
 - 두 번째 반환값은 화면에 쓸 표이고 세 번째는 오프라인 HTML 문자열이다. 보고서에는 판본의 원문·지적·질문과 승인자 이름이 포함될 수 있어 로컬에서 보관한다. 보고서에 표시된 저장 ID가 지금 검토하는 버전과 일치하는지 확인한다.

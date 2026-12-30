@@ -63,7 +63,7 @@ def _question(item: PublishedItem, after: Assessment) -> HandoffQuestion:
 ## 상세 동작
 
 1. 발행한 캡처들의 PDF 쪽을 중복 제거해 정렬한다. 관련 ID가 없으면 `independent`다.
-2. 현재 근거가 없으면 `missing`, 발행 때와 다르면 `changed`다. 같으면 현재 열린 ID에 따라 `open` 또는 `closed`다.
+2. 현재 근거가 없으면 missing, 발행 때와 다르면 changed다. 같으면 현재 자동 해소 ID는 automatic, 그 외 열린 ID는 open, 닫힌 항목은 closed다.
 3. 원래 물음과 제목·당시 해석·사유·참고할 ID를 바꾸지 않고 반환한다.
 
 ## 검증

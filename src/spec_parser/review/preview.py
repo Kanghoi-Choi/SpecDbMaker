@@ -25,6 +25,7 @@ class PreviewState:
     open_issue_ids: tuple[str, ...]
     missing_unit_ids: tuple[str, ...]
     unit_count: int
+    automatic_issue_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +74,7 @@ def _state(assessment: Assessment) -> PreviewState:
     return PreviewState(
         assessment.state, assessment.document_hash, assessment.evidence_hash,
         assessment.open_issue_ids, assessment.missing_unit_ids, len(assessment.units),
+        assessment.automatic_issue_ids,
     )
 
 

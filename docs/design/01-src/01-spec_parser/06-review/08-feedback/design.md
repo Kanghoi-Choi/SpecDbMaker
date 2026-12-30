@@ -209,7 +209,7 @@ slug  id  source  parsed  doc  revision  group  binding
 
 유효한 파일의 행에서 참조한 판을 `slug` 오름차순으로 한 판씩 조회한다. 같은 호출의 여러 파일에 걸쳐 판당 `read_bundle`을 최대 한 번 수행한다. 현재 경로가 없으면 발행 경로로 대체하지 않는다. 원본과 규격이 일치하는 경우에만 반환된 동일 버전으로 `evaluate`를 한 번 수행한다. 조회 중 다른 세대가 게시돼도 이미 읽은 버전을 표시하며 재시도하거나 서로 다른 세대의 값을 조합하지 않는다.
 
-- `edition`과 `cells`의 조회 대상은 `ref.id`다. 현재 `issue_bindings`에 없으면 `missing`, 있으면 `open_issue_ids` 포함 여부에 따라 `open` 또는 `closed`다. 저장된 지적 배열만 보고 판정하지 않는다. 열람 묶음의 변경만으로 다른 지적에 옮기지 않는다.
+- `edition`과 `cells`의 조회 대상은 `ref.id`다. 현재 `issue_bindings`에 없으면 `missing`, 있으면 열린 ID `open`, 자동 해소 ID `automatic`, 그 외 `closed`로 구분한다. 저장된 지적 배열만 보고 판정하지 않는다. 열람 묶음의 변경만으로 다른 지적에 옮기지 않는다.
 - `cells`는 현재 표 요소에서 같은 시작 행과 열을 다시 찾는다. 셀을 찾지 못한 경우와 `unread`에서 `empty` 또는 `present`로 달라진 경우를 구별한다.
 - `source`는 질문 ID로 `issue_bindings`를 조회하지 않는다. 명시된 `related_issue_id`가 있을 때만 그 지적의 현재 상태와 지문을 `related_binding`에 대조한다. 지적이 처리됐더라도 질문을 처리한 것으로 간주하지 않는다. 독립 질문은 `none`으로 두고 원문과 발행 버전·문서의 변화만 대조한다. 질문의 `binding`을 현재 지적 지문으로 덮어쓰지 않는다.
 
@@ -230,7 +230,7 @@ slug  id  source  parsed  doc  revision  group  binding
 | --- | --- |
 | 발행 버전과 현재 `snapshot_id` | `VERSION_CHANGED`. 이것만 달라져도 새 버전에서 재확인한다. |
 | 지적 포함 `parsed`, 지적 제외 `doc` | 각각 `PARSED_CHANGED`, `DOCUMENT_CHANGED` |
-| 대상 지적 또는 명시된 관련 지적 | `ISSUE_MISSING` 또는 지문이 존재하나 다르면 `BINDING_CHANGED`. 질문에 연결된 지적이 닫혔으면 `RELATED_CLOSED`도 남긴다. |
+| 대상 지적 또는 명시된 관련 지적 | `ISSUE_MISSING` 또는 지문이 존재하나 다르면 `BINDING_CHANGED`. 자동 해소 상태에는 `AUTOMATIC_RECHECK`를 붙여 사람이 남긴 의견이 기처리로 묻히지 않게 한다. 질문에 연결된 지적이 닫혔으면 `RELATED_CLOSED`도 남긴다. |
 | 미판독 칸 | `CELL_MISSING` 또는 `CELL_CHANGED` |
 
 예를 들어 한 파일에 두 칸의 답변이 있을 때, 두 번째 행의 열 번호가 발행 기록과 다르면 `REFERENCE`로 **파일 전체를 제외**한다. 두 행 모두 발행 기록과 일치하고 이후 새 버전에서 두 번째 칸만 읽혔다면 **두 의견 모두 보존**한다. 첫 번째 지적의 근거가 그대로여도 버전이 바뀌었으므로 `recheck`다. 두 번째 지적은 유효한 처리 기록으로 닫혔으면 `handled`, 계속 열려 있으면 `recheck`이며 양쪽 모두 `CELL_CHANGED`를 기록한다.
@@ -240,7 +240,7 @@ slug  id  source  parsed  doc  revision  group  binding
 - `FeedbackFile`은 입력 순번(1부터), 경로, 파일 바이트 지문, `scope, bundle`, 해당 화면 지문들, 입력 행 수, `rows`와 `problem`을 갖는다. 파일 지문은 BOM을 포함해 읽은 원본 바이트 전체에서 구한다. 읽기 실패·크기 초과로 전체를 검사하지 못하면 `None`이다. 최상위 형식 검사 전에는 범위·목록·행 수를 `None`으로 둔다. 출발 목록을 확인하기 전에는 화면 지문들이 빈 튜플이며, 확인 후에는 중복을 제거하고 오름차순으로 둔다.
 - 정상 파일은 `problem=None`이고 `rows`에 입력 행마다 `FeedbackMatch` 하나가 있다. 정상 빈 파일은 행 수가 0이며 삭제 지시가 아니다. 제외 파일은 `rows=()`이며 `FeedbackProblem`에 코드, 1부터 센 행 번호와 필드 경로를 둔다. 행이나 필드를 특정할 수 없으면 각각 `None`이다. 첫 행의 행 번호는 1이고 필드 경로는 `entries[0].ref.row`처럼 0 기반 인덱스를 쓴다. 같은 우선순위에서는 누락 키, 추가 키, 값 오류 순으로 고르고 동률이면 키의 유니코드 코드 포인트 오름차순을 따른다.
 - `FeedbackMatch`는 행 번호, 원본과 일치한 `PublishedItem`, `choice, text, memo` 원문, `status`, 사유 튜플, `CurrentEvidence`를 갖는다. 현재 버전을 읽지 못한 경우에만 현재 근거 전체가 `None`이다.
-- `CurrentEvidence`는 읽은 버전 ID·세대, 규격, 원본 지문, 현재 `parsed, doc`, 대조한 지적의 상태·지문과 해당 칸의 값 상태를 담는다. 지적 상태는 대조 전 `unknown`, 대조 후 `open, closed, missing, none` 중 하나다. 해당하지 않거나 확인할 수 없는 나머지 선택 필드는 `None`이다. 발행 당시 해석을 변경 후의 새 해석으로 표시하지 않는다.
+- `CurrentEvidence`는 읽은 버전 ID·세대, 규격, 원본 지문, 현재 `parsed, doc`, 대조한 지적의 상태·지문과 해당 칸의 값 상태를 담는다. 지적 상태는 대조 전 `unknown`, 대조 후 `open, closed, automatic, missing, none` 중 하나다. 해당하지 않거나 확인할 수 없는 나머지 선택 필드는 `None`이다. 발행 당시 해석을 변경 후의 새 해석으로 표시하지 않는다.
 
 ### 파일·판본·행 사이의 연결
 

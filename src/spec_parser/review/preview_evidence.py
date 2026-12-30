@@ -330,7 +330,10 @@ def _check_one(
     if any(replace(part, role="evidence") not in options for part in resolution.evidence):
         raise CorrectionError("INVALID_CORRECTION", {"path": path, "reason": "EVIDENCE_MISMATCH"})
 
-    if issue.id in after.open_issue_ids:
+    if resolution.action == "reopen":
+        if issue.id not in after.open_issue_ids:
+            raise CorrectionError("INVALID_CORRECTION", {"path": path, "reason": "NOT_REOPENED"})
+    elif issue.id in after.open_issue_ids:
         raise CorrectionError("INVALID_CORRECTION", {"path": path, "reason": "STILL_OPEN"})
 
 
@@ -356,12 +359,15 @@ def check_resolutions(
     old = _cells(base.snapshot.document)
     new = _cells(candidate.document)
     opened = set(before.open_issue_ids)
+    automatic = set(before.automatic_issue_ids)
     pending = []
 
     for resolution in corrections.resolutions:
         issue = issues.get(resolution.issue_id)
 
-        if issue is None or issue.id not in opened:
+        eligible = automatic if resolution.action == "reopen" else opened
+
+        if issue is None or issue.id not in eligible:
             path = f"resolutions[{resolution.issue_id}]"
 
             raise CorrectionError("INVALID_CORRECTION", {"path": path, "reason": "NOT_OPEN"})

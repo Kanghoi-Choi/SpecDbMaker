@@ -71,7 +71,7 @@ def _find_evidence(
 ## 상세 동작
 
 1. 별도 질문은 `related_issue_id`, 나머지는 발행 항목 `ref.id`를 대상으로 삼는다. 대상이 없으면 지문을 찾지 않고 `none`으로 둔다.
-2. 대상이 있으면 `assessment.issue_bindings`에서 지문을 찾는다. 없으면 `missing`, 있으면 열린 집합 포함 여부에 따라 `open` 또는 `closed`다.
+2. 대상이 있으면 `assessment.issue_bindings`에서 지문을 찾는다. 없으면 `missing`, 있으면 열린 ID는 `open`, 자동 해소된 ID는 `automatic`, 그 외는 `closed`다.
 3. 칸 상태는 `None`에서 시작한다. `cells`에서만 `owner`의 표를 찾는다. 표가 있으면 셀 순서대로 `(row, column)`이 화면의 `(row-1, col-1)`과 같은 첫 시작 칸의 `value_state`를 얻고 멈춘다. 없으면 `None`이다.
 4. `replace`로 공통 근거에서 지적 상태·지문·칸 상태만 교체한 사본을 반환한다.
 

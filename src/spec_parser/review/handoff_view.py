@@ -16,12 +16,15 @@ def _pages(pages: tuple[int, ...]) -> str:
 
 def _next_steps(report: ReviewHandoff) -> PreviewSection:
     rows = []
-    opened = sum(item.status != "closed" for item in report.issues)
+    opened = sum(item.status not in ("closed", "automatic") for item in report.issues)
     failed = sum(unit.status == "failed" for unit in report.units)
     pending = sum(unit.status == "missing" for unit in report.units)
 
     if opened:
-        rows.append((f"일반 지적 {opened:,}건", "원문과 현재 내용을 대조하고, 각 지적을 어떻게 처리할지 근거와 함께 정하세요."))
+        rows.append((f"일반 지적 {opened:,}건", "먼저 검수 대기와 직접 확인할 항목을 구분하고, 남은 지적만 원문과 대조하세요."))
+
+    if report.current.automatic_issue_ids:
+        rows.append(("자동 해소", "표본에서 원문과 판독 근거를 확인하고 이의가 있는 항목만 다시 여세요."))
 
     if failed:
         rows.append((f"검수 실패 {failed:,}단위", "실패 코드를 확인하고 원인을 해결한 뒤 해당 단위를 별도로 재검수하세요."))
@@ -29,7 +32,7 @@ def _next_steps(report: ReviewHandoff) -> PreviewSection:
     if report.policy_hash is None:
         rows.append(("검수 정책 미설정", "정책을 정하고 해당 정책으로 검수를 요청하세요."))
     elif pending:
-        rows.append((f"검수 필요 {pending:,}단위", "지적 처리가 끝나면 유효한 성공 기록이 없는 단위를 별도로 검수하세요."))
+        rows.append((f"검수 필요 {pending:,}단위", "자료 전송 범위를 확인한 뒤 아직 검수가 필요한 단위를 대조하세요."))
 
     if report.questions is None:
         rows.append(("원문 질문 미대조", "이 판본의 발행 목록을 연결하면 별도 질문을 볼 수 있습니다."))
@@ -63,6 +66,10 @@ def _counts(report: ReviewHandoff) -> PreviewSection:
         ("검수 근거 지문", old.evidence_hash, new.evidence_hash),
         ("저장 ID", report.baseline_id, report.snapshot_id),
     )
+
+    if old.automatic_issue_ids or new.automatic_issue_ids:
+        rows += (("자동 해소", str(len(old.automatic_issue_ids)), str(len(new.automatic_issue_ids))),)
+
     same = report.baseline_id == report.snapshot_id
     hint = "같은 세대의 현황입니다." if same else "현재 세대와 바로 앞 세대를 대조했습니다."
 
@@ -91,6 +98,7 @@ def _relation(item: HandoffQuestion) -> str:
         return "독립 질문"
 
     meaning = {
+        "automatic": "관련 지적 자동 해소",
         "open": "관련 지적 열림", "closed": "관련 지적 닫힘",
         "changed": "근거 변경 · 원문 위치 재확인 필요", "missing": "현재 근거 없음 · 원문 위치 재확인 필요",
     }[item.relation]
@@ -103,19 +111,26 @@ def _open_sections(report: ReviewHandoff) -> tuple[PreviewSection, ...]:
     groups = (
         ("reopened", "다시 열린 지적"), ("remaining", "계속 열린 지적"),
         ("added", "새로 열린 지적"), ("closed", "현재 열려 있지 않은 이전 지적"),
+        ("automatic", "자동 해소된 지적"),
     )
 
     for status, title in groups:
         rows = tuple(
-            (f"{_pages(item.pages)} · {item.code}\n{item.id}", item.message,
+            ((f"지적 {_pages(item.target_pages)} · 전체 {_pages(item.pages)}"
+              if item.target_pages and item.target_pages != item.pages else _pages(item.pages))
+             + f" · {item.code}\n{item.id}", item.message,
              f"이전 · {item.before_binding or '없음'}\n현재 · {item.binding or '없음'}")
             for item in report.issues if item.status == status
         )
 
         if rows:
             hint = "이 목록은 검수 성공을 뜻하지 않습니다." if status == "closed" else "각 지적의 위치와 설명을 확인하세요."
+
+            if status == "automatic":
+                hint = "원문 대조와 판독값 검사를 통과했습니다. 사람의 결정이나 최종 승인과 구분합니다."
+
             sections.append(PreviewSection(f"{title} · {len(rows):,}건", ("위치와 지적", "내용", "근거 지문"),
-                                           rows, hint, status == "closed"))
+                                           rows, hint, status in ("closed", "automatic")))
 
     return tuple(sections)
 
@@ -184,7 +199,7 @@ def render_handoff(report: ReviewHandoff, *, note: str = "") -> str:
     digest = base64.b64encode(hashlib.sha256(_STYLE.encode("utf-8")).digest()).decode("ascii")
     policy = f"default-src 'none'; style-src 'sha256-{digest}'; base-uri 'none'; form-action 'none'"
     questions = "미대조" if report.questions is None else f"{len(report.questions):,}건"
-    opened = sum(item.status != "closed" for item in report.issues)
+    opened = sum(item.status not in ("closed", "automatic") for item in report.issues)
     reopened = sum(item.status == "reopened" for item in report.issues)
     metrics = (
         ("열린 일반 지적", f"{opened:,}건"), ("그중 다시 열림", f"{reopened:,}건"),

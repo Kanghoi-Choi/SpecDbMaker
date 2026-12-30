@@ -70,7 +70,7 @@ review/
 | `spec_parser.review.correction_io` | `decode_corrections, render_requests`으로 수정안 JSON 복원과 재생성할 영역 선택 | [12-correction_io/design.md](12-correction_io/design.md) |
 | `spec_parser.review.preview_evidence` | `evidence_options, check_resolutions`으로 수정 전 원문 조각과 지적별 근거 대조 | [13-preview_evidence/design.md](13-preview_evidence/design.md) |
 | `spec_parser.review.preview` | `preview_corrections, preview_file`으로 한 판의 수정 전후와 검수 영향 계산 | [14-preview/design.md](14-preview/design.md) |
-| `spec_parser.review.draft` | `draft_corrections`으로 사람이 선택한 검수 의견으로 한 판의 수정안 구성 | [15-draft/design.md](15-draft/design.md) |
+| `spec_parser.review.draft` | `draft_corrections`으로 사람이 선택한 검수 의견으로 한 판의 수정안 구성, `draft_recheck`로 자동 해소 한 건의 재검토 요청 준비 | [15-draft/design.md](15-draft/design.md) |
 | `spec_parser.review.preview_html` | `render_preview`으로 저장 전 변경과 근거를 비교하는 오프라인 보고서 | [16-preview_html/design.md](16-preview_html/design.md) |
 | `spec_parser.review.handoff` | `review_handoff`로 재개봉한 세대의 지적·검수·승인 조건을 구한다. | [17-handoff/design.md](17-handoff/design.md) |
 | `spec_parser.review.handoff_view` | `handoff_sections`와 `render_handoff`로 검수할 위치와 다음 작업을 표시한다. | [18-handoff_view/design.md](18-handoff_view/design.md) |
@@ -84,7 +84,7 @@ review/
 
 지침 1·2는 기존 기록과 승인 해시를 유지한다. 지침 3은 검수 단위의 원래 내용과 별도로 확인 요청을 보낸다. 응답은 기존 검수 기록 안에 보존한다. 지적별 판단은 평가 때마다 다시 구하며 사람의 처리 기록에 넣지 않는다.
 
-확인 대상은 검증된 문서에서 계산한다. 원래 지적과 근거는 삭제하지 않는다. 대상 선별과 실제 지적 해소, 사람의 수정·최종 승인을 분리한다.
+확인 대상은 검증된 문서에서 계산한다. 원래 지적과 근거는 삭제하지 않는다. 대상 선별과 실제 지적 해소, 사람의 수정·최종 승인을 분리한다. 기존 수정안에서 선택한 자동 해소 ID와 원문 근거, 사람의 재검토 사유를 받아 다시 열 수 있다.
 
 답변 파일과 발행 목록은 [08-feedback/design.md](08-feedback/design.md)의 계약을 따른다. [../05-bundle_store/03-__init__/01-read_bundle/design.md](../05-bundle_store/03-__init__/01-read_bundle/design.md)의 저장 묶음과 분리하며 기존 저장 형식을 바꾸지 않는다.
 

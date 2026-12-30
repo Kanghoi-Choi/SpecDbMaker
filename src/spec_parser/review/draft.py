@@ -10,9 +10,11 @@ from spec_parser.review.correction_io import decode_corrections
 from spec_parser.review.feedback import _canonical, _is_digest
 from spec_parser.review.feedback_report import FeedbackOpinion, FeedbackReport, FeedbackTarget
 from spec_parser.review.preview import CorrectionPreview, preview_corrections
-from spec_parser.review.preview_evidence import current_issues
+from spec_parser.review.preview_evidence import current_issues, evidence_options
+from spec_parser.review.state import explain
 from spec_parser.types import (
     Change, CorrectionError, CorrectionSet, Element, Fragment, Issue, Resolution, StoredSnapshot, TableContent,
+    recheck_text,
 )
 
 
@@ -289,3 +291,36 @@ def _sources(
         result.append((source.path.name, source.sha256, row))
 
     return tuple(result)
+
+
+def draft_recheck(base: StoredSnapshot, issue_id: str, *, actor: str, reason: str) -> bytes:
+    """자동 해소된 지적 한 건을 다시 검토하기 위한 수정안을 준비한다."""
+    if (
+        type(base) is not StoredSnapshot or not _is_digest(base.snapshot_id) or not _is_digest(issue_id)
+        or not recheck_text(actor) or not recheck_text(reason)
+    ):
+        raise CorrectionError("INVALID_CORRECTION", {"path": "reopen", "reason": "DECISION_REQUIRED"})
+
+    context = explain(base.snapshot)
+
+    if issue_id not in context.assessment.automatic_issue_ids:
+        raise CorrectionError("INVALID_CORRECTION", {"path": "reopen", "reason": "NOT_AUTOMATIC"})
+
+    target = next(row.target for row in context.checks if issue_id in row.target.issue_ids)
+    issue = current_issues(base.snapshot, {issue_id})[issue_id]
+    source = {_canonical(item) for item in issue.evidence["fragments"]}
+    options = dict.fromkeys(replace(f, role="evidence") for f in evidence_options(base.snapshot, issue_id))
+    evidence = tuple(f for f in options if (f.page, f.bbox) in target.locations and _canonical(f) in source)
+
+    if not evidence:
+        raise CorrectionError("INVALID_CORRECTION", {"path": "reopen", "reason": "EVIDENCE_MISMATCH"})
+
+    entry = Resolution(issue_id, "reopen", reason, evidence)
+
+    try:
+        data = _canonical(CorrectionSet(1, base.snapshot_id, actor, (), (entry,)))
+        decode_corrections(data)
+    except (ValueError, TypeError, OverflowError, RecursionError) as exc:
+        raise CorrectionError("INVALID_CORRECTION", {"path": "reopen", "reason": "SCHEMA"}) from exc
+
+    return data

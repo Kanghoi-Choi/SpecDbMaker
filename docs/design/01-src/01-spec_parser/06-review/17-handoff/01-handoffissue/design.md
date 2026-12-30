@@ -34,16 +34,17 @@ class HandoffIssue:
     code: str
     message: str
     pages: tuple[int, ...]
-    status: Literal["remaining", "reopened", "added", "closed"]
+    status: Literal["remaining", "reopened", "added", "closed", "automatic"]
     before_binding: str | None
     binding: str | None
+    target_pages: tuple[int, ...] = ()
 ```
 
 직접 상속한 필드와 별도 메서드는 없다. `init=True, repr=True, eq=True, order=False, unsafe_hash=False`를 적용한다. `frozen=True, slots=True`로 대입을 막고 `weakref_slot=False, kw_only=False, match_args=True`로 선언 순서의 위치 인자와 패턴 대응을 허용한다.
 
 ## 필드
 
-각 행은 필수 인스턴스 필드다. 자동 생성자에 위치 또는 이름으로 전달한다. 기본값과 팩터리가 없으며 전달받은 참조를 저장한다. 모든 필드가 생성자·동등 비교·표시·자동 해시 계산에 참여하고 정렬은 제공하지 않는다.
+각 필드를 자동 생성자에 위치 또는 이름으로 전달한다. 마지막 target_pages의 기본값은 클래스 선언 시 정한 빈 튜플이다. 나머지는 모두 필수다. 기본값 팩터리 없이 전달받은 참조를 저장한다. 모든 필드가 생성자·동등 비교·표시·자동 해시 계산에 참여하고 정렬은 제공하지 않는다.
 
 | 필드 | 타입 | 의미·제약 |
 | --- | --- | --- |
@@ -51,14 +52,15 @@ class HandoffIssue:
 | `code` | `str` | 원래 지적 코드다. |
 | `message` | `str` | 지적 자체의 설명이다. |
 | `pages` | `tuple[int, ...]` | 해당 대상 묶음의 중복 없는 오름차순 PDF 쪽이다. 확인할 수 없으면 비어 있다. |
-| `status` | `Literal["remaining", "reopened", "added", "closed"]` | 계속 열림·다시 열림·새 지적·열린 목록에서 빠짐 중 하나다. |
+| `status` | `Literal["remaining", "reopened", "added", "closed", "automatic"]` | 계속 열림·다시 열림·새 지적·열린 목록에서 빠짐·현재 자동 해소 중 하나다. |
 | `before_binding` | `str \| None` | 직전 근거의 지문 또는 없음이다. |
 | `binding` | `str \| None` | 현재 근거의 지문 또는 없음이다. |
+| `target_pages` | `tuple[int, ...]` | 지적에 직접 기록한 쪽만 중복 없이 오름차순으로 표시한다. 기본값은 빈 튜플이다. |
 
 ## 필드 간 제약
 
-- 이전과 현재의 열린 목록 합집합에서 검수 실패 표시를 제외한다. 한 ID는 한 행이다.
-- 종료된 지적의 설명과 위치는 이전 세대를 사용한다. 현재도 열려 있으면 현재 자료를 사용한다. 닫힌 항목을 승인이나 검수 성공으로 해석하지 않는다.
+- 이전과 현재의 열린 목록 합집합에서 검수 실패 표시를 제외하고 현재 자동 해소된 지적을 추가한다. 한 ID는 한 행이다.
+- 직전에만 열린 일반 지적의 설명과 위치는 이전 세대를 쓴다. 현재 열린 지적과 자동 해소 지적에는 현재 자료를 쓴다. 지적이 목록에서 빠졌다는 사실만으로 검수 성공 또는 승인으로 세지 않는다.
 
 ## 생성·변경 규칙
 

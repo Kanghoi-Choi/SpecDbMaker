@@ -185,6 +185,9 @@ def _status(result: CorrectionPreview) -> PreviewSection:
         ("검수가 필요한 단위", f"{len(a.missing_unit_ids):,}개", f"{len(b.missing_unit_ids):,}개"),
     )
 
+    if a.automatic_issue_ids or b.automatic_issue_ids:
+        rows += (("자동 해소", f"{len(a.automatic_issue_ids):,}건", f"{len(b.automatic_issue_ids):,}건"),)
+
     return PreviewSection("상태 변화", ("항목", "현재", "반영 성공 시 예상"), rows, hint, False)
 
 
@@ -242,7 +245,7 @@ def _requests(result: CorrectionPreview) -> tuple[PreviewSection, ...]:
     pending = set(result.pending_assets)
 
     for item in result.corrections.resolutions:
-        action = "오판으로 기각" if item.action == "rejected" else "수정"
+        action = {"reopen": "자동 해소 재검토", "rejected": "오판으로 기각", "fixed": "수정"}[item.action]
 
         if item.issue_id in pending:
             action = "자료 생성 성공 대기"

@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict
+from unicodedata import category
 from urllib.parse import urlsplit
 
 
@@ -336,7 +337,7 @@ class ReviewRecord:
 @dataclass(frozen=True, slots=True)
 class HumanDecision:
     issue_id: str
-    action: Literal["fixed", "rejected"]
+    action: Literal["fixed", "rejected", "reopen"]
     actor: str
     reason: str
     content_hash: str
@@ -383,7 +384,7 @@ class Change:
 @dataclass(frozen=True, slots=True)
 class Resolution:
     issue_id: str
-    action: Literal["fixed", "rejected"]
+    action: Literal["fixed", "rejected", "reopen"]
     reason: str
     evidence: tuple[Fragment, ...]
 
@@ -631,9 +632,12 @@ def check_snapshot_records(snapshot: Snapshot) -> None:
         for decision in snapshot.human_decisions:
             if (
                 type(decision) is not HumanDecision or not digest.fullmatch(decision.issue_id)
-                or decision.action not in ("fixed", "rejected") or not digest.fullmatch(decision.content_hash)
+                or decision.action not in ("fixed", "rejected", "reopen") or not digest.fullmatch(decision.content_hash)
                 or type(decision.actor) is not str or not decision.actor.strip()
                 or type(decision.reason) is not str or not decision.reason.strip()
+                or decision.action == "reopen" and (
+                    not recheck_text(decision.actor) or not recheck_text(decision.reason)
+                )
                 or type(decision.evidence) is not tuple or not decision.evidence
             ):
                 raise ValueError("human_decisions")
@@ -735,3 +739,11 @@ def check_snapshot_records(snapshot: Snapshot) -> None:
                     raise ValueError("json")
     except (AttributeError, KeyError, TypeError, OverflowError, RecursionError) as exc:
         raise ValueError("snapshot") from exc
+
+
+def recheck_text(value: object) -> bool:
+    """재검토 요청자와 사유에 판독 가능한 글자가 있는지 확인한다."""
+    if type(value) is not str or any(c not in "\t\r\n" and category(c) in ("Cc", "Cf", "Cs") for c in value):
+        return False
+
+    return any(c.isalnum() and c not in "\u115f\u1160\u3164\uffa0" for c in value)

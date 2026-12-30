@@ -57,7 +57,7 @@ def _differences(entry: _Entry, current: CurrentEvidence) -> tuple[str, ...]:
 
 1. 발행 `snapshot_id`와 현재 버전, `ref.parsed, ref.doc`와 같은 이름의 현재 지문을 순서대로 비교해 다른 항목마다 `VERSION_CHANGED, PARSED_CHANGED, DOCUMENT_CHANGED`를 해당 순서로 추가한다.
 2. `missing`이면 `ISSUE_MISSING`을 붙인다. 그 외에 현재 지문이 있으면 질문은 `related_binding`, 나머지는 `ref.binding`과 비교해 다를 경우 `BINDING_CHANGED`를 붙인다.
-3. 질문의 관련 지적이 `closed`이면 `RELATED_CLOSED`를 추가한다. 지적 자체에 대한 답의 기처리 여부는 여기서 정하지 않는다.
+3. 자동 해소된 지적이면 `AUTOMATIC_RECHECK`를 붙인다. 그 외 질문의 관련 지적이 `closed`이면 `RELATED_CLOSED`를 추가한다. 지적 자체에 대한 답의 기처리 여부는 여기서 정하지 않는다.
 4. `cells`이면 칸 상태 `None`에 `CELL_MISSING`, `unread` 외 값에 `CELL_CHANGED`를 붙인다. 수집 순서의 튜플을 반환한다.
 
 ## 검증

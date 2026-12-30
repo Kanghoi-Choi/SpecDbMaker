@@ -36,7 +36,7 @@ class HandoffQuestion:
     current: str
     reason: str
     related_issue_id: str | None
-    relation: Literal["independent", "open", "closed", "changed", "missing"]
+    relation: Literal["independent", "open", "closed", "automatic", "changed", "missing"]
 ```
 
 직접 상속한 필드와 별도 메서드는 없다. `init=True, repr=True, eq=True, order=False, unsafe_hash=False`를 적용한다. `frozen=True, slots=True`로 대입을 막고 `weakref_slot=False, kw_only=False, match_args=True`로 선언 순서의 위치 인자와 패턴 대응을 허용한다.
@@ -54,7 +54,7 @@ class HandoffQuestion:
 | `current` | `str` | 발행했을 때의 해석이다. |
 | `reason` | `str` | 발행 당시 확인 사유다. |
 | `related_issue_id` | `str \| None` | 원래 참고로 연결한 지적 ID다. |
-| `relation` | `Literal["independent", "open", "closed", "changed", "missing"]` | 독립 질문, 같은 근거의 열린·닫힌 지적, 근거 변경, 현재 위치 없음 중 하나다. |
+| `relation` | `Literal["independent", "open", "closed", "automatic", "changed", "missing"]` | 독립 질문, 같은 근거의 열린·닫힌·자동 해소 지적, 근거 변경, 현재 위치 없음 중 하나다. |
 
 ## 필드 간 제약
 

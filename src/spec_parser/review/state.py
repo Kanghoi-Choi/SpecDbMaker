@@ -241,7 +241,7 @@ def explain(snapshot: Snapshot) -> ReviewEvaluation:
 
     for issue_id, issue in issues.items():
         if (
-            issue_id not in decisions or issue_id in active
+            issue_id not in decisions or issue_id in active or decisions[issue_id].action == "reopen"
             or issue.code == "ASSET_FAILED" and decisions[issue_id].action != "fixed"
         ):
             opened.add(issue_id)

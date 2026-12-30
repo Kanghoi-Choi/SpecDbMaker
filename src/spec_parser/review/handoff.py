@@ -23,9 +23,10 @@ class HandoffIssue:
     code: str
     message: str
     pages: tuple[int, ...]
-    status: Literal["remaining", "reopened", "added", "closed"]
+    status: Literal["remaining", "reopened", "added", "closed", "automatic"]
     before_binding: str | None
     binding: str | None
+    target_pages: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +49,7 @@ class HandoffQuestion:
     current: str
     reason: str
     related_issue_id: str | None
-    relation: Literal["independent", "open", "closed", "changed", "missing"]
+    relation: Literal["independent", "open", "closed", "automatic", "changed", "missing"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +144,9 @@ def _units(
     prior = {unit.id: unit.content_hash for unit in before.units}
     successes = {(row.unit_id, row.content_hash, row.policy_hash)
                  for row in previous.review_records if row.status == "success"}
+    successes.difference_update((row.unit_id, row.content_hash, row.policy_hash)
+                                for row in current.review_records[len(previous.review_records):]
+                                if row.status == "success")
     errors = {(row.unit_id, row.content_hash, row.policy_hash): row.failure_code
               for row in current.review_records if row.status == "failed"}
     failures = {key for key in after.open_issue_ids if key.startswith("review_failed:")}
@@ -191,12 +195,15 @@ def _issue_rows(
     cases = group_issues(snapshot.document, tuple(items.values()))
     pages = {key: case.pages for case in cases for key in case.issue_ids}
     prior = set(before.open_issue_ids)
+    automatic = set(after.automatic_issue_ids)
     rows = []
 
     for key in sorted(identifiers):
         issue = items[key]
 
-        if closed:
+        if key in automatic:
+            status = "automatic"
+        elif closed:
             status = "closed"
         elif key in prior:
             status = "remaining"
@@ -208,6 +215,7 @@ def _issue_rows(
         rows.append(HandoffIssue(
             key, issue.code, issue.message, pages[key], status,
             before.issue_bindings.get(key), after.issue_bindings.get(key),
+            tuple(sorted({target["page"] for target in issue.targets if "page" in target})),
         ))
 
     return rows
@@ -221,10 +229,11 @@ def _issues(
 ) -> tuple[HandoffIssue, ...]:
     old = {key for key in before.open_issue_ids if not key.startswith("review_failed:")}
     new = {key for key in after.open_issue_ids if not key.startswith("review_failed:")}
+    new.update(after.automatic_issue_ids)
     rows = _issue_rows(current, new, before, after, False)
     rows.extend(_issue_rows(previous, old - new, before, after, True))
 
-    return tuple(sorted(rows, key=lambda row: (row.status == "closed", not row.pages, row.pages, row.id)))
+    return tuple(sorted(rows, key=lambda row: (row.status in ("closed", "automatic"), not row.pages, row.pages, row.id)))
 
 
 def _question(item: PublishedItem, after: Assessment) -> HandoffQuestion:
@@ -237,6 +246,8 @@ def _question(item: PublishedItem, after: Assessment) -> HandoffQuestion:
         relation = "missing"
     elif item.related_binding != after.issue_bindings[key]:
         relation = "changed"
+    elif key in after.automatic_issue_ids:
+        relation = "automatic"
     else:
         relation = "open" if key in after.open_issue_ids else "closed"
 

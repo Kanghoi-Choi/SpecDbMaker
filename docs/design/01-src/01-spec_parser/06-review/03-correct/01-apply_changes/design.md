@@ -91,6 +91,7 @@ def apply_changes(snapshot: Snapshot, current_id: str, corrections: CorrectionSe
 | `spec_parser.structure.validate_document`: [../../../04-structure/04-__init__/01-validate_document/design.md](../../../04-structure/04-__init__/01-validate_document/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
 | `spec_parser.types.Change`: [../../../01-types/40-change/design.md](../../../01-types/40-change/design.md) | 사람의 변경 한 건 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.HumanDecision`: [../../../01-types/36-humandecision/design.md](../../../01-types/36-humandecision/design.md) | 사람의 지적 처리 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../../../01-types/59-recheck_text/design.md](../../../01-types/59-recheck_text/design.md) | 재검토의 요청자와 사유에 판독 가능한 글자가 있는지 확인 | 선언·계약 확정, 연결 검증 전 구현 준비 | 착수 전과 연결 검증 전 |
 | `types.py`: [../../../01-types/design.md](../../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
@@ -107,7 +108,7 @@ def apply_changes(snapshot: Snapshot, current_id: str, corrections: CorrectionSe
 8. 병합은 이전 요소들을 delete하고 새 요소를 put한다. 새 merge.source_ids에는 삭제한 요소 ID를 원문 위치순으로 넣는다. 이미 병합된 입력은 [../../../01-types/23-merge/design.md](../../../01-types/23-merge/design.md)에 따라 원래 ID로 펼친다. evidence에는 "human_merge"를 넣는다. 분리는 이전 요소 delete와 새 요소 여러 개 put이며 각 새 merge는 null이다. 표 셀을 포함해 원문 문자 ID·문자열·페이지·방향과 순서를 보존한다. 통째로 옮긴 조각은 원래 좌표도 유지한다. 다른 요소의 related_ids·nested_table_ids·section 경로와 text map도 파일 안에서 함께 수정한다. 프로그램이 빠진 참조를 임의로 고치지 않는다.
 9. pages는 number, sections는 (anchor.page,top,left,id), elements는 (첫 page,top,left,id), asset_requests는 (page,bbox,asset_id) 순으로 정렬한다. validate_document(candidate.document)를 호출하고 무결성 위반이면 파일 전체 INVALID_CORRECTION이다. 그림이나 내부 제외가 바뀐 위치는 두 자료를 함께 확인한다. 확정 그림에는 문자 없는 위치 제외가 하나 있어야 하며 미확정 그림만 있는 곳에 새 제외를 넣거나 삭제된 그림의 제외를 남길 수 없다. 반환 지적은 candidate.document.issues와 candidate.issues에 ID순으로 합친다. before에서 처음 계산한 미확정 지적도 원래 문서에서 복원해 기록한다. 과거 지적은 삭제하지 않는다.
 10. after=evaluate(candidate)를 계산한다. Resolution마다 원래 snapshot.issues 또는 before의 현재 미확정 지적에 존재하는 issue_id인지 검사한다. reason·evidence를 검사한다. evidence의 페이지·좌표는 실제 원문 안이어야 하며 char_ids는 문자열 배열이다.
-11. rejected는 AI 지적·구조 후보 지적의 잘못된 판정을 설명하는 처리다. 현재 UNRESOLVED_STRUCTURE·ASSET_FAILED에 대해서는 허용하지 않는다. fixed는 before.issue_bindings[id]≠after.issue_bindings[id]여야 한다. 예외는 ASSET_FAILED의 대상 asset_id를 asset_requests put에 포함한 경우다. 이 예외는 상위의 실제 재생성 성공 전에는 저장되지 않는다.
+11. rejected는 AI 지적·구조 후보 지적의 잘못된 판정을 설명하는 처리다. 현재 UNRESOLVED_STRUCTURE·ASSET_FAILED에 대해서는 허용하지 않는다. fixed는 before.issue_bindings[id]≠after.issue_bindings[id]여야 한다. 예외는 ASSET_FAILED의 대상 asset_id를 asset_requests put에 포함한 경우다. 이 예외는 상위의 실제 재생성 성공 전에는 저장되지 않는다. reopen은 수정 전 자동 해소 목록에 있는 ID에만 허용한다. 함께 요청한 처리도 모두 reopen이어야 하고 변경은 비어 있어야 한다. 각 선택 조각의 역할을 evidence로 통일한 뒤 원래 지적의 fragments와 정규 JSON으로 대조한다. 하나라도 맞지 않으면 거부한다. 이전 승인과 자동 해소는 유효하지 않으며 원문과 검수 응답은 유지한다. reopen의 요청자와 사유는 각각 재검토 문구 검사를 통과해야 한다.
 12. HumanDecision.content_hash=after.issue_bindings[issue_id],actor=수정자,action·reason·evidence=검증한 입력으로 만든다. 기존 동일 기록이 있으면 추가하지 않고, 다른 유효 처리면 배열 끝에 issue_id순으로 추가한다. 지적 처리 입력만으로 AI 기록을 만들거나 성공으로 바꾸지 않는다.
 13. 내용이나 사람 처리 내역이 달라졌으면 approval=null이다. 과거 review_records·review_policy는 그대로 보존하며 내용 해시가 달라진 단위의 검수는 evaluate에서 무효화된다. 다시 evaluate(candidate)하여 내부 계약을 확인하고 candidate를 반환한다. 입력과 완전히 같으면 원본과 같은 값이다. 이 반환값만으로 상위의 작업 종료 여부를 결정하지 않는다. 자료 재생성 요청을 함께 확인하는 조건은 [../../../02-api/03-apply_corrections/design.md](../../../02-api/03-apply_corrections/design.md#상세-동작)에 있다.
 
@@ -134,6 +135,7 @@ def apply_changes(snapshot: Snapshot, current_id: str, corrections: CorrectionSe
 | apply_changes-09 7단계 표 종류 수정 | 임시 figure를 table로 수정, 캡션·셀·매핑·제외·요청 참조 모두 정합 | 기존 ID·원문 캡션 유지, 새 버전 후보, 관련 검수·승인 무효화 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | apply_changes-10 7단계 그림 종류 수정 | 임시 table을 확정 figure로 수정하면서 내부 문자 evidence도 정리 | 내부 문자 출력 없음, 원본 영역 자료·캡션 유지. 상위의 자료 생성 성공 후 저장 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | apply_changes-11 11단계 미확정 기각 | 종류 미확정 요소를 바꾸지 않고 관련 지적만 rejected | 현재 UNRESOLVED_STRUCTURE가 남으므로 승인 불가 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| 재검토 | 자동 해소된 지적과 유효한 원문 조각·사유, 잘못된 위치, 사람이 처리한 다른 ID 또는 변경 혼합 | 원래 자동 해소된 항목과 원문 근거가 모두 맞아야 재검토가 기록된다. | 입력 불변과 새 처리 이력, 승인 해제·재검토 대기를 확인한다. |
 | apply_changes-12 3단계 중복 키 | 동일 (collection,key) 두 번 | DUPLICATE, 입력 순서에 따라 덮어쓰기 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | apply_changes-13 7단계 그림 제외 | 페이지만 고쳐 그림 제외를 지우거나 그림을 삭제하면서 제외 유지 | REFERENCE, 전체 미반영 | 정상 전환과 페이지 단독 변경을 대조한다. |
 | apply_changes-14 8단계 문자 보존 | 표 셀 병합, 분리 도중 빠진 글자, 바뀐 원문과 뒤집힌 페이지 순서 | 올바른 계보·원문만 허용 | 원래 셀과 본문의 조각을 직접 대조한다. |

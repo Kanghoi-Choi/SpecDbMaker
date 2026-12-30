@@ -23,6 +23,8 @@
 
 ## 사용 조건과 보장
 
+재검토 작업은 [../../01-types/41-resolution/design.md](../../01-types/41-resolution/design.md)의 확인 대상과 범위를 따른다.
+
 - 사용 전 조건: 참조 모듈의 계약·선언과 적용 라이브러리를 준비한다.
 - 정상 완료 시 보장: 아래 공개 선언을 한 곳에서 제공한다. import만으로 PDF·저장·API 작업을 시작하지 않는다.
 - 실패 시 보장: import 실패를 전파하며 입력 원문·게시 파일·외부 API를 변경하지 않는다.
@@ -38,15 +40,15 @@
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
-| copy; dataclasses | Python 표준 라이브러리 | 항상·실행용 | 입력 보존·새 값 생성 |
+| copy | Python 표준 라이브러리 | 항상·실행용 | 깊은 복사로 입력 보존 |
 | math, re | Python 표준 라이브러리 | 항상·실행용 | 좌표와 기준 해시 검사 |
 | types.UnionType, typing.Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints | Python 3.12 표준 라이브러리 | 항상·실행용 | 직접 전달한 중첩 자료형과 필드 선언 대조 |
 | JsonValue | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 열린 근거 사전의 값과 문자열 키 검사 |
-| PageData, RegionRequest, FigureContent, TableContent, Fragment, StructureError, ReviewError | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 수정 대상·원문 근거 검사와 오류 변환 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
+| recheck_text, PageData, RegionRequest, FigureContent, TableContent, Fragment, StructureError, ReviewError | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 수정 대상·원문 근거 검사와 오류 변환 |
+| json, hashlib, dataclasses.asdict, is_dataclass, replace | Python 표준 라이브러리 | 항상·실행용 | 해당 함수의 정규 JSON·해시·새 값 구성 |
 | evaluate | `spec_parser.review.state`: [../01-state/design.md](../01-state/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | validate_document | `spec_parser.structure`: [../../04-structure/04-__init__/design.md](../../04-structure/04-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
-| Section, Element, DocumentData, Resolution, CorrectionSet, Snapshot, CorrectionError, Change, HumanDecision | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| Section, Element, Resolution, CorrectionSet, Snapshot, CorrectionError, Change, HumanDecision | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -73,6 +75,7 @@
 | `spec_parser.structure.validate_document`: [../../04-structure/04-__init__/01-validate_document/design.md](../../04-structure/04-__init__/01-validate_document/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
 | `spec_parser.types.Change`: [../../01-types/40-change/design.md](../../01-types/40-change/design.md) | 사람의 변경 한 건 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.HumanDecision`: [../../01-types/36-humandecision/design.md](../../01-types/36-humandecision/design.md) | 사람의 지적 처리 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../../01-types/59-recheck_text/design.md](../../01-types/59-recheck_text/design.md) | 재검토의 요청자와 사유에 판독 가능한 글자가 있는지 확인 | 선언·계약 확정, 연결 검증 전 구현 준비 | 착수 전과 연결 검증 전 |
 | `types.py`: [../../01-types/design.md](../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.

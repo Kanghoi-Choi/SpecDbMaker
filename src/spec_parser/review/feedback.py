@@ -56,7 +56,7 @@ class CurrentEvidence:
     source: str
     parsed: str | None
     doc: str | None
-    issue_status: Literal["unknown", "open", "closed", "missing", "none"]
+    issue_status: Literal["unknown", "open", "closed", "automatic", "missing", "none"]
     binding: str | None
     cell_state: Literal["present", "empty", "unread"] | None
 
@@ -551,7 +551,12 @@ def _find_evidence(
         if binding is None:
             state = "missing"
         else:
-            state = "open" if identifier in opened else "closed"
+            if identifier in opened:
+                state = "open"
+            elif identifier in assessment.automatic_issue_ids:
+                state = "automatic"
+            else:
+                state = "closed"
 
     cell_state = None
 
@@ -587,7 +592,9 @@ def _differences(entry: _Entry, current: CurrentEvidence) -> tuple[str, ...]:
     elif current.binding is not None and current.binding != expected:
         reasons.append("BINDING_CHANGED")
 
-    if entry.scope == "source" and current.issue_status == "closed":
+    if current.issue_status == "automatic":
+        reasons.append("AUTOMATIC_RECHECK")
+    elif entry.scope == "source" and current.issue_status == "closed":
         reasons.append("RELATED_CLOSED")
 
     if entry.scope == "cells":
