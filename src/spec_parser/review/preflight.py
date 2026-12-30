@@ -28,6 +28,7 @@ class PlannedUnit:
     request_bytes: int | None
     request_sha256: str | None
     selection_key: str | None = None
+    section_anchor_pages: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +101,7 @@ def _plan_units(
             unit.id, unit.kind, unit.content_hash, unit.pages, len(unit.element_ids),
             tuple(sorted(counts.items())), sum(len(t.issue_ids) for t in targets), status, length, digest,
             keys.get(unit.id),
+            tuple(sorted({section["anchor"]["page"] for section in unit.payload["sections"]})),
         ))
 
     return tuple(rows)

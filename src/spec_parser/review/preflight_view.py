@@ -33,7 +33,11 @@ def _summary(plan: ReviewPlan) -> PreviewSection:
     images = sum(len(row.pages) for row in plan.units if row.status == "ready")
     cap = "별도 제한 없음" if plan.max_units is None else f"{plan.max_units:,}단위"
     pages = _pages(plan.ready_pages) if plan.ready_pages else "없음"
-    ready = {row.unit_id for row in plan.units if row.status == "ready"}
+    prepared = [row for row in plan.units if row.status == "ready"]
+    ready = {row.unit_id for row in prepared}
+    anchors = {page for row in prepared for page in row.section_anchor_pages or ()}
+    extra = tuple(sorted(anchors.difference(plan.ready_pages)))
+    unknown = sum(row.section_anchor_pages is None for row in prepared)
     covered = sum(bool(ids) and ready.issuperset(ids) for _, ids in plan.pending_by_issue)
     rows = (
         ("이번 전송 준비", f"{plan.ready_calls:,}건 · 본문 {plan.ready_bytes:,}바이트"),
@@ -45,6 +49,12 @@ def _summary(plan: ReviewPlan) -> PreviewSection:
                                 if key != "outside" or counts[key])),
     )
 
+    if extra:
+        rows += (("준비한 이미지 밖의 절 제목", f"{_pages(extra)}의 절 제목과 위치 정보도 포함합니다."),)
+
+    if unknown:
+        rows += (("절 제목 위치 미확인", f"전송 준비 {unknown:,}건의 절 제목 위치를 다시 확인하세요."),)
+
     if counts["outside"]:
         rows += (("대기 중 필요한 요청이 모두 준비된 지적",
                   f"전체 {len(plan.waiting_issue_ids):,}건 중 {covered:,}건 · 원문 판독과 해소 전"),)
@@ -52,6 +62,7 @@ def _summary(plan: ReviewPlan) -> PreviewSection:
     return PreviewSection(
         "요청 수와 전송량", ("항목", "선택한 설정"), rows,
         "측정한 요청의 JSON 본문을 셉니다. 같은 쪽도 요청마다 이미지가 포함됩니다. "
+        "원문 쪽은 이미지 기준입니다. 관련 절의 제목과 위치는 다른 쪽에서 올 수 있습니다. "
         "인증과 모델 지원, 입력 토큰과 실제 요금은 제공자에게 따로 확인해야 합니다.", False,
     )
 
@@ -83,13 +94,23 @@ def _row(unit: PlannedUnit) -> tuple[str, ...]:
     if checks:
         fields += "\n" + " · ".join(checks)
 
+    source = f"{_KINDS[unit.kind]} · {unit.unit_id}\n{_pages(unit.pages)}"
+
+    if unit.section_anchor_pages is None:
+        source += "\n절 제목 위치 미확인"
+    else:
+        extra = tuple(page for page in unit.section_anchor_pages if page not in unit.pages)
+
+        if extra:
+            source += f"\n이 단위의 이미지 밖에 있는 절 제목 · {_pages(extra)}"
+
     body = "측정하지 않음"
 
     if unit.request_bytes is not None:
         body = f"{unit.request_bytes:,}바이트\n요청 SHA-256\n{unit.request_sha256}"
 
     return (
-        f"{_KINDS[unit.kind]} · {unit.unit_id}\n{_pages(unit.pages)}", fields, body,
+        source, fields, body,
         "단위 자료 SHA-256\n" + unit.content_hash,
     )
 
