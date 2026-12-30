@@ -19,3 +19,6 @@ dependencies = [
 where = ["src"]
 include = ["spec_parser", "spec_parser.*"]
 namespaces = false
+
+[tool.setuptools.package-data]
+"spec_parser.review" = ["feedback_view.html"]

@@ -19,6 +19,9 @@
 | 불변 원본·자료·스냅숏 저장과 읽기 | [01-src/01-spec_parser/05-bundle_store/design.md](01-src/01-spec_parser/05-bundle_store/design.md) |
 | 검수 근거·답변 대조·사람 수정·승인 상태 계산 | [01-src/01-spec_parser/06-review/design.md](01-src/01-spec_parser/06-review/design.md) |
 | 발행 항목과 검수 답변의 연결, 현재 저장본과의 읽기 전용 대조 | [01-src/01-spec_parser/06-review/08-feedback/design.md](01-src/01-spec_parser/06-review/08-feedback/design.md) |
+| 중복·충돌·보류 구분과 의견별 출처·관련 항목 | [01-src/01-spec_parser/06-review/09-feedback_report/design.md](01-src/01-spec_parser/06-review/09-feedback_report/design.md) |
+| 오프라인 보고서 생성과 표시 데이터 | [01-src/01-spec_parser/06-review/10-feedback_html/design.md](01-src/01-spec_parser/06-review/10-feedback_html/design.md) |
+| 보고서의 원문·의견 비교와 출처별 탐색 | [01-src/01-spec_parser/06-review/11-feedback_view/design.md](01-src/01-spec_parser/06-review/11-feedback_view/design.md) |
 | 7종 규격별 파서·다중 버전 등록·불변 규칙 | [01-src/01-spec_parser/04-structure/06-parsers/design.md](01-src/01-spec_parser/04-structure/06-parsers/design.md) |
 | 방향별 줄·셀 텍스트·원문 매핑 | [01-src/01-spec_parser/04-structure/05-text/design.md](01-src/01-spec_parser/04-structure/05-text/design.md) |
 

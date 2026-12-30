@@ -150,6 +150,8 @@ pypdfium2의 PDFium 호출은 동시에 여러 스레드에서 실행하지 않�
 
 검토 화면의 답변 파일은 저장 묶음과 별도로 주어진다. [01-src/01-spec_parser/06-review/08-feedback/design.md](01-src/01-spec_parser/06-review/08-feedback/design.md)에서 발행 목록과 답변의 형식, 현재 저장본과의 대조 결과를 정의한다. 기존 공개 네 작업의 입력과 반환 형식은 유지한다.
 
+[01-src/01-spec_parser/06-review/09-feedback_report/design.md](01-src/01-spec_parser/06-review/09-feedback_report/design.md)에서 한 번의 대조 결과에 포함된 서로 다른 의견과 출처를 집계하고 [01-src/01-spec_parser/06-review/10-feedback_html/design.md](01-src/01-spec_parser/06-review/10-feedback_html/design.md)에서 읽기 전용 HTML을 생성한다. 표시 틀은 [01-src/01-spec_parser/06-review/11-feedback_view/design.md](01-src/01-spec_parser/06-review/11-feedback_view/design.md)를 따른다. [../../pyproject.toml](../../pyproject.toml)의 패키지 자료에 [../../src/spec_parser/review/feedback_view.html](../../src/spec_parser/review/feedback_view.html)을 포함한다. 보고서 저장은 호출자가 담당하며 검수·수정·승인 상태에는 영향을 주지 않는다.
+
 저장 묶음은 source.pdf·CURRENT·snapshots/·assets/로 구성한다. 정확한 포인터·스냅숏·자료 manifest는 [01-src/01-spec_parser/01-types/50-current/design.md](01-src/01-spec_parser/01-types/50-current/design.md), [01-src/01-spec_parser/01-types/49-envelope/design.md](01-src/01-spec_parser/01-types/49-envelope/design.md), [01-src/01-spec_parser/01-types/48-assetentry/design.md](01-src/01-spec_parser/01-types/48-assetentry/design.md)에 정의한다. 잠금·임시 파일은 [01-src/01-spec_parser/05-bundle_store/02-publish/01-publish_bundle/design.md](01-src/01-spec_parser/05-bundle_store/02-publish/01-publish_bundle/design.md)가 소유한다.
 
 ## 하위 설계

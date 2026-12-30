@@ -120,6 +120,50 @@ for case in cases[:10]:
 - 묶음은 열람 단위다. 각 지적의 판단과 수정은 원래 지적 ID와 현재 검수 근거를 사용한다. 묶음 ID로 여러 지적을 한꺼번에 처리할 수 없다.
 - 열린 지적이 없어도 미검수 단위나 최종 승인이 남아 있을 수 있다. `spec_parser.review.state_of(snapshot)`으로 상태를, `spec_parser.review.state.evaluate(snapshot).missing_unit_ids`로 미검수 단위를 확인한다.
 
+## 내보낸 검수 답변을 원문별로 대조하기
+
+여러 검토자가 내보낸 `spec-review-feedback-2` JSON 파일을 선택해 같은 원문에 남긴 의견을 비교할 수 있다. 대조에 필요한 것은 신뢰하는 **발행 당시의 항목 목록**, **직접 지정한 답변 파일**, **판본별 현재 저장 묶음**이다. 브라우저 임시 저장소를 읽지 않는다.
+
+1. 발행할 때 확인한 판본별 지적·미판독 칸·별도 원문 질문을 `PublishedItem`으로, 한 화면의 항목을 발행 순서대로 `PublishedList`로 준비한다. 화면과 원본·판독 문서·저장 버전의 지문을 확인한다. 구체적인 필드와 목록 ID 계산식은 [docs/design/01-src/01-spec_parser/06-review/08-feedback/design.md](docs/design/01-src/01-spec_parser/06-review/08-feedback/design.md)에 있다. 답변 파일에는 이 정보를 모두 입증할 자료가 없다.
+2. `match_feedback`에 지정한 파일의 절대경로, 발행 목록, 판본 식별자별 현재 묶음 경로를 전달한다. 같은 판은 한 번만 읽는다. 현재 묶음이 없는 판은 사전에 넣지 않는다.
+3. 한 번에 받은 결과 전체를 `summarize_feedback`에 넘긴다. `render_feedback`으로 만든 문자열을 새 UTF-8 HTML 파일에 저장하면 웹 서버 없이 브라우저에서 열 수 있다.
+
+```python
+from pathlib import Path
+
+from spec_parser.review.feedback import PublishedList, match_feedback
+from spec_parser.review.feedback_html import render_feedback
+from spec_parser.review.feedback_report import summarize_feedback
+
+
+def write_report(
+    files: tuple[Path, ...],
+    publications: tuple[PublishedList, ...],
+    current_dirs: dict[str, Path],
+    output: Path,
+) -> None:
+    matched = match_feedback(files, publications, current_dirs)
+    report = summarize_feedback(matched)
+    html = render_feedback(report)
+
+    with output.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(html)
+
+    print("유효 행", report.counts["rows"], "대상", report.counts["targets"])
+    print("의견 충돌", report.counts["conflict"], "제외 파일", report.counts["excluded_files"])
+```
+
+| 보고서에서 볼 항목 | 해석 방법 |
+| --- | --- |
+| 제외 파일 | 발행 근거나 파일 형식을 입증하지 못한 입력이다. 파일명·행·필드와 사유를 확인한다. 해당 파일의 앞선 정상 행도 집계에서 빠진다. |
+| 대조 차단·재확인·기처리 | 발행 때의 의견은 유효하다. 현재 묶음을 읽었는지, 원본·버전·지적 지문·칸 상태가 달라졌는지 확인한다. 기처리된 지적은 다시 닫지 않는다. |
+| 중복·의견 충돌 | 같은 판·같은 항목의 선택과 답변, 메모가 모두 같으면 한 의견으로 세고 모든 출처를 남긴다. 메모만 다른 충돌도 따로 찾을 수 있다. |
+| 수정 검토 | 현재 근거와 일치하고 의견 충돌이 없는 지적이나 칸에서 구체적인 선택·직접 답변이 있는 경우다. 원래 의견의 의도와 수정 필요성은 사람이 확인한다. |
+
+출처를 선택하면 그 파일의 의견이 있는 항목을 모아 보여 준다. 같은 항목의 다른 의견도 함께 보인다. 표시되는 항목 수는 제출된 유효 답변의 범위다. 미제출·보류·메모만 있는 항목과 원문 질문은 자동 처리하지 않는다. 전체 입력 경로는 보고서에 넣지 않지만 원문 근거, 파일명과 메모를 포함하므로 로컬에서 보관한다.
+
+이 과정은 저장 묶음과 입력 파일을 바꾸지 않는다. 외부 검수나 수정·승인을 실행하지 않으며, 필수 검수와 사람의 최종 승인 조건은 그대로다.
+
 ## 사람의 수정 반영
 
 저장 묶음의 `snapshot_id`를 기준으로 [docs/design/01-src/01-spec_parser/01-types/42-correctionset/design.md](docs/design/01-src/01-spec_parser/01-types/42-correctionset/design.md)에 맞춘 UTF-8 JSON 파일을 작성한다. 아래 예시는 사람이 원문과 대조한 첫 쪽의 인쇄 번호를 변경한다. 실제 값과 작업자 이름을 확인한 뒤 실행한다.
