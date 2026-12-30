@@ -54,6 +54,7 @@ import하면 자료형을 참조하고 함수를 선언한다. 단독 실행에 
 | --- | --- | --- | --- | --- |
 | 01 `spec_parser.structure.headings.number_image` | 함수 | 인쇄 제목 앞의 이미지 후보 확인 | [01-number_image/design.md](01-number_image/design.md) | [../../../../../../src/spec_parser/structure/headings.py](../../../../../../src/spec_parser/structure/headings.py) |
 | 02 `spec_parser.structure.headings._number_position` | 함수 | 절 번호 너비·간격과 두 동명 완료 절의 인쇄 정렬을 확인한다. | [02-_number_position/design.md](02-_number_position/design.md) | [../../../../../../src/spec_parser/structure/headings.py](../../../../../../src/spec_parser/structure/headings.py) |
+| 03 `spec_parser.structure.headings._confirmed_position` | 함수 | 확정된 절에서만 추가로 사용할 번호의 반복 인쇄 위치를 확인한다. | [03-_confirmed_position/design.md](03-_confirmed_position/design.md) | [../../../../../../src/spec_parser/structure/headings.py](../../../../../../src/spec_parser/structure/headings.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -66,4 +67,5 @@ import하면 자료형을 참조하고 함수를 선언한다. 단독 실행에 
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
 | heading-import | 새 프로세스와 두 번째 import | 외부 자원 접근 없이 같은 함수를 제공 | import와 순환 의존, 실제 선언과 하위 문서 링크를 확인한다. |
-| heading-call | 배치와 문서 구성에서 같은 제목의 번호 후보 확인 | 동일한 원문 이미지 근거 | 양쪽 호출 시 원문 이미지와 인접 영역, 줄 배열을 대조한다. |
+| heading-call | 배치와 문서 구성에서 같은 제목의 번호 후보 확인 | 기본 확인은 동일하고 확정 절의 추가 위치는 문서 구성에서만 사용 | 양쪽 호출 시 원문 이미지와 인접 영역, 줄 배열을 대조한다. |
+| heading-confirmed | 북마크와 제목을 확정하고 규격 종류를 지정한 조립 | 확인한 서식만 추가 후보로 반환한다. | 같은 입력의 배치 호출과 조립 호출 및 다른 규격을 대조한다. |

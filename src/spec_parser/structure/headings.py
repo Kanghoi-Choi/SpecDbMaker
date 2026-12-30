@@ -52,12 +52,16 @@ def _number_position(line: Line, number: str, image: ImageBox, lines: tuple[Line
 def number_image(
     line: Line, number: str, images: tuple[ImageBox, ...], tables: tuple[TableCandidate, ...],
     edges: tuple[Edge, ...], lines: tuple[Line, ...],
+    *, confirmed_kind: str | None = None,
 ) -> ImageBox | None:
     """절 번호가 놓일 자리의 고립된 이미지를 찾는다. 이미지 내용은 읽지 않는다."""
 
+    ordinary = number.count(".") >= 2
+
     if (not line.bold or line.caption or line.rotation != 0 or not line.chars or line.size <= 0
             or not line.text.strip() or not line.text.startswith(" ") or line.text != line.fragment.raw_text
-            or not re.fullmatch(r"[1-9][0-9]*(?:\.[0-9]+){2,5}", number)
+            or not re.fullmatch(r"[1-9][0-9]*(?:\.[0-9]+){1,5}", number)
+            or not ordinary and confirmed_kind != "nvme_mi"
             or not any(p is line for p in lines) or line.text != "".join(c.text for c in line.chars)):
         return None
 
@@ -78,7 +82,11 @@ def number_image(
            for i, c in enumerate(line.chars)):
         return None
 
-    candidates = [image for image in images if _number_position(line, number, image, lines)]
+    candidates = [
+        image for image in images
+        if ordinary and _number_position(line, number, image, lines)
+        or confirmed_kind is not None and _confirmed_position(line, number, image, confirmed_kind)
+    ]
 
     if len(candidates) != 1:
         return None
@@ -93,3 +101,56 @@ def number_image(
         return None
 
     return image
+
+
+def _confirmed_position(line: Line, number: str, image: ImageBox, kind: str) -> bool:
+    """북마크와 절을 확정한 뒤에만 규격별 번호 위치와 제목의 들여쓰기를 비교한다."""
+    eps = 1e-9
+    size = line.size
+    title = line.text.strip()
+
+    font = line.chars[0].font
+    subset = kind == "nvme_mi" and re.fullmatch(r"[A-Z]{6}\+Arial-BoldMT", font)
+
+    if (font != "Arial-BoldMT" and not subset or not 9.95 - eps <= size <= 10.03 + eps
+            or line.text not in (f" {title} ", f" {title}  ")
+            or not re.fullmatch(r"[1-9](?:\.[1-9][0-9]*){1,5}", number)):
+        return False
+
+    x, y, z, w = image.bbox
+    a, top, _, bottom = line.bbox
+    depth = number.count(".") + 1
+    width = (len(number) - .5 * (depth - 1)) * .55 * size
+    first = line.chars[1].bbox[0]
+    gap = (first - z) / size
+    center = (y + w - top - bottom) / 2
+
+    if (not .85 * width - eps <= z - x <= 1.05 * width + eps or not 7.45 - eps <= w - y <= 7.95 + eps
+            or not -eps <= a - z <= 1.55 + eps or w > bottom + eps):
+        return False
+
+    if kind == "nvme_base" and (title == "Byte, Word, and Dword Relationships"
+                                or "Transport Identify Data Structures" in title):
+        return False
+
+    aligned = 71.8 - eps <= x <= 72.7 + eps and abs(first - 72 - 7.2 * (depth + 2)) <= .06 + eps
+
+    if kind in ("nvme_base", "nvm_command") and depth == 3 and len(number) in (5, 6):
+        return (aligned and abs(size - 10.02) <= .01 + eps and abs(y - top + 1.128) <= .05 + eps
+                and -2.45 - eps <= center <= -2.24 + eps and .8 - eps <= gap <= 1.55 + eps)
+
+    if not .30 - eps <= y - top <= .56 + eps or abs(center) > .9 + eps:
+        return False
+
+    if kind == "nvme_base":
+        return (aligned and (depth, len(number)) in ((3, 7), (4, 8), (4, 9), (6, 12))
+                and .17 - eps <= gap <= .75 + eps)
+
+    if kind != "nvme_mi" or abs(size - 9.96) > .01 + eps:
+        return False
+
+    if depth == 2 and len(number) in (3, 4):
+        return aligned and .9 - eps <= gap <= 1.65 + eps
+
+    return (depth == 4 and len(number) == 7 and 89.8 - eps <= x <= 90.5 + eps
+            and abs(first - 126) <= .06 + eps and .54 - eps <= gap <= .71 + eps)

@@ -736,7 +736,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - 합친 소제목의 배경마다 section_heading으로 글자 없는 evidence 조각 하나를 남긴다. 확인한 획만 해당 쪽의 지역 사본에서 빼고 그 밖의 표·도형·여백은 종전 경로로 처리한다. 원래 배치와 본문에 속한 코드 배경은 그대로 둔다.
    - 위 두 방식으로 복원한 제목마다 새 절 ID와 복원 전 body 단서의 첫 줄 ID를 연결해 둔다. 그림 등 요소와 제목이 겹칠 때 소속 판정에는 완성된 절을 사용하되 소속 지적의 원문 단서는 이 첫 줄과 대조한다.
 4. 번호에서 마지막 점 뒤를 제거한 번호가 부모 후보다. 부모가 정확히 하나이고 앞에 있으면 parent_id를 연결한다. 루트 번호는 parent_id=null. 부모 누락·중복·역순은 parent_id=null,uncertain=true와 SECTION_PARENT 지적이다. path는 실제로 연결된 부모부터 자신까지다. 없는 섹션 번호·제목을 만들지 않는다.
-   - 범위 선택 전에 배치, 부모 경로를 마친 절 전체, 원래 줄 ID별 줄을 [../186-_heading_images/design.md](../186-_heading_images/design.md)에 전달한다. 반환된 절별 원문 이미지를 절 순서대로 확인해 (원문 쪽, 이미지 ID)를 모은다. 해당 절의 기존 support 맨 뒤에 source가 number_image인 단서 한 개를 [../../../01-types/24-section/design.md](../../../01-types/24-section/design.md)의 형식으로 붙인다. 나머지 필드와 문자열·원문 좌표·절 ID는 바꾸지 않는다.
+   - 범위 선택 전에 배치, 부모 경로를 마친 절 전체, 원래 줄 ID별 줄과 전체 범위를 다룰 때만 지정한 규격 종류를 [../186-_heading_images/design.md](../186-_heading_images/design.md)에 전달한다. 반환된 절별 원문 이미지를 절 순서대로 확인해 (원문 쪽, 이미지 ID)를 모은다. 해당 절의 기존 support 맨 뒤에 source가 number_image인 단서 한 개를 [../../../01-types/24-section/design.md](../../../01-types/24-section/design.md)의 형식으로 붙인다. 나머지 필드와 문자열·원문 좌표·절 ID는 바꾸지 않는다.
 5. 직접 내용 범위는 다음 제목 앵커 직전까지다. 요소의 첫 위치가 속한 마지막 제목으로 배정하되 요소 영역에 다음 제목이 들어오거나 제목 자체가 불확실하면 ownership=unresolved,section_id=null,uncertain=true와 SECTION_OWNERSHIP 지적이다. HEADING_UNLOCATED가 있는 페이지의 시작부터 그 뒤 첫 확정 제목 직전까지도 소속 미확정 구간이다. 위치 없는 섹션 북마크의 page=null이면 문서 전체를 확인 구간으로 잡는다. 이 구간의 요소를 이전 섹션으로 확정하지 않는다. 첫 제목 이전은 이 미확정 구간이 아닐 때만 frontmatter다. 문서 앞부분 이외의 미배정 내용을 frontmatter로 바꾸지 않는다.
 6. 접두어 p는 number==p 또는 number.startswith(p+".")로 일치한다. target_prefixes=null이면 모든 섹션이 target, 아니면 target 일치→auxiliary 일치 순으로 분류한다. 선택된 섹션의 실제 조상은 ancestor로 남긴다. 어느 쪽에도 해당하지 않는 Section은 최종 sections에서 빼되 앵커를 PageData.hints에 보존한다. 그 내용은 out_of_scope로 보존하고 요소를 만들지 않는다. frontmatter는 include_frontmatter일 때 auxiliary다. 소속 불명 내용은 제외하지 않고 target+unresolved로 남긴다.
 
@@ -1578,6 +1578,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | compose-tiled-image | 하나의 번호 캡션 아래 좌우로 분리된 원본 이미지 두 장 | 한 절에 속한 그림 하나와 원본 두 조각이 모두 담긴 영역 한 벌 | Core 90쪽 그림 9의 두 하단과 위쪽 문자, 캡션·본문·외곽의 공백, PDF·PNG와 독립 이미지 반례를 대조한다. |
 | compose-contents-pair | 한 장에 목차 행과 실제 본문 북마크가 각각 있음 | 장 하나와 본문 근거를 보존하고 목차 북마크는 해당 쪽의 보조 단서로 둔다. | Core 목차에서 여섯 북마크를 대조하고 본문과 인쇄 번호가 다른 경우 위치 미확인 지적과 소속을 유지하는지 본다. |
 | compose-number-image | 번호 이미지와 제목을 함께 확인한 절 | 절의 마지막 보조 근거에 원래 이미지가 있고 별도 그림·캡션 누락 지적은 없다. | 세 규격의 절·텍스트·표·다른 그림·저장 좌표와 ID를 비교하고 표 실패·반복 부족 및 원문 간섭을 대조한다. |
+| compose-number-confirmed | 같은 판의 확정 제목에 인쇄된 위쪽 번호, 긴 번호와 두 단계 번호 | 번호가 있는 기존 절에 출처를 연결하며 독립된 그림·캡션 누락만 줄어든다. | 기존 배치·전용 눈금 절·전송 절을 보존하고 대상 및 대조 쪽에서 본문·셀·자산과 검수 지적의 차이를 확인한다. |
 | compose-letter | 숫자 항목 한가운데 있는 이탤릭 변수와 작은 대문자, 다음 행의 인자명 및 다음 순번 | 첨자가 본문에 한 번만 나타나고 원래 위치를 보존하며 다음 순번은 나눈다. | Core 218쪽 목록 1~5의 문자와 소속·참조, 표 및 다른 여섯 규격의 첨자를 대조한다. |
 | compose-spdm-fields | 공통 필드·측정 요청·속성과 기능 표 및 서명 | 공통 필드 7×5, 요청 7×4, 속성 4×3, 응답자 기능 18×4와 서명 포함 응답 12×4 | 여백 번호·앞 설명·인접 표제·행 순서·반복 머리 ID·다른 역할 표 분리를 원본과 대조한다. |
 | spdm-timing | 시간표의 CT·WTMax 및 알고리즘 요청의 BaseAsymAlgo | 반복 머리 근거와 식을 보존한 10행 5열 및 17행 4열 | 원문 전체 ID와 열 순서·설명 경계·표제·인접 요소를 저장 후 재개봉해 대조한다. |

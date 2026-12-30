@@ -14558,12 +14558,20 @@ def _image_family(
 
 def _heading_images(
     layout: Layout, sections: list[Section], lines: dict[str, Line],
+    *, kind: str | None = None,
 ) -> dict[str, ImageBox]:
     """본문 제목과 같은 정렬이 여러 쪽에서 확인되는 절 번호 이미지의 원래 위치를 얻는다."""
     skipped = {t.get("page") for issue in layout.issues if issue.code == "TABLE_CANDIDATE_FAILED"
                for t in issue.targets}
     certain = {s.id for s in sections if not s.uncertain}
     candidates: list[tuple[Section, Line, ImageBox]] = []
+    confirmed: list[tuple[Section, Line, ImageBox]] = []
+    anchors = {}
+    numbers = {}
+
+    for section in sections:
+        anchors.setdefault(section.anchor.page, []).append(section.anchor.bbox)
+        numbers[section.number] = numbers.get(section.number, 0) + 1
 
     for s in sections:
         page = layout.pages[s.anchor.page - 1]
@@ -14593,7 +14601,25 @@ def _heading_images(
         if image is not None and sum(im.id == image.id for im in page.image_boxes) == 1:
             candidates.append((s, line, image))
 
-    return {s.id: image for s, line, image in candidates if _image_family(s, line, image, candidates)}
+        # 기본 후보가 새 위치에 기대어 확정되거나 반대 방향으로 영향을 주지 않도록 분리한다.
+        _, top, _, bottom = s.anchor.bbox
+        mark = {"number": s.number, "title": s.title.strip(), "line_id": line.id,
+                "page": page.number, "source": "outline"}
+        support = [item for item in s.support if item.get("source") == "outline"]
+
+        if (kind not in ("nvme_base", "nvme_mi", "nvm_command") or (page.width, page.height) != (612, 792)
+                or numbers[s.number] != 1 or support != [mark] or type(support[0]["page"]) is not int
+                or sum(top < end and begin < bottom for _, begin, _, end in anchors[page.number]) != 1):
+            continue
+
+        image = number_image(line, s.number, page.image_boxes, page.table_candidates, page.edges, page.lines,
+                             confirmed_kind=kind)
+
+        if image is not None and sum(im.id == image.id for im in page.image_boxes) == 1:
+            confirmed.append((s, line, image))
+
+    return {s.id: image for group in (candidates, confirmed)
+            for s, line, image in group if _image_family(s, line, image, group)}
 
 
 def _monospace_frame(box: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> bool:
@@ -19352,7 +19378,8 @@ def compose_document(
             ))
 
     # 원본을 보존하면서 여러 쪽에 반복된 절 번호 이미지만 별도의 그림에서 제외한다.
-    numbered = _heading_images(layout, section_records, lines_by_id)
+    numbered = _heading_images(layout, section_records, lines_by_id,
+                               kind=spec.kind if scope.target_prefixes is None else None)
     number_images = set()
 
     if spec.kind == "nvme_base" and scope.target_prefixes is None:
