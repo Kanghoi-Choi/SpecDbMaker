@@ -594,6 +594,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 497 `spec_parser.structure.compose._scope_bars` | 함수 | 표에 근접한 세 여백선을 주석의 변경 인용과 하나씩 대응시킨다. | [497-_scope_bars/design.md](497-_scope_bars/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 498 `spec_parser.structure.compose._port_rules` | 함수 | 포트 설명 한 행의 위아래를 가르는 가로선이 모두 실제 인쇄 영역에 있는지 확인한다. | [498-_port_rules/design.md](498-_port_rules/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 499 `spec_parser.structure.compose._port_marks` | 함수 | 포트 설명 한 칸의 인용과 세 행에 걸친 변경선 중 해당 부분의 획을 대조한다. | [499-_port_marks/design.md](499-_port_marks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 500 `spec_parser.structure.compose._heading_outside_cell` | 함수 | 같은 북마크가 표 한 칸과 그 밖의 확정 제목에 각각 연결된 경우 제목 줄을 구분한다. | [500-_heading_outside_cell/design.md](500-_heading_outside_cell/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 501 `spec_parser.structure.compose._heading_row` | 함수 | 절 제목과 같은 문구가 한 표의 세 칸짜리 행에 인쇄되었는지 확인한다. | [501-_heading_row/design.md](501-_heading_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

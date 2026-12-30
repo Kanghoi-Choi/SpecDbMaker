@@ -65,22 +65,10 @@ def number_image(
             or not any(p is line for p in lines) or line.text != "".join(c.text for c in line.chars)):
         return None
 
-    first = line.chars[0]
-    prefix = f"p{line.fragment.page}:c"
-
-    if not re.fullmatch(rf"{prefix}[0-9]{{1,15}}", first.id):
+    if not _title_chars(line, number, confirmed_kind):
         return None
 
-    start = int(first.id[len(prefix):])
     _, top, b, bottom = line.bbox
-    size = line.size
-    eps = 1e-9
-
-    if any(c.id != f"{prefix}{start + i}" or c.rotation != 0 or len(c.text) != 1
-           or c.font != first.font or "bold" not in c.font.lower() or abs(c.size - size) > .1 + eps
-           or abs(c.bbox[1] - top) > .1 + eps or i and c.bbox[0] <= line.chars[i - 1].bbox[0]
-           for i, c in enumerate(line.chars)):
-        return None
 
     candidates = [
         image for image in images
@@ -154,3 +142,37 @@ def _confirmed_position(line: Line, number: str, image: ImageBox, kind: str) -> 
 
     return (depth == 4 and len(number) == 7 and 89.8 - eps <= x <= 90.5 + eps
             and abs(first - 126) <= .06 + eps and .54 - eps <= gap <= .71 + eps)
+
+
+def _title_chars(line: Line, number: str, kind: str | None) -> bool:
+    """제목의 원문 문자 순서와 크기, 규격 계열 제목의 등록 상표 위치를 확인한다."""
+    first = line.chars[0]
+    prefix = f"p{line.fragment.page}:c"
+
+    if not re.fullmatch(rf"{prefix}[0-9]{{1,15}}", first.id):
+        return False
+
+    start = int(first.id[len(prefix):])
+    top = line.bbox[1]
+    eps = 1e-9
+
+    if any(c.id != f"{prefix}{start + i}" or c.rotation != 0 or len(c.text) != 1
+           or c.font != first.font or "bold" not in c.font.lower() or i and c.bbox[0] <= line.chars[i - 1].bbox[0]
+           for i, c in enumerate(line.chars)):
+        return False
+
+    if all(abs(c.size - line.size) <= .1 + eps and abs(c.bbox[1] - top) <= .1 + eps for c in line.chars):
+        return True
+
+    if (kind != "nvme_base" or number != "1.1.1" or first.font != "Arial-BoldMT"
+            or line.text != " NVM Express® Specification Family "):
+        return False
+
+    size, offset = (9.96, .7608) if line.size < 10 else (10.02, .6834)
+    tol = .01 + eps
+
+    return abs(line.size - size) <= tol and all(
+        abs(c.size - (6.48 if c.text == "®" else size)) <= tol
+        and abs(c.bbox[1] - top - (0 if c.text == "®" else offset)) <= tol
+        and abs(c.bbox[3] - c.bbox[1] - c.size) <= tol for c in line.chars
+    )

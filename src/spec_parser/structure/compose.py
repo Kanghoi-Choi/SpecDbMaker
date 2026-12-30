@@ -14556,6 +14556,91 @@ def _image_family(
     return len(pages) >= 2
 
 
+def _heading_outside_cell(
+    page: LayoutPage, section: Section, marks: list[Hint], kind: str | None, anchors: list[Box],
+) -> Line | None:
+    """셀 안의 굵은 항목이 북마크와 같은 경우 그 밖의 확정된 제목 한 줄을 찾는다."""
+    text = section.title.strip()
+    ids = {h.line_id for h in marks}
+
+    if ((kind, section.number.count(".")) not in (("nvm_command", 2), ("nvme_mi", 3))
+            or len(marks) != 2 or len(ids) != 2 or section.title != f" {text} "
+            or any(h.source != "outline" or h.number != section.number or h.title != text
+                   or type(h.page) is not int or h.page != page.number for h in marks)):
+        return None
+
+    pair = [line for line in page.lines if line.text.strip() == text]
+
+    if len(pair) != 2 or {line.id for line in pair} != ids:
+        return None
+
+    title, label = sorted(pair, key=lambda line: line.fragment != section.anchor)
+    chars = label.chars
+    x, y, z, w = label.bbox
+
+    if (title.fragment != section.anchor or title.text != section.title or label.fragment.page != page.number
+            or label.text != f"{text} " or label.text != label.fragment.raw_text
+            or label.fragment.bbox != label.bbox or label.fragment.rotation != 0
+            or not label.bold or label.caption or label.rotation != 0 or abs(label.size - 9) > .01
+            or not _source_sequence(chars) or not chars[0].id.startswith(f"p{page.number}:c")
+            or tuple(ch.id for ch in chars) != label.fragment.char_ids or "".join(ch.text for ch in chars) != label.text
+            or any(len(ch.text) != 1 or ch.font != "Arial-BoldMT" or abs(ch.size - 9) > .01
+                   or ch.rotation != 0 or abs(ch.bbox[1] - y) > .01 or i and ch.bbox[0] <= chars[i - 1].bbox[0]
+                   for i, ch in enumerate(chars))):
+        return None
+
+    if any(x < u and a < z and y < v and b < w for a, b, u, v in anchors):
+        return None
+
+    return title if _heading_row(page, label, section, kind) else None
+
+
+def _heading_row(page: LayoutPage, label: Line, section: Section, kind: str) -> bool:
+    """중복된 문구가 한 표에서 양옆의 실제 값과 함께 한 칸에 놓였는지 확인한다."""
+    x, y, z, w = label.bbox
+    tables = [table for table in page.table_candidates for a, b, u, v in (table.bbox,)
+              if x < u and a < z and y < v and b < w]
+
+    if len(tables) != 1 or any(x < u and a < z and y < v and b < w
+                              for image in page.image_boxes for a, b, u, v in (image.bbox,)):
+        return False
+
+    table = tables[0]
+    left, top, right, bottom = table.bbox
+    cells = sorted(cell for cell in table.cells if cell and y < cell[3] and cell[1] < w)
+    rows = sorted((line for line in page.lines if line.text.strip() and y < line.bbox[3] and line.bbox[1] < w),
+                  key=lambda line: line.bbox[0])
+
+    if len(cells) != 3 or len(rows) != 3 or any(cells[i][2] > cells[i + 1][0] for i in (0, 1)):
+        return False
+
+    if kind == "nvm_command":
+        expected = ("Command 1 ", "Command 2 ", label.text)
+    elif kind == "nvme_mi":
+        expected = (section.number.rsplit(".", 1)[1] + " ", label.text, section.number + " ")
+    else:
+        return False
+
+    tol = .01 + 1e-9
+    shifted = kind == "nvme_mi" and abs(rows[0].bbox[1] - y - .24) <= tol
+
+    for line, (a, b, u, v), value in zip(rows, cells, expected, strict=True):
+        l, t, r, d = line.bbox
+        offset = .24 if shifted and line is not label else 0
+
+        if (line.text != value or line.fragment.raw_text != value or line.rotation != 0 or not line.chars
+                or "".join(ch.text for ch in line.chars) != value
+                or tuple(ch.id for ch in line.chars) != line.fragment.char_ids
+                or not left <= a <= l < r <= u <= right or not top <= b <= t < d <= v <= bottom
+                or abs(t - y - offset) > tol or abs(d - w - offset) > tol
+                or offset and any(ch.font != "ArialMT" or abs(ch.size - 9) > tol for ch in line.chars)
+                or any(not (a <= i < j <= u and b <= k < m <= v)
+                       for ch in line.chars for i, k, j, m in (ch.bbox,))):
+            return False
+
+    return True
+
+
 def _heading_images(
     layout: Layout, sections: list[Section], lines: dict[str, Line],
     *, kind: str | None = None,
@@ -14583,12 +14668,13 @@ def _heading_images(
         marks = [h for h in page.heading_hints if h.number == s.number]
         ids = {h.line_id for h in marks}
 
-        if (len(ids) != 1 or sum(h.source == "outline" for h in marks) != 1
-                or any(h.title.strip() != s.title.strip() for h in marks)
+        if (any(h.title.strip() != s.title.strip() for h in marks)
                 or any(h.line_id in ids and h.number != s.number for h in page.heading_hints)):
             continue
 
-        line = lines.get(next(iter(ids)) or "")
+        single = len(ids) == 1 and sum(h.source == "outline" for h in marks) == 1
+        line = (lines.get(next(iter(ids)) or "") if single
+                else _heading_outside_cell(page, s, marks, kind, anchors[page.number]))
 
         if (not line or line.fragment != s.anchor or line.text != s.title
                 or sum(h.number == s.number for h in layout.outline) != 1
@@ -14596,10 +14682,11 @@ def _heading_images(
                            for h in layout.outline)):
             continue
 
-        image = number_image(line, s.number, page.image_boxes, page.table_candidates, page.edges, page.lines)
+        if single:
+            image = number_image(line, s.number, page.image_boxes, page.table_candidates, page.edges, page.lines)
 
-        if image is not None and sum(im.id == image.id for im in page.image_boxes) == 1:
-            candidates.append((s, line, image))
+            if image is not None and sum(im.id == image.id for im in page.image_boxes) == 1:
+                candidates.append((s, line, image))
 
         # 기본 후보가 새 위치에 기대어 확정되거나 반대 방향으로 영향을 주지 않도록 분리한다.
         _, top, _, bottom = s.anchor.bbox
