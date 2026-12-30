@@ -14906,6 +14906,179 @@ def _heading_images(
             for s, line, image in group if _image_family(s, line, image, group)}
 
 
+def _spdm_code_frame(box: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> bool:
+    """인쇄 폭과 문자 순번으로 한 줄짜리 SPDM 본문 코드 배경을 확인한다."""
+    eps = .001 + 1e-9
+    x, y, z, w = box
+
+    if (not _rounded_frame(box, edges) or abs(w - y - 10.71) > eps
+            or any(abs(e.bbox[2] - e.bbox[0] - 2.25) > eps for e in edges if e.orientation == "other")):
+        return False
+
+    ordered = tuple(sorted(chars, key=lambda char: (len(char.id), char.id)))
+    text = "".join(c.text for c in ordered)
+    code = [c for c in ordered if c.text != " "]
+
+    if (not _source_sequence(ordered) or not re.fullmatch(r" ?[A-Za-z0-9_=]+(?: [A-Za-z0-9_=]+)* ?", text)
+            or abs(z - x - 6.12 - 4.206 * len(text.strip())) > eps):
+        return False
+
+    a, b, _, d = code[0].bbox
+
+    if (not -eps <= a - x <= 6.55 + eps or not -1.75 - eps <= z - code[-1].bbox[2] <= 6.23 + eps
+            or not -1.87 - eps <= b - y <= 1.53 + eps or not 1.53 - eps <= w - d <= 4.93 + eps):
+        return False
+
+    for char in ordered:
+        left, top, right, bottom = char.bbox
+
+        if (len(char.text) != 1 or char.rotation != 0 or char.matrix[:4] != (1, 0, 0, 1)
+                or not x <= (left + right) / 2 <= z or not y <= (top + bottom) / 2 <= w):
+            return False
+
+        if char.text == " " and (char is ordered[0] or char is ordered[-1]):
+            continue
+
+        if (char.font != "Consolas" or abs(char.size - 7.65) > eps or abs(bottom - top - 7.65) > eps
+                or abs(top - b) > eps or abs(right - left - 4.19985) > eps):
+            return False
+
+    return _spdm_code_gaps(ordered)
+
+
+def _spdm_code_gaps(chars: tuple[Char, ...]) -> bool:
+    """양끝 공백의 인쇄 여백과 내부 고정폭 문자의 자간을 따로 대조한다."""
+    eps = .001 + 1e-9
+    first = 1 if chars[0].text == " " else 0
+    stop = len(chars) - (1 if chars[-1].text == " " else 0)
+    body = chars[first:stop]
+    top = body[0].bbox[1]
+
+    if any(not -eps <= b.bbox[0] - a.bbox[2] <= 1.47 + eps for a, b in zip(body, body[1:])):
+        return False
+
+    if first:
+        space = chars[0]
+        x, y, z, w = space.bbox
+        gap = body[0].bbox[0] - z
+
+        if (not re.fullmatch(r"[A-Z]{6}\+SegoeUI", space.font) or abs(space.size - 9) > eps
+                or abs(z - x - 2.466) > eps or abs(w - y - 9) > eps or abs(y - top - .38295) > eps
+                or not (.59 - eps <= gap <= .61 + eps or 3.06 - eps <= gap <= 3.15 + eps)):
+            return False
+
+    if stop < len(chars):
+        space = chars[-1]
+        x, y, z, w = space.bbox
+        gap = x - body[-1].bbox[2]
+
+        if (not re.fullmatch(r"[A-Z]{6}\+Consolas", space.font) or abs(space.size - 7.65) > eps
+                or abs(z - x - 4.2075) > eps or abs(w - y - 7.65) > eps or abs(y - top - .34425) > eps
+                or not (-1.32 - eps <= gap <= -1.31 + eps or .018 - eps <= gap <= .175 + eps)):
+            return False
+
+    return True
+
+
+def _spdm_code_neighbors(
+    rows: list[Line], ids: set[str], margins: tuple[Fragment, ...], obstacles: list[Box],
+) -> bool:
+    """본문과 코드 사이의 공백 및 양쪽 글자 기준선을 원래 순번으로 확인한다."""
+    eps = .001 + 1e-9
+    chars = sorted((c for row in rows for c in row.chars), key=lambda char: (len(char.id), char.id))
+    code = [i for i, c in enumerate(chars) if c.id in ids]
+
+    if not code or len(code) != len(ids) or not any(
+        -.7 - eps <= chars[code[0]].bbox[1] - mark.bbox[1] <= 70 + eps for mark in margins
+    ):
+        return False
+
+    for i, sign in ((code[0], -1), (code[-1], 1)):
+        if not 0 <= i + 2 * sign < len(chars):
+            continue
+
+        letter, space, neighbor = chars[i], chars[i + sign], chars[i + sign * 2]
+        group = (letter, space, neighbor) if sign == 1 else (neighbor, space, letter)
+        font, size = ("SegoeUI", 9) if sign == -1 else ("Consolas", 7.65)
+        gap = group[2].bbox[0] - group[0].bbox[2]
+
+        if (not _source_sequence(group) or space.text != " " or not neighbor.text.strip()
+                or neighbor.id in ids or len(neighbor.text) != 1 or neighbor.font != "SegoeUI"
+                or abs(neighbor.size - 9) > eps or abs(neighbor.bbox[3] - neighbor.bbox[1] - 9) > eps
+                or not re.fullmatch(r"[A-Z]{6}\+" + font, space.font) or abs(space.size - size) > eps
+                or any(c.rotation != 0 or c.matrix[:4] != (1, 0, 0, 1) for c in group)):
+            continue
+
+        if any(a < z and x < c and b < w and y < d for x, y, z, w in (neighbor.bbox, space.bbox)
+               for a, b, c, d in obstacles):
+            continue
+
+        if (3.07 - eps <= gap <= 5.89 + eps and abs(letter.bbox[1] - neighbor.bbox[1] - 1.06605) <= eps
+                and group[0].bbox[0] < space.bbox[0] < group[2].bbox[0]):
+            return True
+
+    return False
+
+
+def _spdm_body_codes(
+    page: LayoutPage, candidates: list[tuple[Box, set[str], list[Line], set[int]]],
+    regions: tuple[Box, ...], occupied: set[int],
+) -> list[tuple[Box, set[str], list[Line], set[int]]]:
+    """여러 배경의 선을 분리해 본문 이웃이 도형의 글자로 남지 않는지 확인한다."""
+
+    if not candidates:
+        return []
+
+    ignored = occupied.union(*(item[3] for item in candidates))
+    areas = [*regions, *(obj.bbox for obj in (*page.table_candidates, *page.image_boxes))]
+    areas.extend(edge.bbox for i, edge in enumerate(page.edges) if i not in ignored)
+    kept = candidates.copy()
+
+    while kept:
+        obstacles = _spdm_code_obstacles(areas)
+        accepted = []
+
+        for item in kept:
+            box, ids, rows, _ = item
+            covered = [box, *(c.bbox for row in rows for c in row.chars if c.id in ids)]
+
+            if (any(a < z and x < b and t < w and y < u for x, y, z, w in covered for a, t, b, u in obstacles)
+                    or not _spdm_code_neighbors(rows, ids, page.margin_numbers, obstacles)):
+                areas.append(box)
+            else:
+                accepted.append(item)
+
+        if len(accepted) == len(kept):
+            break
+
+        kept = accepted
+
+    return kept
+
+
+def _spdm_code_obstacles(areas: list[Box]) -> list[Box]:
+    """그림을 이루거나 표에 붙을 수 있는 선을 보수적으로 묶어 이웃 검사의 경계만 구한다."""
+    result = []
+
+    for x, y, z, w in sorted(set(areas)):
+        i = 0
+
+        while i < len(result):
+            a, b, c, d = result[i]
+
+            if x > c + 6 or a > z + 6 or y > d + 6 or b > w + 6:
+                i += 1
+                continue
+
+            x, y, z, w = min(a, x), min(b, y), max(c, z), max(d, w)
+            result.pop(i)
+            i = 0
+
+        result.append((x, y, z, w))
+
+    return result
+
+
 def _monospace_frame(box: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...]) -> bool:
     """글자보다 높은 고정폭 코드 배경의 실제 글꼴·양옆 간격·위아래 여백을 대조한다."""
 
@@ -20682,6 +20855,7 @@ def compose_document(
         cell_backgrounds = []
         inline_rows = [ids.copy() for _, ids in body_candidates]
         call_rows = []
+        short_codes = []
         split_areas = []
         wrapped_ids = set()
         power_origins = [(ch.bbox[0] - .4 * ch.size, ch.bbox[1] - .36325 * ch.size)
@@ -20806,11 +20980,16 @@ def compose_document(
                      and box[3] - padding <= text_box[3] <= box[3] + .001
                      and box[3] <= box[1] + 1.5 * height)
 
+            short_frame = (not close and spec.kind == "spdm" and scope.target_prefixes is None
+                           and len(component) == 8 and abs(height - 7.65) <= .001 + 1e-9
+                           and rules.detect_margin_numbers and bool(page.margin_numbers) and not containing_cells
+                           and (page.width, page.height) == (612, 792) and abs(box[3] - box[1] - 10.71) <= .001 + 1e-9)
             wrapped = (not close and len(component) == 6 and not containing_cells
                        and rules.detect_margin_numbers and page.margin_numbers)
 
             if not close:
-                if (table_failed or (not wrapped and len(component) != 8) or not 1.55 * height < box[3] - box[1] < 1.58 * height
+                if (table_failed or (not wrapped and len(component) != 8)
+                        or not short_frame and not 1.55 * height < box[3] - box[1] < 1.58 * height
                         or containing_cells and not all(cell in code_cells for cell in containing_cells)
                         or any(a < box[2] and box[0] < c and b < box[3] and box[1] < d
                                for image in page.image_boxes for a, b, c, d in (image.bbox,))
@@ -20822,7 +21001,10 @@ def compose_document(
                               if box[0] <= (char.bbox[0] + char.bbox[2]) / 2 <= box[2]
                               and box[1] <= (char.bbox[1] + char.bbox[3]) / 2 <= box[3])
 
-                if not wrapped and not _monospace_frame(box, tuple(component), group):
+                if short_frame:
+                    if not _spdm_code_frame(box, tuple(component), group):
+                        continue
+                elif not wrapped and not _monospace_frame(box, tuple(component), group):
                     continue
 
             small_corners = [item for item in component if item.orientation == "other"]
@@ -20934,6 +21116,10 @@ def compose_document(
                     call_rows.append((box, chars, current_section, component_indices, native_ids))
                     continue
 
+                if short_frame:
+                    short_codes.append((box, native_ids, row_lines, component_indices))
+                    continue
+
                 inline_edge_indices.update(component_indices)
                 inline_backgrounds.append((box, native_ids))
                 inline_rows.append({char.id for line in row_lines for char in line.chars})
@@ -20953,6 +21139,14 @@ def compose_document(
                     inline_edge_indices.update(indices)
                     inline_backgrounds.append((area, ids))
                     inline_rows.append({c.id for c in chars})
+
+        if short_codes:
+            obstacles = tuple(region["bbox"] for region in regions)
+
+            for box, ids, rows, indices in _spdm_body_codes(page, short_codes, obstacles, inline_edge_indices):
+                inline_edge_indices.update(indices)
+                inline_backgrounds.append((box, ids))
+                inline_rows.append({c.id for row in rows for c in row.chars})
 
         # 두세 줄에 나뉜 문구는 서로 다른 배경과 한 셀의 원문을 함께 확인한다.
         if len(split_areas) >= 2:
