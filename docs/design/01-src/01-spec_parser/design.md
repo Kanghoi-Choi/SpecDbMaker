@@ -50,6 +50,7 @@ spec_parser/
 | `spec_parser.api.review_pdf` | review_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [02-api/02-review_pdf/design.md](02-api/02-review_pdf/design.md) |
 | `spec_parser.api.apply_corrections` | apply_corrections 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [02-api/03-apply_corrections/design.md](02-api/03-apply_corrections/design.md) |
 | `spec_parser.review`의 수정안·미리보기 모듈 | 수정 의도를 명시한 한 판의 후보를 저장하지 않고 확인한다. | [06-review/design.md](06-review/design.md) |
+| `spec_parser.review`의 검수 목록·표본 모듈 | 먼저 볼 지적과 원문 판독 대기를 분리하고 자동 해소된 대상을 표본으로 점검한다. | [06-review/design.md](06-review/design.md) |
 | `spec_parser.api.approve_pdf` | approve_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [02-api/04-approve_pdf/design.md](02-api/04-approve_pdf/design.md) |
 | `spec_parser.confirmed` | 확인한 수정안 반영과 결과 재확인을 분리한다. | [08-confirmed/design.md](08-confirmed/design.md) |
 | `spec_parser.review.handoff` | 실제 현재 결과로 사람에게 검수와 승인 조건을 전달한다. | [06-review/17-handoff/design.md](06-review/17-handoff/design.md) |

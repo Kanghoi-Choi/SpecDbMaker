@@ -44,6 +44,7 @@ src/
 | `spec_parser.api.apply_corrections` | apply_corrections 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [01-spec_parser/02-api/03-apply_corrections/design.md](01-spec_parser/02-api/03-apply_corrections/design.md) |
 | `spec_parser.confirmed` | 작업 사본 준비·명시적 확인 후 반영·재개봉 결과 조회 | [01-spec_parser/08-confirmed/design.md](01-spec_parser/08-confirmed/design.md) |
 | `spec_parser.review.handoff` | 저장 후 남은 검수와 별도 승인에 필요한 근거 인계 | [01-spec_parser/06-review/17-handoff/design.md](01-spec_parser/06-review/17-handoff/design.md) |
+| `spec_parser.review.audit`와 `spec_parser.review.audit_view` | 현재 예외와 대조 대기, 자동 해소와 별도 표본 표시 | [01-spec_parser/06-review/design.md](01-spec_parser/06-review/design.md) |
 | `spec_parser.review.targets` | 물리 표와 현재 구조의 근거를 연결해 확인할 머리글을 선별한다. | [01-spec_parser/06-review/19-targets/design.md](01-spec_parser/06-review/19-targets/design.md) |
 | `spec_parser.api.approve_pdf` | approve_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [01-spec_parser/02-api/04-approve_pdf/design.md](01-spec_parser/02-api/04-approve_pdf/design.md) |
 

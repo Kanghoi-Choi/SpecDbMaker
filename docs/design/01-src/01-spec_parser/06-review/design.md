@@ -50,7 +50,9 @@ review/
 ├─ handoff_view.py
 ├─ targets.py
 ├─ protocol.py
-└─ automatic.py
+├─ automatic.py
+├─ audit.py
+└─ audit_view.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -77,10 +79,14 @@ review/
 | `spec_parser.review.targets` | `header_checks`로 현재 표와 확인 요청의 대응을 원문 위치별로 선별한다. | [19-targets/design.md](19-targets/design.md) |
 | `spec_parser.review.protocol` | 검수 응답과 현재 확인 목록·판독 근거를 검증한다. | [20-protocol/design.md](20-protocol/design.md) |
 | `spec_parser.review.automatic` | 원문 대조가 충분하고 충돌이 없는 지적을 판별한다. | [21-automatic/design.md](21-automatic/design.md) |
+| `spec_parser.review.audit` | 현재 지적 중 사람이 볼 묶음·판독 대기와 검수 실패를 분리하고 별도 표본을 뽑는다. | [22-audit/design.md](22-audit/design.md) |
+| `spec_parser.review.audit_view` | 원문 영역과 파싱 결과·판독 근거를 나란히 확인하는 오프라인 HTML을 만든다. | [23-audit_view/design.md](23-audit_view/design.md) |
 
 패키지 초기화는 [06-__init__/design.md](06-__init__/design.md)가 담당한다. `triage`, `feedback`, `feedback_report`, `feedback_html`은 각 모듈에서 직접 가져온다. 검토 묶음은 열람용이다. 답변은 개별 지적·질문에 연결하며 대조 결과를 수정·검수·승인 호출에 자동으로 전달하지 않는다.
 
 ## 외부 형식
+
+자동 해소 조건을 선택하지 않은 판본은 적용 가능성만 보여 준다. 검수 전에는 대조 계획에 들어간 지적과 현재 남는 지적을 나누고 실제 해소는 해당 판본의 평가로만 확인한다. 별도 점검 표본은 대조 방법과 반복 쪽 여부에 따라 나누어 고른다. 표본은 재검토 여부를 판단할 때 사용하며 승인 요건을 추가하지 않는다.
 
 지침 1·2는 기존 기록과 승인 해시를 유지한다. 지침 3은 검수 단위의 원래 내용과 별도로 확인 요청을 보낸다. 응답은 기존 검수 기록 안에 보존한다. 지적별 판단은 평가 때마다 다시 구하며 사람의 처리 기록에 넣지 않는다.
 
@@ -117,6 +123,8 @@ review/
 | 19 `targets.py` | 소스 파일 | 검수 대상 선별과 머리글 대조 근거 | [19-targets/design.md](19-targets/design.md) | [../../../../../src/spec_parser/review/targets.py](../../../../../src/spec_parser/review/targets.py) |
 | 20 `protocol.py` | 소스 파일 | 공통 지적 응답 검사와 지침 3의 대조 형식 | [20-protocol/design.md](20-protocol/design.md) | [../../../../../src/spec_parser/review/protocol.py](../../../../../src/spec_parser/review/protocol.py) |
 | 21 `automatic.py` | 소스 파일 | 단위 배정과 자동 해소 근거 계산 | [21-automatic/design.md](21-automatic/design.md) | [../../../../../src/spec_parser/review/automatic.py](../../../../../src/spec_parser/review/automatic.py) |
+| 22 `audit.py` | 소스 파일 | 예외와 자동 해소 내역·표본 구성 | [22-audit/design.md](22-audit/design.md) | [../../../../../src/spec_parser/review/audit.py](../../../../../src/spec_parser/review/audit.py) |
+| 23 `audit_view.py` | 소스 파일 | 개별 지적·대조 내역·표본의 읽기 전용 표시 | [23-audit_view/design.md](23-audit_view/design.md) | [../../../../../src/spec_parser/review/audit_view.py](../../../../../src/spec_parser/review/audit_view.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -132,6 +140,7 @@ review/
 | [17-handoff/design.md](17-handoff/design.md) · [18-handoff_view/design.md](18-handoff_view/design.md) | 저장 결과 인계와 읽기 전용 안내 | 결과 계약 확정, 실제 연결에는 저장·평가·표시 검증 | 구현 착수 전, 연결 검증 전 |
 | [19-targets/design.md](19-targets/design.md) | 파서 근거에 맞는 확인 대상 선별 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [20-protocol/design.md](20-protocol/design.md) · [21-automatic/design.md](21-automatic/design.md) | 명시적 확인 요청과 판독값·근거·현재 유효성 대조 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
+| [22-audit/design.md](22-audit/design.md) · [23-audit_view/design.md](23-audit_view/design.md) | 현재 평가·유효 응답과 사람의 처리, 예외와 별도 표본의 읽기 전용 표시 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 

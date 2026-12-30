@@ -76,6 +76,42 @@ print("판별 방법별 표", Counter(row.method for row in targets))
 - `bit_ranges`와 `byte_ranges`는 비트·바이트 범위, `enum_values`는 열거값, `byte_offsets`는 필드 위치와 크기가 머리글과 맞는 경우다. 본문 수열을 끝까지 확인한다. `visual`은 이미지에서 머리행 수와 칸 이름을 읽어 확인할 대상이다.
 - 이 조회는 이미 처리한 지적도 원래 문서 기준으로 선별한다. 선별 수는 자동 해소 건수와 구분한다. 원문 전송, 수정, 승인, 저장은 일어나지 않는다. 구조가 미확정이거나 출처가 모호한 지적은 선별에서 빠져도 원래 기록에 남는다.
 
+## 직접 볼 지적과 자동 해소 표본 확인하기
+
+검수를 시작하기 전에도 현재 원문 위치에서 무엇을 함께 확인할 수 있는지 조회할 수 있다. [src/spec_parser/review/audit.py](src/spec_parser/review/audit.py)는 같은 원문을 참조하는 지적을 묶고, [src/spec_parser/review/audit_view.py](src/spec_parser/review/audit_view.py)는 사람이 읽을 수 있는 보고서로 만든다. 외부 검수나 수정·승인을 요청하지 않는다.
+
+```python
+from pathlib import Path
+
+from spec_parser.bundle_store import read_bundle
+from spec_parser.review.audit import review_audit
+from spec_parser.review.audit_view import render_audit
+
+
+def open_audit(working: Path, destination: Path, *, include_pdf_samples: bool = False):
+    base = read_bundle(working)
+    audit = review_audit(base.snapshot, sample_size=5, seed=0)
+    source = base.source_bytes if include_pdf_samples else None
+    html = render_audit(audit, source_bytes=source)
+
+    with destination.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(html)
+
+    return audit
+```
+
+작업 사본과 그 바깥에 새로 만들 로컬 HTML 경로를 지정한다. 보고서에는 판본·원문·판독 사유가 포함될 수 있으므로 보관 위치를 확인한다.
+
+| 볼 곳 | 해석과 다음 작업 |
+| --- | --- |
+| `direct` | 각 묶음에 구조 미확정, 판독 오류·불일치, 재검토, 판단 보류·충돌, 개별 대조가 필요한 지적이 있다. 첫 사유로 묶음을 찾아 안의 지적을 함께 확인한다. 이후 파싱·판독·수정 결과에 따라 달라질 수 있다. |
+| `waiting` | 자동 해소를 위해 원문 판독이 필요한 지적이다. 지침 3을 쓰기 전에는 적용 가능 범위를 보여 준다. 아직 열린 상태다. |
+| `failures` | 현재 검수 실패와 사유다. 이미 미검수 단위에 포함되므로 미검수와 더하지 않는다. |
+| `automatic` | 현재 유효한 일치 근거로 해소한 대상이다. 한 대상의 여러 쪽 중 자동으로 해소된 지적 ID만 `issues`에 있다. |
+| `sample` | 자동 해소된 대상 중 대조 종류·방법·반복 위치 여부로 나누어 고른 별도 점검 목록이다. 원문 그림은 `include_pdf_samples=True`일 때 표본만 포함한다. |
+
+`sample_size`는 표본 대상 수의 상한이며 0도 허용한다. 같은 원문과 자동 해소 대상, 같은 `seed`이면 같은 순서로 추출한다. 다른 표본을 보고 싶을 때는 0 이상 2⁶⁴ 미만의 다른 정수를 사용한다. 표본 점검은 선택 사항이며 전체 정확도를 보장하지 않는다. 원문이 맞지 않으면 **자동 해소에 이의가 있을 때** 절차로 해당 쪽의 지적 ID를 선택한다. 이 보고서의 수치와 별도 원문 질문은 합치지 않는다.
+
 ## AI 검수와 이어서 실행하기
 
 직접 검수를 줄이려면 검수 설정에 `auto_resolve=True`를 지정한다. 이 설정은 **지침 3**을 선택한다. 기존 호출은 생략하거나 `False`로 두면 지침 2를 유지한다. 정책 변경은 이전 정책의 검수를 재사용하지 않으므로 전송량과 비용을 먼저 확인한다.
