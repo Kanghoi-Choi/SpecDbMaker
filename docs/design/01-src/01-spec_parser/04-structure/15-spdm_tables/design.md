@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py)
 - 역할: SPDM의 인쇄 격자, 칸별 문자 순서와 인접 쪽 필드를 대조한다.
 - 직접 구현하는 범위: 타입 표기의 평가 연기, 정규식·자료형·dataclasses 참조와 자료형·함수 선언
-- 하위가 담당하는 범위: 검출 열 보정, 무번호 표제의 소속, 쪽마다 반복되는 머리와 행 분할 및 연속성 판정
+- 하위가 담당하는 범위: 검출 열 보정, 무번호 표제의 소속, 안내문과 번호 표제를 다음 쪽의 칸에 연결할 근거, 쪽마다 반복되는 머리와 행 분할 및 연속성 판정
 
 ## 범위·전제·실행 환경
 
@@ -32,6 +32,8 @@
 | --- | --- | --- | --- |
 | `attribute_turn` | 요청 뒤의 속성 표제가 바로 다음 쪽의 세 열과 비트 값에 대응하는지 확인한다. | [08-attribute_turn/design.md](08-attribute_turn/design.md) | 직접 정의 |
 | `encapsulated_turn` | 최적화 도해 뒤에 남은 요청 표제와 다음 쪽의 네 필드 및 후속 응답 표제를 확인한다. | [21-encapsulated_turn/design.md](21-encapsulated_turn/design.md) | 직접 정의 |
+| `reference_number` | 안내문과 다음 쪽 표에서 대응 관계를 검사할 수 있는 번호 표제만 고른다. | [22-reference_number/design.md](22-reference_number/design.md) | 직접 정의 |
+| `reference_turn` | 같은 절의 안내와 한 줄 표제를 다음 쪽 첫 표의 실제 인쇄 근거까지 대조한다. | [28-reference_turn/design.md](28-reference_turn/design.md) | 직접 정의 |
 | `message_continues` | 같은 절의 메시지·기능 표가 쪽 아래 여백과 무관하게 인쇄 열과 필드 순서로 이어지는지 확인한다. | [11-message_continues/design.md](11-message_continues/design.md) | 직접 정의 |
 | `message_grid` | 원래 칸이 문자를 자를 때만 인쇄 경계와 공통 메시지의 원문을 대조해 새 격자를 구한다. | [05-message_grid/design.md](05-message_grid/design.md) | 직접 정의 |
 | `responder_start` | Responder 기능 표가 바이트 0의 처음 세 비트와 해당 역할의 설명으로 시작하는지 본다. | [10-responder_start/design.md](10-responder_start/design.md) | 직접 정의 |
@@ -46,7 +48,7 @@
 | annotations | Python 표준 __future__ | 항상·컴파일 시 | 타입 표기 평가 연기 |
 | re | Python 표준 라이브러리 | 항상·실행용 | 문자 ID와 여백 번호 확인 |
 | dataclass, replace | Python 표준 dataclasses | 항상·실행용 | 쪽별 구획 선언과 분할 여부 사본 생성 |
-| Box, Char, Element, LayoutPage, Line, TableCandidate, TableContent | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 쪽과 원문 칸, 인용 구조 |
+| Box, Char, Element, Fragment, LayoutPage, Line, TableCandidate, TableContent, TextMap | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 쪽과 원문 칸, 인용 구조 |
 
 ## 초기화·진입점
 
@@ -77,6 +79,15 @@
 | 19 `spec_parser.structure.spdm_tables.continued_parts` | 함수 | 시간표나 알고리즘 요청의 실제 표제부터 마지막 필드까지 인쇄 증거가 완전한 구획을 모은다. | [19-continued_parts/design.md](19-continued_parts/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
 | 20 `spec_parser.structure.spdm_tables.part_links` | 함수 | 실제 칸의 원문과 일치하는 연속된 절 내 표에 한해 다음 쪽과 행을 합칠지 기록한다. | [20-part_links/design.md](20-part_links/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
 | 21 `spec_parser.structure.spdm_tables.encapsulated_turn` | 함수 | 최적화 도해 뒤에 남은 요청 표제와 다음 쪽의 네 필드 및 후속 응답 표제를 확인한다. | [21-encapsulated_turn/design.md](21-encapsulated_turn/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
+| 22 `spec_parser.structure.spdm_tables.reference_number` | 함수 | 안내문과 다음 쪽 표에서 대응 관계를 검사할 수 있는 번호 표제만 고른다. | [22-reference_number/design.md](22-reference_number/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
+| 23 `spec_parser.structure.spdm_tables._reference_label` | 함수 | 굵은 한 줄의 표제와 그 원문 문자·위치·표시 매핑이 일치하는지 확인한다. | [23-_reference_label/design.md](23-_reference_label/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
+| 24 `spec_parser.structure.spdm_tables._reference_intro` | 함수 | 안내 문단·표제 앞의 여백 번호와 다음 쪽 번호가 같은 인쇄 순서로 이어지는지 확인한다. | [24-_reference_intro/design.md](24-_reference_intro/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
+| 25 `spec_parser.structure.spdm_tables._reference_grid` | 함수 | 새 쪽의 첫 원문부터 바로 다음 여백 번호까지 네 열의 모든 문자와 인쇄 경계를 확인한다. | [25-_reference_grid/design.md](25-_reference_grid/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
+| 26 `spec_parser.structure.spdm_tables._reference_measurement` | 함수 | 안내 문구의 표 번호·이벤트와 다음 쪽의 측정 필드 배열을 대조한다. | [26-_reference_measurement/design.md](26-_reference_measurement/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
+| 27 `spec_parser.structure.spdm_tables._reference_message` | 함수 | 안내 문장의 메시지 이름과 실제 요청·응답의 고정 필드와 코드 및 매개변수를 확인한다. | [27-_reference_message/design.md](27-_reference_message/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
+| 28 `spec_parser.structure.spdm_tables.reference_turn` | 함수 | 같은 절의 안내와 한 줄 표제를 다음 쪽 첫 표의 실제 인쇄 근거까지 대조한다. | [28-reference_turn/design.md](28-reference_turn/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
+| 29 `spec_parser.structure.spdm_tables._reference_ink` | 함수 | 인용한 문자가 한 번씩만 인쇄됐고 조각의 실제 영역과 방향이 일치하는지 확인한다. | [29-_reference_ink/design.md](29-_reference_ink/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
+| 30 `spec_parser.structure.spdm_tables._reference_edges` | 함수 | 칠해진 칸의 테두리와 별도로 안쪽을 가르는 선이나 다른 칸 분할이 있는지 확인한다. | [30-_reference_edges/design.md](30-_reference_edges/design.md) | [../../../../../../src/spec_parser/structure/spdm_tables.py](../../../../../../src/spec_parser/structure/spdm_tables.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -91,3 +102,4 @@
 | spdm-tables-load | 별도 가상환경과 조합기 | 순환 없이 모듈과 공개 함수 사용 가능 | import 방향과 선언, 소유 문서를 확인한다. |
 | spdm-tables-join | 미판독 메시지 표와 같은 머리의 다른 표 | 같은 원문인 경우만 복원·연결 | 쪽별 격자·표제와 조합 결과의 인용을 대조한다. |
 | spdm-tables-parts | 시간표와 알고리즘 요청, 누락 쪽과 잘못된 머리 | 전체 구획이 확인될 때만 적용 | 실제 인쇄 열, 설명의 분할과 인접 표를 대조한다. |
+| spdm-tables-ref | 미연결 번호 표제와 앞 문단 및 다음 쪽 표, 위치와 필드를 바꾼 사본 | 인쇄 근거를 갖춘 해당 표제만 확인 | 모든 문자의 번호·위치, 여백 순서, 필드 대조와 머리 검수 유지를 확인한다. |

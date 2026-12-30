@@ -47,7 +47,8 @@ from spec_parser.structure.mi_tables import event_tables, frequency_tables, resp
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.spdm_tables import (
-    attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links, responder_start,
+    attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links,
+    reference_number, reference_turn, responder_start,
 )
 from spec_parser.structure.text import build_lines, has_wide_space, inline_neighbors, join_lines
 from spec_parser.types import (
@@ -24145,15 +24146,19 @@ def compose_document(
                         r"ExtendedErrorData format for vendor or other standards-defined ERROR response message)", row.text,
                     )
 
-                    if not found:
+                    title_number = found[1] if found else reference_number(row.text)
+
+                    if not title_number:
                         continue
 
                     same = [cap for cap in captions if cap["key"] and cap["key"][0] == "table"
-                            and (cap["key"][1] or "").lstrip("0") == found[1]]
+                            and (cap["key"][1] or "").lstrip("0") == title_number]
 
                     if len(same) == 1 and tuple(same[0]["lines"]) == (row,) and not same[0].get("ambiguous"):
                         wanted.append(row)
-                        error_titles.add(row.id)
+
+                        if found:
+                            error_titles.add(row.id)
 
             if wanted:
                 transfer_titles[page.number] = (tuple(wanted), tuple(unbound_without_region))
@@ -26300,6 +26305,7 @@ def compose_document(
         reference = copies[0]
         intro, label, target = ordered[indices[0] - 1:indices[0] + 2]
         error_title = line.id in error_titles
+        referred = bool(reference_number(line.text))
         note = None
 
         if error_title and line.text.endswith(" — Registry or standards body ID"):
@@ -26317,13 +26323,20 @@ def compose_document(
                 or any(label.id in e.related_ids or reference.id in e.related_ids for e in elements)):
             continue
 
-        if error_title:
+        if error_title or referred:
             related = {e.id for e in (intro, note, target) if e is not None}
 
             if (topic or geometry.get("uid_grid") or any(
                     g.get("unknown") or g.get("caption_ambiguous") for g in (element_geometry[intro.id], geometry))
-                    or any(related.intersection(e.related_ids) for e in elements)
-                    or not _numbered_error_table(intro, label, note, target, line, pages_by_number[number], pages_by_number[end])):
+                    or any(related.intersection(e.related_ids) for e in elements)):
+                continue
+
+            first, last = pages_by_number[number], pages_by_number[end]
+
+            if referred:
+                if not reference_turn(intro, label, target, line, first, last):
+                    continue
+            elif not _numbered_error_table(intro, label, note, target, line, first, last):
                 continue
         elif encapsulated:
             if (topic or geometry.get("unknown") or geometry.get("caption_ambiguous")
@@ -26348,7 +26361,7 @@ def compose_document(
         elements = [paired if e.id == target.id else e for e in elements if e.id not in consumed]
         geometry["numbered"] = True
 
-        if error_title or geometry.get("uid_grid") or encapsulated:
+        if error_title or referred or geometry.get("uid_grid") or encapsulated:
             changed_headers[paired.id] = paired
 
         # 같은 원문을 지목한 이 연결의 지적만 회수하고 도해 종류의 불확실성은 보존한다.

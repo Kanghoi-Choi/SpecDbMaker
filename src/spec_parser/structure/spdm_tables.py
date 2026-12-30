@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 
-from spec_parser.types import Box, Char, Element, LayoutPage, Line, TableCandidate, TableContent
+from spec_parser.types import Box, Char, Element, Fragment, LayoutPage, Line, TableCandidate, TableContent, TextMap
 
 
 @dataclass(frozen=True, slots=True)
@@ -623,3 +623,280 @@ def part_links(elements: list[Element], parts: dict[int, TablePart]) -> dict[tup
             chain.clear()
 
     return result
+
+
+def reference_number(title: str) -> str:
+    """안내 문단과 실제 칸을 함께 판정할 수 있는 표제의 번호만 추린다."""
+
+    match = re.fullmatch(
+        r"Table ([1-9][0-9]{0,3}) — (?:Measurement (?:block|(?:changed|pre-update) event details)"
+        r"|(?:GET_VERSION|RESPOND_IF_READY|KEY_UPDATE|GET_KEY_PAIR_INFO) request message"
+        r"|HEARTBEAT_ACK response message) format", title,
+    )
+
+    return match[1] if match else ""
+
+
+def _reference_label(label: Element, line: Line, first: LayoutPage) -> bool:
+    """배치의 고유한 굵은 원문 줄과 표제 문단의 문자·위치·매핑을 확인한다."""
+
+    if (label.kind != "paragraph" or label.caption or label.content.marker or label.fragments != (line.fragment,)
+            or line.rotation != 0 or not line.bold or not line.caption or not line.chars or abs(line.size - 9) > .01
+            or line.text != label.content.text or line.fragment.page != first.number or line.fragment.rotation != 0
+            or line.fragment.role != "content" or line.fragment.raw_text != line.text or line.bbox != line.fragment.bbox
+            or len(line.text) != len(line.chars) or line.fragment.char_ids != tuple(c.id for c in line.chars)
+            or "".join(c.text for c in line.chars) != line.text or len(label.maps) != len(line.chars)
+            or tuple(r.chars for r in first.lines if r.fragment.char_ids == line.fragment.char_ids) != (line.chars,)):
+        return False
+
+    font = line.chars[0].font
+    a, b, c, d = line.bbox
+
+    if (font not in ("Helvetica-Bold", "Arial-BoldMT", "SegoeUI-Bold")
+            or not 72.7 < a < 75.1 or c >= 538.875 or not 8.98 < d - b < 9.37
+            or not 450 < b < 690 or abs(line.chars[0].bbox[0] - a) > .01 or abs(line.chars[-1].bbox[2] - c) > .01
+            or any(r.text.strip() and r.bbox[3] > b and r.fragment.char_ids != line.fragment.char_ids for r in first.lines)):
+        return False
+
+    for i, (ch, mapping) in enumerate(zip(line.chars, label.maps)):
+        if (ch.rotation != 0 or len(ch.text) != 1 or abs(ch.size - 9) > .01
+                or ch.font != font and not (font == "SegoeUI-Bold" and ch.text == "—" and ch.font == "Arial-BoldMT")
+                or not a <= ch.bbox[0] < ch.bbox[2] <= c or not b <= ch.bbox[1] < ch.bbox[3] <= d
+                or abs(ch.bbox[3] - ch.bbox[1] - 9) > .01 or not 2 <= ch.bbox[2] - ch.bbox[0] <= 9.01
+                or i and line.chars[i - 1].bbox[2] - ch.bbox[0] > .8
+                or mapping != TextMap("text", i, i + 1, 0, i, i + 1, False)):
+            return False
+
+    return True
+
+
+def _reference_intro(intro: Element, line: Line, first: LayoutPage, last: LayoutPage) -> bool:
+    """왼쪽 번호와 안내·표제의 글자 순서 및 다음 쪽의 여백 번호를 확인한다."""
+
+    if len(first.margin_numbers) < 2 or not last.margin_numbers or intro.kind != "paragraph" or intro.content.marker:
+        return False
+
+    before, mark = first.margin_numbers[-2:]
+    following = last.margin_numbers[0]
+    parts = [f for f in intro.fragments if f.role == "content"]
+    raw = "".join(f.raw_text for f in parts)
+    ids = tuple(k for f in parts for k in f.char_ids)
+
+    if (not 1 <= len(parts) <= 2 or not ids or len(ids) != len(raw) or intro.caption
+            or "".join(raw.split()) != "".join(intro.content.text.split())
+            or any(f.page != first.number or (f.role != "content" and (f.char_ids or f.raw_text))
+                   or f.role == "content" and (not f.char_ids or f.rotation != 0) for f in intro.fragments)
+            or not 10 < line.bbox[1] - parts[-1].bbox[3] < 17
+            or any(f.rotation != 0 or not re.fullmatch("[1-9][0-9]{2,3}", f.raw_text)
+                   or len(f.char_ids) != len(f.raw_text) for f in (before, mark, following))
+            or int(before.raw_text) + 1 != int(mark.raw_text) or int(mark.raw_text) + 1 != int(following.raw_text)
+            or following.page != last.number):
+        return False
+
+    for number, area in ((before, parts[0].bbox), (mark, line.bbox)):
+        if (number.page != first.number or not 15 < area[0] - number.bbox[2] < 25
+                or abs(area[1] - number.bbox[1]) > 1.5
+                or sum(abs(f.bbox[1] - area[1]) <= 1.5 for f in first.margin_numbers) != 1):
+            return False
+
+    sequence = before.char_ids + ids + mark.char_ids + line.fragment.char_ids
+    start = re.fullmatch(rf"p{first.number}:c([0-9]{{1,19}})", sequence[0])
+    upper = min(f.bbox[1] for f in parts)
+    accepted = set(ids + line.fragment.char_ids)
+
+    if (any(q.bbox[3] > upper and q.bbox[1] < line.bbox[3] for q in (*first.image_boxes, *first.table_candidates))
+            or any(c.id not in accepted and c.text.strip() and c.bbox[3] > upper + .01
+                   for r in first.lines for c in r.chars)):
+        return False
+
+    return (bool(start) and all(k == f"p{first.number}:c{int(start[1]) + i}" for i, k in enumerate(sequence))
+            and _reference_ink((*parts, line.fragment), first))
+
+
+def _reference_grid(target: Element, last: LayoutPage) -> bool:
+    """최상단의 인쇄 칸부터 첫 여백 번호 직전까지 표의 모든 문자를 대조한다."""
+
+    if (target.kind != "table" or target.caption or target.maps or len(target.fragments) != 1
+            or target.content.columns != 4 or not last.margin_numbers):
+        return False
+
+    part = target.fragments[0]
+    x, y, z, w = part.bbox
+    mark = last.margin_numbers[0]
+
+    if (part.role != "evidence" or part.page != last.number or part.char_ids or part.raw_text
+            or not 72.9 <= x <= 73.8 or abs(y - 91.125) > .01 or not 538 < z < 539 or w >= mark.bbox[1]
+            or mark.bbox[2] >= x or any(r.bbox[1] < y and r.text.strip() for r in last.lines)
+            or any(image.bbox[1] < w and image.bbox[3] > y for image in last.image_boxes)):
+        return False
+
+    rows = _printed_rows(last, part.bbox, 4)
+
+    if not rows or len(rows) != target.content.rows or not _reference_edges(rows, last, part.bbox):
+        return False
+
+    groups = _cell_letters(last, rows)
+    cells = sorted(target.content.cells, key=lambda cell: (cell.row, cell.column))
+
+    if not groups or not all(groups) or len(cells) != len(groups) or groups[0][0].id != f"p{last.number}:c0":
+        return False
+
+    for group, cell in zip(groups, cells):
+        if (any(f.page != last.number or f.role != "content" or f.rotation != 0 for f in cell.fragments)
+                or any(c.rotation != 0 for c in group)
+                or tuple(c.id for c in group) != tuple(k for f in cell.fragments for k in f.char_ids)
+                or "".join(c.text for c in group) != "".join(f.raw_text for f in cell.fragments)):
+            return False
+
+    size = sum(map(len, groups))
+
+    return (mark.char_ids == tuple(f"p{last.number}:c{size + i}" for i in range(len(mark.raw_text)))
+            and _reference_ink(tuple(f for cell in cells for f in cell.fragments), last))
+
+
+def _reference_measurement(title: str, text: str, rows: tuple[tuple[str, ...], ...]) -> bool:
+    """이벤트별 필드와 예약 비트 또는 블록의 실제 필드와 안내 문구를 대조한다."""
+
+    name = title.partition(" — ")[2]
+    events = {
+        "Measurement changed event details format": ("MeasurementChanged", "ChangedMeasurements", "changes"),
+        "Measurement pre-update event details format": (
+            "MeasurementPreUpdate", "PreUpdateMeasurementChanges", "pendingchanges",
+        ),
+    }
+
+    if name in events:
+        event, field, change = events[name]
+
+        return (text == f"{title} describes the format for EventDetail for the {event} event." and len(rows) == 2
+                and rows[0] == ("Offset", "Field", "Size(bytes)", "Description") and rows[1][:3] == ("0", field, "32")
+                and rows[1][3].startswith("Thisfieldisabitmaskwhereeachbitindicates" + change + "to")
+                and rows[1][3].endswith("Bits0and255shallbereserved."))
+
+    if not rows or rows[0] != ("Byteoffset", "Field", "Size(bytes)", "Description"):
+        return False
+
+    keys = tuple(row[:3] for row in rows[1:])
+
+    return (name == "Measurement block format" and text == title + " shows the format for a measurement block:"
+            and keys == (("0", "Index", "1"), ("1", "MeasurementSpecification", "1"), ("2", "MeasurementSize", "2"),
+                         ("4", "Measurement", "MeasurementSize"))
+            and rows[1][3].startswith("Index.WhenParam2ofGET_MEASUREMENTS") and rows[2][3].startswith("Bitmask.")
+            and rows[3][3] == "SizeofMeasurement,inbytes." and rows[4][3].endswith("definestheformatofthisfield."))
+
+
+def _reference_message(title: str, text: str, rows: tuple[tuple[str, ...], ...]) -> bool:
+    """표제와 안내문의 이름, 네 바이트 공통 필드와 고유 코드·매개변수를 대조한다."""
+
+    if (len(rows) not in (5, 6) or rows[0] != ("Byteoffset", "Field", "Size(bytes)", "Description")
+            or tuple(row[:3] for row in rows[1:5]) != (("0", "SPDMVersion", "1"), ("1", "RequestResponseCode", "1"),
+                                                       ("2", "Param1", "1"), ("3", "Param2", "1"))
+            or not all(row[3] for row in rows)):
+        return False
+
+    name = title.partition(" — ")[2]
+    code, param1, param2 = (row[3] for row in rows[2:5])
+    request = ".SeeTable4—SPDMrequestcodes."
+    reserved = param1 == param2 == "Reserved."
+
+    if name == "GET_VERSION request message format":
+        return (text == title + " shows the " + name + ":" and len(rows) == 5 and rows[1][3] == "Shallbe0x10(V1.0)."
+                and code == "0x84=GET_VERSION" + request and reserved)
+
+    if not rows[1][3].startswith("ShallbetheSPDMVersionasdescribedinSPDMversion"):
+        return False
+
+    if name == "GET_KEY_PAIR_INFO request message format":
+        return (text == title + " shows the " + name + "." and code == "GET_KEY_PAIR_INFO=0xFC" + request
+                and reserved and len(rows) == 6 and rows[5][:3] == ("4", "KeyPairID", "1")
+                and rows[5][3].startswith("ThevalueofthisfieldshallindicatewhichkeypairID"))
+
+    if len(rows) != 5:
+        return False
+
+    if name == "KEY_UPDATE request message format":
+        return (text == title + " describes the " + name + ":" and code == "0xE9=KEY_UPDATERequest" + request
+                and param1.startswith("Keyoperation.SeeTable") and param2.startswith("Tag.Thisfieldshallcontain"))
+
+    if name == "RESPOND_IF_READY request message format":
+        return (text == title + " shows the " + name + "." and code == "0xFF=RESPOND_IF_READY" + request
+                and param1.startswith("TheoriginalrequestcodethattriggeredtheResponseNotReady")
+                and param2.startswith("ThetokenthatwasreturnedaspartoftheResponseNotReady"))
+
+    return (name == "HEARTBEAT_ACK response message format" and reserved
+            and text == title + " describes the format for the Heartbeat Response."
+            and code == "0x68=HEARTBEAT_ACKresponse.SeeTable5—SPDMresponsecodes.")
+
+
+def reference_turn(
+    intro: Element, label: Element, target: Element, line: Line, first: LayoutPage, last: LayoutPage,
+) -> bool:
+    """직전 표제와 안내문의 실제 인쇄 순서가 다음 쪽 맨 위 네 열의 원문에 맞는지 본다."""
+
+    if (not reference_number(line.text) or last.number != first.number + 1 or not intro.section_id
+            or any(p.failed or p.width != 612 or p.height != 792 or p.printed_label != str(p.number)
+                   for p in (first, last))
+            or any(e.section_id != intro.section_id or e.role != "target" or e.ownership != "section"
+                   or e.uncertain or e.related_ids or e.merge or not e.fragments for e in (intro, label, target))
+            or not _reference_label(label, line, first) or not _reference_intro(intro, line, first, last)
+            or not _reference_grid(target, last)):
+        return False
+
+    rows = _fields(target.content)
+
+    return bool(rows) and (_reference_measurement(line.text, intro.content.text, rows)
+                           or _reference_message(line.text, intro.content.text, rows))
+
+
+def _reference_ink(parts: tuple[Fragment, ...], page: LayoutPage) -> bool:
+    """문자별 인용이 실제 인쇄 위치와 같은지 확인하고 원문 번호의 중복은 배제한다."""
+
+    ids = [k for f in parts for k in f.char_ids]
+    selected = set(ids)
+    glyphs = [(r.rotation, c) for r in page.lines for c in r.chars if c.id in selected]
+    letters = {c.id: c for _, c in glyphs}
+
+    if (not ids or len(ids) != len(selected) or len(glyphs) != len(ids) or len(letters) != len(ids)
+            or any(rotation != 0 or c.rotation != 0 for rotation, c in glyphs)):
+        return False
+
+    for part in parts:
+        a, b, c, d = part.bbox
+
+        if not part.char_ids or len(part.raw_text) != len(part.char_ids):
+            return False
+
+        previous = None
+
+        for key, value in zip(part.char_ids, part.raw_text):
+            letter = letters[key]
+            x, y, z, w = letter.bbox
+
+            if (letter.text != value or not a - .01 <= x < z <= c + .01 or not b - .01 <= y < w <= d + .01
+                    or previous is not None and x <= previous):
+                return False
+
+            previous = x
+
+    return True
+
+
+def _reference_edges(rows: tuple[tuple[Box, ...], ...], page: LayoutPage, box: Box) -> bool:
+    """원래 후보의 칸 수와 내부 구획을 바꾸는 추가 인쇄선을 확인한다."""
+
+    matches = [t for t in page.table_candidates if t.bbox[1] < box[3] and t.bbox[3] > box[1]]
+
+    if (len(matches) != 1 or matches[0].bbox != box or len(matches[0].cells) != len(rows) * 4
+            or None in matches[0].cells or not _field_partitions(matches[0], rows, page)):
+        return False
+
+    for row in rows:
+        for x, y, z, w in row:
+            for edge in page.edges:
+                a, b, c, d = edge.bbox
+
+                if (a <= x + .5 and c >= z - .5 and b < w - .5 and d > y + .5
+                        or b <= y + .5 and d >= w - .5 and a < z - .5 and c > x + .5):
+                    return False
+
+    return True
