@@ -43,7 +43,7 @@
 | SourceError | [../../03-pdf_source/01-read/01-sourceerror/design.md](../../03-pdf_source/01-read/01-sourceerror/design.md) | 항상·실행용 | 페이지 생성 실패를 검수 단위에 기록 |
 | render_regions | `spec_parser.pdf_source`: [../../03-pdf_source/03-__init__/design.md](../../03-pdf_source/03-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | spec_parser.review.http_worker | `spec_parser.review.http_worker`: [../05-http_worker/design.md](../05-http_worker/design.md) | -m 프로세스 실행; 직접 import하지 않음 | 계약·선언 또는 실제 하위 호출 |
-| evaluate, explain | `spec_parser.review.state`: [../01-state/design.md](../01-state/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| ReviewEvaluation, evaluate, explain | `spec_parser.review.state`: [../01-state/design.md](../01-state/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | check_request, decode_findings, validate_checks | [../20-protocol/design.md](../20-protocol/design.md) | 항상·실행용 | 확인 요청과 응답 지적·추가 근거 검사 |
 | DocumentData, JsonValue, PageData, RegionRequest, ReviewConfig, ReviewDelta, ReviewError, ReviewPolicy, ReviewRecord, Snapshot, Unit | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 입력·페이지 요청·검수 정책·지적과 증분 |
 
@@ -59,6 +59,7 @@
 | 04 `spec_parser.review.inspect._instructions` | 함수 | 실제 검수와 로컬 예측에 사용할 지침 문구를 같은 순서로 만든다. | [04-_instructions/design.md](04-_instructions/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
 | 05 `spec_parser.review.inspect._page_image` | 함수 | 공통 페이지 렌더러의 결과가 요청과 일치할 때만 검수용 PNG의 Base64 표기를 준비한다. | [05-_page_image/design.md](05-_page_image/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
 | 06 `spec_parser.review.inspect._request_body` | 함수 | 현재 단위에 필요한 원문·검수 자료·지침을 실제 HTTP 요청 본문과 같은 바이트로 직렬화한다. | [06-_request_body/design.md](06-_request_body/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
+| 07 `spec_parser.review.inspect._scope_keys` | 함수 | 선택한 단위마다 현재 자료·정책·대조 근거의 지문을 검사해 이번 검수 범위를 확정한다. | [07-_scope_keys/design.md](07-_scope_keys/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
 
 ## 사용 대상과 선행 조건
 

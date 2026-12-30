@@ -302,6 +302,7 @@ class ReviewConfig:
     auto_resolve: bool = False
     extended_checks: bool = False
     linked_checks: bool = False
+    unit_scope: tuple[tuple[str, str], ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)

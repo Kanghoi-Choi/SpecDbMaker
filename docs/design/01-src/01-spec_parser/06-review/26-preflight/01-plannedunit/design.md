@@ -37,16 +37,17 @@ class PlannedUnit:
     element_count: int
     checks: tuple[tuple[str, int], ...]
     issue_count: int
-    status: Literal["reused", "ready", "RENDER", "REQUEST_SIZE", "limit", "unmeasured"]
+    status: Literal["reused", "ready", "RENDER", "REQUEST_SIZE", "limit", "unmeasured", "outside"]
     request_bytes: int | None
     request_sha256: str | None
+    selection_key: str | None = None
 ```
 
 직접 상속한 필드와 별도 메서드는 없다. `init=True, repr=True, eq=True, order=False, unsafe_hash=False`를 적용한다. `frozen=True, slots=True`로 대입을 막고 `weakref_slot=False, kw_only=False, match_args=True`로 선언 순서의 위치 인자와 패턴 대응을 허용한다.
 
 ## 필드
 
-각 행은 필수 인스턴스 필드다. 자동 생성자에 위치 또는 이름으로 전달한다. 기본값과 팩터리가 없으며 전달받은 참조를 저장한다. 모든 필드가 생성자·동등 비교·표시·자동 해시 계산에 참여하고 정렬은 제공하지 않는다.
+마지막 필드만 생략할 수 있으며 기본값은 선언 시의 None이다. 나머지는 필수다. 모든 필드는 위치 또는 이름으로 전달하며 전달받은 참조를 저장하고 팩터리가 없다. 모든 필드가 생성자·동등 비교·표시·자동 해시 계산에 참여하고 정렬은 제공하지 않는다.
 
 | 필드 | 타입 | 의미·제약 |
 | --- | --- | --- |
@@ -57,12 +58,14 @@ class PlannedUnit:
 | `element_count` | `int` | 단위 본문의 요소 개수 |
 | `checks` | `tuple[tuple[str, int], ...]` | 지적 코드별 판독 대상 수를 코드 순으로 정렬한 쌍 |
 | `issue_count` | `int` | 대조 대상에 연결된 원래 지적 수 |
-| `status` | `Literal["reused", "ready", "RENDER", "REQUEST_SIZE", "limit", "unmeasured"]` | 선택 정책에서 단위별 재사용·준비·실패·상한·미측정 중 하나 |
+| `status` | `Literal["reused", "ready", "RENDER", "REQUEST_SIZE", "limit", "unmeasured", "outside"]` | 선택 범위 밖 또는 범위 안에서의 재사용·준비·실패·상한·미측정 |
 | `request_bytes` | `int \| None` | 전송 전 직렬화한 본문 바이트 수 |
 | `request_sha256` | `str \| None` | 동일 본문 바이트의 SHA-256 소문자 16진 문자열 |
+| `selection_key` | `str \| None` | 현재 정책과 단위 및 대조 근거에 따른 범위 지정용 지문. 범위 밖과 과거 형식은 None |
 
 ## 필드 간 제약
 
+- 명시한 범위 밖은 기존 성공 여부와 관계없이 outside다. 아래 상태는 범위 안에서만 구분한다. 선택 지문은 요청 본문 지문과 별개이며 이미지 측정 없이도 구한다.
 - 선택한 정책으로 성공을 재사용하면 reused, 실제 렌더와 직렬화가 끝나 요청 크기가 상한 이내이면 ready다. 전송이 없고 서버 성공 여부는 알 수 없다.
 - 크기 초과는 REQUEST_SIZE, 원문 렌더 실패는 RENDER다. 호출 수 상한 이후의 미검수는 limit, 그 전에 로컬 측정 상한에 걸리면 unmeasured다. 실제로 직렬화한 ready·REQUEST_SIZE만 바이트 수와 지문을 함께 가진다.
 - 전체 지적 수와 판독 대상 개수는 다를 수 있다. 연결한 원래 지적을 각각 세며 이미 닫힌 지적도 포함한다. 쪽 번호에는 대조할 문맥을 위해 함께 전송하는 모든 쪽이 포함된다.

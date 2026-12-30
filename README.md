@@ -188,6 +188,7 @@ for row in plan.units:
 | `RENDER`, `REQUEST_SIZE` | 이미지 생성 실패 또는 요청 크기 초과다. 실행하면 실패가 기록되고 다음 단위로 넘어간다. 호출 수는 차감하지 않는다. |
 | `limit` | 이번 설정의 호출 한도에 도달한 뒤에 남은 미검수 단위다. |
 | `unmeasured` | 미리보기에서만 지정한 측정 한도에 걸린 미검수 단위다. 전송 가능 여부를 아직 모른다. |
+| `outside` | 선택한 검수 범위에 속하지 않는다. 이 실행에서 측정하거나 원문을 전송하지 않는다. |
 
 - 기본값은 호출 한도에 닿거나 미검수 단위가 끝날 때까지 크기를 잰다. `max_units=0`으로 호출하면 그림을 만들지 않고 전체 구성과 상한만 확인한다. 양의 정수를 주면 렌더 실패와 크기 초과를 포함해 그 수만큼만 측정한다.
 - `ready_pages`는 준비한 요청의 쪽을 한 번씩만 표시한다. 같은 쪽을 여러 번 보낼 때는 각 요청에 이미지가 들어간다. `ready_bytes`는 준비한 요청들의 JSON 본문 바이트 합계다. `byte_upper_bound`는 미측정 단위와 남은 호출 한도까지 고려한 최대치다. 실제 입력 토큰 수·응답 길이·요금·모델의 이미지 판독 여부는 제공자의 처리 방식에 따라 달라진다.
@@ -201,6 +202,40 @@ from spec_parser.review.preflight_view import render_preflight
 with Path(".work/검수전송-미리보기.html").open("x", encoding="utf-8") as stream:
     stream.write(render_preflight(plan, example=True))
 ```
+
+### 대기 지적을 골라 일부 단위만 검수하기
+
+호출 한도는 처음부터 보낼 수 있는 요청 횟수만 제한한다. 뒤쪽의 특정 대조를 먼저 확인하려면 [src/spec_parser/review/preflight.py](src/spec_parser/review/preflight.py)의 `select_review_units`로 필요한 단위를 구한다. 앞에서 읽은 작업 사본과 전송 설정을 사용한다. 다음 코드는 네트워크에 연결하지 않는다.
+
+```python
+from dataclasses import replace
+
+from spec_parser.review.preflight import select_review_units
+
+
+def preview_chosen_issues(base, config, issue_ids):
+    overview = preview_review(base, config, max_units=0)
+    scope = select_review_units(overview, issue_ids)
+    limited = replace(config, unit_scope=scope)
+    report = preview_review(base, limited)
+
+    for row in report.units:
+        if row.status != "outside":
+            print(row.unit_id, row.pages, row.status, row.request_bytes)
+
+    return limited, report
+
+
+overview = preview_review(base, config, max_units=0)
+for issue_id, units in overview.pending_by_issue[:5]:
+    print(issue_id, units)
+```
+
+- 위의 `issue_id` 또는 대조 보고서에서 고른 **같은 사본·지침의 대기 지적 ID**로 `limited, report = preview_chosen_issues(base, config, (issue_id,))`를 실행한다. 대기 지적이 없는 경우 먼저 판독·보류·미배정 상태를 확인한다. 여러 지적도 각각 ID를 명시한다. 일부 ID가 없거나 비었거나 중복되면 선택에 실패한다.
+- 필요한 쪽·병합·경계 검수를 함께 선택한다. 예를 들어 독립된 두 쪽과 그 사이 경계를 검수하려면 최대 세 요청에 쪽 이미지 네 장이 필요할 수 있다. 같은 단위의 다른 지적, 문맥에 필요한 추가 쪽과 절 정보도 전송될 수 있다. 원문에서 해당 문장만 잘라서 보내지 않는다. 실제 필요한 쪽과 요청 수를 `report.units`에서 확인한다.
+- `report.waiting_issue_ids`는 판본 전체의 대기 목록이다. `report.pending_by_issue`에는 아직 필요한 모든 단위가 포함된다. `ready`만으로 필요한 단위가 갖춰진 지적도 실제 판독과 결과 검증이 끝나야 해소될 수 있다. 일부만 준비되었거나 요청 한도에 걸리면 해당 지적은 남을 수 있다. 선택한 단위가 많아도 지정한 호출 한도를 늘리지 않는다.
+- **실제 검수**는 원문 전송 범위·서비스·요금을 확인한 후 같은 작업 사본에 `review_pdf(working, limited)`를 따로 호출한다. 아래의 별도 전체 검수 예제로 바꾸면 선택 제한을 사용하지 않는다. 현재 단위 ID·정책·내용·대조 지문이 선택과 다르면 검수 설정 오류가 발생한다. 선택 키는 인증·승인이나 요청 바이트의 확인을 대신하지 않는다.
+- 단위 선택은 이번 실행에만 적용한다. 사본이나 설정이 바뀌면 새로 읽고 선택한다. 다시 전체를 확인하려면 `unit_scope=None`을 사용한다. 같은 정책에서 유효한 성공을 재사용하며, 범위 밖의 미검수와 남은 지적까지 모두 판본의 최종 승인 조건에 들어간다.
 
 ### 검수 실행하기
 
@@ -243,7 +278,7 @@ else:
 ```
 
 - 각 요청에는 한 검수 단위에 필요한 모든 페이지가 들어간다. 크기를 넘으면 자르지 않고 `REQUEST_SIZE`로 기록한다. 시간 초과나 서버 오류 때에는 같은 실행에서 자동으로 재전송하지 않는다. 시간 초과 전에 서버가 요청을 받았을 수 있다.
-- 미검수 단위·실패·미해결 지적이 있으면 `partial`이다. 다시 호출하면 현재 유효한 성공만 재사용하고 미검수 단위를 처리한다. 지침 3·4·5에서는 같은 단위·내용·정책 조합의 마지막 결과와 현재 확인 요청의 범위·지문(`check_set`)까지 대조한다. 실행 한도만 바꾸면 기존의 유효한 성공을 재사용한다. 제공자·주소·모델·모델 옵션·출력 토큰 상한·검수 지침·렌더 배율은 정책에 포함된다.
+- 미검수 단위·실패·미해결 지적이 있으면 `partial`이다. 다시 호출하면 현재 유효한 성공만 재사용하고 미검수 단위를 처리한다. 지침 3·4·5에서는 같은 단위·내용·정책 조합의 마지막 결과와 현재 확인 요청의 범위·지문(`check_set`)까지 대조한다. 실행 한도나 단위 선택만 바꾸면 기존의 유효한 성공을 재사용한다. 제공자·주소·모델·모델 옵션·출력 토큰 상한·검수 지침·렌더 배율은 정책에 포함된다.
 - 새 지적은 `stored.snapshot.issues`에 `AI_FINDING`으로, 단위별 결과와 실패 코드는 `stored.snapshot.review_records`에 남는다. 원문과 파싱 결과는 보존한다. 남은 지적을 사람이 처리하려면 아래 수정 파일을 사용한다.
 
 ## 열린 지적을 대상별로 확인하기

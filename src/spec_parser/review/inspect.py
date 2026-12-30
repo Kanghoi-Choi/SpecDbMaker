@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from spec_parser.pdf_source import render_regions
 from spec_parser.pdf_source.read import SourceError
 from spec_parser.review.protocol import check_request, decode_findings, validate_checks
-from spec_parser.review.state import evaluate, explain
+from spec_parser.review.state import ReviewEvaluation, evaluate, explain
 from spec_parser.types import (
     DocumentData, JsonValue, PageData, RegionRequest, ReviewConfig, ReviewDelta, ReviewError, ReviewPolicy, ReviewRecord,
     Snapshot, Unit,
@@ -224,6 +224,37 @@ def _request_body(
     }).encode("utf-8")
 
 
+def _scope_keys(context: ReviewEvaluation, policy_hash: str, config: ReviewConfig) -> dict[str, str]:
+    """원문 대조와 같은 지문으로 지정한 단위를 전부 확인한 뒤에만 선택한다."""
+    scope = config.unit_scope
+    given = {}
+    keys = {}
+
+    if scope is not None:
+        if type(scope) is not tuple or not scope:
+            raise ReviewError("CONFIG", {"path": "unit_scope"})
+
+        for pair in scope:
+            if (type(pair) is not tuple or len(pair) != 2 or any(type(value) is not str for value in pair)
+                    or pair[0] in given):
+                raise ReviewError("CONFIG", {"path": "unit_scope"})
+
+            given[pair[0]] = pair[1]
+
+    for unit in context.assessment.units:
+        if scope is not None and unit.id not in given:
+            continue
+
+        targets = context.plan.get(unit.id, ())
+        request = check_request(unit, policy_hash, targets, context.request_bindings)
+        keys[unit.id] = request["check_set"]
+
+    if scope is not None and keys != given:
+        raise ReviewError("CONFIG", {"path": "unit_scope"})
+
+    return keys
+
+
 def inspect_units(snapshot: Snapshot, source_bytes: bytes, config: ReviewConfig) -> ReviewDelta:
     """같은 정책에서 성공한 단위를 건너뛰고 새 지적과 실패 기록을 모은다."""
     encoder = json.JSONEncoder(ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -231,15 +262,15 @@ def inspect_units(snapshot: Snapshot, source_bytes: bytes, config: ReviewConfig)
 
     current = replace(snapshot, review_policy=policy)
 
-    if config.auto_resolve:
-        context = explain(current)
-        assessment, plan = context.assessment, context.plan
-        bindings = context.request_bindings
-        del context
-    else:
-        assessment, plan = evaluate(current), {}
-
+    context = explain(current)
+    assessment, plan = context.assessment, context.plan
+    bindings = context.request_bindings
     missing = set(assessment.missing_unit_ids)
+
+    if config.unit_scope is not None:
+        missing.intersection_update(_scope_keys(context, policy_hash, config))
+
+    del context
     pages = {page.number: page for page in snapshot.document.pages}
     units = [unit for unit in assessment.units if unit.id in missing]
     remaining = Counter(page for unit in units for page in unit.pages)

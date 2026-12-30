@@ -29,6 +29,7 @@ Python 3.12 가상환경에서 사용한다. 이미 읽은 저장 세대의 로�
 - [../14-preview/01-previewstate/design.md](../14-preview/01-previewstate/design.md)에서 이력과 상태 요약 계약을 따른다.
 - [../14-preview/05-_state/design.md](../14-preview/05-_state/design.md)에서 평가 요약 생성 계약을 따른다.
 - [../20-protocol/01-check_request/design.md](../20-protocol/01-check_request/design.md)에서 단위별 추가 확인 계약을 따른다.
+- [../02-inspect/07-_scope_keys/design.md](../02-inspect/07-_scope_keys/design.md)에서 검수 범위와 확인 목록 지문 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -43,6 +44,7 @@ Python 3.12 가상환경에서 사용한다. 이미 읽은 저장 세대의 로�
 | `PlannedUnit` | 자료형 · 선택한 설정의 단위 하나에서 전송 여부와 측정 결과를 기록한다. | [01-plannedunit/design.md](01-plannedunit/design.md) | 직접 정의 |
 | `ReviewPlan` | 자료형 · 기존 상태와 선택한 정책의 검수 범위 및 이번 전송량의 한계를 보존한다. | [02-reviewplan/design.md](02-reviewplan/design.md) | 직접 정의 |
 | `preview_review` | 함수 · 검수 전송·기록 없이 현재 저장 세대에서 선택할 정책과 요청 범위를 확인한다. | [04-preview_review/design.md](04-preview_review/design.md) | 직접 정의 |
+| `select_review_units` | 함수 · 대기 지적의 원문 대조에 필요한 미검수 단위를 중복 없이 지정한다. | [05-select_review_units/design.md](05-select_review_units/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -53,7 +55,7 @@ Python 3.12 가상환경에서 사용한다. 이미 읽은 저장 세대의 로�
 | `Counter` | `collections` | 모듈을 읽을 때 항상 | 쪽의 남은 사용 횟수와 코드별 확인 수 |
 | `asdict, dataclass, replace` | `dataclasses` | 모듈을 읽을 때 항상 | 세대의 정책 변경 가정과 결과 자료 |
 | `Literal` | `typing` | 모듈을 읽을 때 항상 | 단위별 상태 |
-| `_instructions, _request_body, _request_policy` | [../02-inspect/design.md](../02-inspect/design.md) | 모듈을 읽을 때 항상 | 설정과 본문 준비 |
+| `_instructions, _request_body, _request_policy, _scope_keys` | [../02-inspect/design.md](../02-inspect/design.md) | 모듈을 읽을 때 항상 | 설정·범위와 본문 준비 |
 | `PreviewState, _state` | [../14-preview/design.md](../14-preview/design.md) | 모듈을 읽을 때 항상 | 원본과 선택 정책의 요약 |
 | `check_request` | [../20-protocol/design.md](../20-protocol/design.md) | 모듈을 읽을 때 항상 | 대상별 추가 확인 요청 |
 | `ReviewEvaluation, evaluate, explain` | [../01-state/design.md](../01-state/design.md) | 모듈을 읽을 때 항상 | 현재 기록과 선택한 검수 설정 평가 |
@@ -68,7 +70,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
-from spec_parser.review.inspect import _instructions, _request_body, _request_policy
+from spec_parser.review.inspect import _instructions, _request_body, _request_policy, _scope_keys
 from spec_parser.review.preview import PreviewState, _state
 from spec_parser.review.protocol import check_request
 from spec_parser.review.state import ReviewEvaluation, evaluate, explain
@@ -95,6 +97,7 @@ from spec_parser.types import ReviewConfig, ReviewError, ReviewPolicy, StoredSna
 | 02 `spec_parser.review.preflight.ReviewPlan` | 자료형 | 기존 상태와 선택한 정책의 검수 범위 및 이번 전송량의 한계를 보존한다. | [02-reviewplan/design.md](02-reviewplan/design.md) | [../../../../../../src/spec_parser/review/preflight.py](../../../../../../src/spec_parser/review/preflight.py) |
 | 03 `spec_parser.review.preflight._plan_units` | 함수 | 재사용·호출 제한·로컬 측정 제한을 구분하면서 실제 전송할 바이트를 계산한다. | [03-_plan_units/design.md](03-_plan_units/design.md) | [../../../../../../src/spec_parser/review/preflight.py](../../../../../../src/spec_parser/review/preflight.py) |
 | 04 `spec_parser.review.preflight.preview_review` | 함수 | 검수 전송·기록 없이 현재 저장 세대에서 선택할 정책과 요청 범위를 확인한다. | [04-preview_review/design.md](04-preview_review/design.md) | [../../../../../../src/spec_parser/review/preflight.py](../../../../../../src/spec_parser/review/preflight.py) |
+| 05 `spec_parser.review.preflight.select_review_units` | 함수 | 대기 지적의 원문 대조에 필요한 미검수 단위를 중복 없이 지정한다. | [05-select_review_units/design.md](05-select_review_units/design.md) | [../../../../../../src/spec_parser/review/preflight.py](../../../../../../src/spec_parser/review/preflight.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -114,6 +117,7 @@ from spec_parser.types import ReviewConfig, ReviewError, ReviewPolicy, StoredSna
 | [../14-preview/01-previewstate/design.md](../14-preview/01-previewstate/design.md) | 이력과 상태 요약 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../14-preview/05-_state/design.md](../14-preview/05-_state/design.md) | 평가 요약 생성 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../20-protocol/01-check_request/design.md](../20-protocol/01-check_request/design.md) | 단위별 추가 확인 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
+| [../02-inspect/07-_scope_keys/design.md](../02-inspect/07-_scope_keys/design.md) | 검수 범위와 확인 목록 지문 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
 
 ## 상세 동작
 

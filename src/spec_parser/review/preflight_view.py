@@ -19,6 +19,7 @@ _STATUS = {
     "unmeasured": ("크기 미측정", "미리보기의 측정 상한에 도달했습니다. 전송이 가능할지는 아직 알 수 없습니다."),
     "limit": ("호출 한도 이후", "이번 검수에서 호출할 수 있는 횟수에 도달한 뒤에 남은 미검수 단위입니다."),
     "reused": ("성공 재사용", "현재 정책과 원문·내용에 유효한 성공 기록이 있어 요청을 만들지 않습니다."),
+    "outside": ("선택 범위 밖", "이번 검수에서 요청하지 않습니다. 이미 받은 성공과 남은 검수는 판본 전체에서 판단합니다."),
 }
 _KINDS = {"page": "쪽", "merge": "병합", "boundary": "두 쪽 경계"}
 _CODES = {
@@ -32,14 +33,21 @@ def _summary(plan: ReviewPlan) -> PreviewSection:
     images = sum(len(row.pages) for row in plan.units if row.status == "ready")
     cap = "별도 제한 없음" if plan.max_units is None else f"{plan.max_units:,}단위"
     pages = _pages(plan.ready_pages) if plan.ready_pages else "없음"
+    ready = {row.unit_id for row in plan.units if row.status == "ready"}
+    covered = sum(bool(ids) and ready.issuperset(ids) for _, ids in plan.pending_by_issue)
     rows = (
         ("이번 전송 준비", f"{plan.ready_calls:,}건 · 본문 {plan.ready_bytes:,}바이트"),
         ("포함할 원문", f"{len(plan.ready_pages):,}쪽 · 중복 포함 이미지 {images:,}장\n{pages}"),
         ("실행 설정", f"최대 {plan.max_calls:,}회 · 요청당 {plan.max_request_bytes:,}바이트 · 응답당 {plan.max_output_tokens:,}토큰"),
         ("로컬 측정 한도", cap),
         ("미측정 포함 상한", f"{plan.call_upper_bound:,}회 · 본문 {plan.byte_upper_bound:,}바이트 · 출력 {plan.output_token_upper_bound:,}토큰"),
-        ("상태별 단위", "\n".join(f"{label} {counts[key]:,}개" for key, (label, _) in _STATUS.items())),
+        ("상태별 단위", "\n".join(f"{label} {counts[key]:,}개" for key, (label, _) in _STATUS.items()
+                                if key != "outside" or counts[key])),
     )
+
+    if counts["outside"]:
+        rows += (("대기 중 필요한 요청이 모두 준비된 지적",
+                  f"전체 {len(plan.waiting_issue_ids):,}건 중 {covered:,}건 · 원문 판독과 해소 전"),)
 
     return PreviewSection(
         "요청 수와 전송량", ("항목", "선택한 설정"), rows,

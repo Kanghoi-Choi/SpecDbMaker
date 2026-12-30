@@ -28,6 +28,7 @@
 - [../03-_request_policy/design.md](../03-_request_policy/design.md)에서 설정·원문 및 인증 값 검사와 정책 생성 계약을 따른다.
 - [../04-_instructions/design.md](../04-_instructions/design.md)에서 시스템 검수 지침 구성 계약을 따른다.
 - [../06-_request_body/design.md](../06-_request_body/design.md)에서 검수 단위의 원문 이미지와 요청 직렬화 계약을 따른다.
+- [../07-_scope_keys/design.md](../07-_scope_keys/design.md)에서 미리보기와 같은 단위 선택 및 오류 계약을 따른다.
 - [../../05-http_worker/design.md](../../05-http_worker/design.md): http_worker 소스의 선언·import·파일 상태
 - [../../../01-types/33-reviewpolicy/design.md](../../../01-types/33-reviewpolicy/design.md): 재사용을 판정하는 검수 정책
 - [../../../01-types/35-reviewrecord/design.md](../../../01-types/35-reviewrecord/design.md): 검수 한 번의 근거
@@ -95,6 +96,7 @@ def inspect_units(snapshot: Snapshot, source_bytes: bytes, config: ReviewConfig)
 | [../03-_request_policy/design.md](../03-_request_policy/design.md) | 설정·원문 및 인증 값 검사와 정책 생성 | 선언·계약 확정, 연결할 때는 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../04-_instructions/design.md](../04-_instructions/design.md) | 시스템 검수 지침 구성 | 선언·계약 확정, 연결할 때는 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../06-_request_body/design.md](../06-_request_body/design.md) | 검수 단위의 원문 이미지와 요청 직렬화 | 선언·계약 확정, 연결할 때는 구현 검증 | 구현 착수 전, 연결 시험 전 |
+| [../07-_scope_keys/design.md](../07-_scope_keys/design.md) | 지정한 단위와 지문을 먼저 모두 비교한다. | 선언과 계약 확정, 연결할 때는 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | `http_worker.py`: [../../05-http_worker/design.md](../../05-http_worker/design.md) | http_worker 소스의 선언·import·파일 상태 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `http_worker.py`: [../../05-http_worker/design.md](../../05-http_worker/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
 | `spec_parser.types.ReviewPolicy`: [../../../01-types/33-reviewpolicy/design.md](../../../01-types/33-reviewpolicy/design.md) | 재사용을 판정하는 검수 정책 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
@@ -111,12 +113,12 @@ def inspect_units(snapshot: Snapshot, source_bytes: bytes, config: ReviewConfig)
 
 1. 공통 정책 준비 함수를 authenticate=True로 호출한다. 현재 문서와 원문, 제공자 설정·인증 값을 검사하고 검수 정책과 지문 및 인증 값을 얻는다.
 2. 모델의 이미지 지원 여부는 호출자 설정의 전제다. 실제 API가 거절하면 단위 실패다. 모델·endpoint를 자동 교체하거나 모델 목록을 추가 호출하지 않는다. 요청은 명시된 endpoint 하나에만 전송하고 HTTP 리다이렉트는 따라가지 않는다.
-3. 반환받은 정책을 Snapshot 복사본의 review_policy에 넣어 지침 2는 evaluate, 지침 3·4·5는 explain으로 평가한다. 원문 해시 불일치는 CONFIG다. 이전 instruction_version의 기록은 보존하지만 이번 정책의 성공으로 재사용하지 않는다. 지침 3·4·5는 같은 평가에서 만든 확인 목록을 재사용한다.
+3. 반환받은 정책을 Snapshot 복사본의 review_policy에 넣어 explain으로 평가한다. 원문 해시 불일치는 CONFIG다. 이전 instruction_version의 기록은 보존하지만 이번 정책의 성공으로 재사용하지 않는다. 지침 3·4·5는 같은 평가에서 만든 확인 목록을 재사용한다. 선택 목록이 있으면 지침과 관계없이 [../07-_scope_keys/design.md](../07-_scope_keys/design.md)에 현재 평가·정책 지문·설정을 전달한다. 전체가 일치하지 않으면 이미지 생성이나 전송 전에 CONFIG로 중단한다.
 4. 선택한 버전의 시스템 지침을 만든다. Authorization="Bearer "+환경변수 값, Content-Type="application/json"이다. 선택한 endpoint·model은 아래 대화·이미지 입력 형식과 실행·응답 흐름의 응답 계약을 지원해야 한다. 이미지 미지원·호환되지 않는 요청·응답은 해당 단위 실패로 남긴다. 제공자 이름만으로 호환성을 판단하지 않는다.
 
 ### 단위별 대조·응답 검사
 
-1. records=[],issues=[],failures=[],calls=0으로 시작한다. evaluate의 단위를 순서대로 방문한다. 유효 성공이 있는 단위는 새 요청·기록 없이 건너뛴다.
+1. records=[],issues=[],failures=[],calls=0으로 시작한다. 평가한 전체 단위 중 지정 범위 안의 단위를 순서대로 방문한다. 유효 성공이 있는 단위는 새 요청·기록 없이 건너뛴다. 범위 밖은 렌더링·요청·실패 기록·호출 한도와 쪽 캐시 사용 횟수에서 제외한다.
 2. calls==max_calls이면 이후 요청을 중단한다. 아직 처리하지 않은 단위는 unreviewed에 남긴다.
 3. 정책에 맞는 추가 확인 요청과 원문을 공통 요청 구성 함수에 전달한다. None이면 failure_code="RENDER" 기록을 추가하고 다음 단위로 간다. 남은 쪽의 이미지 캐시는 호출이 끝날 때 해제한다.
 4. 반환받은 요청 바이트의 길이를 검사한다. max_request_bytes를 초과하면 failure_code="REQUEST_SIZE"를 기록하고 전송하지 않는다. 자료를 임의로 자르거나 이미지를 누락하지 않는다.
@@ -127,7 +129,7 @@ def inspect_units(snapshot: Snapshot, source_bytes: bytes, config: ReviewConfig)
 9. 지침 2의 content 객체 키는 unit_id,content_hash,complete,findings 네 개다. 지침 3·4·5는 check_set, checks도 있어야 하며 [../../20-protocol/02-validate_checks/design.md](../../20-protocol/02-validate_checks/design.md)에 따라 단위 응답 전체를 검사한다. 단위 ID·해시 일치,complete가 bool이고 true여야 한다. false는 INCOMPLETE다. findings 각 항목은 위 고정 필드, 문자열 code/message/suggestion, targets·evidence 배열이다. message·code·targets·evidence는 비어 있을 수 없다. targets의 ID는 Unit.payload의 요소·섹션, 페이지는 Unit.pages 안, bbox는 페이지 안이어야 한다. explanation은 비어 있지 않은 문자열이다. 위반은 RESPONSE_SCHEMA다.
 10. [../../20-protocol/05-decode_findings/design.md](../../20-protocol/05-decode_findings/design.md)로 검수 지적을 복원한다. 같은 ID의 다른 내용이 생기면 해당 단위를 RESPONSE_SCHEMA 실패로 처리하고 지적을 일부 반영하지 않는다. 성공 기록의 response는 검증한 content 객체이며 인증·HTTP 헤더를 보존하지 않는다.
 11. 성공은 status=success,failure_code=null,findings=생성 지적, 실패는 status=failed,findings=(),response=null,failure_code=위 코드다. 실패한 unit_id를 failures에 추가한다. 한 단위 실패 후 다음 단위로 진행한다.
-12. 새 records·issues·policy를 메모리의 Snapshot 복사본에 합쳐 evaluate한다. 최종 missing_unit_ids를 unreviewed로 반환한다. 반환 records는 실제 처리 순서,issues는 id순,failures는 Unit순이다. 원본 Snapshot의 document·기록은 불변이다.
+12. 새 records·issues·policy를 메모리의 Snapshot 복사본에 합쳐 evaluate한다. 지정 범위 밖을 포함한 판본 전체의 최종 missing_unit_ids를 unreviewed로 반환한다. 반환 records는 실제 처리 순서,issues는 id순,failures는 Unit순이다. 원본 Snapshot의 document·기록은 불변이다.
 
 ### 공통 오류 처리·자원 정리
 
@@ -152,6 +154,7 @@ def inspect_units(snapshot: Snapshot, source_bytes: bytes, config: ReviewConfig)
 | inspect_units-05 외부 형식의 캡션 지침 | Figure 캡션의 표·번호 없는 캡션·본문 참조·목록 | 고정 요청에 구분 지침 포함, 캡션 접두어만으로 종류를 바꾸라는 지침 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | inspect_units-06 대조 10~12단계 비수정 | 흐름도를 table로 둔 결과에 AI가 종류 수정안 반환 | AI_FINDING만 추가, kind·uncertain·원문 evidence는 자동 변경하지 않음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | inspect_units-07 대조 4단계 요청 크기 | 요청 한도 초과 | calls=0,REQUEST_SIZE,미검수 유지 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| inspect_units-scope | 선택한 단위의 앞·사이·뒤에 성공과 미검수가 섞인 판본, 선택의 마지막 지문만 다른 입력 | 유효한 선택의 미검수만 요청한다. 하나라도 틀리면 렌더링·호출·저장이 없다. | 이전 실행의 단위·본문 바이트·성공 기록·미검수와 비교한다. |
 | inspect_units-08 설정 1~4단계 제공자 | provider=qwen·deepseek 등, 호환 endpoint·이미지 지원 모델과 정상 고정 응답 | 이름으로 거부하지 않음, 설정된 endpoint·model로 호출, provider를 정책에 보존 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | inspect_units-09 설정 1단계 빈 제공자 | provider가 공백뿐 | CONFIG, API 호출 없음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | inspect_units-10 대조 8~9단계 응답 검사 | complete=false·해시 불일치·존재하지 않는 ID | 실패 기록, 정상 대조로 인정하지 않음 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |

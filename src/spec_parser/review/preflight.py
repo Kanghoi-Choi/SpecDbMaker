@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
-from spec_parser.review.inspect import _instructions, _request_body, _request_policy
+from spec_parser.review.inspect import _instructions, _request_body, _request_policy, _scope_keys
 from spec_parser.review.preview import PreviewState, _state
 from spec_parser.review.protocol import check_request
 from spec_parser.review.state import ReviewEvaluation, evaluate, explain
@@ -24,9 +24,10 @@ class PlannedUnit:
     element_count: int
     checks: tuple[tuple[str, int], ...]
     issue_count: int
-    status: Literal["reused", "ready", "RENDER", "REQUEST_SIZE", "limit", "unmeasured"]
+    status: Literal["reused", "ready", "RENDER", "REQUEST_SIZE", "limit", "unmeasured", "outside"]
     request_bytes: int | None
     request_sha256: str | None
+    selection_key: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +52,7 @@ class ReviewPlan:
     call_upper_bound: int
     byte_upper_bound: int
     output_token_upper_bound: int
+    pending_by_issue: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 def _plan_units(
@@ -60,7 +62,8 @@ def _plan_units(
     missing = set(context.assessment.missing_unit_ids)
     units = context.assessment.units
     pages = {page.number: page for page in base.snapshot.document.pages}
-    remaining = Counter(p for u in units if u.id in missing for p in u.pages)
+    keys = _scope_keys(context, policy_hash, config)
+    remaining = Counter(p for u in units if u.id in missing and u.id in keys for p in u.pages)
     instruction = _instructions(policy.instruction_version)
     images = {}
     measured = calls = 0
@@ -71,7 +74,9 @@ def _plan_units(
         counts = Counter(t.code for t in targets)
         length = digest = None
 
-        if unit.id not in missing:
+        if unit.id not in keys:
+            status = "outside"
+        elif unit.id not in missing:
             status = "reused"
         elif calls >= config.max_calls:
             status = "limit"
@@ -94,6 +99,7 @@ def _plan_units(
         rows.append(PlannedUnit(
             unit.id, unit.kind, unit.content_hash, unit.pages, len(unit.element_ids),
             tuple(sorted(counts.items())), sum(len(t.issue_ids) for t in targets), status, length, digest,
+            keys.get(unit.id),
         ))
 
     return tuple(rows)
@@ -126,7 +132,15 @@ def preview_review(
     current = _state(context.assessment)
     units = _plan_units(base, config, policy, digest, context, max_units)
     eligible = set(current.open_issue_ids).difference(item.issue_id for item in snapshot.human_decisions)
-    waiting = {key for r in context.checks if r.status == "pending" for key in r.target.issue_ids}
+    pending = {}
+
+    for result in context.checks:
+        if result.status == "pending":
+            for key in result.target.issue_ids:
+                if key in eligible:
+                    pending.setdefault(key, set()).update(result.pending)
+
+    waiting = tuple(sorted(pending))
     ready = [row for row in units if row.status == "ready"]
     pages = tuple(sorted({page for row in ready for page in row.pages}))
     size = sum(row.request_bytes for row in ready)
@@ -136,7 +150,39 @@ def preview_review(
 
     return ReviewPlan(
         base.snapshot_id, base.generation, snapshot.document.doc_id, policy.instruction_version,
-        digest, changed, before or current, current, units, tuple(sorted(waiting & eligible)), max_units,
+        digest, changed, before or current, current, units, waiting, max_units,
         config.max_calls, config.max_request_bytes, config.max_output_tokens, len(ready), size, pages,
         upper, size + reserve * config.max_request_bytes, upper * config.max_output_tokens,
+        tuple((key, tuple(sorted(pending[key]))) for key in waiting),
     )
+
+
+def select_review_units(plan: ReviewPlan, issue_ids: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
+    """대기 지적 하나라도 현재 범위에서 온전히 확인할 수 없으면 선택 전체를 보류한다."""
+    if (type(plan) is not ReviewPlan or type(issue_ids) is not tuple or not issue_ids
+            or any(type(key) is not str for key in issue_ids) or len(set(issue_ids)) != len(issue_ids)):
+        raise ReviewError("CONFIG", {"path": "issue_ids"})
+
+    available = dict(plan.pending_by_issue)
+    waiting = set(plan.waiting_issue_ids)
+    required = set()
+
+    for key in issue_ids:
+        if key not in waiting or not available.get(key):
+            raise ReviewError("CONFIG", {"path": "issue_ids"})
+
+        required.update(available[key])
+
+    selected = []
+
+    for row in plan.units:
+        if row.unit_id in required:
+            if row.status in ("outside", "reused") or not row.selection_key:
+                raise ReviewError("CONFIG", {"path": "unit_scope"})
+
+            selected.append((row.unit_id, row.selection_key))
+
+    if len(selected) != len(required) or {key for key, _ in selected} != required:
+        raise ReviewError("CONFIG", {"path": "unit_scope"})
+
+    return tuple(selected)
