@@ -12,9 +12,36 @@ from types import UnionType
 from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
 from spec_parser.types import (
-    Cell, DocumentData, Element, FigureContent, Fragment, Issue, Section,
+    Cell, DocumentData, Element, FigureContent, Fragment, Issue, JsonValue, Section,
     StructureError, TableContent, TextContent,
 )
+
+
+def _check_json(value: object, location: str, ancestors: frozenset[int]) -> None:
+    """조상 경로만 검사해 순환은 거부하고 형제 사이의 자료 공유는 허용한다."""
+
+    stack = [(value, location, ancestors)]
+
+    while stack:
+        item, path, parents = stack.pop()
+        kind = type(item)
+
+        if item is None or kind is bool or kind is int or kind is str or kind is float and math.isfinite(item):
+            continue
+
+        if id(item) in parents:
+            raise StructureError("INTEGRITY", {"path": path, "reason": "TYPE"})
+
+        branch = parents | {id(item)}
+
+        if kind is list:
+            for i in range(len(item) - 1, -1, -1):
+                stack.append((item[i], f"{path}[{i}]", branch))
+        elif kind is dict and all(type(key) is str for key in item):
+            for key in sorted(item, reverse=True):
+                stack.append((item[key], f"{path}.{key}", branch))
+        else:
+            raise StructureError("INTEGRITY", {"path": path, "reason": "TYPE"})
 
 
 def check_document(document: DocumentData) -> tuple[Issue, ...]:
@@ -23,16 +50,27 @@ def check_document(document: DocumentData) -> tuple[Issue, ...]:
     # 필드 타입을 먼저 검사하여 뒤 단계의 값 접근이 우연한 예외가 되지 않게 한다.
     pending = [(document, DocumentData, "document", frozenset())]
     annotations = {}
+    types = {}
     located = []
 
     while pending:
         value, expected, location, ancestors = pending.pop()
 
+        if expected is JsonValue:
+            _check_json(value, location, ancestors)
+            continue
+
+        if (expected is str and type(value) is str and location not in ("doc_id", "spec.name", "spec.version")
+                or expected is int and type(value) is int or expected is bool and type(value) is bool):
+            continue
+
         while isinstance(expected, TypeAliasType):
             expected = expected.__value__
 
-        origin = get_origin(expected)
-        arguments = get_args(expected)
+        if expected not in types:
+            types[expected] = (get_origin(expected), get_args(expected))
+
+        origin, arguments = types[expected]
 
         if origin in (Union, UnionType):
             selected = None
@@ -111,17 +149,16 @@ def check_document(document: DocumentData) -> tuple[Issue, ...]:
                 located.append((location, value))
 
                 if expected not in annotations:
-                    annotations[expected] = get_type_hints(expected)
+                    hints = get_type_hints(expected)
+                    names = sorted(field.name for field in fields(value))
 
-                names = sorted(field.name for field in fields(value))
+                    if expected is DocumentData:
+                        sections = ("pages", "sections", "elements", "asset_requests", "issues")
+                        names = sorted(set(names) - set(sections)) + list(sections)
 
-                if expected is DocumentData:
-                    sections = ("pages", "sections", "elements", "asset_requests", "issues")
-                    names = sorted(set(names) - set(sections)) + list(sections)
+                    annotations[expected] = tuple((key, hints[key]) for key in names)
 
-                for name in names:
-                    child_type = annotations[expected][name]
-
+                for name, child_type in annotations[expected]:
                     if expected is Fragment and name == "rotation" and not value.char_ids:
                         child_type = type(None)
 
@@ -145,6 +182,9 @@ def check_document(document: DocumentData) -> tuple[Issue, ...]:
 
         if not valid or children and id(value) in ancestors:
             raise StructureError("INTEGRITY", {"path": location, "reason": "TYPE"})
+
+        if not children:
+            continue
 
         child_ancestors = ancestors | {id(value)}
         pending.extend((item, item_type, item_path, child_ancestors)

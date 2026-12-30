@@ -28,6 +28,7 @@
 - [../../../01-types/design.md](../../../01-types/design.md): 공통 자료형·예외 선언 및 직렬화 계산 계약
 
 - [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md): 필수 지적 값·대상 정렬·ID 계산.
+- [../02-_check_json/design.md](../02-_check_json/design.md)에서 원문 근거의 JSON 자료형과 첫 오류 경로 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -82,10 +83,12 @@ def check_document(document: DocumentData) -> tuple[Issue, ...]:
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
 | [../../../01-types/04-issue/design.md](../../../01-types/04-issue/design.md) | 필수 지적 값·대상 정렬·ID 계산 | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../02-_check_json/design.md](../02-_check_json/design.md) | 근거와 위치의 재귀 자료형 | 계약 확정과 실제 연결 전 구현 검증 | 착수 전과 연결 검증 전 |
 
 ## 상세 동작
 
 1. 참조한 계약의 필드·타입을 DocumentData→페이지→섹션→요소→자료 요청→지적 순으로 검사한다. doc_id는 공통 해시 형식이어야 하고 kind에 맞는 content만 허용한다. 첫 오류에서 경로(예: elements[2].content.cells[1].row)와 고정 reason 코드를 담아 StructureError를 발생시킨다. 객체 키는 사전순, 배열은 기존 순서로 검사한다.
+   재귀 JSON 값은 [../02-_check_json/design.md](../02-_check_json/design.md)에 값·현재 위치·해당 경로의 조상 ID를 넘겨 같은 순서로 확인한다. 검사에 쓰는 타입과 원본·인자, 자료형별 필드 순서와 타입 힌트는 현재 호출 안에서만 한 번씩 구한다. 요소 종류·마커·빈 영역에 따라 달라지는 필드 제약은 인스턴스마다 적용한다. 이미 맞는 기본 문자열·정수·불리언의 순회는 자식 작업 없이 끝내되 문서 ID·규격 이름과 버전에는 기존 형식 검사를 적용한다.
    필드 타입 검사가 모두 끝나면 sections의 앵커 (page,top,left)순, elements의 첫 원문 조각 (page,top,left,id)순을 차례로 검사한다. 원문 조각이 없는 요소에는 정렬 위치를 발명하지 않고, 위치가 있는 요소들의 상대 순서를 검사한다. 순서 위반은 INTEGRITY, reason="TYPE", path="sections" 또는 "elements"다. 입력을 자동 정렬하지 않으며 이후 페이지·ID 검사보다 먼저 수행한다.
 2. 페이지 번호는 정확히 1..n,n>0, 정상 페이지 width·height>0이다. failed=true에서만 둘 다 0을 허용한다. Box는 유한하고 0≤left<right≤width,0≤top<bottom≤height다. 실패 페이지에 크기 0이면 Fragment를 만들 수 없다. 지적의 페이지 전체 대상 bbox=null만 허용한다.
 3. 모든 Section.id·Element.id·asset_id는 각 집합에서 유일하고 문자열은 비어 있지 않아야 한다. Section과 Element ID 집합도 서로 겹치지 않는다. 생성 접두어 section:/element:/merged:/manual: 뒤는 64자리 소문자 16진수다. 삭제된 병합 source_ids는 현재 요소에 없어도 된다.
@@ -139,6 +142,7 @@ code="UNRESOLVED_STRUCTURE"다. evidence는 {field:표의 정확한 문자열,va
 | check_document-10 4단계 섹션 순환 | 섹션 A→B→A | INTEGRITY, reason=SECTION_CYCLE | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | check_document-11 9단계 관계 구분 | 관련 요소 A↔B | 정상; nested_table 관계 A↔B는 NESTED_CYCLE | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | check_document-12 2·12단계 실패 페이지 | failed 페이지 width=height=0, Fragment 없음 | 유효 자료+UNRESOLVED_STRUCTURE; 정상 페이지의 크기 0은 오류 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
+| check_document-13 재귀 자료 검사 | 합성 문서의 근거, 순환·공유, 여러 오류와 유한수·정수, 불리언과 하위 타입 | 기존 구현과 같은 첫 오류 경로·사유 또는 같은 순서·근거의 지적 | 같은 객체의 수정 전후 호출, 합성 입력 및 고정 지문의 파생 문서에 대한 판정과 실행 시간·메모리를 비교한다. |
 
 오류의 code·details.path·details.reason과 입력 객체의 불변을 비교한다. reason은 검사 순서대로 TYPE, PAGE, ID, SECTION_PARENT(부모 ID 존재)/SECTION_CYCLE/SECTION_PARENT(번호·path), OWNERSHIP, MAP_GAP/MAP_OVERLAP/MAP_SOURCE, CONTENT_DUPLICATE, CELL_BOUNDS/CELL_OVERLAP/CELL_GAP/CELL_VALUE, NESTED_REF/NESTED_CYCLE/RELATED_REF, ASSET_REF, ISSUE 중 해당 값이다. 같은 단계의 여러 오류는 표기 순서가 우선이다. 구현에서 메시지 문구로 분기하지 않는다.
 

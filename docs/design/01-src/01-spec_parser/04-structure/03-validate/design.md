@@ -39,8 +39,10 @@
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | math | Python 표준 라이브러리 | 항상·실행용 | 유한수·좌표 검사 |
-| json; hashlib; dataclasses.fields, is_dataclass, replace | Python 표준 라이브러리 | C·H 계산 또는 불변 값 구성에 사용하는 실행용 선언 | 해당 함수의 정규 JSON·해시·새 값 구성 |
-| Issue, Fragment, FigureContent, Section, Element, DocumentData, StructureError | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| annotations, bisect_left, re | Python 표준 라이브러리 | 컴파일·실행용 | 지연 표기, 좌표 검색과 형식 비교 |
+| UnionType, Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints | Python 표준 types·typing | 항상·실행용 | 필드 타입 해석 |
+| json, hashlib, dataclasses.asdict, fields, is_dataclass, replace | Python 표준 라이브러리 | 항상·실행용 | 정규 JSON·해시·선언 조회와 불변 값 구성 |
+| Cell, DocumentData, Element, FigureContent, Fragment, Issue, JsonValue, Section, StructureError, TableContent, TextContent | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -49,11 +51,13 @@
 | 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
 | --- | --- | --- | --- | --- |
 | 01 `spec_parser.structure.validate.check_document` | 함수 | 구조 무결성을 검사하고 현재 미확정 지적을 반환한다. | [01-check_document/design.md](01-check_document/design.md) | [../../../../../../src/spec_parser/structure/validate.py](../../../../../../src/spec_parser/structure/validate.py) |
+| 02 `spec_parser.structure.validate._check_json` | 함수 | 원문 지적·위치의 재귀 JSON 형식을 자료형 선언의 반복 해석 없이 검사한다. | [02-_check_json/design.md](02-_check_json/design.md) | [../../../../../../src/spec_parser/structure/validate.py](../../../../../../src/spec_parser/structure/validate.py) |
 
 ## 사용 대상과 선행 조건
 
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
+| [../../01-types/01-jsonvalue/design.md](../../01-types/01-jsonvalue/design.md) | 원문과 지적의 JSON 값 | 계약 확정·선언 준비 | 구현 착수 전 |
 | `spec_parser.types.Issue`: [../../01-types/04-issue/design.md](../../01-types/04-issue/design.md) | 확인이 필요한 항목 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.Fragment`: [../../01-types/16-fragment/design.md](../../01-types/16-fragment/design.md) | 출력과 연결하는 원문 조각 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.types.FigureContent`: [../../01-types/20-figurecontent/design.md](../../01-types/20-figurecontent/design.md) | 그림의 원본 영역 자료 참조 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
