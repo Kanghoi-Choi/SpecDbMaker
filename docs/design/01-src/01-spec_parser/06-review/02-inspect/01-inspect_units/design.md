@@ -107,6 +107,17 @@ checks는 요청 순서대로 index, verdict, pages, observed, reason만 가진 
 observed는 원문에서 읽은 값의 문자열 배열이다. 읽지 못했다면 빈 배열로 두고 match를 쓰지 마라. reason에는 시각적 비교의 구체적인 근거를 한국어로 적어라. 확인 대상이 없으면 checks는 빈 배열이다.
 ```
 
+지침 4는 지침 3과 같은 확인 형식을 유지하고 마지막 targets 안내 직전에 아래 문구를 줄바꿈으로 덧붙인다. 기존 기본 단위와 새 경계 단위의 범위를 구분한다.
+
+```text
+TYPE_CONFIRM은 원문에서 확인한 종류(math 또는 footnote)와 그 내용 전체를 observed의 두 문자열로 적어라. 본문·수식·각주 표식과 주변 문맥 및 해당 영역의 시작과 끝을 함께 확인하라.
+COLUMN_LAYOUT은 실제 읽는 순서로 각 줄의 전체 내용을 한 문자열씩 적어라. 글자의 가로 위치만으로 정하지 말고 주변 문단, 단 경계와 연결을 확인하라.
+PARAGRAPH_CONTINUATION, CONTINUATION_CONFIRM, TABLE_CONTINUATION은 앞쪽 끝과 다음 쪽 처음을 모두 보고 두 요소를 분리한 것이 맞는지 확인하라. 번호, 들여쓰기, 문장과 단락, 표의 제목·행·열·머리글과 이어짐을 점검하라. 문장부호나 첫 글자만으로 판단하지 마라.
+분리가 맞으면 observed에 separate를 먼저 쓰고 앞뒤 쪽 순서로 각 요소의 종류와 내용을 이어 적어라. 문단·목록·수식·각주는 paragraph, list, math, footnote 중 하나와 실제 전체 내용 두 문자열이며 표식도 포함한다. 표는 table, 십진 행 수, 십진 열 수, 행·열 순서의 첫 비어 있지 않은 칸과 마지막 비어 있지 않은 칸까지 다섯 문자열이다. 병합한 칸은 한 번만 읽어라.
+실제로 이어 붙여야 하거나 내용·분류·순서가 다르면 error, 전부 읽고도 분리 여부가 모호하면 uncertain이다. 읽지 못한 내용을 지어내지 마라. observed는 인쇄된 대소문자·기호를 그대로 적고 각 부분과 쪽의 시각적 근거를 reason에 남겨라.
+kind가 boundary이면 양쪽에 인쇄된 비교 대상과 관련 문맥만 검사한다. 주변 문구는 경계 판단용이다. 이 범위에 포함하지 않은 다른 요소를 누락으로 지적하지 마라. 기본 쪽·병합 단위에서는 각 단위의 전체 범위를 검사하라.
+```
+
 ## 사용 대상과 선행 조건
 
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
@@ -135,9 +146,9 @@ observed는 원문에서 읽은 값의 문자열 배열이다. 읽지 못했다�
 
 ### 설정 검사·정책 준비
 
-1. HTTPS URL에 host가 있고 userinfo·fragment가 없어야 한다. provider·model·api_key_env는 공백 제거 후 비어 있지 않아야 한다. provider는 이름 목록으로 제한하지 않고 입력값 그대로 정책에 기록하며 요청 형식의 분기 조건으로 쓰지 않는다. timeout은 bool이 아닌 유한 양수, 세 max 값은 bool이 아닌 양의 정수다. parameters는 유한 JSON 객체이며 model/messages/stream/max_tokens/max_completion_tokens를 포함할 수 없다. n이 있다면 1만 허용한다. 인증 환경변수가 없거나 빈 값이면 ReviewError("CONFIG"). auto_resolve는 논리값이어야 한다.
+1. HTTPS URL에 host가 있고 userinfo·fragment가 없어야 한다. provider·model·api_key_env는 공백 제거 후 비어 있지 않아야 한다. provider는 이름 목록으로 제한하지 않고 입력값 그대로 정책에 기록하며 요청 형식의 분기 조건으로 쓰지 않는다. timeout은 bool이 아닌 유한 양수, 세 max 값은 bool이 아닌 양의 정수다. parameters는 유한 JSON 객체이며 model/messages/stream/max_tokens/max_completion_tokens를 포함할 수 없다. n이 있다면 1만 허용한다. 인증 환경변수가 없거나 빈 값이면 ReviewError("CONFIG"). auto_resolve와 extended_checks는 논리값이어야 한다. extended_checks는 auto_resolve가 참인 경우에만 참일 수 있다.
 2. 모델의 이미지 지원 여부는 호출자 설정의 전제다. 실제 API가 거절하면 단위 실패다. 모델·endpoint를 자동 교체하거나 모델 목록을 추가 호출하지 않는다. 요청은 명시된 endpoint 하나에만 전송하고 HTTP 리다이렉트는 따라가지 않는다.
-3. config에서 검수 자료 계약의 필드만 복사하고 auto_resolve가 참이면 지침 3, 거짓이면 지침 2를 선택하고 render_scale=2.0으로 policy를 만든다. Snapshot 복사본의 review_policy에 넣어 지침 2는 evaluate, 지침 3은 explain으로 평가한다. 원문 해시 불일치는 CONFIG다. 이전 instruction_version의 기록은 보존하지만 이번 정책의 성공으로 재사용하지 않는다. 지침 3은 같은 평가에서 만든 확인 목록을 재사용한다.
+3. config에서 검수 자료 계약의 필드만 복사하고 두 값이 모두 참이면 지침 4, auto_resolve만 참이면 지침 3, 둘 다 거짓이면 지침 2를 선택하고 render_scale=2.0으로 policy를 만든다. Snapshot 복사본의 review_policy에 넣어 지침 2는 evaluate, 지침 3·4는 explain으로 평가한다. 원문 해시 불일치는 CONFIG다. 이전 instruction_version의 기록은 보존하지만 이번 정책의 성공으로 재사용하지 않는다. 지침 3·4는 같은 평가에서 만든 확인 목록을 재사용한다.
 4. 요청 본문은 {model,messages,stream:false,max_tokens:max_output_tokens,...parameters}다. Authorization="Bearer "+환경변수 값, Content-Type="application/json"이다. 선택한 endpoint·model은 아래 대화·이미지 입력 형식과 실행·응답 흐름의 응답 계약을 지원해야 한다. 이미지 미지원·호환되지 않는 요청·응답은 해당 단위 실패로 남긴다. 제공자 이름만으로 호환성을 판단하지 않는다.
 
 ### 단위별 대조·응답 검사
@@ -149,8 +160,8 @@ observed는 원문에서 읽은 값의 문자열 배열이다. 읽지 못했다�
 5. calls를 1 증가시키고 deadline=time.monotonic()+timeout_seconds로 설정한다. HTTP 작업 프로세스를 subprocess.Popen([sys.executable,"-m","spec_parser.review.http_worker"],stdin=PIPE,stdout=PIPE,stderr=PIPE)로 시작한다. Windows에서는 CREATE_NO_WINDOW를 적용한다. 작업 프로세스의 입력 프레임·출력 객체는 담당 소스의 외부 형식을 따른다. response_limit=32×max_output_tokens+1048576이며 body_base64는 직렬화 요청 바이트의 표준 Base64다.
 6. 부모는 communicate(input=프로토콜 바이트,timeout=max(0,deadline-time.monotonic()))로 작업 완료를 기다린다. 시간 초과면 worker.kill() 후 communicate로 파이프·자원을 회수하고 TIMEOUT 기록을 만든다. API 작업의 제한 시간은 프로세스 시작부터 결과 대기까지이며 종료 정리 시간은 제외한다. worker는 정상·예외 모두 응답 연결을 닫는다. 서버가 이미 요청을 처리했을 가능성이 있어도 자동 재전송하지 않는다.
 7. 응답은 최대 32×max_output_tokens+1048576바이트를 읽고 초과 시 RESPONSE_SIZE다. 비2xx는 HTTP, 네트워크 예외는 NETWORK다. 오류 본문의 인증 관련 문자열을 그대로 기록하지 않는다.
-8. 외부 JSON을 중복 키·NaN 없이 읽고 choices 길이=1,choices[0].finish_reason="stop",message.content가 문자열인지 검사한다. tool_calls가 있거나 길이 종료·빈 응답이면 RESPONSE_SHAPE다. content 전체가 단일 JSON이어야 하며 코드 블록 제거·부분 JSON 복구를 하지 않는다. 지침 3은 메시지의 refusal 값이 null이 아닌 경우도 거부한다.
-9. 지침 2의 content 객체 키는 unit_id,content_hash,complete,findings 네 개다. 지침 3은 check_set, checks도 있어야 하며 [../../20-protocol/02-validate_checks/design.md](../../20-protocol/02-validate_checks/design.md)에 따라 단위 응답 전체를 검사한다. 단위 ID·해시 일치,complete가 bool이고 true여야 한다. false는 INCOMPLETE다. findings 각 항목은 위 고정 필드, 문자열 code/message/suggestion, targets·evidence 배열이다. message·code·targets·evidence는 비어 있을 수 없다. targets의 ID는 Unit.payload의 요소·섹션, 페이지는 Unit.pages 안, bbox는 페이지 안이어야 한다. explanation은 비어 있지 않은 문자열이다. 위반은 RESPONSE_SCHEMA다.
+8. 외부 JSON을 중복 키·NaN 없이 읽고 choices 길이=1,choices[0].finish_reason="stop",message.content가 문자열인지 검사한다. tool_calls가 있거나 길이 종료·빈 응답이면 RESPONSE_SHAPE다. content 전체가 단일 JSON이어야 하며 코드 블록 제거·부분 JSON 복구를 하지 않는다. 지침 3·4는 메시지의 refusal 값이 null이 아닌 경우도 거부한다.
+9. 지침 2의 content 객체 키는 unit_id,content_hash,complete,findings 네 개다. 지침 3·4는 check_set, checks도 있어야 하며 [../../20-protocol/02-validate_checks/design.md](../../20-protocol/02-validate_checks/design.md)에 따라 단위 응답 전체를 검사한다. 단위 ID·해시 일치,complete가 bool이고 true여야 한다. false는 INCOMPLETE다. findings 각 항목은 위 고정 필드, 문자열 code/message/suggestion, targets·evidence 배열이다. message·code·targets·evidence는 비어 있을 수 없다. targets의 ID는 Unit.payload의 요소·섹션, 페이지는 Unit.pages 안, bbox는 페이지 안이어야 한다. explanation은 비어 있지 않은 문자열이다. 위반은 RESPONSE_SCHEMA다.
 10. [../../20-protocol/05-decode_findings/design.md](../../20-protocol/05-decode_findings/design.md)로 검수 지적을 복원한다. 같은 ID의 다른 내용이 생기면 해당 단위를 RESPONSE_SCHEMA 실패로 처리하고 지적을 일부 반영하지 않는다. 성공 기록의 response는 검증한 content 객체이며 인증·HTTP 헤더를 보존하지 않는다.
 11. 성공은 status=success,failure_code=null,findings=생성 지적, 실패는 status=failed,findings=(),response=null,failure_code=위 코드다. 실패한 unit_id를 failures에 추가한다. 한 단위 실패 후 다음 단위로 진행한다.
 12. 새 records·issues·policy를 메모리의 Snapshot 복사본에 합쳐 evaluate한다. 최종 missing_unit_ids를 unreviewed로 반환한다. 반환 records는 실제 처리 순서,issues는 id순,failures는 Unit순이다. 원본 Snapshot의 document·기록은 불변이다.
@@ -169,6 +180,7 @@ observed는 원문에서 읽은 값의 문자열 배열이다. 읽지 못했다�
 | ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
 | --- | --- | --- | --- |
 | 지침 3 항목별 확인 | 같은 단위에서 누락·중복·근거 오류·판단 보류·명시적 일치 | 형식 오류는 단위 전체 실패이며 명시된 보류는 성공 기록에 남는다. | 요청에 사용한 범위와 저장 응답을 다시 대조한다. |
+| 지침 4 경계 대조 | 두 쪽의 분리 확인, 여러 단과 유형, 본문만 바뀐 대상·다른 정책·한 쪽 누락 | 전달한 원문을 모두 판독한 현재 정책의 결과만 사용할 수 있고 부분 응답은 실패한다. | 합성 전송에서 JSON과 렌더 범위, 재사용 및 중단의 경계를 검사한다. |
 | inspect_units-01 대조 1~2단계 호출 상한 | 2개 단위,max_calls=1,첫 complete=true | calls=1,성공 기록 1,두 번째 unreviewed | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | inspect_units-02 대조 5~11단계 부분 실패 | 첫 HTTP 500,둘째 정상 | calls=2,실패·성공 각 1,첫 요청 재시도 0 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |
 | inspect_units-03 대조 1단계 재사용 | 원래 성공 기록과 같은 정책·내용 | calls=0,새 records=(),원문 해시 불변 | 고정 입력·외부 응답·실패 주입으로 호출 순서·반환·오류·입력 불변과 자원 정리를 대조한다. |

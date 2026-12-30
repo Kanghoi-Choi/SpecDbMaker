@@ -59,7 +59,7 @@ class ReviewRecord:
 
 ## 필드 간 제약
 
-성공은 failure_code=None과 응답 객체를 가지며 findings가 Snapshot.issues에 같은 내용으로 존재한다. 실패는 findings=(), response=None이다. 과거 기록은 삭제하지 않고 지침 1·2는 같은 키의 마지막 성공을 사용한다. 지침 3은 같은 키의 마지막 기록이 성공이고 현재 확인 범위와 응답까지 재검증될 때만 사용한다. [../../06-review/20-protocol/design.md](../../06-review/20-protocol/design.md)의 대조 결과도 response 안에 보존한다.
+성공은 failure_code=None과 응답 객체를 가지며 findings가 Snapshot.issues에 같은 내용으로 존재한다. 실패는 findings=(), response=None이다. 과거 기록은 삭제하지 않고 지침 1·2는 같은 키의 마지막 성공을 사용한다. 지침 3·4는 같은 키의 마지막 기록이 성공이고 현재 확인 범위와 응답까지 재검증될 때만 사용한다. [../../06-review/20-protocol/design.md](../../06-review/20-protocol/design.md)의 대조 결과도 response 안에 보존한다.
 
 ## 생성·변경 규칙
 

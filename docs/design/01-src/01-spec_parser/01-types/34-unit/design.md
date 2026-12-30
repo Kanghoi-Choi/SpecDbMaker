@@ -30,7 +30,7 @@ class Unit:
     id: str
     pages: tuple[int, ...]
     element_ids: tuple[str, ...]
-    kind: Literal["page", "merge"]
+    kind: Literal["page", "merge", "boundary"]
     payload: dict[str, JsonValue]
     content_hash: str
 ```
@@ -45,10 +45,10 @@ class Unit:
 
 | 필드 | 타입 | 의미·허용값 | 제공·접근 |
 | --- | --- | --- | --- |
-| `id` | `str` | page:{번호} 또는 merge:{요소 ID} | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
+| `id` | `str` | page:{번호}, merge:{요소 ID}, boundary:{시작 쪽 번호} | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `pages` | `tuple[int, ...]` | 관련 페이지 오름차순 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `element_ids` | `tuple[str, ...]` | 관계 폐쇄 요소 ID 오름차순 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
-| `kind` | `Literal["page", "merge"]` | 검수 단위 종류 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
+| `kind` | `Literal["page", "merge", "boundary"]` | 검수 단위 종류 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `payload` | `dict[str, JsonValue]` | 원문 해시·범위·페이지·섹션 경로·요소·자료 요청 | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 | `content_hash` | `str` | H(payload) | 필수; 위치 또는 이름 인자; 생성 후 읽기 |
 
@@ -56,7 +56,7 @@ class Unit:
 
 ## 필드 간 제약
 
-페이지 단위 다음 병합 단위 순서다. 관련 페이지와 상하위 표·관련 요소의 전체 근거를 포함한다. payload의 정확한 구성과 관계 폐쇄는 evaluate가 담당한다.
+기본 단위는 물리 쪽 다음에 병합 순서로 구성한다. 관련 페이지와 상하위 표·관련 요소의 전체 근거를 포함한다. 지침 4의 추가 경계 단위는 기본 단위 뒤에 시작 쪽 순서로 넣는다. 한 경계의 앞뒤 두 쪽과 같은 절에서 대조할 독립 요소 및 해당 절 경로만 포함한다. 기본 단위 생성은 상태 계산에서, 경계는 [../../06-review/25-extended/02-_boundary/design.md](../../06-review/25-extended/02-_boundary/design.md)에서 정의한다.
 
 ## 생성·변경 규칙
 

@@ -38,6 +38,7 @@ def inspect_units(snapshot: Snapshot, source_bytes: bytes, config: ReviewConfig)
             or any(type(n) is not int or n <= 0
                    for n in (config.max_request_bytes, config.max_output_tokens, config.max_calls))
             or type(config.parameters) is not dict or type(config.auto_resolve) is not bool
+            or type(config.extended_checks) is not bool or config.extended_checks and not config.auto_resolve
         ):
             raise ValueError
 
@@ -83,8 +84,9 @@ def inspect_units(snapshot: Snapshot, source_bytes: bytes, config: ReviewConfig)
             elif type(value) not in (int, float, bool, type(None)):
                 raise ValueError
 
+        version = "4" if config.extended_checks else "3" if config.auto_resolve else "2"
         policy = ReviewPolicy(config.provider, config.endpoint, config.model, copy.deepcopy(config.parameters),
-                              config.max_output_tokens, "3" if config.auto_resolve else "2", 2.0)
+                              config.max_output_tokens, version, 2.0)
         policy_bytes = encoder.encode(asdict(policy)).encode("utf-8")
 
         if type(source_bytes) is not bytes or hashlib.sha256(source_bytes).hexdigest() != snapshot.document.doc_id:
@@ -141,6 +143,16 @@ def inspect_units(snapshot: Snapshot, source_bytes: bytes, config: ReviewConfig)
         instruction += "\n" + "\n".join((
             "전체 요청 범위를 확인하지 못하면 complete=false로 답하라. 확신할 수 없는 항목도 finding으로 남겨라.",
             "출력은 unit_id, content_hash, complete, findings만 가진 JSON 객체다. findings는 code, message, suggestion, targets, evidence만 가진 객체 배열이다.",
+        ))
+
+    if config.extended_checks:
+        instruction += "\n" + "\n".join((
+            "TYPE_CONFIRM은 원문에서 확인한 종류(math 또는 footnote)와 그 내용 전체를 observed의 두 문자열로 적어라. 본문·수식·각주 표식과 주변 문맥 및 해당 영역의 시작과 끝을 함께 확인하라.",
+            "COLUMN_LAYOUT은 실제 읽는 순서로 각 줄의 전체 내용을 한 문자열씩 적어라. 글자의 가로 위치만으로 정하지 말고 주변 문단, 단 경계와 연결을 확인하라.",
+            "PARAGRAPH_CONTINUATION, CONTINUATION_CONFIRM, TABLE_CONTINUATION은 앞쪽 끝과 다음 쪽 처음을 모두 보고 두 요소를 분리한 것이 맞는지 확인하라. 번호, 들여쓰기, 문장과 단락, 표의 제목·행·열·머리글과 이어짐을 점검하라. 문장부호나 첫 글자만으로 판단하지 마라.",
+            "분리가 맞으면 observed에 separate를 먼저 쓰고 앞뒤 쪽 순서로 각 요소의 종류와 내용을 이어 적어라. 문단·목록·수식·각주는 paragraph, list, math, footnote 중 하나와 실제 전체 내용 두 문자열이며 표식도 포함한다. 표는 table, 십진 행 수, 십진 열 수, 행·열 순서의 첫 비어 있지 않은 칸과 마지막 비어 있지 않은 칸까지 다섯 문자열이다. 병합한 칸은 한 번만 읽어라.",
+            "실제로 이어 붙여야 하거나 내용·분류·순서가 다르면 error, 전부 읽고도 분리 여부가 모호하면 uncertain이다. 읽지 못한 내용을 지어내지 마라. observed는 인쇄된 대소문자·기호를 그대로 적고 각 부분과 쪽의 시각적 근거를 reason에 남겨라.",
+            "kind가 boundary이면 양쪽에 인쇄된 비교 대상과 관련 문맥만 검사한다. 주변 문구는 경계 판단용이다. 이 범위에 포함하지 않은 다른 요소를 누락으로 지적하지 마라. 기본 쪽·병합 단위에서는 각 단위의 전체 범위를 검사하라.",
         ))
 
     instruction += "\n" + "targets는 입력에 있는 id 또는 page와 bbox다. evidence는 page, bbox, explanation을 가진 객체 배열이다. 오류 설명과 수정안은 한국어로 작성하라."

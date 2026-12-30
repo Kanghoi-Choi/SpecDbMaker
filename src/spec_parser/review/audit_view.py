@@ -27,6 +27,8 @@ _REASONS = {
 _METHODS = {
     "bit_ranges": "비트 범위", "byte_ranges": "바이트 범위", "byte_offsets": "바이트 위치와 크기",
     "enum_values": "열거값", "visual": "원문 이미지",
+    "math": "수식 분류", "footnote": "각주 분류", "columns": "단 읽기 순서",
+    "split_paragraph": "문단 경계", "split_list": "목록 경계", "split_table": "표 경계", "split_mixed": "요소 경계",
 }
 _AUDIT_STYLE = _STYLE + """
 html { scroll-padding-top: 16px }
@@ -115,7 +117,7 @@ def _header(report: ReviewAudit) -> str:
     direct = sum(len(case.issues) for case in report.direct)
     waiting = sum(len(case.issues) for case in report.waiting)
     version = "지침 " + report.policy_version if report.policy_version else "정책 미설정"
-    enabled = report.policy_version == "3"
+    enabled = report.policy_version in ("3", "4")
     note = (
         "지금 유효한 판독만 반영합니다. 최종 승인은 사람이 별도로 결정합니다." if enabled else
         "지침 3을 사용할 경우의 선별 결과입니다. 현재 검수 기록과 승인 상태는 그대로입니다."
@@ -145,6 +147,17 @@ def _comparison(check: CheckResult) -> str:
     locations = " · ".join(f"{page}쪽 {box}" for page, box in target.locations)
     titles = (("파싱 결과", target.expected), ("원문 판독", check.observed))
     columns = []
+    guide = ""
+
+    if target.code == "TYPE_CONFIRM":
+        guide = "<p>첫 줄은 종류이고 다음은 원문입니다. math는 수식, footnote는 각주입니다.</p>"
+    elif target.code == "COLUMN_LAYOUT":
+        guide = "<p>각 줄을 원문에서 읽는 순서로 비교하세요.</p>"
+    elif target.method.startswith("split_"):
+        guide = (
+            "<p>separate는 앞뒤가 나뉜다는 뜻입니다. 앞쪽부터 종류와 내용을 차례로 표시합니다. "
+            "표는 행 수, 열 수, 처음과 마지막으로 내용이 있는 칸 순입니다.</p>"
+        )
 
     for title, values in titles:
         if not values:
@@ -164,7 +177,7 @@ def _comparison(check: CheckResult) -> str:
     summary = f"원문 위치와 근거 · 충돌 {len(check.conflicts):,}건 · 대기 {len(check.pending):,}단위"
 
     return (
-        f'<div class="compare">{"".join(columns)}</div><p>대조 방법 · {method}</p>'
+        f'{guide}<div class="compare">{"".join(columns)}</div><p>대조 방법 · {method}</p>'
         f'<p class="what">{reason}</p><details class="row"><summary>{summary}</summary>'
         + "".join(f"<p>{line}</p>" for line in details) + "</details>"
     )

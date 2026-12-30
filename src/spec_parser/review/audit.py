@@ -57,7 +57,7 @@ def _checks(
     issues: tuple[Issue, ...],
     held: set[str],
 ) -> tuple[CheckResult, ...]:
-    if snapshot.review_policy is not None and snapshot.review_policy.instruction_version == "3":
+    if snapshot.review_policy is not None and snapshot.review_policy.instruction_version in ("3", "4"):
         return context.checks
 
     units = context.assessment.units

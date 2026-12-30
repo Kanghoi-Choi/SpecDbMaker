@@ -6,7 +6,7 @@
 
 - 종류는 일반 함수이다.
 - 이름은 `spec_parser.review.protocol.current_response`이고 구현 위치는 [../../../../../../../src/spec_parser/review/protocol.py](../../../../../../../src/spec_parser/review/protocol.py)이다.
-- 지침 3 성공 기록의 응답을 현재 단위·대상과 다시 대조한다.
+- 지침 3·4 성공 기록의 응답을 현재 단위·대상과 다시 대조한다.
 - 수신 객체 없이 동기적으로 호출한다. 중간 값을 산출하지 않는다.
 
 ## 범위·전제·실행 환경

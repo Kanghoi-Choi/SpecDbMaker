@@ -30,10 +30,10 @@ Python 3.12 가상환경에서 사용한다. 현재 단위와 근거를 함께 �
 
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
-| `check_request` | 함수 · 지침 3에서 한 번에 보낼 확인 목록과 그 범위의 지문을 만든다. | [01-check_request/design.md](01-check_request/design.md) | 직접 정의 |
+| `check_request` | 함수 · 지침 3·4에서 한 번에 보낼 확인 목록과 그 범위의 지문을 만든다. | [01-check_request/design.md](01-check_request/design.md) | 직접 정의 |
 | `validate_checks` | 함수 · 요청한 모든 위치가 응답에 한 번씩 들어 있는지 확인한다. | [02-validate_checks/design.md](02-validate_checks/design.md) | 직접 정의 |
 | `decode_findings` | 함수 · 검수 지적을 응답 순으로 복원하고 ID 충돌을 검사한다. | [05-decode_findings/design.md](05-decode_findings/design.md) | 직접 정의 |
-| `current_response` | 함수 · 지침 3 성공 기록의 응답을 현재 단위·대상과 다시 대조한다. | [06-current_response/design.md](06-current_response/design.md) | 직접 정의 |
+| `current_response` | 함수 · 지침 3·4 성공 기록의 응답을 현재 단위·대상과 다시 대조한다. | [06-current_response/design.md](06-current_response/design.md) | 직접 정의 |
 
 ## import·참조
 
@@ -69,18 +69,18 @@ from spec_parser.types import Issue, JsonValue, ReviewError, ReviewRecord, Unit
 
 ## 외부 형식
 
-지침 3의 추가 요청과 응답은 [01-check_request/design.md](01-check_request/design.md)와 [02-validate_checks/design.md](02-validate_checks/design.md)를 따른다. 기존 지침 2의 findings와 같은 형식으로 새 오류를 식별한다.
+지침 3·4의 추가 요청과 응답은 [01-check_request/design.md](01-check_request/design.md)와 [02-validate_checks/design.md](02-validate_checks/design.md)를 따른다. 기존 지침 2의 findings와 같은 형식으로 새 오류를 식별한다.
 
 ## 하위 설계
 
 | 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
 | --- | --- | --- | --- | --- |
-| 01 `spec_parser.review.protocol.check_request` | 함수 | 지침 3에서 한 번에 보낼 확인 목록과 그 범위의 지문을 만든다. | [01-check_request/design.md](01-check_request/design.md) | [../../../../../../src/spec_parser/review/protocol.py](../../../../../../src/spec_parser/review/protocol.py) |
+| 01 `spec_parser.review.protocol.check_request` | 함수 | 지침 3·4에서 한 번에 보낼 확인 목록과 그 범위의 지문을 만든다. | [01-check_request/design.md](01-check_request/design.md) | [../../../../../../src/spec_parser/review/protocol.py](../../../../../../src/spec_parser/review/protocol.py) |
 | 02 `spec_parser.review.protocol.validate_checks` | 함수 | 요청한 모든 위치가 응답에 한 번씩 들어 있는지 확인한다. | [02-validate_checks/design.md](02-validate_checks/design.md) | [../../../../../../src/spec_parser/review/protocol.py](../../../../../../src/spec_parser/review/protocol.py) |
 | 03 `spec_parser.review.protocol._location` | 함수 | AI 지적의 대상과 위치 설명 한 건을 실제 단위 안에서 확인한다. | [03-_location/design.md](03-_location/design.md) | [../../../../../../src/spec_parser/review/protocol.py](../../../../../../src/spec_parser/review/protocol.py) |
 | 04 `spec_parser.review.protocol._finding` | 함수 | 위치와 본문을 검증하고 원래 검수 지적 식별 규칙을 적용한다. | [04-_finding/design.md](04-_finding/design.md) | [../../../../../../src/spec_parser/review/protocol.py](../../../../../../src/spec_parser/review/protocol.py) |
 | 05 `spec_parser.review.protocol.decode_findings` | 함수 | 검수 지적을 응답 순으로 복원하고 ID 충돌을 검사한다. | [05-decode_findings/design.md](05-decode_findings/design.md) | [../../../../../../src/spec_parser/review/protocol.py](../../../../../../src/spec_parser/review/protocol.py) |
-| 06 `spec_parser.review.protocol.current_response` | 함수 | 지침 3 성공 기록의 응답을 현재 단위·대상과 다시 대조한다. | [06-current_response/design.md](06-current_response/design.md) | [../../../../../../src/spec_parser/review/protocol.py](../../../../../../src/spec_parser/review/protocol.py) |
+| 06 `spec_parser.review.protocol.current_response` | 함수 | 지침 3·4 성공 기록의 응답을 현재 단위·대상과 다시 대조한다. | [06-current_response/design.md](06-current_response/design.md) | [../../../../../../src/spec_parser/review/protocol.py](../../../../../../src/spec_parser/review/protocol.py) |
 
 ## 사용 대상과 선행 조건
 

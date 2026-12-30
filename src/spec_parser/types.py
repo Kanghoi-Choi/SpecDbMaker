@@ -300,6 +300,7 @@ class ReviewConfig:
     max_calls: int
     parameters: dict[str, JsonValue]
     auto_resolve: bool = False
+    extended_checks: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,7 +310,7 @@ class ReviewPolicy:
     model: str
     parameters: dict[str, JsonValue]
     max_output_tokens: int
-    instruction_version: Literal["1", "2", "3"]
+    instruction_version: Literal["1", "2", "3", "4"]
     render_scale: float
 
 
@@ -318,7 +319,7 @@ class Unit:
     id: str
     pages: tuple[int, ...]
     element_ids: tuple[str, ...]
-    kind: Literal["page", "merge"]
+    kind: Literal["page", "merge", "boundary"]
     payload: dict[str, JsonValue]
     content_hash: str
 
@@ -534,6 +535,7 @@ class TextRun:
 
 def check_snapshot_records(snapshot: Snapshot) -> None:
     """저장·복원과 검수에 공통인 기록 형식을 검사한다."""
+
     if (
         type(snapshot) is not Snapshot or type(snapshot.document) is not DocumentData
         or type(snapshot.issues) is not tuple or type(snapshot.review_records) is not tuple
@@ -609,7 +611,7 @@ def check_snapshot_records(snapshot: Snapshot) -> None:
         for record in snapshot.review_records:
             if (
                 type(record.unit_id) is not str
-                or not re.fullmatch(r"page:[1-9][0-9]*|merge:(?:element|merged|manual):[0-9a-f]{64}", record.unit_id)
+                or not re.fullmatch(r"(?:page|boundary):[1-9][0-9]*|merge:(?:element|merged|manual):[0-9a-f]{64}", record.unit_id)
                 or not digest.fullmatch(record.content_hash) or not digest.fullmatch(record.policy_hash)
             ):
                 raise ValueError("review_records")
@@ -687,7 +689,7 @@ def check_snapshot_records(snapshot: Snapshot) -> None:
                 type(policy) is not ReviewPolicy or type(policy.provider) is not str or not policy.provider.strip()
                 or type(policy.endpoint) is not str or type(policy.model) is not str or not policy.model.strip()
                 or type(policy.parameters) is not dict or type(policy.max_output_tokens) is not int
-                or policy.max_output_tokens <= 0 or policy.instruction_version not in ("1", "2", "3")
+                or policy.max_output_tokens <= 0 or policy.instruction_version not in ("1", "2", "3", "4")
                 or type(policy.render_scale) not in (int, float) or policy.render_scale != 2.0
             ):
                 raise ValueError("review_policy")

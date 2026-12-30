@@ -8,6 +8,7 @@ from collections import defaultdict, deque
 from dataclasses import asdict, dataclass, replace
 
 from spec_parser.review.automatic import CheckResult, check_plan, check_results, response_bindings
+from spec_parser.review.extended import extended_plan
 from spec_parser.review.protocol import check_request, current_response
 from spec_parser.review.targets import CheckTarget
 from spec_parser.structure import validate_document
@@ -28,6 +29,7 @@ class ReviewEvaluation:
 
 def explain(snapshot: Snapshot) -> ReviewEvaluation:
     """현재 문서·검수·사람 처리 근거만으로 상태와 승인용 해시를 계산한다."""
+
     try:
         check_snapshot_records(snapshot)
         document = snapshot.document
@@ -145,8 +147,17 @@ def explain(snapshot: Snapshot) -> ReviewEvaluation:
     except (ValueError, RecursionError, OverflowError) as exc:
         raise ReviewError("INTEGRITY", {"path": "review_policy"}) from exc
 
-    automatic = policy is not None and policy["instruction_version"] == "3"
-    plan = check_plan(document, tuple(units)) if automatic else {}
+    version = policy["instruction_version"] if policy else None
+    automatic = version in ("3", "4")
+    # 경계 단위는 기존 두 쪽에 담긴 자료만 다룬다. 영향 지문은 기본 단위를 기준으로 유지한다.
+    unit_refs = {unit.id: {"id": unit.id, "content_hash": unit.content_hash} for unit in units}
+
+    if version == "4":
+        boundaries, plan = extended_plan(document, tuple(units))
+        units.extend(boundaries)
+    else:
+        plan = check_plan(document, tuple(units)) if automatic else {}
+
     successes = {}
     failures = set()
 
@@ -164,8 +175,6 @@ def explain(snapshot: Snapshot) -> ReviewEvaluation:
 
             if automatic:
                 successes.pop(key, None)
-
-    unit_refs = {unit.id: {"id": unit.id, "content_hash": unit.content_hash} for unit in units}
 
     # 지적마다 현재 대상과 그 대상에 영향받는 검수 단위를 함께 묶는다.
     objects = sections | elements | requests | {document.doc_id: content}

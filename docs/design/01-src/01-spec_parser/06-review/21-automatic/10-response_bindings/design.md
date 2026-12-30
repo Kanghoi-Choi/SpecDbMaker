@@ -47,7 +47,7 @@ def response_bindings(
 | --- | --- | --- | --- |
 | `bindings` | `dict[str, str]` | 위치 또는 이름 | 요청에 사용한 지적별 원문·영향 범위의 지문 |
 | `plan` | `dict[str, tuple[CheckTarget, ...]]` | 위치 또는 이름 | 단위별 확인 목록 |
-| `reviews` | `list[ReviewRecord]` | 위치 또는 이름 | 현재 범위에서 재검증한 지침 3의 성공 기록 |
+| `reviews` | `list[ReviewRecord]` | 위치 또는 이름 | 현재 범위에서 재검증한 지침 3·4의 성공 기록 |
 
 ## 반환값
 

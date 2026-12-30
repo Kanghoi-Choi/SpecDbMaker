@@ -248,22 +248,19 @@ def _coordinate(
     related: dict[str, set[str]],
     held: tuple[str, ...],
 ) -> tuple[CheckResult, ...]:
-    groups = defaultdict(list)
     updated = list(results)
     negative = {"error", "uncertain", "mismatch"}
+    reopened = set(held)
 
-    for index, row in enumerate(results):
-        if row.target.code == "TABLE_HEADER_CONFIRM" and len(row.target.element_ids) == 1:
-            groups[frozenset(related[row.target.element_ids[0]])].append(index)
-
-    for indices in groups.values():
+    for indices in _peer_groups(results, related):
         if len(indices) < 2:
             continue
 
         peers = [results[i] for i in indices]
         eligible = {key for row in peers if row.status not in negative for key in row.target.issue_ids}
-        eligible.difference_update(held)
         blockers = {key for row in peers for key in row.conflicts} - eligible
+        # 줄 ID만 가진 지적도 연결된 다른 대상을 보류해야 한다.
+        blockers.update(eligible & reopened)
         blockers.update(key for row in peers if row.status in negative for key in row.target.issue_ids)
         pending = tuple(sorted({key for row in peers for key in row.pending}))
 
@@ -303,3 +300,41 @@ def response_bindings(
                 updated[key] = hashlib.sha256(encoder.encode(objection).encode("utf-8")).hexdigest()
 
     return updated
+
+
+def _peer_groups(results: list[CheckResult], related: dict[str, set[str]]) -> list[list[int]]:
+    groups = defaultdict(list)
+    links = []
+
+    for i, row in enumerate(results):
+        keys = {frozenset(related[key]) for key in row.target.element_ids}
+        links.append(keys)
+
+        for key in keys:
+            groups[key].append(i)
+
+    seen = set()
+    peers = []
+
+    for i in range(len(results)):
+        if i in seen:
+            continue
+
+        component = []
+        pending = [i]
+
+        while pending:
+            index = pending.pop()
+
+            if index in seen:
+                continue
+
+            seen.add(index)
+            component.append(index)
+
+            for key in links[index]:
+                pending.extend(groups.pop(key, ()))
+
+        peers.append(sorted(component))
+
+    return peers

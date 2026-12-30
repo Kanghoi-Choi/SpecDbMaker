@@ -84,8 +84,9 @@ from spec_parser.types import Box, DocumentData, FigureContent, Issue, JsonValue
 | 06 `spec_parser.review.automatic._conflicts` | 함수 | 현재 대상과 연결된 다른 지적 ID를 중복 없이 모은다. | [06-_conflicts/design.md](06-_conflicts/design.md) | [../../../../../../src/spec_parser/review/automatic.py](../../../../../../src/spec_parser/review/automatic.py) |
 | 07 `spec_parser.review.automatic._result` | 함수 | 검수자의 명시적 응답과 실제 판독값, 남은 위험을 구분한다. | [07-_result/design.md](07-_result/design.md) | [../../../../../../src/spec_parser/review/automatic.py](../../../../../../src/spec_parser/review/automatic.py) |
 | 08 `spec_parser.review.automatic.check_results` | 함수 | 현재 단위마다 적용 범위 전체와 다른 지적을 확인하고 항목별 결과를 반환한다. | [08-check_results/design.md](08-check_results/design.md) | [../../../../../../src/spec_parser/review/automatic.py](../../../../../../src/spec_parser/review/automatic.py) |
-| 09 `spec_parser.review.automatic._coordinate` | 함수 | 연결된 표에서 모든 머리글을 각각 확인했을 때에만 상호 경고를 해소한다. | [09-_coordinate/design.md](09-_coordinate/design.md) | [../../../../../../src/spec_parser/review/automatic.py](../../../../../../src/spec_parser/review/automatic.py) |
+| 09 `spec_parser.review.automatic._coordinate` | 함수 | 같은 요소나 연결된 대상을 모두 각각 확인했을 때에만 서로의 경고를 해소할 수 있게 한다. | [09-_coordinate/design.md](09-_coordinate/design.md) | [../../../../../../src/spec_parser/review/automatic.py](../../../../../../src/spec_parser/review/automatic.py) |
 | 10 `spec_parser.review.automatic.response_bindings` | 함수 | 새로 발견한 불일치와 불확실성이 과거의 기각에 가려지지 않도록 지적 처리 근거를 결합한다. | [10-response_bindings/design.md](10-response_bindings/design.md) | [../../../../../../src/spec_parser/review/automatic.py](../../../../../../src/spec_parser/review/automatic.py) |
+| 11 `spec_parser.review.automatic._peer_groups` | 함수 | 같은 요소나 연결된 요소를 대조하는 결과의 위치를 함께 묶는다. | [11-_peer_groups/design.md](11-_peer_groups/design.md) | [../../../../../../src/spec_parser/review/automatic.py](../../../../../../src/spec_parser/review/automatic.py) |
 
 ## 사용 대상과 선행 조건
 
