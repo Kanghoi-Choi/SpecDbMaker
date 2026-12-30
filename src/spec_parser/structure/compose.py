@@ -43,7 +43,7 @@ from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example, fixed_message
-from spec_parser.structure.mi_tables import event_tables, frequency_tables, udid_bits, udid_vendor
+from spec_parser.structure.mi_tables import event_tables, frequency_tables, response_bits, udid_bits, udid_vendor
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.spdm_tables import (
@@ -22747,6 +22747,90 @@ def compose_document(
 
                 if fixed is not None:
                     outer["cells"], child["bbox"], child["cells"] = fixed
+
+        # 관리 응답에서 설명 열만 표로 남았으면 바로 왼쪽의 비트 열과 같은 세 행인지 대조한다.
+        if spec.kind == "nvme_mi" and scope.target_prefixes is None and not table_failed and not note_areas:
+            for caption in captions:
+                if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+
+                if (not re.fullmatch(r"Figure [1-9][0-9]{0,3}: Read NVMe-MI Data Structure – "
+                                     r"NVMe Management Response ", title.text)
+                        or title.bbox != caption["bbox"] or not _aligned_title(page, title, page_chars)
+                        or abs(title.size - 9.96) > .001):
+                    continue
+
+                tables = [r for r in regions if len(r["cells"]) == 3 and 5.9 < r["bbox"][1] - title.bbox[3] < 6.7]
+
+                if len(tables) != 1:
+                    continue
+
+                table = tables[0]
+                x, y, z, w = table["bbox"]
+                top = title.bbox[1]
+                area = (x - 51, top, z + 1, w + 1)
+                nearby = [r for r in regions if r is not table for a, b, c, d in (r["bbox"],)
+                          if area[0] <= c and a <= area[2] and top <= d and b <= area[3]]
+
+                if (len(nearby) != 1 or table["kind"] != "table" or table["unknown"] or table["uncertain"]
+                        or not x < title.bbox[0] < title.bbox[2] < z or "frame_bbox" in table):
+                    continue
+
+                piece = nearby[0]
+
+                if (piece["kind"] != "figure" or not piece["unknown"] or piece["cells"]
+                        or any(r["parent"] is not None or len(r["candidates"]) != 1 or "samples" in r
+                               or r["candidates"][0]["bbox"] != r["bbox"] for r in (table, piece))):
+                    continue
+
+                drawing = piece["candidates"][0]
+                originals = [t for t in page.table_candidates for a, b, c, d in (t.bbox,)
+                             if area[0] <= c and a <= area[2] and top <= d and b <= area[3]]
+                # 맨 왼쪽 머리글은 표 밖에 있어 번호 없는 캡션 후보로 남을 수 있다.
+                headers = [q for q in captions if q["key"] is None and len(q["lines"]) == 1
+                           for line in q["lines"] if line.text == "Bits " and line.bbox == q["bbox"]
+                           and piece["bbox"][0] < line.bbox[0] < line.bbox[2] < x and y < line.bbox[1] < y + 3
+                           and _aligned_title(page, line, page_chars)]
+                obstacles = [q["bbox"] for q in captions if q is not caption and q not in headers]
+                obstacles.extend(i.bbox for i in page.image_boxes)
+                obstacles.extend(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                obstacles.extend(e.fragment.bbox for e in page.excluded)
+                obstacles.extend(m.bbox for m in page.margin_numbers)
+                obstacles.extend(e.bbox for e in page.edges if title.bbox[3] < e.bbox[3] and e.bbox[1] < y - .30)
+                obstacles.extend(line.bbox for line in page.lines
+                                 if line.rotation != 0 or line.fragment.rotation != 0)
+
+                if (drawing.get("image_ids") != [] or len(drawing.get("edges", ())) != 59 or len(originals) != 1
+                        or (originals[0].bbox, originals[0].cells) != (table["bbox"], table["cells"])
+                        or any(area[0] <= c and a <= area[2] and top <= d and b <= area[3] for a, b, c, d in obstacles)):
+                    continue
+
+                group = tuple(sorted((t for line in page.lines for t in line.chars for a, b, c, d in (t.bbox,)
+                                      if area[0] <= c and a <= area[2] and top <= d and b <= area[3]),
+                                     key=lambda t: (len(t.id), t.id)))
+
+                if (group[:len(title.chars)] != title.chars or not _source_sequence(group)
+                        or any(page_chars.get(t.id) != t for t in group)):
+                    continue
+
+                printed = group[len(title.chars):]
+
+                if len(headers) > 1 or headers and headers[0]["lines"][0].chars != printed[:5]:
+                    continue
+
+                edges = tuple(Edge(e["bbox"], e["orientation"]) for e in drawing["edges"])
+                cells = response_bits(originals[0], piece["bbox"], edges, printed, page_edges=page.edges)
+
+                if cells:
+                    captions = [q for q in captions if q not in headers]
+                    caption_blocks = [q["lines"] for q in captions]
+                    table["bbox"] = cells[0][:2] + cells[-1][2:]
+                    table["cells"] = cells
+                    table["candidates"].extend(piece["candidates"])
+                    regions.remove(piece)
 
         # 관리 인터페이스의 겹친 경계는 원래 후보의 칸을 역으로 재현할 때만 따로 나눈다.
         if spec.kind == "nvme_mi" and scope.target_prefixes is None and not table_failed and not note_areas:

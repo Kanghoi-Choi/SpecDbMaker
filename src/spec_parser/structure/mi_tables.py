@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from spec_parser.types import Box, Char, TableCandidate
+from spec_parser.types import Box, Char, Edge, TableCandidate
 
 
 def _inset_rules(
@@ -640,3 +640,169 @@ def frequency_tables(
         return ()
 
     return outer, values
+
+
+def _bit_outline(left: Box, ys: tuple[float, ...]) -> tuple[Box, ...]:
+    """비트 열의 왼쪽 위 모서리와 머리글 배경을 포함한 겹선을 복원한다."""
+
+    x, y, z, w = left
+
+    if (len(ys) != 4 or not 49 < z - x < 50 or any(not 10.7 < b - a < 11.1 for a, b in zip(ys, ys[1:]))
+            or abs(y - ys[0] + .24) > .025 or abs(w - ys[-1] - .24) > .025):
+        return ()
+
+    a, b = x + .48, x + .96
+    levels = tuple(q + t for q in ys for t in (-.24, .24))
+    top, inside, bottom = levels[:3]
+    rules = []
+
+    for i, height in enumerate(levels):
+        rules.extend([(x, height, a, height)] * (3 if i in (1, 6) else 2))
+
+        if i < 2:
+            rules.extend([(a, height, b, height), (b, height, z, height)])
+        else:
+            rules.append((a, height, z, height))
+
+    for i, (start, stop) in enumerate(zip(levels, levels[1:])):
+        rules.extend([(x, start, x, stop)] * (2 if i in (0, 6) else 1))
+        copies = 3 if i in (0, 6) else 2 if i in (1, 2, 4) else 1
+        rules.extend([(a, start, a, stop)] * copies)
+
+    rules.extend([(b, top, b, inside)] * 2)
+
+    for height in (inside, bottom):
+        rules.extend([(a, height, z - .12, height), (x + 5.52, height, z - 5.28, height)])
+
+    rules.extend((p, inside, p, bottom) for p in (x + 5.52, z - 5.28))
+
+    return tuple(rules)
+
+
+def _bit_strokes(left: Box, ys: tuple[float, ...], edges: tuple[Edge, ...]) -> bool:
+    """겹친 선을 하나씩만 사용해 원래 인쇄와 모서리까지 확인한다."""
+
+    expected = _bit_outline(left, ys)
+
+    if not expected or len(edges) != len(expected):
+        return False
+
+    available = list(edges)
+
+    for box in expected:
+        direction = "h" if box[1] == box[3] else "v"
+
+        for i, edge in enumerate(available):
+            if edge.orientation == direction and all(abs(a - b) <= .025 for a, b in zip(edge.bbox, box)):
+                available.pop(i)
+                break
+        else:
+            return False
+
+    return True
+
+
+def _bit_labels(cells: tuple[Box, ...], chars: tuple[Char, ...]) -> bool:
+    """각 칸에 인쇄된 한 줄을 원문 순서와 위치로 대조한다."""
+
+    fields = (
+        "Bits ", "Description ", "23:16 ", "Reserved ", "15:00 ",
+        "Response Data Length: The length, in bytes, of the Response Data field in this Response Message. ",
+    )
+
+    if len(cells) != 6 or len(chars) != sum(map(len, fields)):
+        return False
+
+    index = 0
+    above = 0.
+
+    for i, (text, box) in enumerate(zip(fields, cells)):
+        x, y, z, w = box
+        line = chars[index:index + len(text)]
+        index += len(text)
+        a, b = line[0].bbox[:2]
+        end = line[-1].bbox[2]
+
+        if (any(u.text != v or u.rotation != 0 or abs(u.size - 9) > .001 for u, v in zip(line, text))
+                or not 1.35 < b - y < 1.75
+                or any(not x < p < r < z or not y < q < s < w or abs(q - b) > .025 or abs(s - q - 9) > .025
+                       for c in line for p, q, r, s in (c.bbox,))
+                or any(u.bbox[0] >= v.bbox[0] or abs(v.bbox[0] - u.bbox[2]) > 1.
+                       for u, v in zip(line, line[1:]))):
+            return False
+
+        if (i < 2 and any(c.text.strip() and "bold" not in c.font.lower() for c in line)
+                or i in (2, 3) and sum("bold" in c.font.lower() for c in line) * 2 > len(line)):
+            return False
+
+        if i % 2:
+            if abs(above - b) > .025 or not 5.1 < a - x < 5.5 or i == 5 and not 5.5 < z - end < 6.:
+                return False
+        else:
+            above = b
+
+            if abs((a + end - x - z) / 2 - 1.07) > .20:
+                return False
+
+    return True
+
+
+def response_bits(
+    table: TableCandidate, left: Box, edges: tuple[Edge, ...], chars: tuple[Char, ...], *,
+    page_edges: tuple[Edge, ...],
+) -> tuple[Box, ...]:
+    """원래 세 칸 표의 왼쪽에 잘린 비트 열이 있는지 판독한다."""
+
+    x, y, z, w = table.bbox
+    right = tuple(c for c in table.cells if c is not None)
+
+    if (len(right) != 3 or right != table.cells or not 410 < z - x < 414
+            or abs(x - left[2] - .24) > .025 or right[0][1] != y or right[-1][3] != w
+            or any(a != x or c != z for a, _, c, _ in right)
+            or any(a[3] != b[1] for a, b in zip(right, right[1:]))):
+        return ()
+
+    ys = (y, *(c[3] for c in right))
+
+    if not _bit_strokes(left, ys, edges) or not _description_space(right, page_edges):
+        return ()
+
+    cells = tuple(cell for part in right for cell in ((left[0] + .24, part[1], x, part[3]), part))
+
+    return cells if _bit_labels(cells, chars) else ()
+
+
+def _description_space(cells: tuple[Box, ...], edges: tuple[Edge, ...]) -> bool:
+    """오른쪽 세 칸을 가르는 획과 머리글 배경의 두께를 구별한다."""
+
+    if len(cells) != 3:
+        return False
+
+    for i, (x, y, z, w) in enumerate(cells):
+        inside = [e for e in edges for a, b, c, d in (e.bbox,)
+                  if x + .4 < c and a < z - .4 and y + .4 < d and b < w - .4]
+
+        if not inside:
+            continue
+
+        if i or len(inside) != 2:
+            return False
+
+        inside.sort(key=lambda e: e.bbox[0])
+
+        for edge, expected in zip(inside, (x + 5.28, z - 5.28)):
+            a, b, c, d = edge.bbox
+
+            if (edge.orientation != "v" or abs(a - c) > .025 or abs(a - expected) > .35
+                    or abs(b - y - .24) > .025 or abs(d - w + .24) > .025):
+                return False
+
+        left, right = inside[0].bbox[0], inside[1].bbox[0]
+
+        for height in (y + .24, w - .24):
+            if not any(e.orientation == "h" and abs(a - left) <= .025 and abs(c - right) <= .025
+                       and abs(b - height) <= .025 and abs(d - height) <= .025
+                       for e in edges for a, b, c, d in (e.bbox,)):
+                return False
+
+    return True
