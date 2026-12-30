@@ -42,7 +42,7 @@ from spec_parser.structure.base_titles import separate_titles
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
-from spec_parser.structure.mi_figures import timing_example, event_example
+from spec_parser.structure.mi_figures import timing_example, event_example, fixed_message
 from spec_parser.structure.mi_tables import event_tables, frequency_tables, udid_bits, udid_vendor
 from spec_parser.structure.nvm_figures import atomic_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
@@ -23629,10 +23629,29 @@ def compose_document(
                 if y - d > limit and not re.fullmatch(r"Figure [0-9]+: HCTM Example", " ".join(title.split())):
                     continue
 
+                fixed = None
+
                 if standalone:
                     normalized = " ".join(title.split())
 
-                    if not (re.fullmatch(r"Figure [0-9]+: Queue Pair Example, (?:1|n):1 Mapping", normalized)
+                    if (spec.kind == "nvme_mi" and scope.target_prefixes is None and not note_areas
+                            and len(caption["lines"]) == 1 and caption["lines"][0].bbox == caption["bbox"]
+                            and len(region["candidates"][0]["edges"]) in (117, 125)
+                            and region["candidates"][0]["bbox"] == region["bbox"]
+                            and sum(q["key"] == caption["key"] for q in captions) == 1
+                            and _aligned_title(page, caption["lines"][0], page_chars)):
+                        heading = caption["lines"][0]
+                        native = tuple(page_chars.values())
+                        printed = fixed_message(region["bbox"], heading.text, native, page.edges)
+
+                        if printed and _source_sequence(heading.chars + printed) and _command_axis(printed, page.edges):
+                            fixed = _drawing_extent(region["bbox"], printed, native, page.edges, 1.5)
+
+                            if fixed and any(fixed[0] <= c and a <= fixed[2] and heading.bbox[3] <= d and b <= fixed[1]
+                                             for edge in page.edges for a, b, c, d in (edge.bbox,)):
+                                fixed = None
+
+                    if not (fixed or re.fullmatch(r"Figure [0-9]+: Queue Pair Example, (?:1|n):1 Mapping", normalized)
                             or spec.kind == "nvme_base" and len(region["candidates"][0]["edges"]) == 43
                             and re.fullmatch(r"Figure [0-9]+: NVM Subsystem with One Administrative Controller",
                                              normalized)
@@ -23652,7 +23671,7 @@ def compose_document(
 
                     area = region["bbox"]
                 else:
-                    area = _command_diagram(region["bbox"], title, native, page.edges)
+                    area = fixed or _command_diagram(region["bbox"], title, native, page.edges)
 
                 if area is None:
                     area = _device_diagram(region["bbox"], title, native, page.edges)
@@ -23741,6 +23760,10 @@ def compose_document(
                 obstacles += tuple(other["bbox"] for i, other in enumerate(captions) if other is not caption and i not in labels)
                 obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
                 obstacles += tuple(item.bbox for item in page.image_boxes if item.id not in image_ids)
+
+                if fixed:
+                    obstacles += tuple(record.fragment.bbox for record in page.excluded)
+                    obstacles += tuple(mark.bbox for mark in page.margin_numbers)
 
                 if _drawing_space(area, caption["bbox"], page, native, obstacles):
                     drawings.append((region_index, index, area, scale))

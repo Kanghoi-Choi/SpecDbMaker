@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py)
 - 역할: NVMe-MI 도해에 속하는 글자·선·표제의 관계를 확인한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 가동 시간 그림의 전원 표시와 범례·축 및 괄호와 시점 구분선 판정, 알림 시간축의 사건 번호와 상태 및 재시도 구간 확인
+- 하위가 담당하는 범위: 가동 시간 그림의 전원 표시와 범례·축 및 괄호와 시점 구분선 판정, 알림 시간축의 사건 번호와 상태 및 재시도 구간 확인 및 고정 길이 메시지의 비트·바이트 표기와 필드 배치
 
 ## 범위·전제·실행 환경
 
@@ -32,6 +32,7 @@
 | --- | --- | --- | --- |
 | `timing_example` | 전원과 범례가 떨어진 가동 시간 그림의 인쇄 위치 대조 | [06-timing_example/design.md](06-timing_example/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `event_example` | 알림 시간축의 표 후보와 사건 번호·설명 대조 | [15-event_example/design.md](15-event_example/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `fixed_message` | 고정 길이 다섯 메시지의 필드와 오른쪽 바이트 위치 대조 | [20-fixed_message/design.md](20-fixed_message/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -66,6 +67,11 @@
 | 13 `spec_parser.structure.mi_figures._event_attempts` | 함수 | 재전송 시도 예시에서 상태·번호·사건 설명의 원문과 위치를 구한다. | [13-_event_attempts/design.md](13-_event_attempts/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
 | 14 `spec_parser.structure.mi_figures._event_words` | 함수 | 알림 예시의 실제 문자와 상태·번호·설명의 인쇄 위치를 확인한다. | [14-_event_words/design.md](14-_event_words/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
 | 15 `spec_parser.structure.mi_figures.event_example` | 함수 | 두 알림 시간축에서 사건 번호를 잇는 한 줄의 표 후보와 실제 구간·설명의 관계를 확인한다. | [15-event_example/design.md](15-event_example/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 16 `spec_parser.structure.mi_figures._field_borders` | 함수 | 인쇄된 눈금을 기준으로 고정 세 행의 칸 테두리와 전체 테두리를 중복 수까지 구성한다. | [16-_field_borders/design.md](16-_field_borders/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 17 `spec_parser.structure.mi_figures._message_strokes` | 함수 | 바이트·비트 눈금과 각 행의 테두리가 전부 일치하는지 확인한다. | [17-_message_strokes/design.md](17-_message_strokes/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 18 `spec_parser.structure.mi_figures._message_labels` | 함수 | 정식 제목에서 세 행의 원문 문자 순서와 각 표기의 중심 위치를 정한다. | [18-_message_labels/design.md](18-_message_labels/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 19 `spec_parser.structure.mi_figures._message_words` | 함수 | 원문 문자열과 모든 표기의 인쇄 위치를 각 비트·바이트 위치에 대조한다. | [19-_message_words/design.md](19-_message_words/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
+| 20 `spec_parser.structure.mi_figures.fixed_message` | 함수 | NVMe-MI 고정 길이 메시지의 윗눈금부터 오른쪽 바이트 표기까지 글자를 구한다. | [20-fixed_message/design.md](20-fixed_message/design.md) | [../../../../../../src/spec_parser/structure/mi_figures.py](../../../../../../src/spec_parser/structure/mi_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -80,3 +86,4 @@
 | mi-figures-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
 | mi-figures-timing | 전원 이름으로 격자가 잡힌 시간 예시 | 정렬을 만든 원문과 그림을 함께 확인한다. | 세 판본의 외곽과 시점 구분선, 그림 이름과 범례 및 이웃 절을 대조한다. |
 | mi-figures-event | 가로축이 한 줄의 표로 검출된 두 AEM 예시 | 상단 상태와 오른쪽 설명까지 확인한 문자 | 세 판본의 사건 번호 및 띠와 화살표, 지연 구간의 위치와 마지막 공백을 비교한다. |
+| mi-figures-fixed | 고정 메시지의 세 행·테두리·바이트 이름 | 눈금과 원문이 맞을 때만 실제 글자 반환 | 같은 칸 수의 다른 응답, 가변 본문, 빠진 선과 원문 표기의 위치를 바꿔 비교한다. |

@@ -487,3 +487,182 @@ def event_example(
                          key=lambda t: (len(t.id), t.id)))
 
     return group if _event_words(group, box, retry) else ()
+
+
+def _field_borders(split: bool) -> list[tuple[int, int, int, int]]:
+    """같은 경계의 덧그리기까지 포함한 원래 칸 배치를 구성한다."""
+
+    middle = (0, 16, 24, 32) if split else (0, 24, 32)
+    rows = ((0, 16, 17, 21, 23, 24, 25, 32), middle, (0, 32))
+    result = [(0, 2, 32, 2), (0, 8, 32, 8), (0, 2, 0, 8), (32, 2, 32, 8)]
+
+    for number, columns in enumerate(rows, 1):
+        y, w = 2 * number, 2 * (number + 1)
+
+        for x, z in zip(columns, columns[1:]):
+            result.extend([(x, y, z, y), (x, w, z, w), (x, y, x, w), (z, y, z, w)] * 2)
+
+    return sorted(result)
+
+
+def _message_strokes(box: Box, edges: tuple[Edge, ...], split: bool) -> bool:
+    """32개의 비트 폭을 기준으로 윗눈금과 반복해서 그린 각 칸의 네 변을 대조한다."""
+
+    x, y, z, w = box
+    step = (z - x) / 32
+    marks, borders = [], []
+    horizontal, vertical = set(), set()
+
+    for edge in edges:
+        a, b, c, d = edge.bbox
+
+        if c < x - 1.5 or a > z + 4 * step or d < y - .5 * step or b > w + 1.5:
+            continue
+
+        left, right = (a - x) / step, (c - x) / step
+        top, end = (b - y) / step, (d - y) / step
+        p, r = round(left), round(right)
+
+        if abs(left - p) >= .1 or abs(right - r) >= .1:
+            return False
+
+        if edge.orientation == "v" and top < 1:
+            level = .77 if p % 8 else 0
+
+            if abs(right - left) >= .05 or p != r or abs(top - level) >= .06 or abs(end - 1.78) >= .08:
+                return False
+
+            marks.append(p)
+            continue
+
+        q, s = round(top), round(end)
+
+        if (abs(top - q) >= .35 or abs(end - s) >= .35 or abs(end - top) >= .1 and abs(right - left) >= .1
+                or edge.orientation == "v" and a != c or edge.orientation == "h" and b != d):
+            return False
+
+        if q == s:
+            horizontal.add(edge.orientation)
+        else:
+            vertical.add(edge.orientation)
+
+        borders.append((p, q, r, s))
+
+    styles = (({"other"}, {"other"}), ({"other"}, {"h"}), ({"v"}, {"other"}))
+
+    return (sorted(marks) == list(range(33)) and (vertical, horizontal) in styles
+            and sorted(borders) == _field_borders(split))
+
+
+def _message_labels(name: str) -> tuple[tuple[str, float, float], ...]:
+    """각 제목의 필드·오른쪽 바이트 표기와 실제 PDF 문자 번호 순서를 대응한다."""
+
+    common = (
+        ("Message Integrity Check", 16, 6.85), ("Message Type", 28.5, 2.8),
+        ("I", 24.5, 2.5), ("C", 24.5, 3.1), ("R", 22, 2.8),
+        ("C", 23.5, 2.2), ("S", 23.5, 2.8), ("I", 23.5, 3.4),
+        ("NVMe-MI", 19, 2.5), ("Msg Type", 19, 3.1),
+        ("R", 16.5, 2.23), ("O", 16.5, 2.83), ("R", 16.5, 3.43), ("Reserved", 8, 2.83),
+    )
+    labels = tuple(part for i in range(3)
+                   for part in ((f"Byte {4 * i}", 34, 2.9 + 2 * i), ("<", 32.55, 2.9 + 2 * i)))
+    status = ("Status", 28, 4.85)
+    tag = ("Tag (TAG)", 20, 4.85)
+
+    if name == "Generic Error Response":
+        return (*common, status, ("Reserved", 12, 4.85), *labels)
+
+    if name == "Invalid Parameter Error Response":
+        return (*common, status, ("Parameter Error Location (PEL)", 12, 4.85), *labels)
+
+    if name == "More Processing Required Response":
+        return (*common, status, ("More Processing Required Time (MPRT)", 8, 4.85), *labels, ("Reserved", 20, 4.85))
+
+    if name == "Control Primitive Request Message Format":
+        return (*common, ("Control Primitive Opcode", 28, 4.52), ("(CPO)", 28, 5.14),
+                ("Control Primitive Specific Parameter (CPSP)", 8, 4.85), *labels, tag)
+
+    if name == "Control Primitive Success Response Format":
+        return (*common, status, ("Control Primitive Specific Response (CPSR)", 8, 4.85), tag, *labels)
+
+    return ()
+
+
+def _message_words(
+    box: Box, group: tuple[Char, ...], labels: tuple[tuple[str, float, float], ...],
+) -> bool:
+    """들쭉날쭉한 한 글자 표기와 여러 줄로 나뉜 칸의 실제 중심도 따로 비교한다."""
+
+    x, y, z, _ = box
+    step = (z - x) / 32
+    axis = "".join(f"76543210+{i}" for i in (3, 2, 1, 0))
+    expected = axis + "".join(text for text, _, _ in labels)
+
+    if (len(group) != len(expected) or any(c.rotation != 0 or c.text != text
+                                            for c, text in zip(group, expected))):
+        return False
+
+    for i, ch in enumerate(group[:len(axis)]):
+        a, b, c, d = ch.bbox
+        byte, tick = divmod(i, 10)
+        across = ((a + c) / 2 - x) / step
+        down = ((b + d) / 2 - y) / step
+
+        if not (.18 < (c - a) / step < .5 and .55 < (d - b) / step < .8):
+            return False
+
+        if tick < 8:
+            if abs(across - (8 * byte + tick + .5)) >= .13 or abs(down - 1.29) >= .12:
+                return False
+        elif abs(down - .02) >= .1:
+            return False
+        elif tick == 9:
+            p, q, r, s = group[i - 1].bbox
+
+            if (not p < a or abs((a - r) / step) >= .065 or abs((c - p) / step - .67) >= .08
+                    or abs(b - q) >= .06 * step or abs(d - s) >= .06 * step):
+                return False
+
+    index = len(axis)
+
+    for text, across, down in labels:
+        line = group[index:index + len(text)]
+        index += len(text)
+        a, b, _, d = line[0].bbox
+        center = (a + line[-1].bbox[2]) / 2
+
+        if (abs((center - x) / step - across) >= .23 or abs(((b + d) / 2 - y) / step - down) >= .26
+                or not .55 * step < d - b < .8 * step
+                or any(abs(q - b) >= .06 * step or abs(s - d) >= .06 * step or not 0 < r - p < step
+                       for c in line for p, q, r, s in (c.bbox,))
+                or any(first.bbox[0] >= second.bbox[0] or abs(first.bbox[2] - second.bbox[0]) >= .15 * step
+                       for first, second in zip(line, line[1:]))):
+            return False
+
+    return True
+
+
+def fixed_message(
+    box: Box, title: str, chars: tuple[Char, ...], edges: tuple[Edge, ...],
+) -> tuple[Char, ...]:
+    """세 줄짜리 고정 메시지의 그림 밖 바이트 표기까지 인쇄된 글자를 돌려준다."""
+
+    found = re.fullmatch(r"Figure [1-9][0-9]{0,3}: (.+?) ?", title)
+    x, y, z, w = box
+    step = (z - x) / 32
+
+    if not found or not 12 < step < 14 or not 7.6 * step < w - y < 8.2 * step:
+        return ()
+
+    name = found[1]
+    labels = _message_labels(name)
+    split = name not in ("Generic Error Response", "Invalid Parameter Error Response")
+
+    if not labels or not _message_strokes(box, edges, split):
+        return ()
+
+    group = tuple(sorted((ch for ch in chars for a, b, c, d in (ch.bbox,)
+                          if x - 1.5 < (a + c) / 2 < z + 4 * step and y - .5 * step < (b + d) / 2 < w + 1.5),
+                         key=lambda ch: (len(ch.id), ch.id)))
+
+    return group if _message_words(box, group, labels) else ()
