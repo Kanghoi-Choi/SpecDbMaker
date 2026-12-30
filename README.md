@@ -15,6 +15,7 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 | 작업 | 공개 함수 | 저장 결과 |
 | --- | --- | --- |
 | 최초 파싱 | `parse_pdf` | 원본 PDF, 문서와 영역 자료, 첫 세대 |
+| 전송 전 점검 | `preview_review`, `render_preflight` | 검수 실행 없이 쪽·요청 수와 전송량을 확인하는 로컬 결과와 보고서 |
 | AI 검수 | `review_pdf` | 성공·실패 기록과 지적, 선택한 검수 방식의 항목별 근거와 정책 |
 | 수정 미리보기 | `spec_parser.review.preview.preview_file`, `spec_parser.review.draft.preview_feedback` | 저장 없이 내용·원문 근거·검수 영향 비교 |
 | 확인 후 반영 | `spec_parser.confirmed.apply_confirmed` | 검증한 작업 사본에만 반영하고 다시 연 결과와 대조 |
@@ -130,6 +131,67 @@ def open_audit(working: Path, destination: Path, *, include_pdf_samples: bool = 
 4. 원래 지적, 확인 근거 및 사람의 처리 이력을 그대로 보존한다. 사람이 이미 다룬 ID는 자동으로 처리하지 않는다. 새 검수가 해당 지적에서 불일치나 판단 불가를 보고하면 과거 처리가 있어도 다시 확인한다. 정책·문서와 근거가 바뀌면 유효성을 다시 계산한다. 최종 승인에는 사람이 별도로 확인한 최신 버전이 필요하다.
 
 지침 3·4의 서비스 응답은 [docs/design/01-src/01-spec_parser/06-review/20-protocol/02-validate_checks/design.md](docs/design/01-src/01-spec_parser/06-review/20-protocol/02-validate_checks/design.md)의 필드 계약을 따른다. 실제 요청 전에는 별도 작업 사본과 제공자, 모델, 전송 가능한 자료와 호출 한도를 지정한다.
+
+### 외부 전송 전 확인하기
+
+`preview_review`로 같은 작업 사본의 전송 범위를 먼저 확인한다. 아래 코드는 외부 연결·인증 키 조회·검수 기록 추가 없이 실행한다. 예시 주소·모델·한도는 실제로 사용할 설정으로 바꾼다. 주소·모델·옵션·출력 상한이 바뀌면 성공 기록을 재사용할 수 있는지도 달라진다. 원문을 전송하기 전에 바뀐 설정으로 다시 확인한다.
+
+```python
+from pathlib import Path
+
+from spec_parser.bundle_store import read_bundle
+from spec_parser.review.preflight import preview_review
+from spec_parser.types import ReviewConfig
+
+working = Path(".work/opal-working").resolve()
+base = read_bundle(working)
+config = ReviewConfig(
+    provider="검토 중인 제공자",
+    endpoint="https://example.invalid/v1/chat/completions",
+    model="검토 중인 모델",
+    api_key_env="SPEC_REVIEW_KEY",
+    timeout_seconds=60.0,
+    max_request_bytes=16_000_000,
+    max_output_tokens=4096,
+    max_calls=1,
+    parameters={},
+    auto_resolve=True,
+    extended_checks=True,
+)
+plan = preview_review(base, config)
+print("저장 세대와 정책 변경", plan.snapshot_id, plan.policy_changed)
+print("전체 단위와 판독 대기 지적", len(plan.units), len(plan.waiting_issue_ids))
+print("이번 요청 수와 본문 바이트", plan.ready_calls, plan.ready_bytes)
+print("전송할 쪽", plan.ready_pages)
+print("호출 및 응답 토큰 상한", plan.call_upper_bound, plan.output_token_upper_bound)
+
+for row in plan.units:
+    if row.status in ("ready", "RENDER", "REQUEST_SIZE"):
+        print(row.unit_id, row.status, row.pages, row.checks, row.request_bytes)
+```
+
+| 구분 | 해석 |
+| --- | --- |
+| `reused` | 선택한 설정으로 그대로 쓸 수 있는 검수다. |
+| `ready` | 로컬에서 요청을 구성했고 크기 제한 안에 든다. 실제 요청 여부는 별도로 정한다. |
+| `RENDER`, `REQUEST_SIZE` | 이미지 생성 실패 또는 요청 크기 초과다. 실행하면 실패가 기록되고 다음 단위로 넘어간다. 호출 수는 차감하지 않는다. |
+| `limit` | 이번 설정의 호출 한도에 도달한 뒤에 남은 미검수 단위다. |
+| `unmeasured` | 미리보기에서만 지정한 측정 한도에 걸린 미검수 단위다. 전송 가능 여부를 아직 모른다. |
+
+- 기본값은 호출 한도에 닿거나 미검수 단위가 끝날 때까지 크기를 잰다. `max_units=0`으로 호출하면 그림을 만들지 않고 전체 구성과 상한만 확인한다. 양의 정수를 주면 렌더 실패와 크기 초과를 포함해 그 수만큼만 측정한다.
+- `ready_pages`는 준비한 요청의 쪽을 한 번씩만 표시한다. 같은 쪽을 여러 번 보낼 때는 각 요청에 이미지가 들어간다. `ready_bytes`는 준비한 요청들의 JSON 본문 바이트 합계다. `byte_upper_bound`는 미측정 단위와 남은 호출 한도까지 고려한 최대치다. 실제 입력 토큰 수·응답 길이·요금·모델의 이미지 판독 여부는 제공자의 처리 방식에 따라 달라진다.
+- `before`는 현재 상태이고 `selected`는 선택한 설정과 기존 기록만 적용했을 때의 상태다. 새 성공은 가정하지 않는다. 대기 수는 선택한 지침에서 추가 판독을 기다리는 지적 수다. 최종 자동 해소 수는 실제 응답에 따라 달라진다.
+
+단위별 지문과 상태를 오프라인으로 확인할 때는 같은 `plan`에서 보고서를 만들 수 있다. 원문·요청 본문·제공자 설정 문자열을 포함하지 않는다. 아래 예시는 같은 이름의 파일이 있으면 덮어쓰지 않고 중단한다. 예시 제공자를 실제 설정으로 바꿨다면 `example=True`를 생략한다.
+
+```python
+from spec_parser.review.preflight_view import render_preflight
+
+with Path(".work/검수전송-미리보기.html").open("x", encoding="utf-8") as stream:
+    stream.write(render_preflight(plan, example=True))
+```
+
+### 검수 실행하기
 
 `review_pdf`를 호출하면 **설정한 주소로 원문 페이지 전체 이미지와 해당 단위의 파싱 데이터가 전송**된다. 전송을 허용한 자료와 제공자만 사용한다. 호출 비용이 발생할 수 있다. 파싱과 수정은 이 작업을 자동으로 실행하지 않는다.
 

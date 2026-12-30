@@ -45,7 +45,7 @@
 | spec_parser.review.http_worker | `spec_parser.review.http_worker`: [../05-http_worker/design.md](../05-http_worker/design.md) | -m 프로세스 실행; 직접 import하지 않음 | 계약·선언 또는 실제 하위 호출 |
 | evaluate, explain | `spec_parser.review.state`: [../01-state/design.md](../01-state/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | check_request, decode_findings, validate_checks | [../20-protocol/design.md](../20-protocol/design.md) | 항상·실행용 | 확인 요청과 응답 지적·추가 근거 검사 |
-| DocumentData, RegionRequest, ReviewConfig, ReviewDelta, Snapshot, ReviewError, ReviewPolicy, ReviewRecord | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 입력·페이지 요청·검수 정책·지적과 증분 |
+| DocumentData, JsonValue, PageData, RegionRequest, ReviewConfig, ReviewDelta, ReviewError, ReviewPolicy, ReviewRecord, Snapshot, Unit | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 입력·페이지 요청·검수 정책·지적과 증분 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
@@ -54,6 +54,11 @@
 | 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
 | --- | --- | --- | --- | --- |
 | 01 `spec_parser.review.inspect.inspect_units` | 함수 | 검수 단위를 원문 이미지와 API로 대조하여 지적과 확인 근거를 반환한다. | [01-inspect_units/design.md](01-inspect_units/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
+| 02 `spec_parser.review.inspect._review_options` | 함수 | 공급자에게 전달할 모델 옵션의 재귀 구조와 실제 인증 값의 혼입을 검사한다. | [02-_review_options/design.md](02-_review_options/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
+| 03 `spec_parser.review.inspect._request_policy` | 함수 | 실제 검수와 로컬 전송 예측에 같은 설정·원문·정책 검사를 적용한다. | [03-_request_policy/design.md](03-_request_policy/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
+| 04 `spec_parser.review.inspect._instructions` | 함수 | 실제 검수와 로컬 예측에 사용할 지침 문구를 같은 순서로 만든다. | [04-_instructions/design.md](04-_instructions/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
+| 05 `spec_parser.review.inspect._page_image` | 함수 | 공통 페이지 렌더러의 결과가 요청과 일치할 때만 검수용 PNG의 Base64 표기를 준비한다. | [05-_page_image/design.md](05-_page_image/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
+| 06 `spec_parser.review.inspect._request_body` | 함수 | 현재 단위에 필요한 원문·검수 자료·지침을 실제 HTTP 요청 본문과 같은 바이트로 직렬화한다. | [06-_request_body/design.md](06-_request_body/design.md) | [../../../../../../src/spec_parser/review/inspect.py](../../../../../../src/spec_parser/review/inspect.py) |
 
 ## 사용 대상과 선행 조건
 

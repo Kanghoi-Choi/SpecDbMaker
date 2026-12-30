@@ -54,7 +54,9 @@ review/
 ├─ audit.py
 ├─ audit_view.py
 ├─ content_checks.py
-└─ extended.py
+├─ extended.py
+├─ preflight.py
+└─ preflight_view.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -85,10 +87,14 @@ review/
 | `spec_parser.review.audit_view` | 원문 영역과 파싱 결과·판독 근거를 나란히 확인하는 오프라인 HTML을 만든다. | [23-audit_view/design.md](23-audit_view/design.md) |
 | `spec_parser.review.content_checks` | `content_checks`로 수식·각주·단 순서와 쪽 경계의 대조 근거를 찾는다. | [24-content_checks/design.md](24-content_checks/design.md) |
 | `spec_parser.review.extended` | extended_plan으로 기존 단위에 원문 확인을 추가하고 필요한 경계 단위를 준비한다. | [25-extended/design.md](25-extended/design.md) |
+| `spec_parser.review.preflight` | preview_review로 전송 전 호출·쪽·요청 크기와 판독 대기 범위를 확인한다. | [26-preflight/design.md](26-preflight/design.md) |
+| `spec_parser.review.preflight_view` | preflight_sections와 render_preflight로 같은 계획의 표와 오프라인 HTML을 만든다. | [27-preflight_view/design.md](27-preflight_view/design.md) |
 
 패키지 초기화는 [06-__init__/design.md](06-__init__/design.md)가 담당한다. `triage`, `feedback`, `feedback_report`, `feedback_html`은 각 모듈에서 직접 가져온다. 검토 묶음은 열람용이다. 답변은 개별 지적·질문에 연결하며 대조 결과를 수정·검수·승인 호출에 자동으로 전달하지 않는다.
 
 ## 외부 형식
+
+미리보기는 검수 실행과 같은 설정·지침·요청 형식을 사용하며 인증 환경 변수 조회·서버 전송·검수 기록을 생략한다. 실행에서만 다루는 인증과 제공자 호환 여부는 보장하지 않는다.
 
 지침 4의 경계 대조는 양쪽 기본 검수와 함께 사용한다. 기존 지침에서 경계 단위나 그 비용을 추가하지 않는다. 요청을 바꾸는 지침 선택과 현재의 승인·자동 해소 판정은 서로 구분한다.
 
@@ -135,6 +141,8 @@ review/
 | 23 `audit_view.py` | 소스 파일 | 개별 지적·대조 내역·표본의 읽기 전용 표시 | [23-audit_view/design.md](23-audit_view/design.md) | [../../../../../src/spec_parser/review/audit_view.py](../../../../../src/spec_parser/review/audit_view.py) |
 | 24 `content_checks.py` | 소스 파일 | 현재 내용과 원문 후보의 대응 및 쪽 경계 판독 기준 | [24-content_checks/design.md](24-content_checks/design.md) | [../../../../../src/spec_parser/review/content_checks.py](../../../../../src/spec_parser/review/content_checks.py) |
 | 25 `extended.py` | 소스 파일 | 확장 확인의 소유자와 두 쪽 분리 근거 배정 | [25-extended/design.md](25-extended/design.md) | [../../../../../src/spec_parser/review/extended.py](../../../../../src/spec_parser/review/extended.py) |
+| 26 `preflight.py` | 소스 파일 | 선택한 정책의 읽기 전용 요청 구성과 실행 상한 | [26-preflight/design.md](26-preflight/design.md) | [../../../../../src/spec_parser/review/preflight.py](../../../../../src/spec_parser/review/preflight.py) |
+| 27 `preflight_view.py` | 소스 파일 | 전송 전 단위별 범위·상한·지문의 로컬 표시 | [27-preflight_view/design.md](27-preflight_view/design.md) | [../../../../../src/spec_parser/review/preflight_view.py](../../../../../src/spec_parser/review/preflight_view.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -153,6 +161,7 @@ review/
 | [22-audit/design.md](22-audit/design.md) · [23-audit_view/design.md](23-audit_view/design.md) | 현재 평가·유효 응답과 사람의 처리, 예외와 별도 표본의 읽기 전용 표시 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [24-content_checks/design.md](24-content_checks/design.md) | 파서에 보존한 후보와 현재 원문·본문·순서의 일치 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [25-extended/design.md](25-extended/design.md) | 지침 4의 기존 단위 유지와 선택한 경계의 확인 범위 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
+| [26-preflight/design.md](26-preflight/design.md) · [27-preflight_view/design.md](27-preflight_view/design.md) | 같은 검수 세대와 선택 정책에서의 로컬 전송량 확인 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 
