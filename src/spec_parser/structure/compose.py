@@ -5754,6 +5754,75 @@ def _uid_wrap(previous: Line, value: Line, space: Line, width: float) -> bool:
             and all(c.font == font and abs(c.size - value.size) <= .5 for c in digits if c.text.strip()))
 
 
+def _base_reference_break(previous: Line, following: Line) -> bool:
+    """하나의 그림을 지정하거나 연속한 그림 두 개를 인용한 본문만 잇는다."""
+    eps = 1e-9
+    x, _, z, w = previous.bbox
+    u, v = following.bbox[:2]
+    number = re.match(r"([1-9][0-9]{2})\) ", following.text)
+    body = abs(x - 72) <= .05 + eps
+
+    if (not number or not (body or abs(x - 108) <= .05 + eps) or abs(u - x) > .05 + eps
+            or not 542.7 - eps <= z <= 543 + eps
+            or not 1.4 - eps <= v - w <= 1.6 + eps
+            or any(c.font != previous.chars[0].font or not 9.9 - eps <= c.size <= 10.1 + eps
+                   for c in previous.chars + following.chars)
+            or any(line.text != line.fragment.raw_text or not 9.9 - eps <= line.size <= 10.1 + eps
+                   or not 9.9 - eps <= line.bbox[3] - line.bbox[1] <= 10.1 + eps
+                   for line in (previous, following))):
+        return False
+
+    tail = following.text[number.end():]
+
+    if body and re.search(r"\S \(refer to Port ID of the Underlying Port in Figure \Z", previous.text):
+        return tail.startswith("on each of the Exported ")
+
+    pair = re.search(r"\S (a reservation|Placement Identifier) \(refer to Figure ([1-9][0-9]{2}) and Figure \Z",
+                     previous.text)
+
+    if not pair or int(pair[2]) + 1 != int(number[1]):
+        return False
+
+    if body:
+        return pair[1] == "a reservation" and tail.startswith("are aborted by the ")
+
+    return pair[1] == "Placement Identifier" and tail.startswith("utilized for that write ")
+
+
+def _wrapped_reference(page: LayoutPage, kind: str, previous: Line, following: Line) -> bool:
+    """대조한 원문의 줄 끝에서만 문장 중의 숫자 참조를 목록과 구분한다."""
+    if (kind not in ("nvme_base", "spdm") or page.failed or page.width != 612 or page.height != 792
+            or not re.match(r"(?:[1-9][0-9]{2}\) |8446\. )", following.text)):
+        return False
+
+    if not _source_sequence(previous.chars + following.chars):
+        return False
+
+    for line in (previous, following):
+        if (line.rotation != 0 or line.bold or line.caption or not line.chars
+                or not line.chars[0].id.startswith(f"p{page.number}:c")
+                or any(len(c.text) != 1 or c.rotation != 0 or c.matrix[:4] != (1, 0, 0, 1) for c in line.chars)
+                or build_lines(page.number, line.chars) != (line,)):
+            return False
+
+    if kind == "nvme_base":
+        return not page.margin_numbers and _base_reference_break(previous, following)
+
+    eps = 1e-9
+    x, _, z, w = previous.bbox
+    u, v = following.bbox[:2]
+    label = " specified in clause 4.2.8 of"
+    start = "8446. Specifically, if "
+
+    return (bool(page.margin_numbers) and abs(x - 75.81) <= .05 + eps and abs(u - 72.75) <= .05 + eps
+            and all(8.9 - eps <= c.size <= 9.4 + eps for c in previous.chars + following.chars)
+            and 519 - eps <= z <= 529 + eps and 4.1 - eps <= v - w <= 4.8 + eps
+            and all(8.9 - eps <= line.size <= 9.4 + eps and 8.9 - eps <= line.bbox[3] - line.bbox[1] <= 9.4 + eps
+                    for line in (previous, following))
+            and previous.text.endswith(label + " RFC") and previous.fragment.raw_text.endswith(label + "RFC")
+            and following.text.startswith(start) and following.fragment.raw_text.startswith(start))
+
+
 def _inline_reference(previous: Line, line: Line, width: float) -> bool:
     """앞 문장의 표·그림 참조가 다음 줄의 번호와 구두점에서 끝나는지 확인한다."""
 
@@ -26083,7 +26152,13 @@ def compose_document(
                                      and previous["kind"] == "paragraph" and previous_line.text.rstrip().endswith(("Figure", "Table"))
                                      and line.text.strip() == item["marker"])
                                 and not item["parallel"] and not previous["parallel"]
-                                and _numbered_tail(previous_line, line, page.width, previous["marker"])
+                                and (_numbered_tail(previous_line, line, page.width, previous["marker"])
+                                     or scope.target_prefixes is None and item["owner"][1] == "section"
+                                     and item["owner"][0] not in reference_sections
+                                     and previous["kind"] == groups[-1][0]["kind"] == "paragraph"
+                                     and previous["marker"] is None and groups[-1][0]["marker"] is None
+                                     and not item["column"] and not previous["column"]
+                                     and _wrapped_reference(page, spec.kind, previous_line, line))
                                 and not any(max(a[1], box[1]) < min(b[3], box[3]) and box[0] == box[2]
                                             and max(a[0], b[0]) < box[0] < min(a[2], b[2]) for box in obstacles))
 

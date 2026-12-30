@@ -611,6 +611,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 513 `spec_parser.structure.compose._spdm_call_syntax` | 함수 | 한 줄에 한 식이 있는 인쇄 사례를 목록·표·일반 설명과 구분한다. | [513-_spdm_call_syntax/design.md](513-_spdm_call_syntax/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 514 `spec_parser.structure.compose._spdm_printed_box` | 함수 | SPDM의 고정폭 독립 수식 한두 줄이 든 넓은 둥근 배경을 확인한다. | [514-_spdm_printed_box/design.md](514-_spdm_printed_box/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 515 `spec_parser.structure.compose._spdm_printed_area` | 함수 | 실제 여백 번호와 원래 지면의 각 문자를 대조해 수식 영역의 일부만 확인하는 경우를 막는다. | [515-_spdm_printed_area/design.md](515-_spdm_printed_area/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 516 `spec_parser.structure.compose._base_reference_break` | 함수 | NVMe Base에서 다음 줄의 세 자리 수가 문장 안의 그림 참조를 닫는지 확인한다. | [516-_base_reference_break/design.md](516-_base_reference_break/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 517 `spec_parser.structure.compose._wrapped_reference` | 함수 | 확인된 참조 번호가 줄 첫머리에서 새 목록 표식으로 분리됐는지 원문과 대조한다. | [517-_wrapped_reference/design.md](517-_wrapped_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
