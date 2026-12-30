@@ -407,9 +407,54 @@ def figure_cases(snapshot: Snapshot) -> tuple[FigureCase, ...]:
 
 
 def _example_text(element: Element) -> bool:
-    """독립해서 읽을 정의·반환식과 주석 상자는 그림 확정에서 분리한다."""
+    """독립해서 읽을 정의·반환식, 주석과 분리된 표 열 및 겹친 표기를 확인한다."""
+
     title = element.caption.text if element.caption else ""
-    body = "".join(f.raw_text for f in element.fragments[1:])
-    words = "".join((title + body).casefold().split())
+    words = "".join(title.casefold().split())
+
+    for part in element.fragments[1:]:
+        text = "".join(part.raw_text.casefold().split())
+        words += text
+
+        if part.role == "evidence" and (
+            text in {"note", "notes", "note:", "notes:"} or _overprinted(part)
+            or not element.caption and text in {"bits", "bytes", "description"}
+        ):
+            return True
 
     return words.startswith("definitionof") or any(token in words for token in ("::=", "=>", "informativecomment"))
+
+
+def _overprinted(fragment: Fragment) -> bool:
+    """같은 글자끼리 섞인 원문 번호 열을 찾아 따로 확인한다."""
+
+    raw = fragment.raw_text
+    keys = fragment.char_ids
+    prefix = f"p{fragment.page}:c"
+
+    if len(keys) != len(raw) or len(raw) < 6 or not raw[0].isalpha():
+        return False
+
+    width = next((i for i, c in enumerate(raw[:9]) if c != raw[0]), 0)
+
+    if width < 2 or len(raw) < 3 * width:
+        return False
+
+    head = raw[:3 * width:width]
+
+    if (not head.isalpha() or len(set(head)) != 3
+            or raw[:3 * width] != "".join(c * width for c in head)):
+        return False
+
+    first = [key.removeprefix(prefix) for key in keys[:width]]
+
+    if any(not key.startswith(prefix) for key in keys[:width]) or any(
+        not number.isascii() or not number.isdecimal() or len(number) > 19 for number in first
+    ):
+        return False
+
+    ids = sorted(int(number) for number in first)
+
+    return (all(b - a >= 3 for a, b in zip(ids, ids[1:]))
+            and all(keys[i + j * width] == f"{prefix}{int(number) + j}"
+                    for i, number in enumerate(first) for j in (1, 2)))

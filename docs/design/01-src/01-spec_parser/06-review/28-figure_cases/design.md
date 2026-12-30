@@ -11,7 +11,7 @@
 
 ## 범위·전제·실행 환경
 
-Python 3.12 가상환경에서 사용한다. 화면에 함께 제시할 후보만 다룬다. 원문을 대신 판독하거나 실제 그림임을 결정하지 않는다. 한 이미지에 함께 그린 표가 독립 표인지 여부와 캡션 부재는 사람이 직접 확인한다.
+Python 3.12 가상환경에서 사용한다. 화면에 함께 제시할 후보만 다룬다. 원문을 대신 판독하거나 실제 그림임을 결정하지 않는다. 한 이미지에 함께 그린 표가 독립 표인지 여부와 캡션 부재는 사람이 직접 확인한다. 주석 표식·분리된 표 열·겹쳐 추출된 문자가 의심되면 한 그림으로 처리할 후보에서 제외한다.
 
 ## 참조 계약
 
@@ -104,7 +104,8 @@ from spec_parser.types import (
 | 14 `spec_parser.review.figure_cases._figure_evidence` | 함수 | 종류 확인과 캡션 부재의 근거가 현재 활성 구조 및 원래 그림에서 왔는지 확인한다. | [14-_figure_evidence/design.md](14-_figure_evidence/design.md) | [../../../../../../src/spec_parser/review/figure_cases.py](../../../../../../src/spec_parser/review/figure_cases.py) |
 | 15 `spec_parser.review.figure_cases._figure_case` | 함수 | 단일 그림의 지적·구조·원문이 모두 일치할 때만 선택할 수 있는 후보를 만든다. | [15-_figure_case/design.md](15-_figure_case/design.md) | [../../../../../../src/spec_parser/review/figure_cases.py](../../../../../../src/spec_parser/review/figure_cases.py) |
 | 16 `spec_parser.review.figure_cases.figure_cases` | 함수 | 그림 단위로 직접 확인할 수 있는 후보를 기존 검토 묶음 순서로 제공한다. | [16-figure_cases/design.md](16-figure_cases/design.md) | [../../../../../../src/spec_parser/review/figure_cases.py](../../../../../../src/spec_parser/review/figure_cases.py) |
-| 17 `spec_parser.review.figure_cases._example_text` | 함수 | 그림과 구분할 정의문·메서드·정보문 표기를 확인한다. | [17-_example_text/design.md](17-_example_text/design.md) | [../../../../../../src/spec_parser/review/figure_cases.py](../../../../../../src/spec_parser/review/figure_cases.py) |
+| 17 `spec_parser.review.figure_cases._example_text` | 함수 | 그림과 구분해야 하는 정의문·정보문·주석·분리된 표 열과 겹친 글자 단서를 확인한다. | [17-_example_text/design.md](17-_example_text/design.md) | [../../../../../../src/spec_parser/review/figure_cases.py](../../../../../../src/spec_parser/review/figure_cases.py) |
+| 18 `spec_parser.review.figure_cases._overprinted` | 함수 | 그림 안에서 서로 다른 원문 번호가 교차하며 여러 겹으로 추출된 글자의 단서를 찾는다. | [18-_overprinted/design.md](18-_overprinted/design.md) | [../../../../../../src/spec_parser/review/figure_cases.py](../../../../../../src/spec_parser/review/figure_cases.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -131,3 +132,4 @@ from spec_parser.types import (
 | 01 선언과 연결 | 새 프로세스에서 모듈을 읽는다. | 공개 이름이 준비되고 사용자 자료 접근과 외부 호출은 없다. | 실제 경로와 import 그래프 및 호출을 관찰한다. |
 | 02 후보 | 사진 안에 여러 방향 경고가 있는 한 미확정 그림 | 원래 검토 묶음과 각 지적 ID·문자 근거가 보존된 후보 하나 | 격리한 합성 자료에서 순서·값과 전후 상태를 대조한다. |
 | 03 경계 | 실제 표적 중복, 다른 본문, 불분명한 제목, 기처리한 지적과 관련 검수 실패 | 해당 대상은 제외한다. 미처리 상태는 그대로다. | 격리한 합성 자료에서 순서·값과 전후 상태를 대조한다. |
+| 04 그림과 구분 | 도해와 같은 자산으로 추출된 주석·설명 열과 분리된 표의 첫 열, 원문 번호가 교차하는 겹친 문자 | 다른 판본에서 어떤 결정을 내렸는지에 관계없이 별도 확인으로 남긴다. | 격리한 합성 자료에서 순서·값과 전후 상태를 대조한다. |
