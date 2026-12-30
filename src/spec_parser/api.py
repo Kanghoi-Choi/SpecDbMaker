@@ -11,8 +11,8 @@ from . import bundle_store, pdf_source, review, structure
 from .pdf_source.read import SourceError
 from .review.correction_io import decode_corrections, read_correction_bytes, render_requests
 from .types import (
-    ApprovalError, ApprovalRequest, CorrectionError, DocumentSpec, Error, Outcome, ReviewConfig,
-    ReviewError, Snapshot, StoreError, StructureError,
+    ApprovalError, ApprovalRequest, AssetResult, CorrectionError, DocumentSpec, Error, Outcome, RegionRequest,
+    ReviewConfig, ReviewError, Snapshot, StoreError, StoredSnapshot, StructureError,
 )
 
 
@@ -161,6 +161,34 @@ def review_pdf(bundle_dir: Path, config: ReviewConfig) -> Outcome:
         return _error_outcome(operation, stage, directory, exc)
 
 
+def _render_corrections(source: bytes, requests: tuple[RegionRequest, ...]) -> tuple[AssetResult, ...]:
+    if not requests:
+        return ()
+
+    assets = pdf_source.render_regions(source, requests)
+    expected = [(request.asset_id, fmt) for request in requests for fmt in request.formats]
+
+    if (
+        [(asset.asset_id, asset.format) for asset in assets] != expected
+        or any(asset.issue is not None or type(asset.data) is not bytes or not asset.data for asset in assets)
+    ):
+        raise SourceError("ASSET_FAILED", {})
+
+    return assets
+
+
+def _commit_corrections(
+    bundle_dir: Path,
+    base: StoredSnapshot,
+    candidate: Snapshot,
+    assets: tuple[AssetResult, ...],
+) -> StoredSnapshot:
+    if assets or candidate != base.snapshot:
+        return bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, candidate, assets)
+
+    return base
+
+
 def apply_corrections(bundle_dir: Path, correction_path: Path) -> Outcome:
     """사람이 지정한 버전에 수정 파일 전체를 반영하고 필요한 자료만 다시 만든다."""
     operation = "correct"
@@ -186,26 +214,15 @@ def apply_corrections(bundle_dir: Path, correction_path: Path) -> Outcome:
         corrections = decode_corrections(read_correction_bytes(correction_path))
         candidate = review.correct(base.snapshot, base.snapshot_id, corrections)
         requests = render_requests(base.snapshot, candidate, corrections)
-        assets = ()
 
         if requests:
             stage = "assets"
-            assets = pdf_source.render_regions(base.source_bytes, requests)
-            expected_assets = [(request.asset_id, fmt) for request in requests for fmt in request.formats]
 
-            if (
-                [(asset.asset_id, asset.format) for asset in assets] != expected_assets
-                or any(asset.issue is not None or type(asset.data) is not bytes or not asset.data for asset in assets)
-            ):
-                raise SourceError("ASSET_FAILED", {})
-
+        assets = _render_corrections(base.source_bytes, requests)
         stage = "review"
         state = review.state_of(candidate)
-        stored = base
-
-        if requests or candidate != base.snapshot:
-            stage = "store"
-            stored = bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, candidate, assets)
+        stage = "store"
+        stored = _commit_corrections(bundle_dir, base, candidate, assets)
 
         outcome = "partial" if state == "needs_correction" else "ok"
 

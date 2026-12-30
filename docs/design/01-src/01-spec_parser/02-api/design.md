@@ -69,7 +69,7 @@
 | re | Python 3.12 표준 라이브러리 | 항상·실행용 | 승인 대상 버전 ID 형식 검사 |
 | decode_corrections, read_correction_bytes, render_requests | [../06-review/12-correction_io/design.md](../06-review/12-correction_io/design.md) | 항상·실행용 | 미리보기와 공유하는 수정 파일 읽기·복원·영역 선택 |
 | json, dataclasses.asdict, replace | Python 3.12 표준 라이브러리 | 항상·실행용 | 검수 정책의 정규 JSON 비교·새 후보 구성 |
-| DocumentSpec, Snapshot, Outcome, Error, ReviewConfig, ApprovalRequest, StructureError, StoreError, ReviewError, CorrectionError, ApprovalError | `spec_parser.types` [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| DocumentSpec, Snapshot, StoredSnapshot, RegionRequest, AssetResult, Outcome, Error, ReviewConfig, ApprovalRequest, StructureError, StoreError, ReviewError, CorrectionError, ApprovalError | `spec_parser.types` [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | read_pdf, render_regions | `spec_parser.pdf_source`: [../03-pdf_source/03-__init__/design.md](../03-pdf_source/03-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | parse_document, resolve_profile | `spec_parser.structure`: [../04-structure/04-__init__/design.md](../04-structure/04-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | create_bundle, read_bundle, commit_snapshot | `spec_parser.bundle_store`: [../05-bundle_store/03-__init__/design.md](../05-bundle_store/03-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
@@ -87,6 +87,8 @@
 | 03 `spec_parser.api.apply_corrections` | 함수 | apply_corrections 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [03-apply_corrections/design.md](03-apply_corrections/design.md) | [../../../../../src/spec_parser/api.py](../../../../../src/spec_parser/api.py) |
 | 04 `spec_parser.api.approve_pdf` | 함수 | approve_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [04-approve_pdf/design.md](04-approve_pdf/design.md) | [../../../../../src/spec_parser/api.py](../../../../../src/spec_parser/api.py) |
 | 05 `spec_parser.api._error_outcome` | 함수 | 공통 오류 변환 계약에 따라 실패 결과를 구성한다. | [05-_error_outcome/design.md](05-_error_outcome/design.md) | [../../../../../src/spec_parser/api.py](../../../../../src/spec_parser/api.py) |
+| 06 `spec_parser.api._render_corrections` | 함수 | 후보에 필요한 PDF·PNG를 순서대로 한 번 생성하고 전체 성공을 검사한다. | [06-_render_corrections/design.md](06-_render_corrections/design.md) | [../../../../../src/spec_parser/api.py](../../../../../src/spec_parser/api.py) |
+| 07 `spec_parser.api._commit_corrections` | 함수 | 새 세대가 필요한 수정만 기준 버전과 함께 저장소에 넘긴다. | [07-_commit_corrections/design.md](07-_commit_corrections/design.md) | [../../../../../src/spec_parser/api.py](../../../../../src/spec_parser/api.py) |
 
 ## 사용 대상과 선행 조건
 

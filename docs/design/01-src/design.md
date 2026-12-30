@@ -42,6 +42,7 @@ src/
 | `spec_parser.api.parse_pdf` | parse_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [01-spec_parser/02-api/01-parse_pdf/design.md](01-spec_parser/02-api/01-parse_pdf/design.md) |
 | `spec_parser.api.review_pdf` | review_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [01-spec_parser/02-api/02-review_pdf/design.md](01-spec_parser/02-api/02-review_pdf/design.md) |
 | `spec_parser.api.apply_corrections` | apply_corrections 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [01-spec_parser/02-api/03-apply_corrections/design.md](01-spec_parser/02-api/03-apply_corrections/design.md) |
+| `spec_parser.confirmed` | 작업 사본 준비·명시적 확인 후 반영·재개봉 결과 조회 | [01-spec_parser/08-confirmed/design.md](01-spec_parser/08-confirmed/design.md) |
 | `spec_parser.api.approve_pdf` | approve_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [01-spec_parser/02-api/04-approve_pdf/design.md](01-spec_parser/02-api/04-approve_pdf/design.md) |
 
 초기화·선언 연결은 [01-spec_parser/02-api/design.md](01-spec_parser/02-api/design.md)가 담당한다. 이 폴더 자체에 함수 처리 단계를 부여하지 않는다.

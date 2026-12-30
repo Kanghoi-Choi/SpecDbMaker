@@ -113,6 +113,16 @@ def preview_corrections(
     expected_sha256: str | None = None,
 ) -> CorrectionPreview:
     """기준과 입력 바이트를 고정하고 렌더링과 게시 없이 영향만 계산한다."""
+    return _preview_candidate(base, data, expected_sha256=expected_sha256)[0]
+
+
+def _preview_candidate(
+    base: StoredSnapshot,
+    data: bytes,
+    *,
+    expected_sha256: str | None = None,
+) -> tuple[CorrectionPreview, Snapshot]:
+    """검사한 후보 자체를 함께 돌려 주어 확인 후 반영에서 따로 복원하지 않는다."""
     if type(base) is not StoredSnapshot or type(data) is not bytes:
         raise CorrectionError("INVALID_CORRECTION", {"path": "corrections", "reason": "SCHEMA"})
 
@@ -147,7 +157,7 @@ def preview_corrections(
         tuple(sorted(opened & forecast)), tuple(sorted(reopened)), pending, tuple(sorted(expired)), requests,
         original.approval is not None and candidate.approval is None,
         would_publish,
-    )
+    ), candidate
 
 
 def preview_file(

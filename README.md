@@ -17,6 +17,7 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 | 최초 파싱 | `parse_pdf` | 원본 PDF, 문서와 영역 자료, 첫 세대 |
 | AI 검수 | `review_pdf` | 성공·실패 기록과 지적, 검수 정책 |
 | 수정 미리보기 | `spec_parser.review.preview.preview_file`, `spec_parser.review.draft.preview_feedback` | 저장 없이 내용·원문 근거·검수 영향 비교 |
+| 확인 후 반영 | `spec_parser.confirmed.apply_confirmed` | 검증한 작업 사본에만 반영하고 다시 연 결과와 대조 |
 | 사람 수정 | `apply_corrections` | 변경된 문서, 필요한 영역 자료와 지적 처리 이력 |
 | 최종 승인 | `approve_pdf` | 사람이 확인한 문서와 검수 근거의 해시, 승인자 |
 
@@ -254,9 +255,49 @@ def preview_empty(report, current_dirs, target_no, opinion_no, proof_no, actor, 
 - **내용과 근거**에서 표 좌표·객체의 변경 전후와 지적별 지문을 확인한다. 해당 지적의 원문 조각을 기준 PDF와 대조한다. 근거가 부족하면 보류하고, 근거가 판단을 뒷받침하는지는 사람이 확인한다.
 - **입력 확인**에서 원래 숫자의 타입을 보존한다. 예를 들어 `300.0`을 `300`으로만 바꿔 지문은 달라져도 기존 저장 절차가 게시를 생략할 경우 `UNPUBLISHED_DIFFERENCE`로 알린다.
 
-아래 실제 수정 호출은 미리보기와 독립적이다. 미리보기가 그 호출을 자동 실행하거나 이후의 파일 교체를 잠그지는 않는다.
+미리보기 자체에는 저장 동작이 없다. 사람이 확인한 결과를 그대로 저장하려면 다음 절의 작업 사본 절차를 사용한다.
+
+## 확인한 수정안을 작업 사본에 반영하기
+
+[src/spec_parser/confirmed.py](src/spec_parser/confirmed.py)는 원본을 보존한다. 원본을 처음 복제할 때만 `create_working_copy`를 호출한다. 대상 폴더의 부모가 있어야 하며 이미 있는 폴더는 덮어쓰지 않는다. 원본과 연결된 과거 세대, 그때의 영역 자료까지 복사한다. 복사에 실패하면 새 경로에 일부 파일이 남을 수 있다. 실패한 폴더를 작업용으로 재사용하지 않는다.
+
+```python
+from pathlib import Path
+
+from spec_parser.confirmed import apply_confirmed, correction_bytes, create_working_copy, recheck_application
+from spec_parser.review.preview import preview_file
+from spec_parser.review.preview_html import render_preview
+
+
+def prepare_copy(original: Path, working: Path, correction: Path):
+    create_working_copy(original, working)
+    preview = preview_file(working, correction)
+
+    return preview, render_preview(preview)
+
+
+def save_confirmed(original: Path, working: Path, correction: Path | bytes, preview, *, confirmed: bool):
+    return apply_confirmed(working, correction, preview, original_dir=original, confirmed=confirmed)
+```
+
+1. 절대경로인 원본, 새 작업 사본, 수정 JSON을 `prepare_copy`에 전달한다. 기존 사본을 계속 사용한다면 사본에서 `preview_file`만 새로 호출한다.
+2. 작업 사본의 **경로·판본·세대·버전**과 입력 파일의 내용·지문, 수정자, 변경할 위치, 처리 이유와 원문 근거, 다시 검수할 범위를 함께 확인한다. 의견으로 작성했다면 사본의 현재 버전으로 `preview_feedback`을 호출하고 `render_preview(result)`로 선택한 의견과 출처도 확인한다.
+3. 이 요청을 명시적으로 확인한 경우에만 `save_confirmed`에 같은 대상과 결과, `confirmed=True`를 전달한다. 직접 지정한 JSON은 **같은 파일 경로**를 전달한다. 의견에서 만든 결과는 `correction_bytes(result.preview)`와 `result.preview`를 전달한다. `confirmed=False`이면 파일을 열기 전에 취소된다.
+4. 반영 시점에 사본이 원본에서 이어졌는지와 기준 버전·수정안 전체를 다시 검사한다. 파일은 한 번 읽은 바이트로 대조하고 후보를 만든다. 공백 하나라도 달라진 파일과 오래된 요청은 다시 미리 본다. 재생성이 필요한 PDF·PNG 중 하나라도 실패하면 새 세대를 게시하지 않는다.
+
+| 반환값의 `status` | 의미와 다음 행동 |
+| --- | --- |
+| `cancelled` | 사용자가 취소했다. 사본을 읽거나 쓰지 않았다. |
+| `not_published` | 미반영이다. `outcome.error`에서 입력·근거·버전·잠금·자료 생성 오류 등을 확인하고 새 요청을 준비한다. |
+| `unchanged` | 내용과 생성 요청에 변화가 없어 기존 세대를 확인했다. |
+| `published` | 다시 연 현재 세대의 ID·원본·내용·자료·검수 상태가 예상과 일치했다. 같은 영역의 명시적 재생성도 한 세대를 만든다. |
+| `unknown` | 현재 상태를 확정할 수 없다. `recheck_application(result.receipt)`로 읽기만 한다. 예상한 결과나 직전 기준을 확인할 때까지 다시 제출하지 않는다. |
+
+`receipt`에는 사본 경로, 이전·예상 ID와 예상 세대, 원본과 수정안 지문, 예상 상태가 있다. 예상 ID에는 부모 세대, 전체 문서와 지적·처리·검수·승인, 자료 목록과 파일 지문이 반영된다. 확인 시점에 후속 세대만 보이면 이번 요청의 결과는 미확인으로 남긴다. 예상 내용이 일치해도 어느 프로세스가 저장했는지까지 식별할 수는 없다. 실제 재검수나 승인을 실행하지 않는다. `outcome.outcome`이 `partial`이면 지적이 남아 있으며 `ok`여도 미검수 단위가 남을 수 있다.
 
 ## 사람의 수정 반영
+
+기존 `apply_corrections`는 수정 파일을 바로 반영한다. 위의 미리보기 대조와 원본·사본 분리는 이 호출에 자동으로 적용되지 않는다.
 
 저장 묶음의 `snapshot_id`를 기준으로 [docs/design/01-src/01-spec_parser/01-types/42-correctionset/design.md](docs/design/01-src/01-spec_parser/01-types/42-correctionset/design.md)에 맞춘 UTF-8 JSON 파일을 작성한다. 아래 예시는 사람이 원문과 대조한 첫 쪽의 인쇄 번호를 변경한다. 실제 값과 작업자 이름을 확인한 뒤 실행한다.
 

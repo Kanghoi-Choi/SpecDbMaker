@@ -90,6 +90,7 @@ from spec_parser.types import (
 | 07 `_bindings` | 함수 | 전후 근거가 달라진 지문을 쌍으로 묶는다. | [07-_bindings/design.md](07-_bindings/design.md) | [../../../../../../src/spec_parser/review/preview.py](../../../../../../src/spec_parser/review/preview.py) |
 | 08 `preview_corrections` | 함수 | 한 판에 대한 수정안을 바이트에서 전체 검사하고 상태 변화를 예측한다. | [08-preview_corrections/design.md](08-preview_corrections/design.md) | [../../../../../../src/spec_parser/review/preview.py](../../../../../../src/spec_parser/review/preview.py) |
 | 09 `preview_file` | 함수 | 직접 지정한 현재 저장 묶음과 수정 파일로 미리 본다. | [09-preview_file/design.md](09-preview_file/design.md) | [../../../../../../src/spec_parser/review/preview.py](../../../../../../src/spec_parser/review/preview.py) |
+| 10 `_preview_candidate` | 함수 | 같은 입력에서 검사한 후보와 예상 보고서를 함께 전달한다. | [10-_preview_candidate/design.md](10-_preview_candidate/design.md) | [../../../../../../src/spec_parser/review/preview.py](../../../../../../src/spec_parser/review/preview.py) |
 
 ## 사용 대상과 선행 조건
 

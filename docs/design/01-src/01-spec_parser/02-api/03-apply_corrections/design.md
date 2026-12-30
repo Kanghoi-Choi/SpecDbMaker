@@ -93,6 +93,8 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 | `types.py`: [../../01-types/design.md](../../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | [../05-_error_outcome/design.md](../05-_error_outcome/design.md) | 하위 예외를 공개 실패 결과로 변환 | 계약과 선언 | 구현 착수 전 |
 | [../05-_error_outcome/design.md](../05-_error_outcome/design.md) | 오류 단계·공개 코드·저장 불명 표시 대조 | 구현 완료·검증 통과 | 실제 연결 검증 전 |
+| [../06-_render_corrections/design.md](../06-_render_corrections/design.md) | 자료 전체 성공과 순서를 확인한다. | 계약과 선언, 실제 연결 시 검증된 구현 | 구현 착수 전·연결 시험 전 |
+| [../07-_commit_corrections/design.md](../07-_commit_corrections/design.md) | 버전 대조와 무변경 분기를 공유한다. | 계약과 선언, 실제 연결 시 검증된 구현 | 구현 착수 전·연결 시험 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 
@@ -109,9 +111,9 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 2. `read_correction_bytes(correction_path)`로 한 번 읽은 전체 바이트를 `decode_corrections`에 넘긴다. 읽기·인코딩·구조 복원 실패는 stage=correct의 INVALID_CORRECTION으로 반환한다.
 3. review.correct(base.snapshot, base.snapshot_id, corrections)를 호출해 전체 검증이 끝난 candidate를 얻는다. CorrectionError이면 렌더링·저장 없이 종료한다.
 4. `render_requests(base.snapshot, candidate, corrections)`로 명시적 재생성 및 새로 생기거나 달라진 요청을 후보 순서로 한 번씩 선택한다.
-5. candidate==base.snapshot이고 render_requests가 비었을 때만 새 저장 없이 base를 반환한다. 같은 asset_requests의 put만 있어도 이 종료 조건을 만족하지 않는다.
-6. render_requests가 비었으면 assets=()다. 아니면 pdf_source.render_regions(base.source_bytes, render_requests)를 호출한다. 요청 순서와 형식별로 정확히 한 건의 비어 있지 않은 성공 바이트가 있어야 한다. 하나라도 생성에 실패하면 ASSET_FAILED로 종료하며 CURRENT·기존 스냅숏·자료를 변경하지 않는다.
-7. candidate의 상태를 계산한 뒤 bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, candidate, assets)를 호출한다. 재생성만 요청한 경우에도 새 세대를 게시한다. 이전 자료와 바이트가 같으면 파일을 재사용할 수 있지만 게시를 생략하지 않는다.
+5. 요청이 있으면 단계를 `assets`로 정한다. 후보가 기준과 같더라도 명시적 요청은 생략하지 않는다.
+6. `_render_corrections`에 기준 원본과 요청을 넘겨 전체 성공 자료를 받는다. 비어 있으면 생성기를 호출하지 않는다. 실패 시 기존 저장본을 보존한다.
+7. `review.state_of`로 후보 상태를 확인하고 단계를 `store`로 정한다. `_commit_corrections`에 경로, 기준본, 후보와 자료를 전달한다. 무변경이면 기준본을, 내용 변경이나 재생성이 있으면 새로 게시한 세대를 받는다.
 8. 미리 계산한 상태에 미해결 지적이 남으면 partial, 아니면 ok다. 자료 재생성은 지적을 자동 해결하거나 사람 승인 기록을 만들지 않는다. 내용·근거가 같은 경우의 검수·승인 유효성은 기존 해시 규칙을 따른다. 변경 부분의 AI 재검수는 별도 review_pdf 호출로 수행한다.
 
 ### 공통 오류 처리·자원 정리

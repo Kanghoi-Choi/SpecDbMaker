@@ -37,6 +37,7 @@ spec_parser/
 ├─ bundle_store/
 ├─ review/
 ├─ __init__.py
+└─ confirmed.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -50,6 +51,7 @@ spec_parser/
 | `spec_parser.api.apply_corrections` | apply_corrections 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [02-api/03-apply_corrections/design.md](02-api/03-apply_corrections/design.md) |
 | `spec_parser.review`의 수정안·미리보기 모듈 | 수정 의도를 명시한 한 판의 후보를 저장하지 않고 확인한다. | [06-review/design.md](06-review/design.md) |
 | `spec_parser.api.approve_pdf` | approve_pdf 공개 작업의 검사·하위 호출·저장·반환을 조정한다. | [02-api/04-approve_pdf/design.md](02-api/04-approve_pdf/design.md) |
+| `spec_parser.confirmed` | 확인한 수정안 반영과 결과 재확인을 분리한다. | [08-confirmed/design.md](08-confirmed/design.md) |
 
 초기화·선언 연결은 [02-api/design.md](02-api/design.md)가 담당한다. 이 폴더 자체에 함수 처리 단계를 부여하지 않는다.
 
@@ -68,6 +70,7 @@ spec_parser/
 | 05 `bundle_store` | 폴더 | 불변 원본·자료·스냅숏 저장과 읽기 | [05-bundle_store/design.md](05-bundle_store/design.md) | [../../../../src/spec_parser/bundle_store](../../../../src/spec_parser/bundle_store) |
 | 06 `review` | 폴더 | 검수 근거·답변 대조·사람 수정·승인 상태 계산 | [06-review/design.md](06-review/design.md) | [../../../../src/spec_parser/review](../../../../src/spec_parser/review) |
 | 07 `__init__.py` | 소스 파일 | 패키지 식별; 실행 부작용 없는 초기화 | [07-__init__/design.md](07-__init__/design.md) | [../../../../src/spec_parser/__init__.py](../../../../src/spec_parser/__init__.py) |
+| 08 `confirmed.py` | 소스 파일 | 작업 사본에서 확인한 수정안만 반영하고 결과를 다시 읽는다. | [08-confirmed/design.md](08-confirmed/design.md) | [../../../../src/spec_parser/confirmed.py](../../../../src/spec_parser/confirmed.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -75,6 +78,7 @@ spec_parser/
 | --- | --- | --- | --- |
 | `types.py`: [01-types/design.md](01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `api.py`: [02-api/design.md](02-api/design.md) | 파싱·검수·수정·승인 공개 함수 연결 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [08-confirmed/design.md](08-confirmed/design.md) | 기존 반영과 별도 확인을 거치는 반영의 공통 절차 | 계약 확정·연결 시 검증된 구현 | 구현 착수 전·연결 시험 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 

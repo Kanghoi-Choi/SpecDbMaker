@@ -33,6 +33,7 @@ bundle_store/
 ├─ load.py
 ├─ publish.py
 ├─ __init__.py
+└─ working.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -43,6 +44,7 @@ bundle_store/
 | --- | --- | --- |
 | `spec_parser.bundle_store.read_bundle` | load_bundle의 패키지 공개 호출 경계를 제공한다. | [03-__init__/01-read_bundle/design.md](03-__init__/01-read_bundle/design.md) |
 | `spec_parser.bundle_store.commit_snapshot` | publish_bundle의 패키지 공개 호출 경계를 제공한다. | [03-__init__/02-commit_snapshot/design.md](03-__init__/02-commit_snapshot/design.md) |
+| `spec_parser.bundle_store.working` | 이력과 자료를 복제하고 확인할 다음 세대 ID를 계산한다. | [04-working/design.md](04-working/design.md) |
 | `spec_parser.bundle_store.create_bundle` | 원본 일치 여부를 확인하고 첫 저장을 연결한다. | [03-__init__/03-create_bundle/design.md](03-__init__/03-create_bundle/design.md) |
 
 초기화·선언 연결은 [03-__init__/design.md](03-__init__/design.md)가 담당한다. 이 폴더 자체에 함수 처리 단계를 부여하지 않는다.
@@ -58,6 +60,7 @@ bundle_store/
 | 01 `load.py` | 소스 파일 | load 소스의 선언·import·파일 상태 | [01-load/design.md](01-load/design.md) | [../../../../../src/spec_parser/bundle_store/load.py](../../../../../src/spec_parser/bundle_store/load.py) |
 | 02 `publish.py` | 소스 파일 | publish 소스의 선언·import·파일 상태 | [02-publish/design.md](02-publish/design.md) | [../../../../../src/spec_parser/bundle_store/publish.py](../../../../../src/spec_parser/bundle_store/publish.py) |
 | 03 `__init__.py` | 소스 파일 | __init__ 소스의 선언·import·파일 상태 | [03-__init__/design.md](03-__init__/design.md) | [../../../../../src/spec_parser/bundle_store/__init__.py](../../../../../src/spec_parser/bundle_store/__init__.py) |
+| 04 `working.py` | 소스 파일 | 분리된 작업 사본·이력 대조와 예상 세대 계산 | [04-working/design.md](04-working/design.md) | [../../../../../src/spec_parser/bundle_store/working.py](../../../../../src/spec_parser/bundle_store/working.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -65,6 +68,7 @@ bundle_store/
 | --- | --- | --- | --- |
 | `types.py`: [../01-types/design.md](../01-types/design.md) | 공통 자료형·예외 선언 및 직렬화 계산 계약 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `__init__.py`: [03-__init__/design.md](03-__init__/design.md) | __init__ 소스의 선언·import·파일 상태 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [04-working/design.md](04-working/design.md) | 원본·작업 사본을 분리하고 내용 지문을 확인한다. | 계약 확정·연결 시 검증된 구현 | 구현 착수 전·연결 시험 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 

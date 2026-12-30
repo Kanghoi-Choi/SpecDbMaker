@@ -18,18 +18,8 @@
 ## 참조 계약
 
 - [../design.md](../design.md) · 한 판의 수정 전후와 검수 영향 계산
-- [../../../01-types/42-correctionset/design.md](../../../01-types/42-correctionset/design.md) · 수정자와 기준 버전·변경·처리 제약
-- [../../../01-types/39-assessment/design.md](../../../01-types/39-assessment/design.md) · 검수 상태와 지적별 근거 지문
-- [../../06-__init__/03-correct/design.md](../../06-__init__/03-correct/design.md) · 검증된 후보 계산
-- [../../01-state/01-evaluate/design.md](../../01-state/01-evaluate/design.md) · 문서·검수·사람 처리 상태 계산
-- [../../12-correction_io/design.md](../../12-correction_io/design.md) · 수정안 읽기·복원과 자료 재생성 요청 선택
-- [../../13-preview_evidence/design.md](../../13-preview_evidence/design.md) · 수정 전후 객체와 원문 대조
-- [../../../01-types/45-storedsnapshot/design.md](../../../01-types/45-storedsnapshot/design.md) · 묶음의 저장 폴더·원본·기준 버전·세대
-- [../03-correctionpreview/design.md](../03-correctionpreview/design.md) · 한 판의 게시 전 예상 결과
-- [../04-_assessment/design.md](../04-_assessment/design.md) · 큰 검수 본문을 남기지 않고 평가 결과를 유지한다.
-- [../05-_state/design.md](../05-_state/design.md) · 한 번의 평가에서 표시할 상태를 옮긴다.
-- [../06-_units/design.md](../06-_units/design.md) · 변경의 영향을 받는 검수 단위를 찾는다.
-- [../07-_bindings/design.md](../07-_bindings/design.md) · 전후 근거가 달라진 지문을 쌍으로 묶는다.
+- [../10-_preview_candidate/design.md](../10-_preview_candidate/design.md) · 미리보기와 확인 후 반영이 공유하는 후보 및 영향
+- [../03-correctionpreview/design.md](../03-correctionpreview/design.md) · 공개하는 예상 결과
 
 ## 사용 조건과 보장
 
@@ -82,27 +72,12 @@ def preview_corrections(
 
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
-| [../../../01-types/42-correctionset/design.md](../../../01-types/42-correctionset/design.md) | 수정자와 기준 버전·변경·처리 제약 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../../../01-types/39-assessment/design.md](../../../01-types/39-assessment/design.md) | 검수 상태와 지적별 근거 지문 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../../06-__init__/03-correct/design.md](../../06-__init__/03-correct/design.md) | 검증된 후보 계산 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../../01-state/01-evaluate/design.md](../../01-state/01-evaluate/design.md) | 문서·검수·사람 처리 상태 계산 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../../12-correction_io/design.md](../../12-correction_io/design.md) | 수정안 읽기·복원과 자료 재생성 요청 선택 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../../13-preview_evidence/design.md](../../13-preview_evidence/design.md) | 수정 전후 객체와 원문 대조 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../../../01-types/45-storedsnapshot/design.md](../../../01-types/45-storedsnapshot/design.md) | 묶음의 저장 폴더·원본·기준 버전·세대 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../03-correctionpreview/design.md](../03-correctionpreview/design.md) | 한 판의 게시 전 예상 결과 | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../04-_assessment/design.md](../04-_assessment/design.md) | 큰 검수 본문을 남기지 않고 평가 결과를 유지한다. | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../05-_state/design.md](../05-_state/design.md) | 한 번의 평가에서 표시할 상태를 옮긴다. | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../06-_units/design.md](../06-_units/design.md) | 변경의 영향을 받는 검수 단위를 찾는다. | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
-| [../07-_bindings/design.md](../07-_bindings/design.md) | 전후 근거가 달라진 지문을 쌍으로 묶는다. | 계약과 선언 준비, 실제 연결에는 해당 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
+| [../10-_preview_candidate/design.md](../10-_preview_candidate/design.md) | 같은 바이트와 지문으로 계산한 예상 결과·후보 | 선언과 계약 준비, 연결 시 구현과 검증 완료 | 구현 착수 전·연결 검증 전 |
 
 ## 상세 동작
 
-1. 현재 저장본과 bytes 타입을 검사한다. 입력 SHA-256을 계산하고 expected_sha256이 None이 아니면서 다르면 FILE_CHANGED로 거절한다.
-2. 같은 바이트를 복원한 뒤 현재 버전과 함께 correct에 전달한다. 오래된 버전은 STALE_SNAPSHOT으로 전달한다. 재생성 요청과 각 변경 전후의 쌍을 얻는다.
-3. 기준과 후보를 각각 평가하고 동일 객체면 평가를 재사용한다. 모든 지적의 원문과 처리 조건을 검사해 재생성에 달린 지적을 유보한다.
-4. 후보가 기준과 동등하고 재생성 요청도 없는데 정규 문서 또는 근거 지문만 달라지면 UNPUBLISHED_DIFFERENCE로 거절한다. 예를 들어 300.0을 300으로만 바꾸면 실제 게시 경로가 생략될 수 있다. 저장되지 않는 영향을 실제 변경으로 안내하지 않는다.
-5. 전후 모두 열린 ID는 잔존이다. 새로 열린 ID 중 이전 지문이 있던 항목은 재개, 나머지는 추가다. 열린 목록에서 사라진 review_failed: 표시는 만료로 따로 구분한다. 사라진 나머지 중 유보가 아닌 항목을 해결 예정으로 분류한다.
-6. 단위·지문 차이와 전후 평가 요약을 만든다. 기존 승인 기록이 후보에서 없어질 때 승인 해제, 요청 영역이 있거나 스냅숏 값이 다르면 게시 필요로 표시한다. 후보와 평가 본문은 외부에 전달하지 않는다.
+1. 전달받은 기준과 수정 바이트 및 선택적인 기대 지문을 `_preview_candidate`에 전달한다. 오류는 변환하지 않고 전파한다.
+2. 결과 쌍에서 미리보기만 반환한다. 후보는 외부로 내보내지 않는다.
 
 ## 검증
 
