@@ -320,7 +320,9 @@ def _caption_position(page: LayoutPage, previous: LayoutPage | None, box: Box, t
                                            for left, top, right, end in _rectangles(tail))):
         return False
 
-    overflow = (b > .2 * owner.height and title.text.endswith(" — Event flow diagram") and bool(tail)
+    allowed = title.text.endswith((" — Event flow diagram", " — KEY_UPDATE protocol example flow",
+                                   " — KEY_UPDATE protocol change all keys example flow"))
+    overflow = (b > .2 * owner.height and allowed and bool(tail)
                 and w - y > min(e.bbox[1] for e in tail) - d > 0)
 
     return (owner.number + 1 == page.number and (b > owner.height / 3 or overflow) and abs(a - x) < 1 and c < z
@@ -348,14 +350,39 @@ def _panel(page: LayoutPage, box: Box, title: Line) -> Diagram | None:
     if any(a < x or c > z or b < y or d > w for part in (*lines, *edges, *tables) for a, b, c, d in (part.bbox,)):
         return None
 
-    rotations = (0, 270, None) if title.text.endswith(" — Event flow diagram") else (0,)
+    update = title.text.endswith((" — KEY_UPDATE protocol example flow",
+                                  " — KEY_UPDATE protocol change all keys example flow"))
+    rotations = (0, 270, None) if update or title.text.endswith(" — Event flow diagram") else (0,)
 
     if (not lines or any(line.rotation not in rotations or not line.chars
                          or line.fragment.raw_text != "".join(c.text for c in line.chars) for line in lines)
             or any(c.rotation != line.rotation for line in lines for c in line.chars)):
         return None
 
+    if update:
+        ids = [c.id for line in lines for c in line.chars]
+        numbers = [m for m in page.margin_numbers if m.bbox[1] < w and y < m.bbox[3]]
+
+        if len(numbers) != 1 or numbers[0] != page.margin_numbers[0]:
+            return None
+
+        head = numbers[0]
+        start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,9}})", head.char_ids[0]) if head.char_ids else None
+
+        if (not start or head.page != page.number or head.rotation != 0 or head.bbox[2] >= x
+                or not re.fullmatch(r"[1-9][0-9]{0,5}", head.raw_text)
+                or head.char_ids != tuple(f"p{page.number}:c{int(start[1]) + i}" for i in range(len(head.raw_text)))
+                or len(set(ids)) != len(ids) or not set(ids).isdisjoint(head.char_ids)
+                or any(not re.fullmatch(rf"p{page.number}:c(?:0|[1-9][0-9]*)", key) for key in ids)
+                or any(line.fragment.page != page.number or line.fragment.rotation != line.rotation
+                       or line.fragment.bbox != line.bbox or line.fragment.char_ids != tuple(c.id for c in line.chars)
+                       for line in lines)):
+            return None
+
     for table in tables:
+        if update and _update_inset(table):
+            continue
+
         left, top, right, bottom = table.bbox
         cells = sorted(cell for cell in table.cells if cell is not None)
 
@@ -838,6 +865,279 @@ def _ready_flow(diagram: Diagram) -> bool:
             and _ready_arrows(axes, diagram.edges, messages))
 
 
+def _flow_intro(owner: LayoutPage, title: Line, opening: str, counts: tuple[int, ...]) -> bool:
+    """설명과 표제가 원문에서 연속되고 첫 구절이 같은 그림 이름으로 시작하는지 확인한다."""
+
+    if len(owner.margin_numbers) < 2 or not counts:
+        return False
+
+    first, last = owner.margin_numbers[-2:]
+    x, top = title.bbox[:2]
+
+    if (not re.fullmatch(r"[1-9][0-9]{0,5}", first.raw_text) or last.raw_text != str(int(first.raw_text) + 1)
+            or not first.bbox[2] < x or not last.bbox[2] < x or abs(last.bbox[1] - top) >= 1
+            or sum(r.text == title.text for r in owner.lines) != 1
+            or any(q.bbox[3] > first.bbox[1] and q.bbox[1] < top
+                   for q in (*owner.table_candidates, *owner.image_boxes))):
+        return False
+
+    rows = sorted((r for r in owner.lines if r.text.strip() and first.bbox[1] - 1 < r.bbox[1] < top),
+                  key=lambda r: r.bbox[1])
+
+    if (not rows or len(rows) not in counts or abs(rows[0].bbox[1] - first.bbox[1]) >= 1
+            or any(r.caption or re.match(r"(?:Figure|Table) [0-9]+ — ", r.text.strip()) for r in rows[1:])
+            or not rows[0].fragment.raw_text.startswith((title.text + opening, title.text + " " + opening))
+            or any(abs(r.bbox[0] - x) >= 1 or r.rotation != 0 or r.fragment.rotation != 0 or not r.chars
+                   or any(c.rotation != 0 for c in r.chars) or r.fragment.page != owner.number or r.fragment.bbox != r.bbox
+                   or r.fragment.raw_text != "".join(c.text for c in r.chars)
+                   or r.fragment.char_ids != tuple(c.id for c in r.chars) for r in rows)
+            or any(not 0 < b.bbox[1] - a.bbox[3] < 2 * title.size for a, b in zip(rows, [*rows[1:], title]))):
+        return False
+
+    return _flow_sequence(owner, title, tuple(rows))
+
+
+def _update_inset(table: TableCandidate) -> bool:
+    """이름표가 안쪽 선분과 공유하는 분할선에 한해 완전히 포함된 셀을 허용한다."""
+
+    x, y, z, w = table.bbox
+    cells = sorted(cell for cell in table.cells if cell is not None)
+
+    if (not 2 <= len(cells) <= 5 or len(cells) != len(table.cells)
+            or any(not (x <= a < c <= z and y <= b < d <= w) for a, b, c, d in cells)):
+        return False
+
+    first, second, *rest = cells
+    cut = first[3]
+
+    if first[:2] != (x, y) or not y < cut < w:
+        return False
+
+    if not rest:
+        return first[2] == z and second == (x, cut, z, w)
+
+    if len(rest) == 1:
+        return (first[2] == z and x < second[0] and y < second[1] < cut and second[2:] == (z, cut)
+                and rest[0] == (second[0], cut, z, w))
+
+    upper, lower = rest[:2]
+
+    if (second != (x, cut, z, w) or upper[0] != lower[0] or upper[2] != lower[2]
+            or upper[3] != cut or lower[1] != cut or not x < upper[0] < upper[2] < z or lower[3] >= w):
+        return False
+
+    if len(rest) == 2:
+        return first[2] == upper[0] and upper[1] == y
+
+    side = rest[2]
+
+    return (y < upper[1] < cut and first[2] == upper[2] == side[0]
+            and y < side[1] < cut and side[2:] == (z, cut))
+
+
+def _update_lanes(diagram: Diagram, both: bool) -> Box | None:
+    """격자 세 열과 두 세로선, 두 경계를 가로지르는 이름표와 마지막 이름표를 확인한다."""
+
+    tables = sorted(diagram.tables, key=lambda q: q.bbox[1])
+    counts = [6, 2, 5, 3] if both else [6, 4, 5, 5]
+
+    if (len(_flow_edges(diagram)) != (356 if both else 317) or [len(t.cells) for t in tables] != counts
+            or None in tables[0].cells or not all(_update_inset(q) for q in tables[1:])):
+        return None
+
+    x, y, z, w = tables[0].bbox
+    a, b, c, d, e, f = sorted(cell for cell in tables[0].cells if cell is not None)
+    left, right = c[0], c[2]
+
+    if (a != (x, y, left, a[3]) or b != (x, a[3], left, w) or f != (right, y, z, w)
+            or c[1] != y or d != (left, c[3], right, d[3]) or e != (left, d[3], right, w)
+            or not y < a[3] < c[3] < d[3] < w or not x < left < right < z or right - left <= .8 * (z - x)):
+        return None
+
+    start, top, end, bottom = diagram.box
+    rails = sorted((p, q, r, s) for edge in diagram.edges for p, q, r, s in (edge.bbox,)
+                   if edge.orientation == "v" and start < p <= r < end and r - p < 4 and s - q > .9 * (bottom - top))
+
+    if (len(rails) != 2 or not x < rails[0][0] <= left <= rails[0][2] < right < rails[1][0] <= rails[1][2] < z
+            or any(not top < q < y or abs(s - w) >= 1 for _, q, _, s in rails)):
+        return None
+
+    first, second, third = (t.bbox for t in tables[1:])
+
+    if (not y < first[1] < c[3] < first[3] < second[1] < d[3] < second[3] < third[1] < third[3] < w
+            or any(not left < p < r < right for p, _, r, _ in (first, second, third))):
+        return None
+
+    return left, y, right, w
+
+
+def _update_marks(diagram: Diagram, column: Box, rows: tuple[Line, ...]) -> bool:
+    """기울어진 문자와 아래첨자, 세로 말줄임표 두 곳을 각각 원래 행과 대조한다."""
+
+    left, top, right, _ = column
+    letters = sorted((r for r in diagram.lines if r.rotation is None), key=lambda r: r.bbox[0])
+    stops = sorted((r for r in diagram.lines if r.rotation == 270), key=lambda r: r.bbox[1])
+
+    if (len(letters) != 18 or [r.fragment.raw_text for r in stops] != ["…", ". . ."]
+            or any(len(r.chars) != 1 for r in letters)
+            or "".join(r.fragment.raw_text for r in letters) != "{ FINISH }::[[S0]]"):
+        return False
+
+    first = re.fullmatch(r"p([1-9][0-9]*):c([0-9]{1,9})", letters[0].chars[0].id)
+
+    if not first or any(first[1] != str(r.fragment.page) for r in letters):
+        return False
+
+    baseline = letters[0].bbox[1]
+
+    for i, row in enumerate(letters):
+        x, y, z, w = row.bbox
+        difference = y - baseline
+
+        if (not left < x < z < right or not max(top, rows[1].bbox[3]) < y < w < rows[2].bbox[1]
+                or not (4 < difference < 6 if i == 15 else abs(difference) < .5)
+                or i and not -.1 < x - letters[i - 1].bbox[2] < 2
+                or row.chars[0].id != f"p{first[1]}:c{int(first[2]) + i}"
+                or row.fragment.char_ids != (row.chars[0].id,)):
+            return False
+
+    for mark, before, after in zip(stops, (rows[4], rows[8]), (rows[5], rows[11])):
+        x, y, z, w = mark.bbox
+
+        if (not left < x < z < right or abs((x + z - left - right) / 2) > 10
+                or not before.bbox[3] < y < w < after.bbox[1]):
+            return False
+
+    return True
+
+
+def _update_labels(rows: tuple[Line, ...], both: bool) -> bool:
+    """인쇄된 구두점과 아래첨자를 대조하되 원문에 교정 내용을 쓰지 않는다."""
+
+    items = tuple("".join(r.fragment.raw_text.split()) for r in rows)
+
+    if (len(items) != 22 or items[:5] != ("KEY_EXCHANGE", "KEY_EXCHANGE_RSP", "{FINISH_RSP}::[[S]]", "1",
+                                          "{ApplicationData}") or items[-1] != items[4]):
+        return False
+
+    operation = "KeyOperation==" + ("UpdateAllKeys," if both else "UpdateKey,")
+    verify = items[15]
+    first = items[8]
+
+    if (verify not in ("KeyOperation==VerifyNewKey,", "KeyOperation==VerifyNewKe,y")
+            or first not in ("Tag==0x1", "Tag==0x01")):
+        return False
+
+    second = first[:-1] + "2"
+    send, reply = "{KEY_UPDATE}::[[S]]", "{KEY_UPDATE_ACK}::[[S]]"
+    index = "3,new" if both else "3"
+
+    return items[5:-1] == (
+        send, "2", operation, first, reply, index, operation, first,
+        send, "2,new", verify, second, reply, index, verify, second,
+    )
+
+
+def _update_flow(diagram: Diagram) -> bool:
+    """두 업데이트 예제의 참여자·이름표·기울어진 문자와 범례를 확인한다."""
+
+    name = re.fullmatch(r"Figure [1-9][0-9]{0,3} — KEY_UPDATE protocol (change all keys )?example flow", diagram.title.text)
+
+    if not name or any(r.caption for r in diagram.lines):
+        return False
+
+    both = bool(name[1])
+    column = _update_lanes(diagram, both)
+
+    if column is None:
+        return False
+
+    left, top, right, _ = column
+    lines = sorted((r for r in diagram.lines if r.rotation == 0), key=lambda r: (r.bbox[1], r.bbox[0]))
+    rows = tuple(r for r in lines if left < r.bbox[0] < r.bbox[2] < right)
+    first = [r for r in lines if r.bbox[2] < left]
+    last = [r for r in lines if r.bbox[0] > right]
+
+    if (len(lines) not in ((61, 63) if both else (53, 55)) or len(lines) != len(rows) + len(first) + len(last)
+            or not first or not last or first[0].fragment.raw_text != "Requester" or last[0].fragment.raw_text != "Responder"
+            or max(first[0].bbox[3], last[0].bbox[3]) >= top or abs(first[0].bbox[1] - last[0].bbox[1]) >= 1
+            or not _update_labels(rows, both) or not _update_marks(diagram, column, rows)):
+        return False
+
+    tables = sorted(diagram.tables, key=lambda q: q.bbox[1])
+
+    for line, table in zip((rows[5], rows[13], rows[17]), tables[1:]):
+        x, y, z, w = table.bbox
+        a, b, c, d = line.bbox
+
+        if not (x < (a + c) / 2 < z and y < b < d < w and abs((a + c - x - z) / 2) < 8):
+            return False
+
+    note = "Encryptedand" + ("authenticated" if both else "Authenticated") + "bySandSdepending"
+    index = "SS2,new3,newS3S2" if both else "S2,newS2"
+    legend = "Legend:AuthenticatedandEncryptedSession"
+    origin = "RequesterSS23" + note + "on23direction." + index + "Noticenewsecretsused!" + note
+    target = "ResponderSS23" + (index + legend if both else "S2,new" + legend + "S2")
+
+    return ("".join("".join(r.fragment.raw_text.split()) for r in first) == origin + (
+                "2,new3,newondirection." if both else "2,new3ondirection.")
+            and "".join("".join(r.fragment.raw_text.split()) for r in last) == target)
+
+
+def _flow_sequence(owner: LayoutPage, title: Line, rows: tuple[Line, ...]) -> bool:
+    """본문과 여백 번호가 같은 줄로 나오거나 별도 순서인 경우만 원래 번호로 대조한다."""
+
+    numbers = owner.margin_numbers
+
+    if len(numbers) < 2 or not rows:
+        return False
+
+    intro = tuple(r.fragment for r in rows)
+    parts = (numbers[-2], *intro, numbers[-1], title.fragment)
+
+    if (any(not part.char_ids or part.page != owner.number for part in parts)
+            or any(len(m.char_ids) != len(m.raw_text) for m in numbers[-2:])):
+        return False
+
+    for grouped in (False, True):
+        if grouped:
+            if (any(m.page != owner.number or not re.fullmatch(r"[1-9][0-9]{0,5}", m.raw_text)
+                    or len(m.char_ids) != len(m.raw_text) or m.bbox[2] >= title.bbox[0] for m in numbers)
+                    or any(a.bbox[3] >= b.bbox[1] or int(a.raw_text) + 1 != int(b.raw_text)
+                           for a, b in zip(numbers, numbers[1:]))):
+                return False
+
+            parts = (*intro, title.fragment, *numbers)
+
+        start = re.fullmatch(rf"p{owner.number}:c([0-9]{{1,9}})", parts[0].char_ids[0])
+
+        if not start:
+            return False
+
+        ids = (key for part in parts for key in part.char_ids)
+
+        if all(key == f"p{owner.number}:c{i}" for i, key in enumerate(ids, int(start[1]))):
+            return True
+
+    return False
+
+
+def _flow_edges(diagram: Diagram) -> tuple[Edge, ...]:
+    """격자에 포함된 선도 그림의 근거에 남기고 바깥 획의 개수만 별도로 확인한다."""
+
+    strokes = []
+
+    for edge in diagram.edges:
+        x, y, z, w = edge.bbox
+        pad = 3 if edge.orientation in ("h", "v") else 0
+
+        if not any(a - pad <= x and y >= b - pad and z <= c + pad and w <= d + pad
+                   for table in diagram.tables for a, b, c, d in (table.bbox,)):
+            strokes.append(edge)
+
+    return tuple(strokes)
+
+
 def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | None:
     """SPDM의 격자와 겹치는 한 도해에 대응하는 표제와 닫힌 외곽을 찾는다."""
 
@@ -851,6 +1151,8 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
               "Measurement Extension Log Example": _measurement_log,
               "Example for Verifying Measurement Extension Log Entries": _log_example,
               "Event flow diagram": _event_flow,
+              "KEY_UPDATE protocol example flow": _update_flow,
+              "KEY_UPDATE protocol change all keys example flow": _update_flow,
               "RESPOND_IF_READY flow leading to completion": _ready_flow,
               "`RESPOND_IF_READY` flow leading to completion": _ready_flow}
     titles = [(line, checks[m[1]]) for owner in sources for line in owner.lines if line.caption and line.bold
@@ -883,6 +1185,14 @@ def page_diagram(page: LayoutPage, previous: LayoutPage | None) -> Diagram | Non
 
             if not _caption_position(page, previous, box, title):
                 continue
+
+            if check is _update_flow:
+                counts = (3,) if "change all keys" in title.text else (2, 3)
+
+                if (not previous or title.fragment.page != previous.number
+                        or any(title.text in (r.text.strip(), r.fragment.raw_text.strip()) for r in page.lines)
+                        or not _flow_intro(previous, title, "illustrates a typical key update", counts)):
+                    continue
 
             diagram = _panel(page, box, title)
 
