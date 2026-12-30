@@ -18,6 +18,7 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 | 전송 전 점검 | `preview_review`, `render_preflight` | 검수 실행 없이 쪽·요청 수와 전송량을 확인하는 로컬 결과와 보고서 |
 | AI 검수 | `review_pdf` | 성공·실패 기록과 지적, 선택한 검수 방식의 항목별 근거와 정책 |
 | 수정 미리보기 | `spec_parser.review.preview.preview_file`, `spec_parser.review.draft.preview_feedback` | 저장 없이 내용·원문 근거·검수 영향 비교 |
+| 그림별 직접 확인 | `figure_cases`, `draft_figures` | 같은 그림의 구조·종류·캡션과 내부 문자 지적을 함께 확인하는 수정안 |
 | 확인 후 반영 | `spec_parser.confirmed.apply_confirmed` | 검증한 작업 사본에만 반영하고 다시 연 결과와 대조 |
 | 검수 현황과 다음 작업 | `spec_parser.review.handoff.review_handoff` | 저장된 세대의 지적·미검수·원문 질문과 승인 조건 확인 |
 | 사람 수정 | `apply_corrections` | 변경된 문서, 필요한 영역 자료와 지적 처리 이력 |
@@ -432,6 +433,39 @@ def save_confirmed(original: Path, working: Path, correction: Path | bytes, prev
 | `unknown` | 현재 상태를 확정할 수 없다. `recheck_application(result.receipt)`로 읽기만 한다. 예상한 결과나 직전 기준을 확인할 때까지 다시 제출하지 않는다. |
 
 `receipt`에는 사본 경로, 이전·예상 ID와 예상 세대, 원본과 수정안 지문, 예상 상태가 있다. 예상 ID에는 부모 세대, 전체 문서와 지적·처리·검수·승인, 자료 목록과 파일 지문이 반영된다. 확인 시점에 후속 세대만 보이면 이번 요청의 결과는 미확인으로 남긴다. 예상 내용이 일치해도 어느 프로세스가 저장했는지까지 식별할 수는 없다. 실제 재검수나 승인을 실행하지 않는다. `outcome.outcome`이 `partial`이면 지적이 남아 있으며 `ok`여도 미검수 단위가 남을 수 있다.
+
+## 같은 그림의 지적을 함께 확인하기
+
+`figure_cases`는 한 그림에 종류·미확정 구조·캡션 누락·문자 방향 지적이 함께 있을 때 직접 확인할 후보를 보여 준다. 다른 본문이나 표와 원문을 함께 쓰거나 근거가 충돌하는 사례, 사람이 이미 처리한 항목, 작은 장식과 단순한 코드 상자는 별도로 검토한다. 후보에 포함돼도 지적은 모두 열린 상태다.
+
+1. 현재 작업 사본에서 `base = read_bundle(working)`과 `rows = figure_cases(base.snapshot)`을 실행한다. 각 후보의 `region`과 `captions`에 적힌 원문 위치, 앞뒤 쪽, 그림 안의 `interior`와 `orientations`를 함께 확인한다. `case.issue_ids`에는 이번 선택으로 처리할 모든 지적이 들어 있다.
+2. 독립된 그림 하나이고 내부 글자가 별도 본문이 아닐 때만 해당 그림을 선택한다. 같은 판의 여러 그림을 함께 처리할 수 있다. 글자를 따로 옮겨야 하거나 표·코드·정의문이 따로 읽혀야 하면 보류한다. 같은 쪽에서 확인한 그림은 가능하면 한 번에 반영한다. 나중에 그 쪽의 다른 내용을 바꾸면 앞서 처리한 지적이 다시 열릴 수 있다.
+3. 원문의 캡션과 같으면 `"printed"`, 연결된 캡션이 없고 실제로도 인쇄된 캡션이 없다고 확인했으면 `"absent"`로 지정한다. `grid_count`가 양수인 경우에는 내부 격자가 전부 그림의 일부인지 별도로 확인한다. 기존 선택을 다른 후보나 다른 판에 재사용하지 않는다.
+
+```python
+from spec_parser.bundle_store import read_bundle
+from spec_parser.review.figure_cases import figure_cases
+from spec_parser.review.figure_draft import FigureChoice, draft_figures
+from spec_parser.review.preview import preview_corrections
+from spec_parser.review.preview_html import render_preview
+
+
+def choose_figure(row, *, as_figure, caption, grids_checked, reason):
+    return FigureChoice(row.case.id, row.binding, as_figure, caption, grids_checked, reason)
+
+
+def prepare_figures(base, choices, *, actor):
+    data = draft_figures(
+        base, tuple(choices), expected_snapshot_id=base.snapshot_id, expected_generation=base.generation, actor=actor,
+    )
+    preview = preview_corrections(base, data)
+
+    return data, preview, render_preview(preview)
+```
+
+- `as_figure`는 그림으로 직접 확인한 경우에만 참이다. `grids_checked`는 내부 격자가 있고 모두 확인했을 때 참이며 격자가 없으면 거짓이다. 판단 근거인 `reason`과 수정자 `actor`를 직접 지정한다.
+- 후보의 `row.region`, `row.caption`, `row.asset_id`를 `preview.changes`의 요소와 대조한다. 바뀌지 않은 자산 ID는 변경 필드 표에 표시되지 않는다. 미리보기에서 내부 문자 근거와 쪽의 제외 영역, 처리 이유 및 재검수 범위를 확인한다. 방향을 읽을 수 없던 글자를 그림 내부로 분리하고 원래 문자와 위치를 근거에 보존한다. 없는 캡션의 지적만 기각한다. `preview.reopened`에 지적이 있으면 원문과 이전 처리 근거를 다시 대조한다. 이미 확정한 그림의 오래된 판단을 이번 선택으로 이어 쓰지 않는다.
+- 일부 선택이 어긋나면 전체 작성을 중단한다. 사본이 바뀌면 현재 후보를 다시 읽고 선택한다. 확인 후에만 위의 `save_confirmed(original, working, data, preview, confirmed=True)`를 호출한다. 이 절차로 검수 실행이나 최종 승인이 이뤄지지 않는다.
 
 ## 자동 해소에 이의가 있을 때
 

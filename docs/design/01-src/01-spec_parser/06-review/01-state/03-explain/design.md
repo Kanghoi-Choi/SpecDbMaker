@@ -110,7 +110,7 @@ def explain(snapshot: Snapshot) -> ReviewEvaluation:
     - 지침 3·4에서만 [../../21-automatic/08-check_results/design.md](../../21-automatic/08-check_results/design.md)로 각 확인 요청의 현재 상태를 계산한다. 아직 열린 지적과 유효한 응답의 AI 지적을 충돌 검사에 포함한다. 명시적 match이며 영향 범위에 미검수와 충돌이 없고 현재 열려 있던 원래 지적만 자동 해소한다. 과거에라도 사람이 처리한 같은 ID에는 이 판단을 적용하지 않는다. 같은 요소나 연결된 요소에 여러 확인이 배정되면 해당 대상 전체가 일치해야 한다. 다시 열린 사람 처리도 보류 대상으로 전달한다.
 11. evidence_hash=H({policy:review_policy,valid_reviews:선택한 성공 기록을 Unit순으로 정렬한 배열,valid_decisions:유효 처리 기록을 issue_id순으로 정렬한 배열,open_issue_ids:정렬된 ID,missing_unit_ids:Unit순 ID}). 과거 무효 기록은 해시에서 제외하되 Snapshot에 보존한다. 지침 3·4에 한해 automatic_issue_ids 키로 정렬한 자동 해소 ID 배열도 넣는다. 응답과 확인 지문은 valid_reviews에 있다.
 12. 열린 지적·실패가 있으면 needs_correction, 아니면 missing이 있거나 review_policy=null이면 needs_review, 아니면 approval의 actor가 비어 있지 않고 document_hash·evidence_hash가 현재와 같으면 approved, 그 외는 ready_for_approval이다. units가 비면 INTEGRITY로 처리해 빈 대상의 승인을 방지한다.
-13. issue_bindings는 각 issue_id와 9단계의 처리 지문의 사전이다. 이 값과 자동 해소 ID를 포함한 Assessment 및 지침 3·4에서 계산한 확인 목록과 대조 결과를 ReviewEvaluation에 담는다. 다른 정책이면 빈 사전과 빈 튜플을 함께 반환한다. 파일·API·시각·난수·전역 캐시를 사용하지 않는다. request_bindings는 8단계의 요청 지문이며, 최종 처리 지문을 요청에 다시 사용하지 않는다.
+13. issue_bindings는 각 issue_id와 9단계의 처리 지문의 사전이다. 이 값과 자동 해소 ID를 포함한 Assessment 및 지침 3·4에서 계산한 확인 목록과 대조 결과를 ReviewEvaluation에 담는다. 다른 정책이면 빈 사전과 빈 튜플을 함께 반환한다. 파일·API·시각·난수·전역 캐시를 사용하지 않는다. request_bindings는 8단계의 요청 지문이며, 최종 처리 지문을 요청에 다시 사용하지 않는다. 같은 호출에서 구조 검증으로 얻은 미확정 지적 원본을 active_issues에 함께 반환한다. 사용자가 고른 그림을 대조할 때 이 값을 재사용해 같은 문서를 다시 검사하지 않는다.
 
 ### 공통 오류 처리·자원 정리
 

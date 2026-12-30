@@ -12,7 +12,7 @@ from spec_parser.review.extended import extended_plan
 from spec_parser.review.protocol import check_request, current_response
 from spec_parser.review.targets import CheckTarget
 from spec_parser.structure import validate_document
-from spec_parser.types import Assessment, ReviewError, Snapshot, StructureError, Unit, check_snapshot_records
+from spec_parser.types import Assessment, Issue, ReviewError, Snapshot, StructureError, Unit, check_snapshot_records
 
 
 def evaluate(snapshot: Snapshot) -> Assessment:
@@ -25,6 +25,7 @@ class ReviewEvaluation:
     plan: dict[str, tuple[CheckTarget, ...]]
     checks: tuple[CheckResult, ...]
     request_bindings: dict[str, str]
+    active_issues: tuple[Issue, ...] = ()
 
 
 def explain(snapshot: Snapshot) -> ReviewEvaluation:
@@ -303,4 +304,4 @@ def explain(snapshot: Snapshot) -> ReviewEvaluation:
 
     assessment = Assessment(state, tuple(units), open_ids, tuple(missing), bindings, document_hash, evidence_hash, automatic_ids)
 
-    return ReviewEvaluation(assessment, plan, checks, request_bindings)
+    return ReviewEvaluation(assessment, plan, checks, request_bindings, tuple(unresolved))

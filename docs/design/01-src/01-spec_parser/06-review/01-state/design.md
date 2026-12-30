@@ -33,7 +33,7 @@
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
 | `evaluate` | 검수 단위·기록 유효성·영향 해시·현재 상태를 계산한다. | [01-evaluate/design.md](01-evaluate/design.md) | 직접 정의 |
-| `ReviewEvaluation` | 상태와 같은 시점의 확인 목록·대조 결과 | [02-reviewevaluation/design.md](02-reviewevaluation/design.md) | 직접 정의 |
+| `ReviewEvaluation` | 상태와 같은 시점의 활성 지적·확인 목록·대조 결과 | [02-reviewevaluation/design.md](02-reviewevaluation/design.md) | 직접 정의 |
 | `explain` | 검수 상태와 판단 근거를 함께 계산한다. | [03-explain/design.md](03-explain/design.md) | 직접 정의 |
 
 ## import·참조
@@ -47,7 +47,7 @@
 | check_request, current_response | [../20-protocol/design.md](../20-protocol/design.md) | 항상·실행용 | 지침 3·4의 확인 범위와 저장 응답 검증 |
 | collections.defaultdict, deque, dataclasses.asdict, dataclass, replace, json, hashlib | Python 표준 라이브러리 | 항상·실행용 | 관계 폐쇄·불변 값 구성·정규 JSON·해시 |
 | validate_document | `spec_parser.structure`: [../../04-structure/04-__init__/design.md](../../04-structure/04-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
-| Assessment, ReviewError, Snapshot, StructureError, Unit | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| Assessment, Issue, ReviewError, Snapshot, StructureError, Unit | `spec_parser.types`: [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 
 표의 프로젝트 선언은 원본 모듈에서 같은 이름으로 가져온다. 별칭·TYPE_CHECKING 전용·함수 내부 지연 import로 순환을 숨기지 않는다. 타입 표기는 `from __future__ import annotations`로 지연 평가하되 의존 검사에는 포함한다.
 
