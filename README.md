@@ -56,6 +56,26 @@ else:
 - 회전·이동·확대가 필요 없는 쪽은 원문 명령을 그대로 사용해 이미지 위치의 반올림을 줄인다. 같은 영역을 새로 저장하면 이전 버전과 PDF 바이트 또는 PNG 픽셀이 달라질 수 있다. 기존 세대는 다시 쓰지 않는다.
 - 기존 묶음에 추가 저장할 때는 `commit_snapshot`에 읽어 둔 버전 ID를 전달한다. 쓰기 잠금 경합은 `STORE_BUSY`, 기준 버전 불일치는 `STALE_SNAPSHOT`으로 구분한다. 이전 세대는 보존한다.
 
+## 표 머리글 확인 대상 미리 보기
+
+저장된 한 판에서 머리글로 추정한 곳을 원문 위치와 연결한다. 여러 쪽에서 반복된 머리글은 쪽별 표와 병합한 결과의 열·글자·위치가 맞는 경우에 함께 대조한다. 확인 요청마다 원래 지적 ID는 유지한다.
+
+```python
+from collections import Counter
+from pathlib import Path
+
+from spec_parser.bundle_store import read_bundle
+from spec_parser.review.targets import header_checks
+
+snapshot = read_bundle(Path(".work/opal-result").resolve()).snapshot
+targets = header_checks(snapshot.document)
+print("선별한 표", len(targets), "연결된 지적", sum(len(row.issue_ids) for row in targets))
+print("판별 방법별 표", Counter(row.method for row in targets))
+```
+
+- `bit_ranges`와 `byte_ranges`는 비트·바이트 범위, `enum_values`는 열거값, `byte_offsets`는 필드 위치와 크기가 머리글과 맞는 경우다. 본문 수열을 끝까지 확인한다. `visual`은 이미지에서 머리행 수와 칸 이름을 읽어 확인할 대상이다.
+- 이 조회는 이미 처리한 지적도 원래 문서 기준으로 선별한다. 선별 수는 자동 해소 건수와 구분한다. 원문 전송, 수정, 승인, 저장은 일어나지 않는다. 구조가 미확정이거나 출처가 모호한 지적은 선별에서 빠져도 원래 기록에 남는다.
+
 ## AI 검수와 이어서 실행하기
 
 `review_pdf`를 호출하면 **설정한 주소로 원문 페이지 전체 이미지와 해당 단위의 파싱 데이터가 전송**된다. 전송을 허용한 자료와 제공자만 사용한다. 호출 비용이 발생할 수 있다. 파싱과 수정은 이 작업을 자동으로 실행하지 않는다.

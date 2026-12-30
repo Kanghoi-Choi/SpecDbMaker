@@ -47,7 +47,8 @@ review/
 ├─ draft.py
 ├─ preview_html.py
 ├─ handoff.py
-└─ handoff_view.py
+├─ handoff_view.py
+└─ targets.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -71,10 +72,13 @@ review/
 | `spec_parser.review.preview_html` | `render_preview`으로 저장 전 변경과 근거를 비교하는 오프라인 보고서 | [16-preview_html/design.md](16-preview_html/design.md) |
 | `spec_parser.review.handoff` | `review_handoff`로 재개봉한 세대의 지적·검수·승인 조건을 구한다. | [17-handoff/design.md](17-handoff/design.md) |
 | `spec_parser.review.handoff_view` | `handoff_sections`와 `render_handoff`로 검수할 위치와 다음 작업을 표시한다. | [18-handoff_view/design.md](18-handoff_view/design.md) |
+| `spec_parser.review.targets` | `header_checks`로 현재 표와 확인 요청의 대응을 원문 위치별로 선별한다. | [19-targets/design.md](19-targets/design.md) |
 
 패키지 초기화는 [06-__init__/design.md](06-__init__/design.md)가 담당한다. `triage`, `feedback`, `feedback_report`, `feedback_html`은 각 모듈에서 직접 가져온다. 검토 묶음은 열람용이다. 답변은 개별 지적·질문에 연결하며 대조 결과를 수정·검수·승인 호출에 자동으로 전달하지 않는다.
 
 ## 외부 형식
+
+확인 대상은 검증된 문서에서 계산한다. 원래 지적과 근거는 삭제하지 않는다. 대상 선별과 실제 지적 해소, 사람의 수정·최종 승인을 분리한다.
 
 답변 파일과 발행 목록은 [08-feedback/design.md](08-feedback/design.md)의 계약을 따른다. [../05-bundle_store/03-__init__/01-read_bundle/design.md](../05-bundle_store/03-__init__/01-read_bundle/design.md)의 저장 묶음과 분리하며 기존 저장 형식을 바꾸지 않는다.
 
@@ -104,6 +108,7 @@ review/
 | 16 `preview_html.py` | 소스 파일 | 저장 전 변경과 근거를 비교하는 오프라인 보고서 | [16-preview_html/design.md](16-preview_html/design.md) | [../../../../../src/spec_parser/review/preview_html.py](../../../../../src/spec_parser/review/preview_html.py) |
 | 17 `handoff.py` | 소스 파일 | 지적·검수 단위·원문 질문과 승인 상태의 인계 | [17-handoff/design.md](17-handoff/design.md) | [../../../../../src/spec_parser/review/handoff.py](../../../../../src/spec_parser/review/handoff.py) |
 | 18 `handoff_view.py` | 소스 파일 | 검수·승인 인계 표시와 오프라인 보고서 | [18-handoff_view/design.md](18-handoff_view/design.md) | [../../../../../src/spec_parser/review/handoff_view.py](../../../../../src/spec_parser/review/handoff_view.py) |
+| 19 `targets.py` | 소스 파일 | 검수 대상 선별과 머리글 대조 근거 | [19-targets/design.md](19-targets/design.md) | [../../../../../src/spec_parser/review/targets.py](../../../../../src/spec_parser/review/targets.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -117,6 +122,7 @@ review/
 | [12-correction_io/design.md](12-correction_io/design.md) · [13-preview_evidence/design.md](13-preview_evidence/design.md) · [14-preview/design.md](14-preview/design.md) | 수정안 복원·근거·예상 영향의 경계 | 공통 계약과 선언 준비, 실제 연결에는 사용 함수 검증 통과 | 각 구현 착수 전, 연결 검증 전 |
 | [15-draft/design.md](15-draft/design.md) · [16-preview_html/design.md](16-preview_html/design.md) | 의견 선택과 미리보기 표시 | 입력·출력 계약 확정, 실제 연결에는 대조와 미리보기 검증 통과 | 구현 착수 전, 연결 검증 전 |
 | [17-handoff/design.md](17-handoff/design.md) · [18-handoff_view/design.md](18-handoff_view/design.md) | 저장 결과 인계와 읽기 전용 안내 | 결과 계약 확정, 실제 연결에는 저장·평가·표시 검증 | 구현 착수 전, 연결 검증 전 |
+| [19-targets/design.md](19-targets/design.md) | 파서 근거에 맞는 확인 대상 선별 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 
