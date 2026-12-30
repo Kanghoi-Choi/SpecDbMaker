@@ -14,6 +14,7 @@ from PIL import Image
 from spec_parser.pdf_source import render_regions
 from spec_parser.review.audit import AuditCase, AuditIssue, AuditMatch, ReviewAudit
 from spec_parser.review.automatic import CheckResult
+from spec_parser.review.conflicts import ConflictBatch, conflict_batches
 from spec_parser.review.handoff_view import _pages
 from spec_parser.review.preview_html import PreviewSection, _section_html, _STATES, _STYLE
 from spec_parser.types import AssetResult, Box, RegionRequest
@@ -62,6 +63,14 @@ figure { margin: 14px 0 0 }
 figcaption { font-size: .9rem; color: #385d71; padding: 5px 0 }
 img { display: block; max-width: 100%; height: auto; border: 1px solid #bacbd6 }
 details:target { border-color: #178573 }
+.order ul { padding-inline-start: 1.4em; margin: 5px 0 14px }
+.order li { margin: 6px 0 }
+.order h3 { margin-top: 14px }
+.order h3:first-child { margin-top: 0 }
+.order a, .return { display: inline-block; padding: 3px 0 }
+.order a:target, article:target, .what:target { outline: 3px solid #247d72; outline-offset: 2px; background: #f1fbf7 }
+.order a:focus-visible, a.return:focus-visible { outline: 3px solid #126354; outline-offset: 2px }
+.order + .order { margin-top: 9px }
 @media (max-width: 720px) {
     article { padding: 12px 13px }
     .compare { grid-template-columns: 1fr }
@@ -122,8 +131,10 @@ def _header(report: ReviewAudit) -> str:
         "지금 유효한 판독만 반영합니다. 최종 승인은 사람이 별도로 결정합니다." if enabled else
         "지침 3을 사용할 경우의 선별 결과입니다. 현재 검수 기록과 승인 상태는 그대로입니다."
     )
+    conflicts = sum(row.reason == "conflict" for case in report.direct for row in case.issues)
+    label = "직접 확인·보류" if conflicts else "직접 확인"
     metrics = (
-        ("직접 확인", f"{direct:,}건"), ("판독 대기" if enabled else "대조 후보", f"{waiting:,}건"),
+        (label, f"{direct:,}건"), ("판독 대기" if enabled else "대조 후보", f"{waiting:,}건"),
         ("자동 해소", f"{len(current.automatic_issue_ids):,}건"), ("검수 실패", f"{len(report.failures):,}단위"),
     )
     counts = "".join(f"<div><span>{name}</span><strong>{value}</strong></div>" for name, value in metrics)
@@ -131,6 +142,10 @@ def _header(report: ReviewAudit) -> str:
     missing = len(current.missing_unit_ids)
     links = (("direct", "직접 확인"), ("waiting", "대조 대상"), ("sample", "표본 점검"),
              ("automatic", "자동 해소 내역"), ("records", "실패와 근거"))
+
+    if conflicts:
+        note += f" 직접 확인 목록에는 다른 지적 때문에 보류된 {conflicts:,}건도 들어 있습니다."
+        links = (("priority", "충돌 확인 순서"),) + links
 
     return (
         f'<header><div class="tag">읽기 전용 · {_text(version)}</div><h1>원문 검수 목록</h1>'
@@ -141,7 +156,7 @@ def _header(report: ReviewAudit) -> str:
     )
 
 
-def _comparison(check: CheckResult) -> str:
+def _comparison(check: CheckResult, anchors: dict[str, int] | None = None) -> str:
     target = check.target
     method = _text(_METHODS.get(target.method, target.method))
     locations = " · ".join(f"{page}쪽 {box}" for page, box in target.locations)
@@ -171,7 +186,11 @@ def _comparison(check: CheckResult) -> str:
 
     details = [f"대조 단위 <code>{_text(target.unit_id)}</code>", _text(locations)]
     details.extend(f"대조 대상 <code>{_text(key)}</code>" for key in target.element_ids)
-    details.extend(f"충돌 지적 <code>{_text(key)}</code>" for key in check.conflicts)
+
+    for key in check.conflicts:
+        link = f'<a href="#issue-{anchors[key]}">원인 보기</a>　' if anchors and key in anchors else ""
+        details.append(f"{link}충돌 지적 <code>{_text(key)}</code>")
+
     details.extend(f"대기 단위 <code>{_text(key)}</code>" for key in check.pending)
     reason = _text(check.reason) if check.reason else "아직 유효한 판독 근거가 없습니다."
     summary = f"원문 위치와 근거 · 충돌 {len(check.conflicts):,}건 · 대기 {len(check.pending):,}단위"
@@ -183,37 +202,56 @@ def _comparison(check: CheckResult) -> str:
     )
 
 
-def _issue(item: AuditIssue) -> str:
+def _issue(item: AuditIssue, anchor: int | None = None) -> str:
     page = _pages(item.pages) if item.pages else "묶음 위치 참조"
     reason = _text(_REASONS.get(item.reason, item.reason))
 
+    location = f' id="issue-{anchor}" tabindex="-1"' if anchor is not None else ""
+
     return (
-        f'<p class="what"><b>{page} · {reason}</b>　{_text(item.code)}</p>'
+        f'<p class="what"{location}><b>{page} · {reason}</b>　{_text(item.code)}</p>'
         f'<p>{_text(item.message)}</p><p>지적 ID　<code>{_text(item.id)}</code></p>'
     )
 
 
-def _case(item: AuditCase) -> str:
+def _case(item: AuditCase, position: int | None = None, anchors: dict[str, int] | None = None) -> str:
     group = item.case
     title = f"{_pages(group.pages)} · {_text(' · '.join(group.topics))} · {len(item.issues):,}건"
     checks = dict.fromkeys(row.check for row in item.issues if row.check is not None)
-    issues = "".join(_issue(row) for row in item.issues)
-    detail = "".join(_comparison(check) for check in checks)
+    numbers = anchors or {}
+    issues = "".join(_issue(row, numbers.get(row.id)) for row in item.issues)
+    detail = "".join(_comparison(check, numbers) for check in checks)
     objects = "".join(f"<p>대상　<code>{_text(key)}</code></p>" for key in group.object_ids)
+    anchor = back = ""
+
+    if position is not None:
+        title = f"묶음 {position} · {title}"
+        anchor = f' id="linked-{position}" tabindex="-1"'
+        back = f'<a class="return" href="#order-{position}">묶음 {position}의 확인 순서로 돌아가기</a>'
 
     return (
-        f'<details class="row"><summary>{title}</summary><article>{issues}{detail}{objects}'
+        f'<details class="row"><summary>{title}</summary><article{anchor}>{back}{issues}{detail}{objects}'
         f'<p>묶음　<code>{_text(group.id)}</code></p></article></details>'
     )
 
 
-def _queue(cases: tuple[AuditCase, ...], waiting: bool) -> str:
+def _queue(
+    cases: tuple[AuditCase, ...], waiting: bool, positions: dict[str, int] | None = None,
+) -> str:
     section, title = ("waiting", "원문 대조 대상") if waiting else ("direct", "직접 확인할 묶음")
     count = sum(len(case.issues) for case in cases)
     note = (
         "이 지적은 원문 판독이 필요합니다. 아직 자동 해소로 세지 않습니다." if waiting else
         "먼저 확인할 사유별로 묶었습니다. 같은 위치의 지적은 함께 보세요. 판독이나 수정 후 목록은 달라질 수 있습니다."
     )
+    entries = positions or {}
+    anchors = {}
+
+    if entries:
+        anchors = {key: i for i, key in enumerate((row.id for item in cases for row in item.issues), start=1)}
+        title = "직접 확인과 보류"
+        note += " 다른 지적과 충돌하면 확인 순서를 먼저 보고, 처리 후 다시 계산할 수 있습니다."
+
     groups = defaultdict(list)
     order = tuple(_REASONS)
 
@@ -227,7 +265,7 @@ def _queue(cases: tuple[AuditCase, ...], waiting: bool) -> str:
         size = sum(len(item.issues) for item in items)
         summary = f"{_REASONS[key]} · {len(items):,}묶음 / {size:,}건"
         output.append(f"<details><summary>{summary}</summary><article>")
-        output.extend(_case(item) for item in items)
+        output.extend(_case(item, entries.get(item.case.id), anchors) for item in items)
         output.append("</article></details>")
 
     return "".join(output)
@@ -302,6 +340,7 @@ def _records(report: ReviewAudit) -> str:
 def render_audit(report: ReviewAudit, *, source_bytes: bytes | None = None) -> str:
     """동일한 원문의 표본 그림을 선택해 함께 볼 수 있는 독립 문서를 반환한다."""
     images = _images(report, source_bytes)
+    priority, positions = _priority(report)
     digest = base64.b64encode(hashlib.sha256(_AUDIT_STYLE.encode("utf-8")).digest()).decode("ascii")
     policy = (
         f"default-src 'none'; style-src 'sha256-{digest}'; img-src data:; base-uri 'none'; form-action 'none'"
@@ -312,7 +351,7 @@ def render_audit(report: ReviewAudit, *, source_bytes: bytes | None = None) -> s
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<meta http-equiv="Content-Security-Policy" content="{policy}">'
         f'<title>원문 검수 목록</title><style>{_AUDIT_STYLE}</style></head><body><main>{_header(report)}'
-        f'{_queue(report.direct, False)}{_queue(report.waiting, True)}'
+        f'{priority}{_queue(report.direct, False, positions)}{_queue(report.waiting, True)}'
         f'{_matches(report, images)}{_records(report)}'
         '<footer><a href="#">맨 위로</a> · 이 보고서는 검수 요청이나 수정·승인을 실행하지 않습니다.</footer>'
         '</main></body></html>'
@@ -343,3 +382,70 @@ def _visible(value: str) -> str:
         f"⟦U+{ord(c):04X}⟧" if c not in "\t\r\n" and category(c) in ("Cf", "Cc", "Cs") else c
         for c in value
     )
+
+
+def _batch_links(
+    batch: ConflictBatch, by_id: dict[str, AuditCase], positions: dict[str, int],
+) -> str:
+    """원인과 연결된 확인 순서에서만 각 지적 묶음의 세부 근거로 이동한다."""
+
+    output = []
+    steps = (("먼저 확인", batch.first), ("함께 확인", batch.together), ("처리 후 다시 계산", batch.later))
+
+    for title, keys in steps:
+        if not keys:
+            continue
+
+        output.append(f"<h3>{title} · {len(keys):,}묶음</h3><ul>")
+
+        for key in keys:
+            item = by_id[key]
+            n = positions[key]
+            topics = _text(" · ".join(item.case.topics))
+            pages = _pages(item.case.pages)
+            output.append(
+                f'<li><a id="order-{n}" href="#linked-{n}">묶음 {n} · {pages} · {topics} · {len(item.issues):,}건</a></li>'
+            )
+
+        output.append("</ul>")
+
+    if batch.outside_ids:
+        output.append('<p class="warn">직접 확인 목록 밖의 근거도 있습니다. 판독 기록과 함께 확인하세요.</p>')
+        output.extend(f"<p>관련 지적　<code>{_text(key)}</code></p>" for key in batch.outside_ids)
+
+    return "".join(output)
+
+
+def _priority(report: ReviewAudit) -> tuple[str, dict[str, int]]:
+    """여러 지적에 영향을 주는 공통 원인부터 관련 묶음을 차례로 살펴볼 수 있게 한다."""
+
+    batches = conflict_batches(report)
+
+    if not batches:
+        return "", {}
+
+    by_id = {item.case.id: item for item in report.direct}
+    positions = {}
+    later = sum(len(batch.later) for batch in batches)
+    output = [
+        f'<h2 id="priority">충돌 확인 순서 · {len(batches):,}곳</h2>',
+        '<p>같은 지적에 연결된 원문을 모았습니다. 먼저 원인을 확인하고 다른 사유가 섞인 묶음도 함께 보세요. '
+        f'처리 후 다시 계산할 묶음은 {later:,}개입니다. 수정이나 검수 뒤에는 새 보고서를 열어 보세요. '
+        '각 지적은 그대로 남아 있으며, 원인을 처리해도 대조 결과에 따라 더 확인할 수 있습니다.</p>',
+    ]
+
+    for i, batch in enumerate(batches, start=1):
+        keys = batch.first + batch.together + batch.later
+        pages = sorted({page for key in keys for page in by_id[key].case.pages})
+        place = _pages(tuple(pages)) if len(pages) <= 3 else f"{pages[0]}쪽 외 {len(pages) - 1}쪽"
+
+        for key in keys:
+            positions[key] = len(positions) + 1
+
+        output.append(
+            f'<details class="order"><summary>{i}. {place} · 보류 {len(batch.issue_ids):,}건'
+            f' · 먼저 {len(batch.first):,} / 함께 {len(batch.together):,} / 재계산 {len(batch.later):,}묶음</summary>'
+            f'<article>{_batch_links(batch, by_id, positions)}</article></details>'
+        )
+
+    return "".join(output), positions

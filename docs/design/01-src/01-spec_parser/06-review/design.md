@@ -60,7 +60,8 @@ review/
 ├─ figure_cases.py
 ├─ figure_draft.py
 ├─ comment_lines.py
-└─ comment_draft.py
+├─ comment_draft.py
+└─ conflicts.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -97,6 +98,7 @@ review/
 | `spec_parser.review.figure_draft` | 한 판에서 사람이 직접 확인한 그림들을 수정안으로 만든다. | [29-figure_draft/design.md](29-figure_draft/design.md) |
 | `spec_parser.review.comment_lines` | 기울인 주석과 원문 방향 지적의 줄별 대조 | [30-comment_lines/design.md](30-comment_lines/design.md) |
 | `spec_parser.review.comment_draft` | 확인한 한 줄의 문자 방향 기각안 | [31-comment_draft/design.md](31-comment_draft/design.md) |
+| `spec_parser.review.conflicts` | 충돌로 보류된 지적의 원인과 순서를 구한다. | [32-conflicts/design.md](32-conflicts/design.md) |
 
 패키지 초기화는 [06-__init__/design.md](06-__init__/design.md)가 담당한다. `triage`, `feedback`, `feedback_report`, `feedback_html`은 각 모듈에서 직접 가져온다. 검토 묶음은 열람용이다. 답변은 개별 지적·질문에 연결하며 대조 결과를 수정·검수·승인 호출에 자동으로 전달하지 않는다.
 
@@ -159,6 +161,7 @@ review/
 | 29 `figure_draft.py` | 소스 파일 | 선택한 그림·쪽의 변경과 각 지적의 원문 처리 근거 | [29-figure_draft/design.md](29-figure_draft/design.md) | [../../../../../src/spec_parser/review/figure_draft.py](../../../../../src/spec_parser/review/figure_draft.py) |
 | 30 `comment_lines.py` | 소스 파일 | SPDM 정의 예시의 한 줄 주석과 인쇄 근거 선별 | [30-comment_lines/design.md](30-comment_lines/design.md) | [../../../../../src/spec_parser/review/comment_lines.py](../../../../../src/spec_parser/review/comment_lines.py) |
 | 31 `comment_draft.py` | 소스 파일 | 직접 읽은 원문의 지적별 처리와 이전 결정 보존 | [31-comment_draft/design.md](31-comment_draft/design.md) | [../../../../../src/spec_parser/review/comment_draft.py](../../../../../src/spec_parser/review/comment_draft.py) |
+| 32 `conflicts.py` | 소스 파일 | 직접 확인 묶음을 원인과 연결하고 목록 밖의 근거 및 다시 계산할 묶음을 구분한다. | [32-conflicts/design.md](32-conflicts/design.md) | [../../../../../src/spec_parser/review/conflicts.py](../../../../../src/spec_parser/review/conflicts.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -180,6 +183,7 @@ review/
 | [26-preflight/design.md](26-preflight/design.md) · [27-preflight_view/design.md](27-preflight_view/design.md) | 같은 검수 세대와 선택 정책에서의 로컬 전송량 확인 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [28-figure_cases/design.md](28-figure_cases/design.md) · [29-figure_draft/design.md](29-figure_draft/design.md) | 현재 그림의 선별과 사용자 선택에 따른 수정안 작성 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 | [30-comment_lines/design.md](30-comment_lines/design.md) · [31-comment_draft/design.md](31-comment_draft/design.md) | 기울인 주석의 원문 대조와 지적별 처리 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
+| [32-conflicts/design.md](32-conflicts/design.md) | 보류 사유와 같은 원인에 연결된 묶음의 표시 순서 | 사용할 선언과 계약 준비, 실제 연결 시 해당 구현 검증 | 착수 전과 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 

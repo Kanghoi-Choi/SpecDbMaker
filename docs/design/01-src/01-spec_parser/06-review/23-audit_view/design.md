@@ -19,6 +19,7 @@ Python 3.12 가상환경에서 사용한다. 메모리의 보고서와 선택한
 - [../21-automatic/01-checkresult/design.md](../21-automatic/01-checkresult/design.md)에서 원문 위치와 판독값·충돌 계약을 따른다.
 - [../../03-pdf_source/03-__init__/02-render_regions/design.md](../../03-pdf_source/03-__init__/02-render_regions/design.md)에서 동일한 원문의 PNG 영역 계약을 따른다.
 - [../16-preview_html/design.md](../16-preview_html/design.md)에서 기본 상태 표시와 서식 계약을 따른다.
+- [../32-conflicts/04-conflict_batches/design.md](../32-conflicts/04-conflict_batches/design.md)에서 현재 직접 확인 목록에 있는 보류의 원인과 연결된 묶음 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -46,6 +47,7 @@ Python 3.12 가상환경에서 사용한다. 메모리의 보고서와 선택한
 | `render_regions` | [../../03-pdf_source/03-__init__/design.md](../../03-pdf_source/03-__init__/design.md) | 모듈을 읽을 때 항상 | 점검 표본의 원문 영역 생성 |
 | `AuditCase, AuditIssue, AuditMatch, ReviewAudit` | [../22-audit/design.md](../22-audit/design.md) | 모듈을 읽을 때 항상 | 표본·예외·대기와 평가 근거 |
 | `CheckResult` | [../21-automatic/design.md](../21-automatic/design.md) | 모듈을 읽을 때 항상 | 기대값과 판독 결과 대조 |
+| `ConflictBatch, conflict_batches` | [../32-conflicts/design.md](../32-conflicts/design.md) | 모듈을 읽을 때 항상 | 하나의 이유로 연결된 직접 확인 묶음과 재계산 순서 |
 | `_pages` | [../18-handoff_view/design.md](../18-handoff_view/design.md) | 모듈을 읽을 때 항상 | 물리 쪽 표시 |
 | `PreviewSection, _section_html, _STATES, _STYLE` | [../16-preview_html/design.md](../16-preview_html/design.md) | 모듈을 읽을 때 항상 | 기본 읽기 전용 표·상태와 화면 서식 |
 | `AssetResult, Box, RegionRequest` | [../../01-types/design.md](../../01-types/design.md) | 모듈을 읽을 때 항상 | 원문 대조 위치 지정 |
@@ -65,6 +67,7 @@ from PIL import Image
 from spec_parser.pdf_source import render_regions
 from spec_parser.review.audit import AuditCase, AuditIssue, AuditMatch, ReviewAudit
 from spec_parser.review.automatic import CheckResult
+from spec_parser.review.conflicts import ConflictBatch, conflict_batches
 from spec_parser.review.handoff_view import _pages
 from spec_parser.review.preview_html import PreviewSection, _section_html, _STATES, _STYLE
 from spec_parser.types import AssetResult, Box, RegionRequest
@@ -72,7 +75,7 @@ from spec_parser.types import AssetResult, Box, RegionRequest
 
 ## 초기화·진입점
 
-타입 표기는 지연 평가한다. 위 순서로 선언을 불러온 후 하위 정의를 등록한다. 별도 실행 진입점과 호출 간 공유하는 가변 상태가 없다. _REASONS와 _METHODS는 화면에 쓸 사유와 대조 방법의 한글 표기다. _AUDIT_STYLE은 기존 미리보기의 기본 서식을 확장해 표본 원문과 두 판독값을 작은 화면에서도 비교하도록 한다. 이 세 상수는 설정한 뒤 수정하지 않는다.
+타입 표기는 지연 평가한다. 위 순서로 선언을 불러온 후 하위 정의를 등록한다. 별도 실행 진입점과 호출 간 공유하는 가변 상태가 없다. _REASONS와 _METHODS는 화면에 쓸 사유와 대조 방법의 한글 표기다. _AUDIT_STYLE은 기존 미리보기의 기본 서식을 확장해 표본 원문과 두 판독값을 작은 화면에서도 비교하도록 한다. 이 세 상수는 설정한 뒤 수정하지 않는다. 충돌 관계가 있을 때만 우선순위와 해당 묶음을 연결하는 내부 링크를 추가한다.
 
 ## 상태·외부 변화
 
@@ -99,6 +102,8 @@ from spec_parser.types import AssetResult, Box, RegionRequest
 | 11 `spec_parser.review.audit_view.render_audit` | 함수 | 읽기 전용으로 볼 수 있는 한 판의 예외·자동 해소·표본 보고서를 만든다. | [11-render_audit/design.md](11-render_audit/design.md) | [../../../../../../src/spec_parser/review/audit_view.py](../../../../../../src/spec_parser/review/audit_view.py) |
 | 12 `spec_parser.review.audit_view._png` | 함수 | 잘못된 그림이 정상적인 표본처럼 보이지 않도록 PNG의 형식과 내용을 확인한다. | [12-_png/design.md](12-_png/design.md) | [../../../../../../src/spec_parser/review/audit_view.py](../../../../../../src/spec_parser/review/audit_view.py) |
 | 13 `spec_parser.review.audit_view._visible` | 함수 | 제어 문자와 표시 방향을 바꾸는 서식을 코드 포인트로 보여 준다. | [13-_visible/design.md](13-_visible/design.md) | [../../../../../../src/spec_parser/review/audit_view.py](../../../../../../src/spec_parser/review/audit_view.py) |
+| 14 `spec_parser.review.audit_view._batch_links` | 함수 | 한 원인에 함께 연결된 묶음의 위치와 실제 대조 내용을 연결한다. | [14-_batch_links/design.md](14-_batch_links/design.md) | [../../../../../../src/spec_parser/review/audit_view.py](../../../../../../src/spec_parser/review/audit_view.py) |
+| 15 `spec_parser.review.audit_view._priority` | 함수 | 보류의 실제 원인을 한 곳에서 찾도록 판별 확인 순서와 이동 번호를 만든다. | [15-_priority/design.md](15-_priority/design.md) | [../../../../../../src/spec_parser/review/audit_view.py](../../../../../../src/spec_parser/review/audit_view.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -108,6 +113,7 @@ from spec_parser.types import AssetResult, Box, RegionRequest
 | [../21-automatic/01-checkresult/design.md](../21-automatic/01-checkresult/design.md) | 원문 위치와 판독값·충돌 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../../03-pdf_source/03-__init__/02-render_regions/design.md](../../03-pdf_source/03-__init__/02-render_regions/design.md) | 동일한 원문의 PNG 영역 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../16-preview_html/design.md](../16-preview_html/design.md) | 기본 상태 표시와 서식 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
+| [../32-conflicts/04-conflict_batches/design.md](../32-conflicts/04-conflict_batches/design.md) | 현재 직접 확인 목록에 있는 보류의 원인과 연결된 묶음 | 선언·계약 확정, 실행을 연결할 때는 해당 구현 검증 | 구현 착수 전, 연결 시험 전 |
 
 ## 상세 동작
 

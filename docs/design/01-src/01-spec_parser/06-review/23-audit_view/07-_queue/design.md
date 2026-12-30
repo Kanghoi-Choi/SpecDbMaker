@@ -28,7 +28,9 @@ Python 3.12 가상환경에서 [../design.md](../design.md)의 경계를 따른�
 ## 호출 정의
 
 ```python
-def _queue(cases: tuple[AuditCase, ...], waiting: bool) -> str:
+def _queue(
+    cases: tuple[AuditCase, ...], waiting: bool, positions: dict[str, int] | None = None,
+) -> str:
     ...
 ```
 
@@ -42,6 +44,12 @@ def _queue(cases: tuple[AuditCase, ...], waiting: bool) -> str:
 | --- | --- | --- | --- |
 | `cases` | `tuple[AuditCase, ...]` | 위치 또는 이름 | 보고서의 한 목록 |
 | `waiting` | `bool` | 위치 또는 이름 | 대기 목록이면 True |
+
+### 기본값이 있는 매개변수
+
+| 이름 | 타입 | 전달 방식 | 의미·제약 |
+| --- | --- | --- | --- |
+| `positions` | `dict[str, int] \| None` | 위치 또는 이름 | 원인과 연결된 묶음별 보고서 안의 순번 기본값은 선언할 때 정한 `None`이다. |
 
 ## 반환값
 
@@ -62,6 +70,7 @@ def _queue(cases: tuple[AuditCase, ...], waiting: bool) -> str:
 
 1. 각 묶음의 첫 우선 사유를 구하고 그 사유의 목록 한 곳에만 배정한다. 항목을 숨기거나 여러 목록에 중복 배정하지 않는다.
 2. 묶음·건수, 대기와 직접 확인의 차이를 안내한다. 비어 있는 경우도 0을 표시한다.
+3. 확인 순서에 있는 묶음에만 해당하는 순번을 넘긴다. 같은 지적이 다른 묶음으로 옮겨지지 않는다. 직접 확인 목록에서 각 지적의 순번을 한 번만 만들어 해당 지적의 근거로 이동하도록 연결한다.
 
 ## 검증
 
