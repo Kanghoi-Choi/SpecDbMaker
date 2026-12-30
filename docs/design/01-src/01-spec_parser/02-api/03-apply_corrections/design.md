@@ -21,6 +21,7 @@
 - [../../01-types/47-outcome/design.md](../../01-types/47-outcome/design.md): 공개 작업의 구조화된 반환값
 - [../../05-bundle_store/03-__init__/01-read_bundle/design.md](../../05-bundle_store/03-__init__/01-read_bundle/design.md): load_bundle의 패키지 공개 호출 경계를 제공한다.
 - [../../06-review/06-__init__/03-correct/design.md](../../06-review/06-__init__/03-correct/design.md): apply_changes의 패키지 공개 호출 경계를 제공한다.
+- [../../06-review/12-correction_io/design.md](../../06-review/12-correction_io/design.md)에서 수정안 읽기·복원과 재생성 대상을 미리보기와 공유한다.
 - [../../03-pdf_source/03-__init__/02-render_regions/design.md](../../03-pdf_source/03-__init__/02-render_regions/design.md): render_assets의 패키지 공개 호출 경계를 제공한다.
 - [../../06-review/06-__init__/01-state_of/design.md](../../06-review/06-__init__/01-state_of/design.md): evaluate의 패키지 공개 호출 경계를 제공한다.
 - [../../05-bundle_store/03-__init__/02-commit_snapshot/design.md](../../05-bundle_store/03-__init__/02-commit_snapshot/design.md): publish_bundle의 패키지 공개 호출 경계를 제공한다.
@@ -79,6 +80,7 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 | `spec_parser.bundle_store.read_bundle`: [../../05-bundle_store/03-__init__/01-read_bundle/design.md](../../05-bundle_store/03-__init__/01-read_bundle/design.md) | load_bundle의 패키지 공개 호출 경계를 제공한다. | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.bundle_store.read_bundle`: [../../05-bundle_store/03-__init__/01-read_bundle/design.md](../../05-bundle_store/03-__init__/01-read_bundle/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
 | `spec_parser.review.correct`: [../../06-review/06-__init__/03-correct/design.md](../../06-review/06-__init__/03-correct/design.md) | apply_changes의 패키지 공개 호출 경계를 제공한다. | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../../06-review/12-correction_io/design.md](../../06-review/12-correction_io/design.md) | `read_correction_bytes`, `decode_corrections`, `render_requests`의 오류·반환 순서 | 선언과 계약, 실제 연결 시 검증된 구현 | 구현 착수 전, 연결 검증 전 |
 | `spec_parser.review.correct`: [../../06-review/06-__init__/03-correct/design.md](../../06-review/06-__init__/03-correct/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
 | `spec_parser.pdf_source.render_regions`: [../../03-pdf_source/03-__init__/02-render_regions/design.md](../../03-pdf_source/03-__init__/02-render_regions/design.md) | render_assets의 패키지 공개 호출 경계를 제공한다. | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.pdf_source.render_regions`: [../../03-pdf_source/03-__init__/02-render_regions/design.md](../../03-pdf_source/03-__init__/02-render_regions/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
@@ -104,9 +106,9 @@ JSON·파일·요청·반환은 참조한 자료형과 담당 저장·검수 계
 ### 작업 순서
 
 1. bundle_store.read_bundle(bundle_dir)로 base를 읽는다.
-2. correction_path를 UTF-8 JSON으로 읽는다. 객체와 배열을 구분한 채 모든 깊이의 중복 키·비유한 수·UTF-8로 표현할 수 없는 문자열을 거부한다. [../../01-types/42-correctionset/design.md](../../01-types/42-correctionset/design.md)의 중첩 선언을 따라 필수 키와 타입을 검사하고 자식부터 조립한다. collection과 op로 key·value 타입을, kind로 content 타입을 결정한다. 누락·추가 필드, 정수 대신 전달된 참·거짓, 읽기·복원 실패는 stage=correct에서 INVALID_CORRECTION으로 반환한다.
+2. `read_correction_bytes(correction_path)`로 한 번 읽은 전체 바이트를 `decode_corrections`에 넘긴다. 읽기·인코딩·구조 복원 실패는 stage=correct의 INVALID_CORRECTION으로 반환한다.
 3. review.correct(base.snapshot, base.snapshot_id, corrections)를 호출해 전체 검증이 끝난 candidate를 얻는다. CorrectionError이면 렌더링·저장 없이 종료한다.
-4. 검증된 changes 중 collection=asset_requests이고 op=put인 key의 집합을 explicit_ids로 만든다. candidate.document.asset_requests에서 (a) asset_id가 explicit_ids에 있거나 (b) base.snapshot.document.asset_requests에 같은 ID의 요청이 없거나 값이 다른 요청을 선택한다. 선택한 render_requests는 candidate의 원래 요청 순서로 유지하고 중복 선택하지 않는다.
+4. `render_requests(base.snapshot, candidate, corrections)`로 명시적 재생성 및 새로 생기거나 달라진 요청을 후보 순서로 한 번씩 선택한다.
 5. candidate==base.snapshot이고 render_requests가 비었을 때만 새 저장 없이 base를 반환한다. 같은 asset_requests의 put만 있어도 이 종료 조건을 만족하지 않는다.
 6. render_requests가 비었으면 assets=()다. 아니면 pdf_source.render_regions(base.source_bytes, render_requests)를 호출한다. 요청 순서와 형식별로 정확히 한 건의 비어 있지 않은 성공 바이트가 있어야 한다. 하나라도 생성에 실패하면 ASSET_FAILED로 종료하며 CURRENT·기존 스냅숏·자료를 변경하지 않는다.
 7. candidate의 상태를 계산한 뒤 bundle_store.commit_snapshot(bundle_dir, base.snapshot_id, candidate, assets)를 호출한다. 재생성만 요청한 경우에도 새 세대를 게시한다. 이전 자료와 바이트가 같으면 파일을 재사용할 수 있지만 게시를 생략하지 않는다.

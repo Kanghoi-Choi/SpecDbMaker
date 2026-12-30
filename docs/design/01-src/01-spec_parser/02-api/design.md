@@ -67,11 +67,9 @@
 | pdf_source, structure, bundle_store, review | from . import pdf_source, structure, bundle_store, review | 항상·실행용 | 공개 작업 연결 |
 | pathlib.Path | Python 3.12 표준 라이브러리 | 항상·실행용 | 경로 타입·입력 검사 |
 | re | Python 3.12 표준 라이브러리 | 항상·실행용 | 승인 대상 버전 ID 형식 검사 |
-| math, types.UnionType, typing.Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints | Python 3.12 표준 라이브러리 | 항상·실행용 | 수정 JSON의 유한수 및 중첩 필드 복원 |
-| Change, PageData, RegionRequest, Section, Element, TextContent, TableContent, FigureContent | [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 컬렉션과 요소 종류에 따른 수정 값 복원 |
-| Change, Section, Element, PageData, RegionRequest, FigureContent, TableContent, TextContent | [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 수정 컬렉션과 요소 종류에 따른 계약 선택 |
-| json, dataclasses.asdict, is_dataclass, replace | Python 표준 라이브러리 | 항상·실행용 | 검수 정책의 정규 JSON 비교·수정 자료형 복원·새 후보 구성 |
-| DocumentSpec, Snapshot, Outcome, Error, ReviewConfig, ApprovalRequest, ScopePolicy, CorrectionSet, StructureError, StoreError, ReviewError, CorrectionError, ApprovalError | `spec_parser.types`: [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
+| decode_corrections, read_correction_bytes, render_requests | [../06-review/12-correction_io/design.md](../06-review/12-correction_io/design.md) | 항상·실행용 | 미리보기와 공유하는 수정 파일 읽기·복원·영역 선택 |
+| json, dataclasses.asdict, replace | Python 3.12 표준 라이브러리 | 항상·실행용 | 검수 정책의 정규 JSON 비교·새 후보 구성 |
+| DocumentSpec, Snapshot, Outcome, Error, ReviewConfig, ApprovalRequest, StructureError, StoreError, ReviewError, CorrectionError, ApprovalError | `spec_parser.types` [../01-types/design.md](../01-types/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | read_pdf, render_regions | `spec_parser.pdf_source`: [../03-pdf_source/03-__init__/design.md](../03-pdf_source/03-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | parse_document, resolve_profile | `spec_parser.structure`: [../04-structure/04-__init__/design.md](../04-structure/04-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
 | create_bundle, read_bundle, commit_snapshot | `spec_parser.bundle_store`: [../05-bundle_store/03-__init__/design.md](../05-bundle_store/03-__init__/design.md) | 항상·실행용 | 계약·선언 또는 실제 하위 호출 |
@@ -123,7 +121,7 @@
 | `spec_parser.review.approve`: [../06-review/06-__init__/04-approve/design.md](../06-review/06-__init__/04-approve/design.md) | approve_snapshot의 패키지 공개 호출 경계를 제공한다. | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `spec_parser.review.approve`: [../06-review/06-__init__/04-approve/design.md](../06-review/06-__init__/04-approve/design.md) | 실제 호출의 반환·오류·외부 변화 대조 | 해당 대상 구현 완료·검증 통과 | 실제 대상을 연결한 검증 전 |
 | `spec_parser.types.ScopePolicy`: [../01-types/15-scopepolicy/design.md](../01-types/15-scopepolicy/design.md) | 규격 파싱 범위 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
-| `spec_parser.types.CorrectionSet`: [../01-types/42-correctionset/design.md](../01-types/42-correctionset/design.md) | 사람이 제출하는 수정 파일 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
+| [../06-review/12-correction_io/design.md](../06-review/12-correction_io/design.md) | 한 번 읽은 수정 파일 복원과 재생성 영역 선택 | 계약과 선언 준비, 실제 연결 시 구현 검증 통과 | 구현 착수 전, 연결 검증 전 |
 | `SourceError`: [../03-pdf_source/01-read/01-sourceerror/design.md](../03-pdf_source/01-read/01-sourceerror/design.md) | code·details로 전달하는 SourceError 예외 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `StructureError`: [../01-types/51-structureerror/design.md](../01-types/51-structureerror/design.md) | code·details로 전달하는 StructureError 예외 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |
 | `StoreError`: [../01-types/52-storeerror/design.md](../01-types/52-storeerror/design.md) | code·details로 전달하는 StoreError 예외 | 계약 확정·선언 준비 | 이 대상의 구현 착수 전 |

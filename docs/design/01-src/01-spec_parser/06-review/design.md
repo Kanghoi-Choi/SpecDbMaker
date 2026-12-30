@@ -40,7 +40,12 @@ review/
 ├─ feedback.py
 ├─ feedback_report.py
 ├─ feedback_html.py
-└─ feedback_view.html
+├─ feedback_view.html
+├─ correction_io.py
+├─ preview_evidence.py
+├─ preview.py
+├─ draft.py
+└─ preview_html.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -57,12 +62,19 @@ review/
 | `spec_parser.review.feedback` | `match_feedback`으로 지정한 파일의 답변을 발행 항목 및 현재 저장본과 대조한다. 파일 제외 사유와 개별 항목의 재확인 사유를 구분한다. | [08-feedback/design.md](08-feedback/design.md) |
 | `spec_parser.review.feedback_report` | `summarize_feedback`으로 같은 대상의 의견과 출처를 모으고 중복·충돌을 구분한다. | [09-feedback_report/design.md](09-feedback_report/design.md) |
 | `spec_parser.review.feedback_html` | `render_feedback`으로 원문별 의견과 출처를 오프라인 HTML 하나로 구성한다. | [10-feedback_html/design.md](10-feedback_html/design.md) |
+| `spec_parser.review.correction_io` | `decode_corrections, render_requests`으로 수정안 JSON 복원과 재생성할 영역 선택 | [12-correction_io/design.md](12-correction_io/design.md) |
+| `spec_parser.review.preview_evidence` | `evidence_options, check_resolutions`으로 수정 전 원문 조각과 지적별 근거 대조 | [13-preview_evidence/design.md](13-preview_evidence/design.md) |
+| `spec_parser.review.preview` | `preview_corrections, preview_file`으로 한 판의 수정 전후와 검수 영향 계산 | [14-preview/design.md](14-preview/design.md) |
+| `spec_parser.review.draft` | `draft_corrections`으로 사람이 선택한 검수 의견으로 한 판의 수정안 구성 | [15-draft/design.md](15-draft/design.md) |
+| `spec_parser.review.preview_html` | `render_preview`으로 저장 전 변경과 근거를 비교하는 오프라인 보고서 | [16-preview_html/design.md](16-preview_html/design.md) |
 
 패키지 초기화는 [06-__init__/design.md](06-__init__/design.md)가 담당한다. `triage`, `feedback`, `feedback_report`, `feedback_html`은 각 모듈에서 직접 가져온다. 검토 묶음은 열람용이다. 답변은 개별 지적·질문에 연결하며 대조 결과를 수정·검수·승인 호출에 자동으로 전달하지 않는다.
 
 ## 외부 형식
 
 답변 파일과 발행 목록은 [08-feedback/design.md](08-feedback/design.md)의 계약을 따른다. [../05-bundle_store/03-__init__/01-read_bundle/design.md](../05-bundle_store/03-__init__/01-read_bundle/design.md)의 저장 묶음과 분리하며 기존 저장 형식을 바꾸지 않는다.
+
+수정안의 다섯 필드는 [../01-types/42-correctionset/design.md](../01-types/42-correctionset/design.md)를 따른다. 출처·선택·검수 영향은 이 파일 밖의 미리보기 정보다. 실제 게시 경로는 [../02-api/03-apply_corrections/design.md](../02-api/03-apply_corrections/design.md)가 소유한다.
 
 ## 하위 설계
 
@@ -79,6 +91,11 @@ review/
 | 09 `feedback_report.py` | 소스 파일 | 검수 답변의 항목별 집계와 출처·관련 항목 연결 | [09-feedback_report/design.md](09-feedback_report/design.md) | [../../../../../src/spec_parser/review/feedback_report.py](../../../../../src/spec_parser/review/feedback_report.py) |
 | 10 `feedback_html.py` | 소스 파일 | 표시 데이터 준비와 읽기 전용 HTML 생성 | [10-feedback_html/design.md](10-feedback_html/design.md) | [../../../../../src/spec_parser/review/feedback_html.py](../../../../../src/spec_parser/review/feedback_html.py) |
 | 11 `feedback_view.html` | 소스 파일 | 오프라인 보고서의 표시 틀과 탐색 동작 | [11-feedback_view/design.md](11-feedback_view/design.md) | [../../../../../src/spec_parser/review/feedback_view.html](../../../../../src/spec_parser/review/feedback_view.html) |
+| 12 `correction_io.py` | 소스 파일 | 수정안 JSON 복원과 재생성할 영역 선택 | [12-correction_io/design.md](12-correction_io/design.md) | [../../../../../src/spec_parser/review/correction_io.py](../../../../../src/spec_parser/review/correction_io.py) |
+| 13 `preview_evidence.py` | 소스 파일 | 수정 전 원문 조각과 지적별 근거 대조 | [13-preview_evidence/design.md](13-preview_evidence/design.md) | [../../../../../src/spec_parser/review/preview_evidence.py](../../../../../src/spec_parser/review/preview_evidence.py) |
+| 14 `preview.py` | 소스 파일 | 한 판의 수정 전후와 검수 영향 계산 | [14-preview/design.md](14-preview/design.md) | [../../../../../src/spec_parser/review/preview.py](../../../../../src/spec_parser/review/preview.py) |
+| 15 `draft.py` | 소스 파일 | 사람이 선택한 검수 의견으로 한 판의 수정안 구성 | [15-draft/design.md](15-draft/design.md) | [../../../../../src/spec_parser/review/draft.py](../../../../../src/spec_parser/review/draft.py) |
+| 16 `preview_html.py` | 소스 파일 | 저장 전 변경과 근거를 비교하는 오프라인 보고서 | [16-preview_html/design.md](16-preview_html/design.md) | [../../../../../src/spec_parser/review/preview_html.py](../../../../../src/spec_parser/review/preview_html.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -89,6 +106,8 @@ review/
 | [../05-bundle_store/03-__init__/01-read_bundle/design.md](../05-bundle_store/03-__init__/01-read_bundle/design.md) · [01-state/01-evaluate/design.md](01-state/01-evaluate/design.md) | `feedback`에서 같은 저장 버전의 원본 식별 정보와 열린 지적·근거를 대조한다. | 두 호출의 계약·선언 준비, 실제 연결에는 해당 구현 검증 통과 | 각각 답변 대조 구현 착수 전, 실제 저장본 연결 검증 전 |
 | [08-feedback/design.md](08-feedback/design.md) | `feedback_report`에서 한 번의 파일 대조 결과를 집계한다. | 결과 계약과 자료형 선언 준비, 실제 연결 시 대조 구현 검증 통과 | 집계 구현 전, 연결 검증 전 |
 | [09-feedback_report/design.md](09-feedback_report/design.md) · [11-feedback_view/design.md](11-feedback_view/design.md) | `feedback_html`에서 보고서와 패키지의 표시 틀을 결합한다. | 자료형·표식 계약 확정, 연결 시 집계 구현 검증과 표시 틀 준비 | HTML 생성 구현 전, 표시 연결 검증 전 |
+| [12-correction_io/design.md](12-correction_io/design.md) · [13-preview_evidence/design.md](13-preview_evidence/design.md) · [14-preview/design.md](14-preview/design.md) | 수정안 복원·근거·예상 영향의 경계 | 공통 계약과 선언 준비, 실제 연결에는 사용 함수 검증 통과 | 각 구현 착수 전, 연결 검증 전 |
+| [15-draft/design.md](15-draft/design.md) · [16-preview_html/design.md](16-preview_html/design.md) | 의견 선택과 미리보기 표시 | 입력·출력 계약 확정, 실제 연결에는 대조와 미리보기 검증 통과 | 구현 착수 전, 연결 검증 전 |
 
 구현 착수를 위해 사용 대상 전체의 구현 완료를 기다리지 않는다. 계약·선언으로 독립 구현하고 실제 연결 검증 시 필요한 구현만 준비한다. 문서 번호는 착수·호출 순서가 아니다.
 
@@ -102,3 +121,4 @@ review/
 | DIR-04 답변 대조의 경계 | 같은 묶음에 속하는 두 지적 중 하나에만 답변한 파일과 현재 저장본 | 해당 지적만 대조하며 저장·외부 검수·지적 처리·승인 호출은 0회 | 모듈별 호출 기록과 전후 저장 버전·검수 상태를 대조한다. |
 | DIR-05 의견 집계 | 같은 칸에 다른 두 의견과 같은 의견의 복사본 하나 | 세 행과 출처, 두 의견, 한 충돌 대상이 보존된다. | 모듈 연결 후 파일 순서를 바꾸어 비교하고 저장본 재조회·수정 호출이 없는지 확인한다. |
 | DIR-06 보고서 제공 | 설치한 패키지에서 합성 집계 결과로 HTML 생성 | 별도 서버 없이 출처와 원문을 읽을 수 있고 기존 작업 API는 그대로다. | 배포 파일과 화면의 데이터·동작, 저장·외부 호출 부재를 확인한다. |
+| DIR-07 수정안 | 한 판의 의견과 현재 저장본, 정상·혼합 오류 수정안 | 합의한 선택만 후보에 포함하고 오류 시 전체 실패한다. 게시·렌더링·승인 호출은 없다. | 입력 지문과 호출 기록을 대조하고 변경 내역과 예상 검수 상태를 별도로 산출한다. |

@@ -16,6 +16,7 @@ NVMe·SPDM·TCG의 영어 규격 PDF에서 문단·목록·각주·수식·그�
 | --- | --- | --- |
 | 최초 파싱 | `parse_pdf` | 원본 PDF, 문서와 영역 자료, 첫 세대 |
 | AI 검수 | `review_pdf` | 성공·실패 기록과 지적, 검수 정책 |
+| 수정 미리보기 | `spec_parser.review.preview.preview_file`, `spec_parser.review.draft.preview_feedback` | 저장 없이 내용·원문 근거·검수 영향 비교 |
 | 사람 수정 | `apply_corrections` | 변경된 문서, 필요한 영역 자료와 지적 처리 이력 |
 | 최종 승인 | `approve_pdf` | 사람이 확인한 문서와 검수 근거의 해시, 승인자 |
 
@@ -163,6 +164,97 @@ def write_report(
 출처를 선택하면 그 파일의 의견이 있는 항목을 모아 보여 준다. 같은 항목의 다른 의견도 함께 보인다. 표시되는 항목 수는 제출된 유효 답변의 범위다. 미제출·보류·메모만 있는 항목과 원문 질문은 자동 처리하지 않는다. 전체 입력 경로는 보고서에 넣지 않지만 원문 근거, 파일명과 메모를 포함하므로 로컬에서 보관한다.
 
 이 과정은 저장 묶음과 입력 파일을 바꾸지 않는다. 외부 검수나 수정·승인을 실행하지 않으며, 필수 검수와 사람의 최종 승인 조건은 그대로다.
+
+## 저장 전에 수정안 미리 보기
+
+한 번에 한 판의 변경 전체를 검사한다. 실제 저장본이나 사람의 승인 기록을 바꾸지 않고, PDF·PNG 생성이나 외부 검수도 시작하지 않는다. [src/spec_parser/review/preview.py](src/spec_parser/review/preview.py)의 미리보기와 기존 수정 호출은 수정 파일 복원·후보 계산·재생성 영역 선택을 공유한다.
+
+### 이미 작성한 수정 파일 확인
+
+```python
+from pathlib import Path
+
+from spec_parser.review.preview import preview_file
+from spec_parser.review.preview_html import preview_sections, render_preview
+from spec_parser.types import CorrectionError, StoreError
+
+bundle = Path(".work/opal-result").resolve()
+correction = Path(".work/page-correction.json").resolve()
+
+try:
+    result = preview_file(bundle, correction)
+    print("기준 버전", result.snapshot_id, "수정안 지문", result.sha256)
+    print("해결 예정", len(result.resolved), "다시 열림", len(result.reopened))
+
+    for section in preview_sections(result):
+        print(section.title, section.hint)
+
+        for row in section.rows:
+            print(*row, sep=" | ")
+
+    html = render_preview(result)
+except (CorrectionError, StoreError) as error:
+    print(error.code, error.details)
+```
+
+- `render_preview`는 외부 파일과 스크립트를 요구하지 않는 HTML 문자열을 반환한다. `preview_sections`는 같은 내용을 표 제목·열 이름·행으로 제공한다. 결과를 버리면 미리보기를 취소할 수 있다.
+- `preview_file(bundle, correction, expected_sha256=result.sha256)`로 원래 바이트와 현재 판을 다시 검사한다. 공백만 달라도 입력이 바뀌면 `FILE_CHANGED`, 현재 버전이 다르면 `STALE_SNAPSHOT`으로 멈춘다. 처음 한 번의 조회 이후에는 파일과 저장본이 달라질 수 있다.
+- 메모리의 요청은 `preview_corrections(base, data)`로 확인한다. `base`는 `read_bundle`로 연 현재 묶음이며 `data`는 표준 수정 파일의 UTF-8 바이트다. 한 요청이라도 틀리면 전체 미리보기가 실패한다.
+
+### 대조한 검수 의견에서 작성
+
+[위 대조 절차](#내보낸-검수-답변을-원문별로-대조하기)에서 사용하는 답변 경로 `files`, 발행 목록 `publications`, 현재 저장본 경로 `current_dirs`를 준비한다. `write_report` 안에서 만든 보고서는 지역 변수이므로 별도로 호출할 때는 다음과 같이 같은 입력으로 대조한다.
+
+```python
+from spec_parser.review.feedback import match_feedback
+from spec_parser.review.feedback_report import summarize_feedback
+
+report = summarize_feedback(match_feedback(files, publications, current_dirs))
+```
+
+화면에서 고른 항목, 채택할 의견, 실제 원문에서 확인한 조각과 이유를 각각 명시한다. 다음 함수의 번호는 1부터 센다. 이 예는 미판독 칸을 빈칸으로 직접 확인한 경우에만 쓴다.
+
+```python
+from spec_parser.bundle_store import read_bundle
+from spec_parser.review.draft import DraftChoice, preview_feedback
+from spec_parser.review.preview_evidence import evidence_options
+from spec_parser.review.preview_html import render_preview
+
+
+def preview_empty(report, current_dirs, target_no, opinion_no, proof_no, actor, reason):
+    if min(target_no, opinion_no, proof_no) < 1:
+        raise ValueError("대상·의견·근거 번호는 1부터 셉니다.")
+
+    target = report.targets[target_no - 1]
+    ref = target.item.ref
+    base = read_bundle(current_dirs[ref["slug"]])
+    parts = evidence_options(base.snapshot, ref["id"])
+    choice = DraftChoice(
+        target.scope, ref["id"], target.opinions[opinion_no - 1],
+        "empty", reason, (parts[proof_no - 1],),
+    )
+    result = preview_feedback(base, report, ref["slug"], actor, (choice,))
+
+    return render_preview(result)
+```
+
+| 사람이 확인한 내용 | 요청 방법 |
+| --- | --- |
+| 미판독 칸이 실제로 비어 있음 | `empty`를 지정한다. 같은 표의 여러 칸을 한 번에 선택하면 표 객체 하나를 교체하고 지적은 각각 처리한다. 다른 칸과 기존 원문 조각을 유지한다. |
+| 일반 지적이 오판임 | `rejected`와 직접 확인한 이유·근거를 제공한다. 현재 구조가 미확정이거나 자료 생성 실패가 남아 있으면 기각할 수 없다. |
+| 원래 내용을 수정해야 함 | `fixed`와 전체 객체의 `changes`를 함께 전달한다. 같은 표를 직접 변경할 때는 그 표의 모든 수정 사항을 해당 요소 한 개에 합친다. |
+| 충돌·보류·별도 질문 | 충돌은 채택할 의견을 직접 고른다. 보류·추가 대조·메모만 있는 의견과 별도 원문 질문은 처리로 바꾸지 않는다. |
+
+[src/spec_parser/review/draft.py](src/spec_parser/review/draft.py)의 `draft_corrections`는 형식과 의견 선택을 확인한 초안을 구성한다. `preview_feedback`은 후보 전체와 원문 근거까지 검사하고, `preview`에 결과를, `origins`에 선택한 문구·파일명·행·지문을 남긴다. 수정 파일에는 다섯 필드만 들어간다. 출처와 메모는 처리 이유로 자동 복사하지 않는다.
+
+### 결과를 읽는 방법
+
+- **현재와 예상**에서 처리할 지적, 계속 열린 지적, 다시 열리거나 새로 생긴 지적을 구분한다. 그림을 다시 만들어야 해결되는 처리와 과거 검수 실패 표시의 만료는 일반 해결 건수에서 제외한다.
+- **검수 영향**에서 관련된 다른 쪽과 검수 기록 재사용 여부를 확인한다. 기존 승인이 해제되는지와 새 세대가 필요한지도 따로 보여 준다. 실제로 자료가 생성됐거나 승인됐다는 의미는 없다.
+- **내용과 근거**에서 표 좌표·객체의 변경 전후와 지적별 지문을 확인한다. 해당 지적의 원문 조각을 기준 PDF와 대조한다. 근거가 부족하면 보류하고, 근거가 판단을 뒷받침하는지는 사람이 확인한다.
+- **입력 확인**에서 원래 숫자의 타입을 보존한다. 예를 들어 `300.0`을 `300`으로만 바꿔 지문은 달라져도 기존 저장 절차가 게시를 생략할 경우 `UNPUBLISHED_DIFFERENCE`로 알린다.
+
+아래 실제 수정 호출은 미리보기와 독립적이다. 미리보기가 그 호출을 자동 실행하거나 이후의 파일 교체를 잠그지는 않는다.
 
 ## 사람의 수정 반영
 

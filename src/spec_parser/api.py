@@ -3,20 +3,16 @@
 from __future__ import annotations
 
 import json
-import math
 import re
-from dataclasses import asdict, is_dataclass, replace
+from dataclasses import asdict, replace
 from pathlib import Path
-from types import UnionType
-from typing import Literal, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
 from . import bundle_store, pdf_source, review, structure
 from .pdf_source.read import SourceError
+from .review.correction_io import decode_corrections, read_correction_bytes, render_requests
 from .types import (
-    ApprovalError, ApprovalRequest, Change, CorrectionError, CorrectionSet, DocumentSpec,
-    Element, Error, FigureContent, Outcome,
-    PageData, RegionRequest, ReviewConfig, ReviewError, Section, Snapshot, StoreError, StructureError,
-    TableContent, TextContent,
+    ApprovalError, ApprovalRequest, CorrectionError, DocumentSpec, Error, Outcome, ReviewConfig,
+    ReviewError, Snapshot, StoreError, StructureError,
 )
 
 
@@ -187,105 +183,9 @@ def apply_corrections(bundle_dir: Path, correction_path: Path) -> Outcome:
         base = bundle_store.read_bundle(bundle_dir)
         stage = "correct"
 
-        try:
-            # JSON 객체와 배열을 구분한 채 중복 키와 표준 밖의 수를 검사한다.
-            root = [json.loads(correction_path.read_bytes().decode("utf-8"), object_pairs_hook=tuple)]
-            pending = [(root, 0)]
-
-            while pending:
-                parent, key = pending.pop()
-                value = parent[key]
-
-                if type(value) is tuple:
-                    obj = dict(value)
-
-                    if len(obj) != len(value):
-                        raise ValueError
-
-                    parent[key] = obj
-
-                    for name in obj:
-                        name.encode("utf-8")
-                        pending.append((obj, name))
-                elif type(value) is list:
-                    pending.extend((value, index) for index in range(len(value)))
-                elif type(value) is str:
-                    value.encode("utf-8")
-                elif type(value) is float and not math.isfinite(value):
-                    raise ValueError
-
-            # 완전 객체만 허용한다. 판별 필드가 정하는 자료형을 선택하고 자식부터 복원한다.
-            schemas = {}
-            collections = {"pages": PageData, "sections": Section, "elements": Element, "asset_requests": RegionRequest}
-            stack = [(root, 0, CorrectionSet, False)]
-
-            while stack:
-                parent, key, expected, finish = stack.pop()
-                value = parent[key]
-
-                if finish:
-                    parent[key] = tuple(value) if expected is tuple else expected(**value)
-                    continue
-
-                if get_origin(expected) in (Union, UnionType) and type(None) in get_args(expected):
-                    if value is None:
-                        continue
-
-                    expected, = (part for part in get_args(expected) if part is not type(None))
-
-                if isinstance(expected, TypeAliasType):
-                    expected = expected.__value__
-
-                origin = get_origin(expected)
-                args = get_args(expected)
-
-                if is_dataclass(expected):
-                    if expected not in schemas:
-                        schemas[expected] = get_type_hints(expected)
-
-                    fields = schemas[expected]
-
-                    if type(value) is not dict or value.keys() != fields.keys():
-                        raise ValueError
-
-                    stack.append((parent, key, expected, True))
-
-                    for name, field in fields.items():
-                        if expected is Change and name == "key":
-                            field = int if value["collection"] == "pages" else str
-                        elif expected is Change and name == "value":
-                            field = type(None) if value["op"] == "delete" else collections[value["collection"]]
-                        elif expected is Element and name == "content":
-                            field = {"figure": FigureContent, "table": TableContent}.get(value["kind"], TextContent)
-
-                        stack.append((value, name, field, False))
-                elif origin is tuple:
-                    repeated = args[-1] is Ellipsis
-
-                    if type(value) is not list or not repeated and len(value) != len(args):
-                        raise ValueError
-
-                    stack.append((parent, key, tuple, True))
-                    stack.extend((value, i, args[0] if repeated else args[i], False) for i in range(len(value)))
-                elif origin is dict:
-                    if type(value) is not dict:
-                        raise ValueError
-                elif origin is Literal:
-                    if not any(type(value) is type(option) and value == option for option in args):
-                        raise ValueError
-                elif type(value) is not expected and not (expected is float and type(value) is int):
-                    raise ValueError
-
-            corrections = root[0]
-        except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError, RecursionError) as exc:
-            raise CorrectionError("INVALID_CORRECTION", {"path": "corrections", "reason": "SCHEMA"}) from exc
-
+        corrections = decode_corrections(read_correction_bytes(correction_path))
         candidate = review.correct(base.snapshot, base.snapshot_id, corrections)
-        explicit_ids = {change.key for change in corrections.changes
-                        if change.collection == "asset_requests" and change.op == "put"}
-        previous = {request.asset_id: request for request in base.snapshot.document.asset_requests}
-        requests = tuple(request for request in candidate.document.asset_requests
-                         if request.asset_id in explicit_ids or previous.get(request.asset_id) != request)
+        requests = render_requests(base.snapshot, candidate, corrections)
         assets = ()
 
         if requests:
