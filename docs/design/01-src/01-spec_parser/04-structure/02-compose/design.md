@@ -616,6 +616,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 518 `spec_parser.structure.compose._nvm_body_line` | 함수 | NVM Command 본문의 서식과 줄의 원문 대응을 확인한다. | [518-_nvm_body_line/design.md](518-_nvm_body_line/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 519 `spec_parser.structure.compose._nvm_bullet` | 함수 | 글꼴과 첫 본문 글자의 위치로 기호 목록의 표식을 판독한다. | [519-_nvm_bullet/design.md](519-_nvm_bullet/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 520 `spec_parser.structure.compose._nvm_list_wrap` | 함수 | 본문 줄 간격이 넓은 NVM Command 목록에서 같은 항목의 줄바꿈을 가린다. | [520-_nvm_list_wrap/design.md](520-_nvm_list_wrap/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 521 `spec_parser.structure.compose._nvm_paragraph_break` | 함수 | 세미콜론으로 마친 짧은 줄 뒤의 독립 주석과 목록 도입문을 구분한다. | [521-_nvm_paragraph_break/design.md](521-_nvm_paragraph_break/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 522 `spec_parser.structure.compose._nvm_type_tail` | 함수 | 본문에 열거한 보호 유형의 마지막 숫자와 목록 번호를 구별한다. | [522-_nvm_type_tail/design.md](522-_nvm_type_tail/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

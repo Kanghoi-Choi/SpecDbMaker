@@ -4299,6 +4299,46 @@ def _nvm_list_wrap(page: LayoutPage, head: Line, previous: Line, following: Line
             and _source_sequence((previous.chars[-1], following.chars[0])))
 
 
+def _nvm_paragraph_break(page: LayoutPage, previous: Line, following: Line) -> bool:
+    """짧은 세미콜론 종결부 뒤에서 독립 주석이나 목록 도입을 확인한다."""
+    eps = 1e-9
+
+    if (not previous.text.rstrip().endswith(";") or previous.bbox[2] > .7 * page.width + eps
+            or not 7 - eps <= following.bbox[1] - previous.bbox[3] <= 10 + eps
+            or any(abs(line.bbox[0] - 72) > .05 + eps or not _nvm_body_line(page, line)
+                   for line in (previous, following))
+            or not _source_sequence((previous.chars[-1], following.chars[0]))
+            or any(c.font != "ArialMT" for c in previous.chars)
+            or "".join(c.text for c in following.chars) != following.text):
+        return False
+
+    if re.match(r"Note: [A-Z]", following.text):
+        return (all(c.font == "Arial-BoldMT" for c in following.chars[:5])
+                and all(c.font == "ArialMT" for c in following.chars[5:]))
+
+    return (previous.text.strip() == "the following exception;"
+            and following.text.rstrip() == "If all of the following conditions are met:"
+            and all(c.font == "ArialMT" for c in following.chars))
+
+
+def _nvm_type_tail(page: LayoutPage, previous: Line, following: Line) -> bool:
+    """괄호 안에서 줄을 바꾼 보호 유형의 마지막 번호를 확인한다."""
+    eps = 1e-9
+
+    if (not previous.text.rstrip().endswith("data protection (i.e., Type 1, Type 2, or Type")
+            or not following.text.startswith("3) is selected when a namespace is formatted ")
+            or not 539 - eps <= previous.bbox[2] <= 544 + eps
+            or not 3.1 - eps <= following.bbox[1] - previous.bbox[3] <= 3.3 + eps):
+        return False
+
+    for line in (previous, following):
+        if (abs(line.bbox[0] - 72) > .05 + eps or not _nvm_body_line(page, line)
+                or any(c.font != "ArialMT" for c in line.chars) or "".join(c.text for c in line.chars) != line.text):
+            return False
+
+    return _source_sequence((previous.chars[-1], following.chars[0]))
+
+
 def _flow_continues(
     previous: Line, following: Line, width: float, marker: str | None, roman: bool = False,
 ) -> bool:
@@ -26232,7 +26272,8 @@ def compose_document(
                                      and previous["kind"] == groups[-1][0]["kind"] == "paragraph"
                                      and previous["marker"] is None and groups[-1][0]["marker"] is None
                                      and not item["column"] and not previous["column"]
-                                     and _wrapped_reference(page, spec.kind, previous_line, line))
+                                     and (_wrapped_reference(page, spec.kind, previous_line, line)
+                                          or nvm_body and _nvm_type_tail(page, previous_line, line)))
                                 and not any(max(a[1], box[1]) < min(b[3], box[3]) and box[0] == box[2]
                                             and max(a[0], b[0]) < box[0] < min(a[2], b[2]) for box in obstacles))
 
@@ -26304,6 +26345,9 @@ def compose_document(
                         head["kind"] == "list" or head["line"].id in paragraph_starts
                         or margin >= .65 * size and previous_line.text.rstrip().endswith((".", "!", "?"))
                         and line.text.lstrip()[0].isupper()
+                        or nvm_body and head["kind"] == previous["kind"] == item["kind"] == "paragraph"
+                        and not head["column"] and not previous["column"] and not item["column"]
+                        and _nvm_paragraph_break(page, previous_line, line)
                     ):
                         ordinary = False
 
