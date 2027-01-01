@@ -293,9 +293,8 @@ def tag_turn(
 
     before = tag_items(version, previous)
     after = tag_items(version, following)
-    bars = [box for n, box in rules if n == previous.number]
 
-    if not before or not after or len(bars) != 1:
+    if not before or not after:
         return False
 
     a, b, digest = _tag_ranges(version, following.number)[0]
@@ -307,15 +306,78 @@ def tag_turn(
         return False
 
     last, first = before[-1][-1], tail[0]
-    eps = 1e-9
 
-    if (not 0 < bars[0][1] - last.bbox[3] <= 8 + eps or not 73 - eps <= first.bbox[1] <= 75 + eps
-            or any(abs(l.bbox[0] - 144) > .15 + eps for l in (last, *tail))):
+    return (all(abs(l.bbox[0] - 144) <= .15 + 1e-9 for l in (last, *tail))
+            and _item_space(version, previous, following, last, first, rules, 8))
+
+
+def _dword_title(page: LayoutPage, first: int, label: int, expected: str) -> bool:
+    """명령 더블워드 번호 뒤에서 인용하는 바로 다음 표의 표제를 대조한다."""
+    title = f"Figure {label}: LBST and LBRT Minimum and Maximum Sizes "
+    ids = tuple(f"p{page.number}:c{i}" for i in range(first, first + len(title)))
+    selected = set(ids)
+    rows = [l for l in page.lines if (l.text == title or not selected.isdisjoint(l.fragment.char_ids)
+                                    or any(c.id in selected for c in l.chars))]
+
+    if len(rows) != 1 or label not in (124, 157):
         return False
 
-    for page, edge, low, high in ((previous, last, last.bbox[3], bars[0][1]), (following, first, 70, first.bbox[1])):
-        for line in page.lines:
-            if line != edge and any(c.text.strip() and c.bbox[1] < high and low < c.bbox[3] for c in line.chars):
+    line = rows[0]
+    chars = line.chars
+
+    if (not line.bold or not line.caption or line.rotation != 0 or line.text != title or len(chars) != len(title)
+            or sum(l.id == line.id for l in page.lines) != 1
+            or line.fragment != Fragment(page.number, line.bbox, ids, title, "content", 0)
+            or tuple(c.id for c in chars) != ids or any(c.rotation != 0 or c.text != s for c, s in zip(chars, title))
+            or line.maps != tuple(TextMap("text", i, i + 1, 0, i, i + 1, False) for i in range(len(title)))):
+        return False
+
+    box = (min(c.bbox[0] for c in chars), min(c.bbox[1] for c in chars),
+           max(c.bbox[2] for c in chars), max(c.bbox[3] for c in chars))
+
+    for excluded in page.excluded:
+        fragment = excluded.fragment
+        b = fragment.bbox
+
+        if (not selected.isdisjoint(fragment.char_ids)
+                or box[0] <= b[2] and b[0] <= box[2] and box[1] <= b[3] and b[1] <= box[3]):
+            return False
+
+    return box == line.bbox and _item_imprint((line,), expected) and _dword_table(page, line)
+
+
+def _item_space(
+    version: str, previous: LayoutPage, following: LayoutPage, last: Line, first: Line,
+    rules: set[tuple[int, Box]], max_gap: float,
+) -> bool:
+    """앞쪽 끝과 뒤쪽 첫 줄의 반복 꼬리선 및 쪽 사이 여백을 확인한다."""
+    if (version not in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")
+            or following.number != previous.number + 1 or max_gap <= 0):
+        return False
+
+    for page, line in ((previous, last), (following, first)):
+        if (page.failed or page.margin_numbers or page.printed_label != str(page.number)
+                or (page.width, page.height) != (612, 792) or line.fragment.page != page.number
+                or [l for l in page.lines if l.id == line.id] != [line]):
+            return False
+
+    bars = [box for n, box in rules if n == previous.number]
+
+    if len(bars) != 1:
+        return False
+
+    x, y, right, bottom = bars[0]
+    top = 704.66 if version in ("1.1", "1.2", "1.3") and previous.number % 2 == 0 else 703.7
+    eps = 1e-9
+
+    if (abs(x - 70.5) > .1 + eps or abs(right - 541.5) > .1 + eps or abs(y - top) > .1 + eps
+            or abs(bottom - y - 1.47) > .04 + eps or not 0 < y - last.bbox[3] <= max_gap + eps
+            or not 73 - eps <= first.bbox[1] <= 75 + eps):
+        return False
+
+    for page, line, low, high in ((previous, last, last.bbox[3], y), (following, first, 70, first.bbox[1])):
+        for row in page.lines:
+            if row != line and any(c.text.strip() and c.bbox[1] < high and low < c.bbox[3] for c in row.chars):
                 return False
 
         if any(obj.bbox[1] < high and low < obj.bbox[3]
@@ -323,3 +385,121 @@ def tag_turn(
             return False
 
     return True
+
+
+def _dword_case(version: str, number: int, section: str) -> tuple[int, int, str, str, str] | None:
+    """명령 더블워드 14 앞에서 쪽이 바뀐 판과 절별 인쇄 근거를 구한다."""
+    cases = {
+        ("1.0c", 82, "5.2.1.4.1"): (
+            2020, 64, "a6b4d439fd96ddff7ed0df685080231e8dd16b7be296b21e543664725a5930b7",
+            "051836c4a8bd433925b2c85f35dcd3eaa73cab51d6d264c893995bae4e1114d7",
+            "a947416e74ced3fea7be50141697d7d373d594f26608f6f2ae1c6227b6a1efc6",
+        ),
+        ("1.0d", 84, "5.2.1.4.1"): (
+            2020, 64, "31c385b127fc5d083486dc3a33358e00e86af61c643d26ee3cfb3f01445edfec",
+            "212d39fa2d4b8193cdd07349c1b835c907e89131b4df5ac498d5ed4c0bb29889",
+            "c8369b9ef08215d88707b99a2d38f34d5276793c95b4488d7443167e80cbbd3b",
+        ),
+        ("1.0e", 84, "5.2.1.4.1"): (
+            2020, 64, "f18b294e5142684aac373d9d321a1731f664286e4d08d7e34dbbfa501b9bb773",
+            "212d39fa2d4b8193cdd07349c1b835c907e89131b4df5ac498d5ed4c0bb29889",
+            "c8369b9ef08215d88707b99a2d38f34d5276793c95b4488d7443167e80cbbd3b",
+        ),
+        ("1.1", 134, "5.3.1.4.1"): (
+            2022, 64, "12c2aaf38d808a8d4005468302bcd9f422355c3f44ba04401847c51e1fa1041e",
+            "843cd62de853165c8d3a2ccbbf50014fb725b82154f2e047b7d15cc7a3e2bfb5",
+            "38c62f4ea6ea8bc0efc07049decc2a3011e466c576d16b7206c1926834ad268f",
+        ),
+        ("1.2", 135, "5.3.1.4.1"): (
+            2023, 63, "4688bf0917bd4d6387cd3debb19e52d61cb4e7dda0d76f9398e7b4947b611b85",
+            "940d5ca81a027513e99ffcfdce75ecf04c158997b773b8de3c525527da27baee",
+            "496e5fb5d96d4e5ba6b8d914aedd73fdfdd34a11506c4953f6efc6989b5d0c9c",
+        ),
+    }
+
+    return cases.get((version, number, section))
+
+
+def dword_lines(
+    version: str, section: str, previous: LayoutPage, following: LayoutPage, rules: set[tuple[int, Box]],
+) -> tuple[tuple[Line, ...], ...]:
+    """명령 더블워드 14를 목록으로 오인할 수 있는 두 쪽의 원문을 확인한다."""
+    case = _dword_case(version, previous.number, section)
+
+    if case is None or following.number != previous.number + 1:
+        return ()
+
+    start, second, left, right, title = case
+    before = _item_rows(previous, start, start + 505, left)
+    after = _item_rows(following, second, second + 236, right)
+    label, other, number = (124, 101, "5.2.1") if section == "5.2.1.4.1" else (157, 119, "5.3.1")
+
+    if (len(before) != 5 or len(after) != 3
+            or not before[-1].text.endswith("Command Dword 2, Command Dword 3, and Command Dword ")
+            or not after[0].text.startswith(f"14. Figure {label} shows the minimum and maximum sizes ")
+            or f"(refer to Figure {other})" not in after[1].text
+            or after[2].text != f"format (refer to section {number}). "
+            or any(abs(l.bbox[0] - 72) > .15 + 1e-9 for l in before + after)
+            or not _item_space(version, previous, following, before[-1], after[0], rules, 8)
+            or not _dword_title(following, second + 237, label, title)):
+        return ()
+
+    return before, after
+
+
+def dword_turn(
+    version: str, section: str, previous: LayoutPage, following: LayoutPage, left: Element, right: Element,
+    rules: set[tuple[int, Box]],
+) -> bool:
+    """명령 더블워드 본문의 다섯 줄과 세 줄이 하나의 문단으로 이어지는지 확인한다."""
+    if left.id == right.id or left.section_id != right.section_id:
+        return False
+
+    rows = dword_lines(version, section, previous, following, rules)
+
+    return bool(rows and _tag_entry(left, rows[0], None) and _tag_entry(right, rows[1], None))
+
+
+def _dword_table(page: LayoutPage, line: Line) -> bool:
+    """명령 번호 다음에 나오는 표의 25칸과 첫 가로획 및 열 이름을 확인한다."""
+    expected = {
+        83: "267772dddde4eb054b631666bf9c648e913ca5b6cbfc458f7459f2e6c44b0e67",
+        85: "0f8ea9c9611faeddad45fab066a710f33ed0527678c367b2054563c78dc5f995",
+        135: "145862d19bca20b63dcbc3664c5644038b4404b5b5a14e2177bcd23e4868d079",
+        136: "cb8c9d4de7682ff2c6d54bac11c79b66a56c362f40514062fdb7588d0229f4f3",
+    }
+
+    if page.number not in expected or len(page.table_candidates) != 1:
+        return False
+
+    table = page.table_candidates[0]
+    top = table.bbox[1]
+
+    if (len(table.cells) != 25 or None in table.cells
+            or not 7.9 - 1e-9 <= top - line.bbox[3] <= 8.1 + 1e-9):
+        return False
+
+    strokes = sorted((e.orientation, *e.bbox) for e in page.edges if top - 1 <= e.bbox[1] <= top + 1)
+    records = [" ".join(f"{x:.5f}" for x in b) for b in (table.bbox, *sorted(table.cells))]
+    records.extend(o + " " + " ".join(f"{x:.5f}" for x in b) for o, *b in strokes)
+
+    if hashlib.sha256("\n".join(records).encode("utf-8")).hexdigest() != expected[page.number] or not strokes:
+        return False
+
+    first = min(edge[2] for edge in strokes)
+    others = [l for l in page.lines if l.id != line.id]
+    boxes = [e.bbox for e in (*others, *page.edges, *page.image_boxes)]
+    boxes.extend(c.bbox for l in others for c in l.chars)
+    boxes.extend(e.fragment.bbox for e in page.excluded)
+
+    if any(b[0] <= 543 and b[2] >= 70 and b[1] < first and b[3] >= line.bbox[1] for b in boxes):
+        return False
+
+    titles = []
+
+    for x, y, right, bottom in sorted(b for b in table.cells if abs(b[1] - top) <= .1):
+        chars = sorted((c.bbox[1], c.bbox[0], c.id, c.text) for l in others for c in l.chars
+                       if x < (c.bbox[0] + c.bbox[2]) / 2 < right and y < (c.bbox[1] + c.bbox[3]) / 2 < bottom)
+        titles.append("".join(c[-1] for c in chars))
+
+    return titles == ["STS Value ", "LBST/ELBST Bit Size ", "ILBRT/EILBRT Bit Size "]

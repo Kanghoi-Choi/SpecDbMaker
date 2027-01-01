@@ -45,7 +45,7 @@ from spec_parser.structure.nvm_examples import example_tables, join_example_entr
 from spec_parser.structure.nvm_paragraphs import (
     footer_space, front_turn, limit_word, paragraph_turn, sentence_turn, word_space,
 )
-from spec_parser.structure.nvm_lists import item_slots, tag_items, tag_turn
+from spec_parser.structure.nvm_lists import dword_lines, dword_turn, item_slots, tag_items, tag_turn
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -27409,6 +27409,48 @@ def compose_document(
 
                 groups = arranged
 
+        # 같은 여백에서 14로 끝난 명령 더블워드 열거 뒤에는 다음 표를 설명하는 두 번째 문장이 있다.
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                and page.number in (83, 85, 135, 136) and page.number - 1 not in table_failures):
+            dword_section = "5.2.1.4.1" if page.number in (83, 85) else "5.3.1.4.1"
+            dword_owners = [s for s in sections if s.number == dword_section
+                            and s.scope == "target" and not s.uncertain]
+
+            if len(dword_owners) == 1:
+                dword_owner = dword_owners[0]
+                dword_print = dword_lines(spec.version, dword_section, pages_by_number[page.number - 1],
+                                          page, footer_rules)
+
+                dword_label = 124 if dword_section == "5.2.1.4.1" else 157
+                dword_title = f"Figure {dword_label}: LBST and LBRT Minimum and Maximum Sizes "
+                dword_tables = [e for e in page_elements if e.kind == "table" and isinstance(e.content, TableContent)
+                          and not e.uncertain and not e.merge and e.section_id == dword_owner.id and e.role == "target"
+                          and e.ownership == "section" and e.caption == TextContent(dword_title, None)
+                          and len(e.fragments) == 2 and e.fragments[1].role == "caption"
+                          and e.content.rows == 11 and e.content.columns == 3 and e.content.header_rows == (0,)
+                          and len(e.content.cells) == 25
+                          and [c.text for c in e.content.cells[:3]] == ["STS Value ", "LBST/ELBST Bit Size ",
+                                                                       "ILBRT/EILBRT Bit Size "]]
+
+                if (dword_print and len(dword_tables) == 1 and dword_tables[0].fragments[0].bbox == page.table_candidates[0].bbox
+                        and not any(l.id in column_line_ids or l.id in list_blocked_lines
+                                    or not background_starts.isdisjoint(l.fragment.char_ids)
+                                    or not background_ends.isdisjoint(l.fragment.char_ids)
+                                    for run in dword_print for l in run)):
+                    slots = item_slots((dword_print[1],), tuple(tuple(e["line"] for e in g) for g in groups))
+
+                    if slots and slots[0] + 1 < len(groups):
+                        index = slots[0]
+                        initial, final = groups[index:index + 2]
+                        whole = initial + final
+
+                        if (len(initial) == 1 and len(final) == 2 and initial[0]["kind"] == "list"
+                                and initial[0]["marker"] == "14." and tuple(e["line"] for e in whole) == dword_print[1]
+                                and all(e["kind"] == "paragraph" and e["marker"] is None for e in final)
+                                and all(not e["column"] and not e["parallel"]
+                                        and e["owner"][:4] == (dword_owner.id, "section", "target", False) for e in whole)):
+                            groups[index:index + 2] = [[dict(initial[0], kind="paragraph", marker=None), *final]]
+
         groups.extend(parameter_groups)
         groups.extend(fraction_groups)
         groups.extend(note_groups)
@@ -28187,6 +28229,12 @@ def compose_document(
                 if len(sentence_numbers) == 1 and sentence_numbers[0]:
                     merge_allowed = sentence_turn(spec.version, sentence_numbers[0], left_page, right_page,
                                                   left, right, tuple(left_lines), tuple(right_lines), footer_rules)
+
+                    if (not merge_allowed and right.content.text.startswith("14. Figure ")
+                            and any(s.id == left.section_id and s.scope == "target" and not s.uncertain
+                                    and s.number == sentence_numbers[0] for s in sections)):
+                        merge_allowed = dword_turn(spec.version, sentence_numbers[0], left_page, right_page,
+                                                   left, right, footer_rules)
 
             if (merge_allowed and closing_item and left.kind == "list" and left.id in continued_lists
                     and spec.kind == "nvm_command" and scope.target_prefixes is None and not nested_lead
