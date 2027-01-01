@@ -4542,7 +4542,7 @@ def _nvm_fraction_bars(
     return True
 
 
-def _nvm_fraction_layout(lines: tuple[Line, ...], first: Box, second: Box) -> bool:
+def _nvm_fraction_layout(lines: tuple[Line, ...], first: Box, second: Box, *, version: str = "1.0") -> bool:
     """분자와 분모, 등호에서 더하기 기호까지의 가운데 줄, 오른쪽 공백의 위치를 대조한다."""
     eps = 1e-9
     x, y, z, w = first
@@ -4556,25 +4556,52 @@ def _nvm_fraction_layout(lines: tuple[Line, ...], first: Box, second: Box) -> bo
                 ("𝑀′(𝑥)", "=𝑄𝐶(𝑥)+ ", "𝑅𝐶(𝑥)"))):
         return False
 
+    small = version in ("1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.3")
+
+    if not small and version not in ("1.0", "1.2"):
+        return False
+
+    height, gap = (9.96, 2.45) if small else (10.02, 2.4)
+
     for top, bottom, left, right in ((lines[0], lines[1], x, z), (lines[3], lines[4], a, c)):
         l, t, r, u = top.bbox
         k, s, h, j = bottom.bbox
 
         if (abs(l - left) > .01 + eps or abs(r - right) > .1 + eps or abs(k + h - left - right) > .15 + eps
                 or abs(h - k - 19.94) > .1 + eps or not y - 14.5 - eps <= t < u < y
-                or abs(y - u - 2.5) > .1 + eps or abs(s - w - 2.4) > .01 + eps or abs(j - s - 10.02) > .01 + eps):
+                or abs(s - w - gap) > .01 + eps or abs(j - s - height) > .01 + eps):
+            return False
+
+        low, high = 2.4, 2.6
+
+        if small:
+            low, high = (2.34, 2.39) if top is lines[0] and "𝐴" in raw[2] else (2.7, 2.75)
+
+        if not low - eps <= y - u <= high + eps:
             return False
 
     l, t, r, u = lines[2].bbox
     k, s, h, j = lines[5].bbox
 
+    if small:
+        left, right, space = (3.12 if "𝐶" in raw[2] else 3), (1.29 if "𝐵" in raw[2] else 1.17), (.12 if "𝐴" in raw[2] else 0)
+
+        return (abs(l - z - left) <= .01 + eps and abs(a - r - right) <= .01 + eps
+                and abs(t - y + 5.47) <= .01 + eps and abs(u - y - 5.69) <= .01 + eps
+                and abs(k - c + space) <= .01 + eps and abs(s - y + 4.39) <= .01 + eps
+                and abs(h - k - 2.77) <= .01 + eps and abs(j - s - height) <= .01 + eps)
+
+    rise = 5.54 if version == "1.2" else 5.48
+
     return (abs(l - z - 3.06) <= .01 + eps and abs(a - r - 1.22) <= .01 + eps
-            and abs(t - y + 5.48) <= .01 + eps and abs(u - y - 5.76) <= .01 + eps
+            and abs(t - y + rise) <= .01 + eps and abs(u - y - 5.76) <= .01 + eps
             and abs(k - c) <= .1 + eps and abs(s - y + 4.38) <= .01 + eps
             and abs(h - k - 2.79) <= .01 + eps and abs(j - s - 10.02) <= .01 + eps)
 
 
-def _nvm_fraction_lines(page: LayoutPage, first: Box, second: Box, blocked: set[str]) -> tuple[Line, ...]:
+def _nvm_fraction_lines(
+    page: LayoutPage, first: Box, second: Box, blocked: set[str], *, version: str = "1.0",
+) -> tuple[Line, ...]:
     """화면의 행 순서가 아닌 원문 문자 ID 순서로 두 분수를 포함한 한 수식의 여섯 부분을 찾는다."""
     y = first[1]
     matches = [line for line in page.lines if y - 16 < line.bbox[3] and line.bbox[1] < y + 15]
@@ -4590,16 +4617,23 @@ def _nvm_fraction_lines(page: LayoutPage, first: Box, second: Box, blocked: set[
             or any(c.id in blocked or c.rotation != 0 or c.matrix[:4] != (1, 0, 0, 1) or len(c.text) != 1
                    or c.bbox[0] >= c.bbox[2] or c.bbox[1] >= c.bbox[3] for c in chars)
             or any(build_lines(page.number, line.chars) != (line,) for line in lines)
-            or not _nvm_fraction_layout(lines, first, second)):
+            or not _nvm_fraction_layout(lines, first, second, version=version)):
         return ()
+
+    prefixes = {"1.0": "ABCDEE", "1.0b": "BCDIEE", "1.0c": "BCDHEE", "1.0d": "BCDHEE",
+                "1.0e": "BCDHEE", "1.1": "BCDLEE", "1.2": "BCDLEE", "1.3": "BCDLEE"}
+    font_name = prefixes[version] + "+CambriaMath"
+    regular = version in ("1.0", "1.2")
+    size, bracket, power = (10.02, 10.98, 7.02) if regular else (9.96, 11.04, 6.96)
+    rise, tolerance = (14.3, .1) if regular else (14.43, .03)
 
     for c in chars:
         superscript = c.text in "64"
-        expected = (7.02,) if superscript else (10.02, 10.98) if c.text in "()" else (10.02,)
-        font = "ArialMT" if c is chars[-1] else "ABCDEE+CambriaMath"
+        expected = (power,) if superscript else (size, bracket) if c.text in "()" else (size,)
+        font = "ArialMT" if c is chars[-1] else font_name
 
         if (c.font != font or min(abs(c.size - value) for value in expected) > .01 + 1e-9
-                or superscript and abs(c.bbox[1] - y + 14.3) > .1 + 1e-9):
+                or superscript and abs(c.bbox[1] - y + rise) > tolerance + 1e-9):
             return ()
 
     return lines
@@ -25555,7 +25589,11 @@ def compose_document(
         # 분수선이 그림 두 개로 남았을 때 같은 소속의 여섯 원문 조각과 두 선을 한 수식에 배정한다.
         fraction_groups = []
 
-        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+        fraction_pages = {"1.0b": 80, "1.0c": 80, "1.0d": 82, "1.0e": 82, "1.1": 132, "1.2": 133, "1.3": 135}
+
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                and (spec.version == "1.0" or page.number == fraction_pages.get(spec.version)
+                     and page.printed_label == str(page.number))):
             fraction_bars = [
                 r for i, r in enumerate(regions)
                 if r["kind"] == "figure" and r["unknown"]
@@ -25586,7 +25624,8 @@ def compose_document(
                     continue
 
                 unavailable = excluded_ids | consumed_caption_ids | consumed_region_ids
-                math_lines = _nvm_fraction_lines(page, lhs["bbox"], rhs["bbox"], unavailable)
+                math_lines = _nvm_fraction_lines(page, lhs["bbox"], rhs["bbox"], unavailable,
+                                                 version=spec.version)
 
                 if (not math_lines or any(l not in original_lines or ownership.get(l.bbox) != lhs["owner"] for l in math_lines)
                         or any(bar_y - 16 < q["bbox"][3] and q["bbox"][1] < bar_y + 15 for q in captions)
