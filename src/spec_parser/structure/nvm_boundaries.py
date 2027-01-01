@@ -775,3 +775,112 @@ def cns_header(cells: list[Cell], lines: tuple[Line, ...], page: LayoutPage, cap
             and tuple(f.bbox for f in candidate.fragments) == boxes
             and tuple(f.char_ids for f in candidate.fragments) == tuple(tuple(c.id for c in group) for group in groups)
             and _table_text(table, page))
+
+
+def _completion_values(child: Element, cell: Cell, page: LayoutPage) -> bool:
+    """완료 조건의 값 네 개와 두 열의 안표에 있는 모든 원문 근거를 확인한다."""
+    table = child.content
+
+    if (cell.nested_table_ids != (child.id,) or len(cell.fragments) != 3 or cell.fragments[-1].raw_text != " "
+            or child.uncertain or child.merge or child.related_ids or child.caption or child.maps
+            or child.kind != "table" or child.role != "target" or child.ownership != "section" or not child.section_id
+            or len(child.fragments) != 1 or not isinstance(table, TableContent) or table.header_rows != (0,)
+            or table.columns != 2 or table.rows != 5 or len(table.cells) != 10 or not _table_text(table, page)):
+        return False
+
+    x, y, z, w = child.fragments[0].bbox
+    first, line, end = cell.fragments
+
+    if not (first.bbox[0] < x < z <= 535 and max(first.bbox[3], line.bbox[3]) < y < w and abs(w - end.bbox[3]) <= .5):
+        return False
+
+    for i, c in enumerate(table.cells):
+        if (c.nested_table_ids or c.rowspan != 1 or c.colspan != 1 or (c.row, c.column) != divmod(i, 2)):
+            return False
+
+    values = tuple(c.text for c in table.cells)
+    keys = tuple(k for c in table.cells for f in c.fragments for k in f.char_ids)
+
+    return (values[::2] == ("Value ", "0h ", "1h ", "2h ", "All others ") and values[1] == "Definition "
+            and values[3] == "No indication of the completion condition. " and values[-1] == "Reserved "
+            and values[5].startswith("INCOMPLETE: ") and values[7].startswith("COMPLETE: ")
+            and values[5].endswith(". ") and values[7].endswith(". ")
+            and _grid_source(child, page, keys) and _grid_edges(child, page))
+
+
+def _descriptor_tail(item: Element, page: LayoutPage, child: Element) -> bool:
+    """04의 완료 조건부터 항목 목록의 마지막 식까지 뒤쪽 격자에 인쇄된 내용을 확인한다."""
+    table = item.content
+    frames = [f.bbox for f in item.fragments if f.role == "evidence"]
+    lines = [l for l in page.lines if l.caption and l.text.startswith("Figure 139:")]
+
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or item.kind != "table" or item.ownership != "section" or item.role != "target" or not item.section_id
+            or item.uncertain or item.related_ids or item.merge or not isinstance(table, TableContent)
+            or (table.rows, table.columns, table.header_rows, len(table.cells)) != (8, 2, (0,), 15)
+            or len(item.fragments) != 2 or len(frames) != 1 or len(lines) != 1 or child.section_id != item.section_id
+            or not _title_source(item, page, lines[0]) or not _table_text(table, page) or not _grid_edges(item, page)):
+        return False
+
+    x, y, z, w = frames[0]
+    line = lines[0]
+    eps = 1e-9
+
+    if (not x < line.bbox[0] < line.bbox[2] < z or not 9.94 - eps <= line.size <= 10.04 + eps
+            or not 460 - eps <= z - x <= 475 + eps or not 265 - eps <= w - y <= 275 + eps
+            or not 6.30 - eps <= y - line.bbox[3] <= 6.72 + eps):
+        return False
+
+    for i, cell in enumerate(table.cells):
+        if ((cell.row, cell.column) != divmod(i + (i > 6), 2) or cell.rowspan != 1 or cell.colspan != 1 + (i == 6)
+                or (i != 3 and cell.nested_table_ids)):
+            return False
+
+    v = tuple(c.text for c in table.cells)
+    codes = ("23:08 ", "39:24 ", "… ", "(NLSD*16+23): (NLSD*16+8) ")
+
+    if (v[:3] != ("Bytes ", "Description ", "04 ") or not v[3].startswith("Completion Condition (CMPC): ")
+            or not v[3].endswith(".  ") or v[4:7] != ("07:05 ", "Reserved ", "LBA Status Descriptor Entry List ")
+            or v[7::2] != codes or v[12] != "… " or not _completion_values(child, table.cells[3], page)
+            or not all(t.startswith(f"LBA Status Descriptor Entry {n}: ") and t.endswith(", if present. ")
+                       for t, n in zip((v[8], v[10], v[14]), ("0", "1", "NLSD-1")))):
+        return False
+
+    keys = [k for c in table.cells for f in c.fragments for k in f.char_ids]
+    end = keys.index(table.cells[3].fragments[-1].char_ids[0])
+    keys[end:end] = [k for c in child.content.cells for f in c.fragments for k in f.char_ids]
+
+    return _grid_source(item, page, tuple(keys))
+
+
+def descriptor_list(left: Element, right: Element, before: LayoutPage, after: LayoutPage, elements: list[Element]) -> bool:
+    """Header 구분과 완료 조건이 다른 쪽에 놓였어도 실제 열 이름이 한 번만 반복되는지 본다."""
+    title = "Figure 139: LBA Status Descriptor List "
+    table = left.content
+
+    if (before.number + 1 != after.number or left.id == right.id or not left.section_id
+            or left.section_id != right.section_id or not right.caption or right.caption.text != title
+            or not isinstance(table, TableContent) or not isinstance(right.content, TableContent)
+            or (table.rows, table.columns, table.header_rows, len(table.cells)) != (3, 2, (0, 1), 5)
+            or not _field_source(left, before, title)):
+        return False
+
+    for item in (left, right):
+        if [e for e in elements if e.id == item.id] != [item]:
+            return False
+
+    values = tuple(c.text for c in table.cells)
+
+    if (values[:4] != ("Bytes ", "Description ", "Header ", "03:00 ") or table.cells[2].colspan != 2
+            or not values[4].startswith("Number of LBA Status Descriptors (NLSD): ") or not values[4].endswith(". ")):
+        return False
+
+    ids = [k for c in right.content.cells for k in c.nested_table_ids]
+
+    if len(ids) != 1 or sum(c.nested_table_ids.count(ids[0]) for e in elements
+                            if isinstance(e.content, TableContent) for c in e.content.cells) != 1:
+        return False
+
+    matches = [e for e in elements if e.id == ids[0]]
+
+    return len(matches) == 1 and _descriptor_tail(right, after, matches[0])

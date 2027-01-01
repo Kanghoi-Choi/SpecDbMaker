@@ -39,7 +39,7 @@ from spec_parser.structure.base_tables import (
     speed_columns,
 )
 from spec_parser.structure.base_titles import separate_titles
-from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, separate_bit_tables,
+from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, descriptor_list, separate_bit_tables,
                                                   separate_field_tables)
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -27960,6 +27960,16 @@ def compose_document(
             merge_allowed = merge_allowed and not any(geometry.get("unknown") or geometry.get("caption_ambiguous")
                                                        for geometry in (left_geometry, right_geometry))
             header_count = _repeated_headers(left_table, right_table)
+
+            # Header 구분은 첫 쪽에만 있고 다음 쪽은 두 열 이름만 다시 인쇄한다.
+            if (spec.kind == "nvm_command" and spec.version == "1.3" and scope.target_prefixes is None
+                    and merge_allowed and not header_count and page_number not in table_failures
+                    and page_number + 1 not in table_failures and left_table is left.content and right_table is right.content
+                    and any(s.id == left.section_id and s.number == "4.2.1.2" and s.scope == "target"
+                            and not s.uncertain for s in sections)
+                    and descriptor_list(left, right, left_page, right_page, elements)):
+                header_count = 1
+
             repeated = header_count > 0
             remove_rows = header_count
             last_cells = sorted((cell for cell in left_table.cells if cell.row == left_table.rows - 1), key=lambda cell: cell.column)

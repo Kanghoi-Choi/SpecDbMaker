@@ -32,6 +32,7 @@
 | `controller_links` | 한 컨트롤러 정보 표의 마지막 행까지 확인한 뒤 쪽별 병합에 필요한 앞쪽 표들의 원래 ID를 제공하는 함수 | [16-controller_links/design.md](16-controller_links/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `separate_field_tables` | 코드 값과 범위의 독립된 정의를 확인하는 함수 | [22-separate_field_tables/design.md](22-separate_field_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `cns_header` | 일곱 열의 CNS 표에서 각주 1의 원문 순서를 확인하는 함수 | [24-cns_header/design.md](24-cns_header/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `descriptor_list` | 상태 기술자 목록의 반복 머리 한 행을 확인하는 함수 | [27-descriptor_list/design.md](27-descriptor_list/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -75,6 +76,9 @@
 | 22 `spec_parser.structure.nvm_boundaries.separate_field_tables` | 함수 | 연속된 두 쪽에서 다른 번호의 상태 코드 표나 LBA 범위 표가 새로 시작되는지 확인한다. | [22-separate_field_tables/design.md](22-separate_field_tables/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 23 `spec_parser.structure.nvm_boundaries._cns_digit` | 함수 | O/M과 두 공백 사이에 인쇄된 위 첨자 1의 실제 기준선·글꼴·문자 순서를 확인한다. | [23-_cns_digit/design.md](23-_cns_digit/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 24 `spec_parser.structure.nvm_boundaries.cns_header` | 함수 | 1.0a의 CNS 값 표와 반복 열 이름에서 O/M의 위 첨자를 되돌릴 근거를 확인한다. | [24-cns_header/design.md](24-cns_header/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 25 `spec_parser.structure.nvm_boundaries._completion_values` | 함수 | 완료 조건 칸에 인쇄된 네 가지 값을 안표의 실제 위치 및 글자와 대조한다. | [25-_completion_values/design.md](25-_completion_values/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 26 `spec_parser.structure.nvm_boundaries._descriptor_tail` | 함수 | 뒤 표의 완료 조건과 항목 목록을 끝까지 읽고 설명 안표를 포함한 원문 순서를 대조한다. | [26-_descriptor_tail/design.md](26-_descriptor_tail/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 27 `spec_parser.structure.nvm_boundaries.descriptor_list` | 함수 | LBA 상태 기술자 목록에서 두 이름만 반복되고 Header는 첫 쪽에만 있는 연결을 확인한다. | [27-descriptor_list/design.md](27-descriptor_list/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -91,3 +95,4 @@
 | nvm-boundaries-controller | 쪽마다 머리를 반복하지 않은 표 | 머리부터 끝까지 모두 맞을 때만 순서대로 앞 표 ID 반환 | 아홉 판의 해당 쪽에서 안표와 변형된 마지막 행·누락된 쪽 및 중복 참조를 대조한다. |
 | nvm-boundaries-fields | 명령별 상태 값과 미디어 오류, 이름공간 원소와 기술자 | 각 표가 완결된 경우에만 독립된 표 | 여덟 표와 번호·글자·열과 순서가 달라진 사례를 대조한다. |
 | nvm-boundaries-cns | 분리된 위 첨자와 두 머리 | 정해진 원문만 참 | 인쇄된 두 머리와 다른 글꼴·순서·기준선·위치 및 판본을 대조한다. |
+| nvm-boundaries-descriptors | 같은 목록과 서로 다른 기술자 표 | 전체가 같은 목록일 때만 참 | 앞뒤 머리와 구분, 안표 및 마지막 식을 변경해 대조한다. |
