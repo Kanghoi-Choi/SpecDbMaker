@@ -39,8 +39,10 @@ from spec_parser.structure.base_tables import (
     speed_columns,
 )
 from spec_parser.structure.base_titles import separate_titles
-from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, descriptor_list, separate_bit_tables,
-                                                  separate_field_tables, separate_namespace_tables)
+from spec_parser.structure.nvm_boundaries import (
+    cns_header, controller_links, descriptor_list, join_reference_bits, reference_grids, separate_bit_tables,
+    separate_field_tables, separate_namespace_tables,
+)
 from spec_parser.structure.nvm_examples import example_tables, join_example_entry
 from spec_parser.structure.nvm_paragraphs import (
     footer_space, front_starts, front_turn, front_underlines, limit_word, paragraph_turn, sentence_turn, word_space,
@@ -24285,6 +24287,48 @@ def compose_document(
                 regions.append({"bbox": child, "cells": subset, "kind": "table", "parent": None,
                                 "unknown": False, "uncertain": False, "candidates": region["candidates"]})
 
+        # 1.3에서 바깥 바이트의 빈 번호 옆에 앞쪽 비트 표가 계속되는 두 곳이다.
+        if (spec.kind == "nvm_command" and spec.version == "1.3" and page.number in (158, 159)
+                and scope.target_prefixes is None and not table_failed):
+            for region in tuple(regions):
+                if (region["kind"] != "table" or region["unknown"] or region["uncertain"] or region.get("samples")
+                        or region["parent"] is not None or len(region["candidates"]) != 1 or len(region["cells"]) != 19):
+                    continue
+
+                box = region["bbox"]
+                x, y, z, w = box
+                labels = [q for q in captions if q["key"] and q["key"][0] == "figure" and len(q["lines"]) == 1
+                          and 6 <= y - q["bbox"][3] <= 9 and ": Reference " in q["run"].text]
+                originals = [t for t in page.table_candidates if t.bbox == box and t.cells == region["cells"]]
+
+                if len(labels) != 1 or len(originals) != 1 or sum(q["key"] == labels[0]["key"] for q in captions) != 1:
+                    continue
+
+                top = labels[0]["bbox"][1]
+                prior = [s for s in section_records if (s.anchor.page, s.anchor.bbox[1]) < (page.number, top)]
+
+                if (not prior or prior[-1].uncertain or prior[-1].number != "5.4.1.1" or direct_scopes[prior[-1].id] != "target"
+                        or prior[-1].anchor.page != 152 or prior[-1].anchor.rotation != 0
+                        or prior[-1].anchor.role != "content"
+                        or prior[-1].anchor.raw_text != "5.4.1.1 Reference Exported Configuration State "
+                        or prior[-1].anchor.char_ids != tuple(f"p152:c{i}" for i in range(3147, 3194))
+                        or any(h.page is None or prior[-1].anchor.page < h.page <= page.number for h in unlocated)
+                        or any(s.anchor.page == page.number and top <= s.anchor.bbox[1] <= w for s in section_records)
+                        or any(r is not region and x < c and a < z and y < d and b < w
+                               for r in regions for a, b, c, d in (r["bbox"],))):
+                    continue
+
+                pair = reference_grids(page, labels[0]["lines"][0], originals[0], excluded_ids)
+
+                if pair:
+                    outer, child = pair
+                    region["reference_cells"] = originals[0].cells
+                    region["reference_child"] = child.bbox
+                    region["cells"] = outer.cells
+                    regions.append({"bbox": child.bbox, "cells": child.cells, "kind": "table", "parent": None,
+                                    "unknown": False, "uncertain": False, "candidates": region["candidates"],
+                                    "continued_bits": True})
+
         # 예시 표의 Value에 들어 있는 작은 격자는 첫 두 열이 가리키는 원래 행에 하나씩 둔다.
         if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
                 and any("Example LBA " in q["run"].text for q in captions)):
@@ -25786,8 +25830,9 @@ def compose_document(
                             != ((9, 2, 18) if parameters else (5, 2, 10)))
                         or target["owner"][1:4] != ("section", "target", False)
                         or ownership.get(label["lines"][0].bbox) != target["owner"]
-                        or any(r["parent"] == index and (not reference or r["bbox"][1] < target["bbox"][1] + 12
-                                or r["owner"] != target["owner"] or r["kind"] != "table") for r in regions)):
+                        or any(r["parent"] == index and (not reference or r["owner"] != target["owner"]
+                                or r["kind"] != "table" or r["bbox"][1] < target["bbox"][1] + 12
+                                and r["bbox"] != target.get("reference_child")) for r in regions)):
                     continue
 
                 pieces = [r for i, r in enumerate(regions) if r["kind"] == "figure" and r["unknown"]
@@ -25797,7 +25842,8 @@ def compose_document(
                           and r["bbox"] not in confirmed_marks and len(r["candidates"]) == 1
                           and not r["candidates"][0].get("image_ids") and not r["candidates"][0].get("cells")
                           and r["bbox"] == r["candidates"][0]["bbox"] and 0 < target["bbox"][1] - r["bbox"][3] < 1]
-                grids = [g for g in page.table_candidates if g.bbox == target["bbox"] and g.cells == target["cells"]]
+                original_cells = target.get("reference_cells", target["cells"])
+                grids = [g for g in page.table_candidates if g.bbox == target["bbox"] and g.cells == original_cells]
 
                 if len(pieces) != 1 or len(grids) != 1:
                     continue
@@ -26913,6 +26959,7 @@ def compose_document(
                                              "split_limit": region.get("split_limit"),
                                              "controller": region.get("controller", False),
                                              "lba_example": region.get("lba_example", False),
+                                             "reference_tail": "reference_cells" in region,
                                              "sanitize": region.get("sanitize"),
                                              "log_turn": region.get("log_turn"),
                                              "log_legend": region.get("log_legend"),
@@ -29096,10 +29143,23 @@ def compose_document(
                 linked_bits = join_example_entry(layout.doc_id, left, right, elements, left_page, right_page)
                 merge_allowed = open_row = linked_bits is not None
 
-                if linked_bits:
-                    left_id, right_id = linked_bits.merge.source_ids
-                    prior = element_geometry[left_id]
-                    after = element_geometry[right_id]["xs"]
+            # 바깥 표의 빈 번호와 비트 표가 함께 넘어가면 양쪽을 한 번에 확인한다.
+            if right_geometry.get("reference_tail"):
+                if (merge_allowed and spec.kind == "nvm_command" and spec.version == "1.3"
+                        and scope.target_prefixes is None and same_geometry and boundary_position and all(closed)
+                        and numbered_repeated_header and header_count == remove_rows == 1
+                        and left_table is left.content and right_table is right.content
+                        and page_number not in table_failures and page_number + 1 not in table_failures
+                        and any(s.id == left.section_id and s.number == "5.4.1.1" and s.scope == "target"
+                                and not s.uncertain for s in sections)):
+                    linked_bits = join_reference_bits(layout.doc_id, left, right, elements, left_page, right_page)
+
+                merge_allowed = open_row = linked_bits is not None
+
+            if linked_bits:
+                left_id, right_id = linked_bits.merge.source_ids
+                prior = element_geometry[left_id]
+                after = element_geometry[right_id]["xs"]
 
             if (spec.kind == "nvme_base" and scope.target_prefixes is None and same_geometry and all(closed)
                     and left_table.columns == right_table.columns and left_table.columns in (3, 5)

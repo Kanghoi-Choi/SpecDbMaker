@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
-from dataclasses import replace
+from dataclasses import asdict, replace
 
-from spec_parser.types import Cell, Element, LayoutPage, Line, TableContent
+from spec_parser.types import Cell, Element, LayoutPage, Line, Merge, TableCandidate, TableContent
 
 
 def _table_title(item: Element, page: LayoutPage) -> tuple[int, str] | None:
@@ -1094,3 +1096,205 @@ def _namespace_space(page: LayoutPage, line: Line, key: str) -> bool:
             and abs(blank.size - line.size) <= .01 + eps and abs(blank.bbox[0] - 525.82) <= .01 + eps
             and abs(blank.bbox[1] - line.bbox[1]) <= .01 + eps and m.field == "text" and not m.inserted
             and (m.fragment, m.start, m.end, m.raw_start, m.raw_end) == (0, 0, 1, 0, 1))
+
+
+def _reference_print(page: LayoutPage, number: int) -> tuple[TableCandidate, ...]:
+    """1.3의 경계에 걸린 참조 표 두 개에서 네 인쇄 구역의 줄·원문·선과 격자를 대조한다."""
+    source = {
+        (157, 189): (100, 694, "b1e3b32e5e3665a0605f7afef899aeb091c3b78564614471de1a0fb6723ee59c"),
+        (158, 189): (70, 427, "d02f28378e8b5450296dcb95ed156d9c0ed0b8f2224ae0972d49e178d9f95799"),
+        (158, 190): (518, 697, "e7af0d3bd344777570306d9680faa9a949aa628f8883eb1561cf1b090bd65fd5"),
+        (159, 190): (70, 329, "a57c81f6023976a59888ada94b58deb13844acfaf08695c40ad739150f5b4f5b"),
+    }.get((page.number, number))
+
+    if (not source or page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or page.printed_label != str(page.number)):
+        return ()
+
+    top, bottom, expected = source
+    lines = [l for l in page.lines if top < l.bbox[3] and l.bbox[1] < bottom]
+    chars = [c for l in page.lines for c in l.chars if top < c.bbox[3] and c.bbox[1] < bottom]
+
+    ids = {c.id for c in chars}
+
+    if (chars != [c for l in lines for c in l.chars] or len(ids) != len(chars)
+            or sum(c.id in ids for l in page.lines for c in l.chars) != len(ids)
+            or any(ids.intersection(x.fragment.char_ids) for x in page.excluded)
+            or any(top < i.bbox[3] and i.bbox[1] < bottom for i in page.image_boxes)):
+        return ()
+
+    edges = sorted((e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom),
+                   key=lambda e: (e.bbox, e.orientation))
+    grids = sorted((g for g in page.table_candidates if top < g.bbox[3] and g.bbox[1] < bottom), key=lambda g: g.bbox)
+    values = [[asdict(v) for v in group] for group in (lines, edges, grids)]
+    payload = json.dumps(values, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    return tuple(grids) if hashlib.sha256(payload.encode("utf-8")).hexdigest() == expected else ()
+
+
+def reference_grids(
+    page: LayoutPage, title: Line, original: TableCandidate, excluded: set[str],
+) -> tuple[TableCandidate, ...]:
+    """1.3의 참조 표를 넘긴 쪽에서 다섯 열로 검출한 후보를 바깥 바이트 두 열과 비트 두 열로 복원한다."""
+    number = {158: 189, 159: 190}.get(page.number)
+
+    if (not number or title not in page.lines or not title.caption or not title.bold
+            or title.text != f"Figure {number}: Reference Exported Controller Configuration State "
+            or _reference_print(page, number) != (original,)):
+        return ()
+
+    bottom = 427 if number == 189 else 329
+
+    if any(c.id in excluded for l in page.lines for c in l.chars if 70 < c.bbox[3] and c.bbox[1] < bottom):
+        return ()
+
+    x, _, z, _ = original.bbox
+    left = sorted(b for b in original.cells if b[0] == x)
+    right = sorted(b for b in original.cells if b[0] == left[0][2])
+    tail = next(b for b in original.cells if b[2] == z and b[1] == left[1][1])
+    _, top, start, end = right[1]
+    inner = tuple(sorted(b for b in original.cells if start <= b[0] and b[2] <= tail[0]))
+
+    if (len(left) != len(right) or len(left) != (6 if number == 189 else 7)
+            or len(inner) != (6 if number == 189 else 4)):
+        return ()
+
+    right[1] = (left[1][2], top, z, end)
+
+    return (TableCandidate(original.bbox, tuple(left + right)), TableCandidate((start, top, tail[0], end), inner))
+
+
+def _reference_cells(page: LayoutPage, number: int, outer: TableContent, inner: TableContent) -> bool:
+    """두 상태 참조 표의 바이트·비트 칸마다 줄과 문자 순번을 따라 첫 칸부터 끝 칸까지의 직접 대응을 확인한다."""
+    data = {
+        (157, 189): (255, (6, 12, 6, 358, 6, 112, 6, 126, 6, 110, 6, 109, 6, 175, 6, 120, 3, 227, 3, 227, 3, 9,
+                           6, 351, 6, 351, 6, 255, 6, 132), (5, 12, 6, 9, 2, 568)),
+        (158, 189): (125, (6, 12, 0, 1, 6, 231, 6, 238, 7, 133, 8, 138), (0, 166, 2, 749, 4, 9)),
+        (158, 190): (2341, (6, 12, 6, 205, 6, 445), (5, 12, 6, 9, 6, 62)),
+        (159, 190): (126, (6, 12, 0, 1, 6, 236, 6, 243, 6, 9, 6, 368, 6, 367), (6, 73, 6, 55)),
+    }.get((page.number, number))
+
+    if not data:
+        return False
+
+    start, byte_lengths, bit_lengths = data
+    first = byte_lengths[2] != 0
+    chars = {c.id: c for line in page.lines for c in line.chars}
+
+    for table, sizes, head in ((outer, byte_lengths, True), (inner, bit_lengths, first)):
+        if (table.columns != 2 or table.rows * 2 != len(sizes) or len(table.cells) != len(sizes)
+                or table.header_rows != ((0,) if head else ())):
+            return False
+
+        for i, (cell, length) in enumerate(zip(table.cells, sizes)):
+            if ((cell.row, cell.column) != divmod(i, 2) or cell.rowspan != 1 or cell.colspan != 1
+                    or cell.text is None or len(cell.text) != length
+                    or not length and (cell.value_state != "empty" or cell.fragments or cell.maps)):
+                return False
+
+        filled = tuple(c for c in table.cells if c.text)
+
+        if not _table_text(replace(table, cells=filled), page, spaces=(2,) if not first and head else ()):
+            return False
+
+    cells = outer.cells + inner.cells if first else outer.cells[:2] + inner.cells + outer.cells[2:]
+
+    for cell in cells:
+        for part in cell.fragments:
+            boxes = [chars[key].bbox for key in part.char_ids]
+
+            if (part.char_ids != tuple(f"p{page.number}:c{start + j}" for j in range(len(boxes)))
+                    or part.bbox != (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                                     max(b[2] for b in boxes), max(b[3] for b in boxes))):
+                return False
+
+            start += len(boxes)
+
+    return True
+
+
+def _reference_part(page: LayoutPage, number: int, item: Element, elements: list[Element]) -> Element | None:
+    """1.3의 연속된 참조 상태 표 한 쪽에서 유일한 바깥 설명 칸과 그 안의 비트 표를 확인한다."""
+    grids = _reference_print(page, number)
+    expected = f"Figure {number}: Reference Exported Controller Configuration State "
+    titles = [l for l in page.lines if l.text == expected]
+
+    if (not grids or len(titles) != 1 or not _title_source(item, page, titles[0]) or len(item.fragments) != 4
+            or any(f.role != "evidence" or f.char_ids or f.raw_text for f in item.fragments[:3])):
+        return None
+
+    y, w = {(157, 189): (101.06, 130.46), (158, 190): (520.51, 550.03)}.get((page.number, number), (71.996, 101.54))
+    frames = ((72.024, y, 540.094, w), (77.424, y, 534.694, w))
+
+    if any(abs(a - b) > 1e-9 for f, box in zip(item.fragments[1:3], frames) for a, b in zip(f.bbox, box)):
+        return None
+
+    first = len(grids) == 2
+
+    if not first:
+        grids = reference_grids(page, titles[0], grids[0], set())
+
+    ids = [key for c in item.content.cells for key in c.nested_table_ids]
+    children = [e for e in elements if e.id in ids]
+
+    if len(grids) != 2 or len(ids) != 1 or len(children) != 1 or ids[0] == item.id:
+        return None
+
+    child = children[0]
+
+    for part, grid in zip((item, child), grids):
+        if (part.kind != "table" or not isinstance(part.content, TableContent) or not part.fragments
+                or part.fragments[0].bbox != grid.bbox or any(f.page != page.number for f in part.fragments)
+                or not item.section_id or part.section_id != item.section_id or part.ownership != "section"
+                or part.role != "target" or part.uncertain or part.related_ids or part.merge
+                or [e for e in elements if e.id == part.id] != [part]):
+            return None
+
+    used = [key for e in elements if isinstance(e.content, TableContent) for c in e.content.cells for key in c.nested_table_ids]
+    frame = child.fragments[0]
+
+    if (child.caption or child.maps or len(child.fragments) != 1 or frame.role != "evidence"
+            or frame.char_ids or frame.raw_text or used.count(child.id) != 1
+            or any(child.id in e.related_ids for e in elements) or any(c.nested_table_ids for c in child.content.cells)
+            or not _reference_cells(page, number, item.content, child.content)
+            or item.content.cells[-1 if first else 3].nested_table_ids != (child.id,)):
+        return None
+
+    return child
+
+
+def join_reference_bits(
+    doc_id: str, left: Element, right: Element, elements: list[Element], before: LayoutPage, after: LayoutPage,
+) -> Element | None:
+    """1.3의 상태 참조 표 189와 190에서 다음 쪽으로 이어진 비트 설명과 비트 행을 구분해 안표를 연결한다."""
+    number = {(157, 158): 189, (158, 159): 190}.get((before.number, after.number))
+
+    if not number or left.section_id != right.section_id or left.id == right.id:
+        return None
+
+    head = _reference_part(before, number, left, elements)
+    tail = _reference_part(after, number, right, elements)
+
+    if not head or not tail or len({head.id, tail.id, left.id, right.id}) != 4:
+        return None
+
+    cells = list(head.content.cells)
+    rest = tail.content.cells
+
+    # 3번 비트의 마지막 조건과 결론만 다음 쪽에 있다. 190번은 첫 줄부터 새 행이다.
+    if number == 189:
+        a, b = cells[-1], rest[1]
+        offset = len(a.text)
+        maps = tuple(replace(m, start=m.start + offset, end=m.end + offset, fragment=m.fragment + len(a.fragments))
+                     for m in b.maps)
+        cells[-1] = replace(a, text=a.text + b.text, fragments=a.fragments + b.fragments, maps=a.maps + maps)
+        rest = rest[2:]
+
+    cells.extend(replace(c, row=3 + i // 2) for i, c in enumerate(rest))
+    ids = (head.id, tail.id)
+    data = {"doc_id": doc_id, "kind": "table", "source_ids": ids}
+    payload = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    identifier = "merged:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    return replace(head, id=identifier, content=TableContent(5, 2, (0,), tuple(cells)),
+                   fragments=head.fragments + tail.fragments, merge=Merge(ids, ("page_continuation",)))

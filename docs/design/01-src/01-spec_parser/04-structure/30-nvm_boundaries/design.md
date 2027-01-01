@@ -7,8 +7,8 @@
 - 종류는 소스 파일이다.
 - 이름은 `spec_parser.structure.nvm_boundaries`이고 구현 위치는 [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py)이다.
 - NVM Command의 쪽 경계에서 독립된 표와 이어진 표의 인쇄 근거를 확인한다.
-- 파일은 타입 평가를 미루고 정규식·자료 복제 함수와 자료형을 가져와 함수들을 선언한다.
-- 하위에서는 비트와 필드 정의의 시작·끝, 컨트롤러·이름공간 정보의 반복 머리와 주석, 각주 순서, 상태 기술자 목록의 본문 구분과 안표를 확인한다.
+- 파일은 타입 평가를 미루고 정규식·지문과 JSON 처리 및 자료 변환 함수와 자료형을 가져와 함수들을 선언한다.
+- 하위에서는 비트와 필드 정의의 시작·끝, 컨트롤러·이름공간 정보의 반복 머리와 주석, 각주 순서, 상태 기술자 목록의 본문 구분과 안표를 확인한다. 1.3에서 두 쪽에 이어진 상태 참조 표는 바깥 바이트와 안쪽 비트가 걸쳐 있는 위치를 구분한다.
 
 ## 범위·전제·실행 환경
 
@@ -34,17 +34,20 @@
 | `cns_header` | 일곱 열의 CNS 표에서 각주 1의 원문 순서를 확인하는 함수 | [24-cns_header/design.md](24-cns_header/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `descriptor_list` | 상태 기술자 목록의 반복 머리 한 행을 확인하는 함수 | [27-descriptor_list/design.md](27-descriptor_list/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `separate_namespace_tables` | 이름공간 정보와 다음 정렬 표의 독립된 경계를 확인하는 함수 | [33-separate_namespace_tables/design.md](33-separate_namespace_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `reference_grids` | 상태 참조 표에서 뒤쪽 내부 격자를 구별하는 함수 | [36-reference_grids/design.md](36-reference_grids/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `join_reference_bits` | 연속된 바이트 설명의 비트 표를 원문과 대조해 잇는 함수 | [39-join_reference_bits/design.md](39-join_reference_bits/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | annotations | Python 3.12의 `__future__` | 항상·선언 전 | 타입 표기의 평가 연기 |
+| hashlib, json | Python 3.12 표준 라이브러리 | 항상·실행용 | 인쇄 구역 대조와 병합 ID 계산 |
 | re | Python 3.12 표준 라이브러리 | 항상·실행용 | 표제·번호·비트 구간·문자 ID |
-| replace | Python 3.12 표준 라이브러리 dataclasses | 항상·실행용 | 원문 조각과 칸에서 역할 또는 행 번호만 바꾼 비교용 사본 |
-| Cell, Element, LayoutPage, Line, TableContent | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 문서 요소·쪽 배치·원문 줄과 표의 내용 |
+| asdict, replace | Python 3.12 표준 라이브러리 dataclasses | 항상·실행용 | 쪽 배치의 원문 사전 및 바이트·비트 칸과 매핑·참조의 사본 |
+| Cell, Element, LayoutPage, Line, Merge, TableCandidate, TableContent | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 문서 요소·쪽 배치·원문 줄·격자와 표의 내용·병합 근거 |
 
-`from __future__ import annotations`, `import re`, `from dataclasses import replace`, `from spec_parser.types import Cell, Element, LayoutPage, Line, TableContent` 순으로 불러온다. 선언에 필요한 타입을 가져오지 못하면 오류를 전파한다.
+`from __future__ import annotations`, `import hashlib`, `import json`, `import re`, `from dataclasses import asdict, replace`, `from spec_parser.types import Cell, Element, LayoutPage, Line, Merge, TableCandidate, TableContent` 순으로 불러온다. 선언에 필요한 타입을 가져오지 못하면 오류를 전파한다.
 
 ## 초기화·진입점
 
@@ -88,6 +91,11 @@
 | 32 `spec_parser.structure.nvm_boundaries._namespace_history` | 함수 | 쪽마다 읽은 표의 원래 순서와 병합본에 보존된 제목·머리 및 끝 행을 대조한다. | [32-_namespace_history/design.md](32-_namespace_history/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 33 `spec_parser.structure.nvm_boundaries.separate_namespace_tables` | 함수 | 여러 쪽의 이름공간 정보 표가 끝나고 새 정렬·세분도 표가 시작한 경계를 구분한다. | [33-separate_namespace_tables/design.md](33-separate_namespace_tables/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 34 `spec_parser.structure.nvm_boundaries._namespace_space` | 함수 | 이름공간 제목 오른쪽에 따로 인쇄된 한 글자 공백의 원래 위치와 매핑을 확인한다. | [34-_namespace_space/design.md](34-_namespace_space/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 35 `spec_parser.structure.nvm_boundaries._reference_print` | 함수 | 1.3의 경계에 걸린 참조 표 두 개에서 네 인쇄 구역의 줄·원문·선과 격자를 대조한다. | [35-_reference_print/design.md](35-_reference_print/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 36 `spec_parser.structure.nvm_boundaries.reference_grids` | 함수 | 1.3의 참조 표를 넘긴 쪽에서 다섯 열로 검출한 후보를 바깥 바이트 두 열과 비트 두 열로 복원한다. | [36-reference_grids/design.md](36-reference_grids/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 37 `spec_parser.structure.nvm_boundaries._reference_cells` | 함수 | 두 상태 참조 표의 바이트·비트 칸마다 줄과 문자 순번을 따라 첫 칸부터 끝 칸까지의 직접 대응을 확인한다. | [37-_reference_cells/design.md](37-_reference_cells/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 38 `spec_parser.structure.nvm_boundaries._reference_part` | 함수 | 1.3의 연속된 참조 상태 표 한 쪽에서 유일한 바깥 설명 칸과 그 안의 비트 표를 확인한다. | [38-_reference_part/design.md](38-_reference_part/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 39 `spec_parser.structure.nvm_boundaries.join_reference_bits` | 함수 | 1.3의 상태 참조 표 189와 190에서 다음 쪽으로 이어진 비트 설명과 비트 행을 구분해 안표를 연결한다. | [39-join_reference_bits/design.md](39-join_reference_bits/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -106,3 +114,4 @@
 | nvm-boundaries-cns | 분리된 위 첨자와 두 머리 | 정해진 원문만 참 | 인쇄된 두 머리와 다른 글꼴·순서·기준선·위치 및 판본을 대조한다. |
 | nvm-boundaries-descriptors | 같은 목록과 서로 다른 기술자 표 | 전체가 같은 목록일 때만 참 | 앞뒤 머리와 구분, 안표 및 마지막 식을 변경해 대조한다. |
 | nvm-boundaries-namespace | 긴 병합 이력과 두 독립된 마지막·다음 표 | 실제 경계 세 곳만 참 | 각 원본의 순서와 반복 머리, 두 표의 열·값·쪽·글자와 매핑을 개별 변경해 비교한다. |
+| nvm-boundaries-reference | 1.3 157~159쪽의 상태 표와 그 안의 비트 두 표 | 바이트와 비트가 각 두 쪽에 걸쳐 이어짐 | 안표가 끝난 다음에 시작한 별개 행과 앞 비트의 설명이 계속되는 행을 대조한다. |
