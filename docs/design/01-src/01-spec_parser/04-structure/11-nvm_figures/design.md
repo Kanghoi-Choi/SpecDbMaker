@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py)
 - 역할: NVM 명령 집합의 도해에 속하는 인쇄 범위를 판별한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례, 보호 정보 형식의 축과 경계, 검사용 표의 제목 배경 대조
+- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례, 보호 정보 형식의 축과 경계, 검사용 표의 제목 배경 대조 및 태그 분리 그림의 명칭과 경계 확인
 
 ## 범위·전제·실행 환경
 
@@ -34,6 +34,7 @@
 | `namespace_region` | 이름공간 정렬 설정의 범례와 본체 범위를 확인하는 함수 | [13-namespace_region/design.md](13-namespace_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `guard_region` | 보호 정보 그림의 원문 선과 안팎의 글자를 포함한 범위를 확인하는 함수 | [21-guard_region/design.md](21-guard_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `case_title_frame` | 검사용 표의 두 겹 제목 배경을 대조하는 함수 | [22-case_title_frame/design.md](22-case_title_frame/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `tag_region` | 태그 분리 그림과 바깥 명칭을 포함한 영역을 구하는 함수 | [27-tag_region/design.md](27-tag_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -77,6 +78,10 @@
 | 21 `spec_parser.structure.nvm_figures.guard_region` | 함수 | 보호 정보 배치도의 표제와 세 구간 및 바깥 눈금을 한 원문 영역으로 묶는다. | [21-guard_region/design.md](21-guard_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 22 `spec_parser.structure.nvm_figures.case_title_frame` | 함수 | 검사용 표 제목의 두 겹 배경을 표제와 원본 여덟 변으로 대조한다. | [22-case_title_frame/design.md](22-case_title_frame/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 23 `spec_parser.structure.nvm_figures._case_top` | 함수 | 원본 배경 경계 안에 걸친 표 윗변을 일곱 가로선과 양 끝의 세로선으로 대조한다. | [23-_case_top/design.md](23-_case_top/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 24 `spec_parser.structure.nvm_figures._tag_bands` | 함수 | 태그 분리 그림의 겹친 바탕 사각형과 중앙 띠 가장자리의 원문 획을 대조한다. | [24-_tag_bands/design.md](24-_tag_bands/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 25 `spec_parser.structure.nvm_figures._tag_braces` | 함수 | 태그 폭과 유효 비트를 나타내는 세 괄호를 뒤쪽 이미지의 위치와 대조한다. | [25-_tag_braces/design.md](25-_tag_braces/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 26 `spec_parser.structure.nvm_figures._tag_words` | 함수 | 태그 분리 그림의 여섯 명칭과 바깥 공백을 원래 문자 순서와 위치로 대조한다. | [26-_tag_words/design.md](26-_tag_words/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 27 `spec_parser.structure.nvm_figures.tag_region` | 함수 | 태그 분리 그림과 두 줄 표제를 대조해 괄호 위의 이름과 바깥 공백까지 포함한 외곽을 구한다. | [27-tag_region/design.md](27-tag_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -93,3 +98,4 @@
 | nvm-settings | 이름공간 예시의 읽기·쓰기 본체와 범례 | 각각 한 영역과 검토 근거를 얻는다. | 실제 혼합 이미지와 일곱 칸 후보, 두 범례와 잘림 경계를 비교한다. |
 | nvm-guard | 8·16바이트 그림과 굵은 한 줄·두 줄의 표제 | 눈금과 세 구간이 모두 맞을 때만 외곽을 돌려준다. | 중복 획과 누락된 연결부, 숫자·문구·위치와 대조한다. |
 | nvm-case-frame | 32·64비트 검사용 표 제목과 여섯 잔여 획 | 두 사각형이 원문의 여덟 변과 일치할 때만 두 위치를 돌려준다. | 표제·격자·문자·획의 위치와 누락 및 중복을 확인한다. |
+| nvm-tags | 양쪽 배경과 띠, 세 괄호 및 여섯 명칭 | 그림 위 명칭과 바깥 공백까지 포함해 돌려준다. | 변의 중복 수와 이미지·글꼴·제목·원문 ID 및 위치를 대조한다. |

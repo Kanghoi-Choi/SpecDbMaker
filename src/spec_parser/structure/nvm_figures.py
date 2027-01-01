@@ -814,3 +814,137 @@ def case_title_frame(
         return ()
 
     return frames
+
+
+def _tag_bands(frame: Box, edges: tuple[Edge, ...], images: tuple[ImageBox, ...]) -> bool:
+    """태그 분리 그림에서 양쪽 배경과 가운데 띠, 겹쳐 그린 띠의 가장자리를 확인한다."""
+    x, y, z, w = frame
+    shapes = _printed_rectangles(edges[:16])
+
+    if (len(edges) != 42 or len(shapes) != 4 or len(images) != 5 or len({i.id for i in images}) != 5
+            or abs(z - x - 462.63) > .01 + 1e-9 or abs(w - y - 158.55) > .01 + 1e-9):
+        return False
+
+    # 겉선, 왼쪽과 오른쪽 바탕, 중앙 띠는 원래 그림 위치를 기준으로 비교한다.
+    frames = ((2.13, 20.82, 459.38, 78.23), (2.45, 9.89, 120.86, 154.32),
+              (2.54, 21.21, 458.97, 77.84), (120.86, 9.19, 458.97, 153.61))
+    bases = sorted(i.bbox for i in images if i.bbox[3] - i.bbox[1] > 100)
+    spans = ((0, 8.49, 123.79, 158.55), (117.96, 7.55, 462.14, 157.60))
+
+    if (len(bases) != 2 or any(abs(p - q - s) > .02 + 1e-9 for box, model in zip((*shapes, *bases), frames + spans)
+                               for p, q, s in zip(box, (x, y, x, y), model))):
+        return False
+
+    a, b, c, d = shapes[2]
+    l, r, t, u = a + .40, c - .40, b + .40, d - .39
+    rim = ((a, u, l, d), (a, u, c, u), (r, u, c, d), (r, b, r, d),
+           (r, b, c, t), (a, t, c, t), (a, b, l, t), (l, b, l, d))
+
+    return (_match_strokes(edges[16:24], rim, .01)
+            and tuple(e.orientation for e in edges[16:24]) == ("other", "h", "other", "v") * 2)
+
+
+def _tag_braces(frame: Box, edges: tuple[Edge, ...], images: tuple[ImageBox, ...]) -> bool:
+    """각 괄호의 휘어진 양끝과 중앙의 짧은 이중선, 그 뒤의 이미지 한 개씩을 확인한다."""
+    x, y, _, _ = frame
+    used = set()
+    eps = 1e-9
+
+    if len(edges) != 42:
+        return False
+
+    for start, left, right, top in ((24, 4.60, 123.02, 78.86), (30, 123.02, 458.97, 78.86), (36, 3.25, 121.67, 1.83)):
+        parts = edges[start:start + 6]
+        a, c, b = x + left, x + right, y + top
+        d = b + 18.12
+        mid, base = (a + c) / 2, b + 9.06
+        r = (c - a) / 10
+        l, h = (base, d) if start == 36 else (b, base)
+        u, v = (b, base) if start == 36 else (base, d)
+        leg = (mid, u, mid, v)
+        expected = ((a, l, a + r, h), (a + r, base, mid, base), leg, leg,
+                    (mid, base, c - r, base), (c - r, l, c, h))
+        matches = [i.id for i in images for p, q, s, t in (i.bbox,) if 2 < a - p < 4 and 2 < s - c < 4
+                   and abs(b - q - 1.90) <= .1 + eps and 4 < t - d < 5]
+
+        if (len(matches) != 1 or tuple(e.orientation for e in parts) != ("other", "h", "v", "v", "h", "other")
+                or parts[2] != parts[3] or not _match_strokes(parts[::-1] if start == 36 else parts, expected, .02)):
+            return False
+
+        used.add(matches[0])
+
+    return len(used) == 3
+
+
+def _tag_words(frame: Box, chars: tuple[Char, ...]) -> bool:
+    """두 구역과 중앙 띠, 괄호 옆 이름과 오른쪽 끝 공백을 인쇄 위치 순으로 대조한다."""
+    x, y, z, w = frame
+    labels = (("Reference Tag", 245.14, 135.64, 335.14, 15.15), ("Storage Tag", 24.55, 136.38, 98.92, 15.13),
+              ("Storage and Reference Space", 138.90, 42.89, 322.73, 15.15),
+              ("Storage Tag Size", 24.11, -14.98, 100.74, 11.36),
+              ("Most Significant Bits", 13.48, 100.85, 110.05, 11.36),
+              ("Least Significant Bits", 241.90, 100.85, 338.44, 11.36))
+    start = 0
+    tol = .02 + 1e-9
+
+    if len(chars) != 111:
+        return False
+
+    for text, left, top, right, size in labels:
+        group = chars[start:start + len(text)]
+        start += len(text)
+
+        if ("".join(c.text for c in group) != text or abs(group[0].bbox[0] - x - left) > tol
+                or abs(group[-1].bbox[2] - x - right) > tol
+                or any(a.bbox[0] >= b.bbox[0] for a, b in zip(group, group[1:]))
+                or any(not re.fullmatch(r"[A-Z]{6}\+Calibri", c.font) or abs(c.size - size) > tol
+                       or c.bbox[2] > z or abs(c.bbox[1] - y - top) > tol or abs(c.bbox[3] - y - top - size) > tol
+                       or any(abs(a - b) > .00001 + 1e-9 for a, b in zip(c.matrix[:4], (.64726, 0, 0, .62915)))
+                       for c in group)):
+            return False
+
+    end = chars[-1]
+    a, b, c, d = end.bbox
+
+    return (end.text == " " and end.font == "ArialMT" and abs(end.size - 10.02) <= .01 + 1e-9
+            and end.matrix[:4] == (1, 0, 0, 1) and abs(a - z + .46) <= tol and abs(b - w + 6.95) <= tol
+            and abs(c - z - 2.33) <= tol and abs(d - w - 3.07) <= tol)
+
+
+def tag_region(
+    page: LayoutPage, titles: tuple[Line, ...], frame: Box, strokes: tuple[Edge, ...],
+    image_ids: tuple[str, ...], excluded: set[str],
+) -> Box | None:
+    """태그 분리 그림의 표제와 원래 이미지·획을 대조하고 바깥의 이름과 마지막 공백을 포함한다."""
+    eps = 1e-9
+    pattern = r"Figure [1-9][0-9]{0,3}: Separation of Storage and Reference Space into Storage Tag and Logical Block "
+
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or len(titles) != 2 or not titles[0].caption or not re.fullmatch(pattern, titles[0].text)
+            or titles[1].text != "Reference Tag " or any(not t.bold or t not in page.lines for t in titles)
+            or not _printed_block(page, titles, excluded) or abs(titles[1].bbox[1] - titles[0].bbox[3] - 3.24) > .02 + eps
+            or any(abs((t.bbox[0] + t.bbox[2]) / 2 - 307.4) > .05 + eps for t in titles)):
+        return None
+
+    top, bottom = titles[1].bbox[3], frame[3] + 4
+    images = tuple(i for i in page.image_boxes if top < i.bbox[3] and i.bbox[1] < bottom)
+    edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
+
+    if (abs(frame[1] - top - 27.64) > .02 + eps or any(top < t.bbox[3] and t.bbox[1] < bottom for t in page.table_candidates)
+            or sorted(image_ids) != sorted(i.id for i in images) or Counter(strokes) != Counter(edges)
+            or not _tag_bands(frame, edges, images) or not _tag_braces(frame, edges, images)):
+        return None
+
+    boxes = [i.bbox for i in images] + [e.bbox for e in edges]
+    chars = tuple(sorted((c for line in page.lines for c in line.chars if top < c.bbox[3] and c.bbox[1] < bottom),
+                         key=lambda c: (len(c.id), c.id)))
+    first = int(titles[1].chars[-1].id.split(":c")[1]) + 1
+
+    if (frame != (min(a for a, _, _, _ in boxes), min(b for _, b, _, _ in boxes),
+                  max(c for _, _, c, _ in boxes), max(d for _, _, _, d in boxes))
+            or any(c.id != f"p{page.number}:c{first + i}" or c.id in excluded or c.rotation != 0 or len(c.text) != 1
+                   or not frame[0] < c.bbox[0] < c.bbox[2] or not top < c.bbox[1] < c.bbox[3] < bottom
+                   for i, c in enumerate(chars)) or not _tag_words(frame, chars)):
+        return None
+
+    return frame[0], min(c.bbox[1] for c in chars), chars[-1].bbox[2], chars[-1].bbox[3]

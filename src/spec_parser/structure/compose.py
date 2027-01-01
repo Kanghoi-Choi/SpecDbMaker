@@ -44,7 +44,7 @@ from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example, fixed_message
 from spec_parser.structure.mi_tables import event_tables, frequency_tables, response_bits, udid_bits, udid_vendor
-from spec_parser.structure.nvm_figures import atomic_region, case_title_frame, guard_region, namespace_region
+from spec_parser.structure.nvm_figures import atomic_region, case_title_frame, guard_region, namespace_region, tag_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.spdm_tables import (
     attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links,
@@ -4630,6 +4630,24 @@ def _nvm_parameter_rows(page: LayoutPage, first: bool) -> tuple[tuple[Line, ...]
         return ()
 
     return ordered
+
+
+def _nvm_drawing_space(
+    area: Box | None, page: LayoutPage, native: tuple[Char, ...], caption: Box, size: float,
+    others: tuple[tuple[Box, float], ...], neighbors: tuple[tuple[Box, Box], ...], headings: tuple[Box, ...],
+) -> bool:
+    """그림의 원문 영역과 표제 사이를 확인하고 이웃한 후보가 같은 표제에 연결될 여지를 걸러 낸다."""
+    obstacles = tuple(box for box, _ in neighbors) + tuple(box for box, _ in others) + headings
+
+    if area is None or not _drawing_space(area, caption, page, native, obstacles):
+        return False
+
+    pairs = [(caption, size, frame) for _, frame in neighbors]
+    pairs.extend((box, height, area) for box, height in others)
+
+    return not any(max(a[1], b[1]) - min(a[3], b[3]) <= 3 * height
+                   and min(a[2], b[2]) - max(a[0], b[0]) >= .5 * min(a[2] - a[0], b[2] - b[0])
+                   for a, height, b in pairs)
 
 
 def _flow_continues(
@@ -23001,25 +23019,57 @@ def compose_document(
                         continue
 
                     area = guard_region(page, tuple(caption["lines"]), originals[0], excluded_ids)
-                    obstacles = tuple(r["bbox"] for r in regions if r is not region)
-                    obstacles += tuple(q["bbox"] for q in captions if q is not caption)
-                    obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                    other_titles = tuple((q["bbox"], max(l.size for l in q["lines"])) for q in captions
+                                         if q is not caption)
+                    other_frames = tuple((r["bbox"], r.get("frame_bbox", r["bbox"])) for r in regions
+                                         if r is not region)
+                    heads = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
 
-                    if area is None or not _drawing_space(area, caption["bbox"], page, tuple(page_chars.values()), obstacles):
-                        continue
-
-                    # 그림 위의 별도 후보나 아래의 다른 표제가 최종 연결을 가로채지 않도록 확인한다.
-                    pairs = [(caption, r.get("frame_bbox", r["bbox"])) for r in regions if r is not region]
-                    pairs.extend((q, area) for q in captions if q is not caption)
-
-                    if any(max(a[1], b[1]) - min(a[3], b[3]) <= 3 * max(l.size for l in q["lines"])
-                           and min(a[2], b[2]) - max(a[0], b[0]) >= .5 * min(a[2] - a[0], b[2] - b[0])
-                           for q, b in pairs for a in (q["bbox"],)):
+                    if not _nvm_drawing_space(area, page, tuple(page_chars.values()), caption["bbox"],
+                                              max(l.size for l in caption["lines"]), other_titles, other_frames, heads):
                         continue
 
                     region["samples"] = (region["bbox"],)
                     region["bbox"], region["cells"], region["kind"] = area, (), "figure"
                     region["unknown"] = region["uncertain"] = True
+                    region["diagram_caption"] = caption["lines"][0].id
+                    break
+
+        # 태그 분리 그림에서 위쪽 괄호의 이름과 맨 오른쪽 공백까지 원래 그림에 포함한다.
+        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+            for caption in captions:
+                if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 2
+                        or "Separation of Storage and Reference Space" not in caption["run"].text
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                for region in regions:
+                    if (region["kind"] != "figure" or region["unknown"] or region["uncertain"]
+                            or region["parent"] is not None or region.get("samples") or region["cells"]
+                            or len(region["candidates"]) != 1):
+                        continue
+
+                    ink = region["candidates"][0]
+
+                    if (ink["bbox"] != region["bbox"] or len(ink.get("image_ids", ())) != 5
+                            or len(ink.get("edges", ())) != 42 or ink.get("cells")):
+                        continue
+
+                    strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"]) for e in ink["edges"])
+                    area = tag_region(page, tuple(caption["lines"]), region["bbox"], strokes,
+                                      tuple(ink["image_ids"]), excluded_ids)
+                    other_titles = tuple((q["bbox"], max(l.size for l in q["lines"])) for q in captions
+                                         if q is not caption)
+                    other_frames = tuple((r["bbox"], r.get("frame_bbox", r["bbox"])) for r in regions
+                                         if r is not region)
+                    heads = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                    if not _nvm_drawing_space(area, page, tuple(page_chars.values()), caption["bbox"],
+                                              max(l.size for l in caption["lines"]), other_titles, other_frames, heads):
+                        continue
+
+                    region["samples"] = (region["bbox"],)
+                    region["bbox"] = area
                     region["diagram_caption"] = caption["lines"][0].id
                     break
 
