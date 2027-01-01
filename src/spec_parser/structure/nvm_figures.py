@@ -948,3 +948,295 @@ def tag_region(
         return None
 
     return frame[0], min(c.bbox[1] for c in chars), chars[-1].bbox[2], chars[-1].bbox[3]
+
+
+def _ink_loop(edges: tuple[Edge, ...]) -> bool:
+    """선분 상자의 방향과 공유 끝점을 따라 하나의 닫힌 경로가 생기는지 확인한다."""
+    paths = set()
+
+    for i, e in enumerate(edges):
+        a, b, c, d = (round(v, 4) for v in e.bbox)
+
+        if (a > c or b > d or a == c and b == d
+                or e.orientation != ("h" if b == d else "v" if a == c else "other")):
+            return False
+
+        links = {((a, b), (c, d)), ((a, d), (c, b))}
+        links.update((q, p) for p, q in tuple(links))
+
+        if i:
+            paths = {(head, end) for head, here in paths for start, end in links if here == start}
+        else:
+            paths = links
+
+        if not paths:
+            return False
+
+    return len(edges) >= 3 and any(start == end for start, end in paths)
+
+
+def _metadata_grid(cells: tuple[Box, ...], separate: bool, top: float) -> bool:
+    """버퍼 그림의 한 줄 격자 또는 따로 그린 두 줄 격자가 원래 폭과 높이를 갖는지 확인한다."""
+    if separate:
+        rows = ((cells[:3], (193.83, 255.54, 317.26, 378.97), 10.70, 21.81),
+                (cells[3:], (72.96, 175.18, 276.76, 378.97), 69.72, 21.17))
+    else:
+        rows = ((cells, (73.39, 167.42, 224.10, 317.65, 374.30), 30.20, 19.50),)
+
+    for row, points, gap, height in rows:
+        if (len(row) != len(points) - 1 or any(c[1] != row[0][1] or c[3] != row[0][3] for c in row)
+                or any(a[2] != b[0] for a, b in zip(row, row[1:]))
+                or abs(row[0][1] - top - gap) > .02 + 1e-9 or abs(row[0][3] - row[0][1] - height) > .02 + 1e-9
+                or any(max(abs(c[0] - a), abs(c[2] - b)) > .02 + 1e-9 for c, a, b in zip(row, points, points[1:]))):
+            return False
+
+    return True
+
+
+def _metadata_boxes(cells: tuple[Box, ...], host: Box, edges: tuple[Edge, ...], separate: bool) -> bool:
+    """버퍼의 칸과 호스트, 가로 화살표의 네 변씩을 겹쳐 인쇄한 순서와 대조한다."""
+    x, y, z, w = host
+    targets = (*cells, (x + (64.92 if separate else 59.73), y, z, w))
+
+    if separate:
+        slots = (3, 0, 1, 2, 4, 5) + (0, 1, 2) * 4 + (1, 2, 6, 3, 0)
+        order = tuple(i for i in slots for _ in range(2))
+        tol = .01 + 1e-9
+    else:
+        targets += ((x, y + 27.43, x + 53.81, y + 29.85), (x + 5.92, y + 27.43, x + 53.81, y + 29.85))
+        order = tuple(i for i in (0, 2, 1, 3, 1, 3, 1, 3, 1, 4) for _ in range(3)) + (5,) * 4 + (6,) * 2
+        tol = .45 + 1e-9
+
+    if len(cells) != (6 if separate else 4) or len(edges) != len(order) * 4:
+        return False
+
+    for i, index in enumerate(order):
+        single = _printed_rectangles(edges[i * 4:i * 4 + 4])
+
+        if len(single) != 1 or any(abs(a - b) > tol for a, b in zip(single[0], targets[index])):
+            return False
+
+    return True
+
+
+def _metadata_loops(cells: tuple[Box, ...], host: Box, edges: tuple[Edge, ...], separate: bool) -> bool:
+    """겹친 테두리와 화살표 양쪽 끝 및 축의 닫힌 경로와 원문 순서를 확인한다."""
+    if len(cells) != (6 if separate else 4) or len(edges) != (48 if separate else 184):
+        return False
+
+    x, y, z, w = host
+
+    if separate:
+        lower = ((0, 50.40), (55.48, 36.56), (56.10, 39.04), (.62, 52.88))
+        upper = ((55.48, 17.97), (0, 4.13), (.62, 1.64), (56.10, 15.48))
+        low_right = ((53.61, 34.38), (62.02, 36.24), (55.48, 41.84))
+        high_right = ((55.48, 12.68), (62.02, 18.28), (53.61, 20.15))
+        low_left = ((8.73, 53.51), (.31, 51.64), (6.86, 46.04))
+        high_left = ((6.86, 8.49), (.31, 2.88), (8.73, 1.02))
+        paths = (lower, low_right, upper, high_right) * 2
+        paths += (((6.23, 48.84), lower[1], lower[2], (6.86, 51.33)), low_left, low_right)
+        paths += ((upper[0], (6.23, 5.69), (6.86, 3.20), upper[3]), high_right, high_left)
+    else:
+        targets = (*cells, (x + 59.73, y, z, w))
+
+        for i, band in enumerate((0, 2, 1, 3, 1, 3, 1, 3, 1, 4)):
+            part = edges[16 * i:16 * i + 8]
+            box = tuple(f(e.bbox[j] for e in part) for j, f in enumerate((min, min, max, max)))
+
+            if (part != edges[16 * i + 8:16 * i + 16] or not _ink_loop(part)
+                    or tuple(e.orientation for e in part) != ("other", "h", "other", "v") * 2
+                    or any(abs(a - b) > .45 + 1e-9 for a, b in zip(box, targets[band]))):
+                return False
+
+        right = ((52.66, 25.07), (59.73, 28.64), (52.66, 32.21))
+        left = ((7.12, 32.21), (0, 28.64), (7.12, 25.07))
+        paths = (right,) * 4 + (left, right) * 2
+        edges = edges[160:]
+
+    for path in paths:
+        part, edges = edges[:len(path)], edges[len(path):]
+        expected = tuple((x + min(a, c), y + min(b, d), x + max(a, c), y + max(b, d))
+                         for (a, b), (c, d) in zip(path, path[1:] + path[:1]))
+
+        if not _ink_loop(part) or not _match_strokes(part, expected, .02):
+            return False
+
+    return True
+
+
+def _metadata_text(cells: tuple[Box, ...], chars: tuple[Char, ...], separate: bool) -> bool:
+    """셀 모양의 영역에서 나중에 덧그린 글자와 주변 문구를 원문 번호 순으로 대조한다."""
+    buffer = "Data Buffer (PRP1 & PRP2)"
+
+    if separate:
+        names = ("", "+1", "+2")
+        upper = tuple(("Sector N" + i + "Metadata") * 5 + "LBA n" + i + "Metadata" for i in names)
+        expected = upper + ("Sector NDataLBA nData", "LBA n+1 Data", "LBA n+2 Data")
+        outside = " Host……" + buffer + "Metadata Buffer (MD)"
+        repeat = tuple(a + b for a in (89, 141, 193, 245) for b in (0, 8, 16, 26, 34, 44))
+        runs = ((1, 13, 21, 29, 39, 47, 57, 65, 77) + repeat + (297, 304, 312, 319, 327), (378, 387, 392, 400))
+    else:
+        expected = ("LBA  n Data ", "Sector  N Metadata " * 3 + "LBA n Metadata ", "LBA  n +1  Data ",
+                    "Sector  N+2 Metadata " * 2 + "LBA  n +1 Metadata ")
+        outside = "  Host … " + buffer + " "
+        runs = ((2, 14, 30, 40, 49, 61, 70, 80, 89, 101, 110, 120, 129, 139, 148, 154, 163),)
+
+    if len(cells) != len(expected):
+        return False
+
+    values = [""] * (len(cells) + 1)
+
+    for char in chars:
+        a, b, c, d = char.bbox
+        px, py = (a + c) / 2, (b + d) / 2
+        which = [i for i, (x, y, z, w) in enumerate(cells) if x < px < z and y < py < w]
+
+        if len(which) > 1:
+            return False
+
+        values[which[0] if which else -1] += char.text
+
+    first, second, data = (2.12, 12.45, 66.25) if separate else (1.68, 11.19, 6.43)
+
+    for group in runs:
+        for start, end in zip(group, group[1:]):
+            line = [c for c in chars[start:end] if c.font != "TimesNewRomanPSMT"]
+            limit = 2.5 if start in ((1, 378) if separate else (2, 148)) else .6
+            value = "".join(c.text for c in line)
+            offset = second if value == "Metadata" else data if value.endswith("Data") else first
+
+            if (not line or abs(line[0].bbox[1] - cells[0][1] - offset) > .02 + 1e-9
+                    or any(abs(c.bbox[1] - line[0].bbox[1]) > .02 + 1e-9 for c in line)
+                    or any(a.bbox[0] >= b.bbox[0] or not -.5 - 1e-9 <= b.bbox[0] - a.bbox[2] <= limit + 1e-9
+                           for a, b in zip(line, line[1:]))):
+                return False
+
+    return tuple(values) == (*expected, outside)
+
+
+def _metadata_print(chars: tuple[Char, ...], separate: bool, header_end: str, page: int, excluded: set[str]) -> bool:
+    """표제에 이어진 한 칸과 따로 인쇄한 버퍼 그림의 글꼴·순번·방향을 대조한다."""
+    if len(chars) != (400 if separate else 196) or not re.fullmatch(f"p{page}:c[0-9]{{1,19}}", chars[1].id):
+        return False
+
+    blank = chars[0]
+    first = int(chars[1].id.split(":c")[1])
+    prefix = f"p{page}:c"
+    sx, sy = (.8572, .8553) if separate else (.9618, .9643)
+    fonts = {("ArialMT", 8.38): 302, ("ArialMT", 10.33): 45, ("Arial-ItalicMT", 8.38): 46,
+             ("Arial-BoldMT", 12.25): 4, ("Calibri", 23.86): 1, ("Calibri", 23.88): 1} if separate else {
+             ("ArialMT", 7.78): 117, ("ArialMT", 9.63): 25, ("Arial-ItalicMT", 7.78): 15,
+             ("Arial-BoldMT", 11.59): 4, ("Calibri", 22.26): 1, ("TimesNewRomanPSMT", 9.63): 33}
+
+    if (blank.id != prefix + str(int(header_end.split(":c")[1]) + 1) or blank.font != "ArialMT"
+            or first <= int(header_end.split(":c")[1]) + 1 or abs(blank.matrix[4] - blank.bbox[0]) > .00001 + 1e-9
+            or abs(792 - blank.matrix[5] - blank.bbox[1] - blank.size * .79) > .00001 + 1e-9
+            or abs(blank.bbox[3] - blank.bbox[1] - blank.size) > .00001 + 1e-9
+            or blank.text != " " or blank.matrix[:4] != (1, 0, 0, 1) or abs(blank.size - 10.02) > .01 + 1e-9
+            or any(c.id in excluded or c.rotation != (180 if separate and c.text == "…" else 0)
+                   or len(c.text) != 1 or c.bbox[0] >= c.bbox[2] or c.bbox[1] >= c.bbox[3] for c in chars)):
+        return False
+
+    counts = Counter()
+    ratios = {"ArialMT": .79, "Arial-BoldMT": .79, "Arial-ItalicMT": .792, "TimesNewRomanPSMT": .784,
+              "Calibri": .25 if separate else .75}
+
+    for index, c in enumerate(chars[1:]):
+        sign = -1 if c.rotation else 1
+
+        if (c.id != prefix + str(first + index)
+                or any(abs(v - s * sign) > .0001 + 1e-9 for v, s in zip(c.matrix[:4], (sx, 0, 0, sy)))):
+            return False
+
+        font = "Calibri" if re.fullmatch(r"[A-Z]{6}\+Calibri", c.font) and c.text == "…" else c.font
+        a, b, z, w = c.bbox
+
+        if (font not in ratios or font == "TimesNewRomanPSMT" and c.text != " "
+                or abs(c.matrix[4] - (z if c.rotation else a)) > .00001 + 1e-9
+                or abs(792 - c.matrix[5] - b - c.size * ratios[font]) > .00001 + 1e-9
+                or abs(w - b - c.size) > .00001 + 1e-9):
+            return False
+
+        counts[font, round(c.size, 2)] += 1
+
+    return counts == fonts
+
+
+def _metadata_labels(chars: tuple[Char, ...], top: float, host: Line, separate: bool) -> bool:
+    """호스트와 생략부호·버퍼 이름·오른쪽 끝 공백이 원래 그림의 각 위치에 있는지 확인한다."""
+    labels = ((0, 1, 540.06, 101.84, 542.85, 111.86), (327, 331, 493.23, 42.46, 521.14, 54.71),
+              (331, 332, 383.47, 70.00, 399.97, 93.86), (332, 333, 389.67, 14.05, 406.19, 37.94),
+              (333, 358, 161.49, 96.37, 289.63, 106.70), (358, 378, 236.94, 37.52, 335.65, 47.85)) if separate else (
+              (0, 1, 540.06, 59.34, 542.85, 69.36), (1, 2, 523.74, 59.68, 526.14, 69.31),
+              (163, 168, 479.63, 30.37, 507.67, 41.96), (168, 169, 382.31, 22.25, 397.63, 44.52),
+              (169, 170, 397.57, 31.40, 399.97, 41.03), (170, 196, 164.93, 55.34, 287.16, 65.03))
+
+    if (len(chars) != (400 if separate else 196) or not host.bold or not host.caption
+            or host.text != ("Host" if separate else "Host ") or host.chars != (chars[327:331] if separate else chars[163:168])):
+        return False
+
+    for start, stop, x, y, z, w in labels:
+        parts = tuple(c.bbox for c in chars[start:stop])
+        box = min(p[0] for p in parts), min(p[1] for p in parts), max(p[2] for p in parts), max(p[3] for p in parts)
+
+        if any(abs(a - b) > .02 + 1e-9 for a, b in zip(box, (x, y + top, z, w + top))):
+            return False
+
+    names = ((327, 331), (333, 358), (358, 378)) if separate else ((163, 167), (170, 195))
+
+    for i, (start, stop) in enumerate(names):
+        line = chars[start:stop]
+        font = "ArialMT" if i else "Arial-BoldMT"
+        low, high = (-1, .70) if i else (-.05, .30)
+        size = (10.33 if separate else 9.63) if i else (12.25 if separate else 11.59)
+
+        if (any(c.font != font or round(c.size, 2) != size or c.bbox[1] != line[0].bbox[1] for c in line)
+                or any(a.bbox[0] >= b.bbox[0] or not low - 1e-9 <= b.bbox[0] - a.bbox[2] <= high + 1e-9
+                       for a, b in zip(line, line[1:]))):
+            return False
+
+    return True
+
+
+def metadata_region(
+    page: LayoutPage, title: Line, host: Line, grids: tuple[TableCandidate, ...], box: Box,
+    strokes: tuple[Edge, ...], excluded: set[str],
+) -> Box | None:
+    """버퍼와 호스트가 같은 메타데이터 도해인지 대조해 그 전체 인쇄 영역을 구한다."""
+    tail = ("Contiguous with LBA Data, Forming Extended LBA ", "Transferred as Separate Buffer ")
+    separate = title.text.endswith(tail[1])
+    pattern = r"Figure [1-9][0-9]{0,3}: Metadata – " + tail[int(separate)]
+    top = title.bbox[3]
+    bottom = top + (115 if separate else 72)
+    expected = (409.20, 20.32, 539.05, 75.49) if separate else (402.48, 9.51, 522.56, 61.44)
+
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or not title.bold or not title.caption or not re.fullmatch(pattern, title.text)
+            or any(t not in page.lines or not _printed_block(page, (t,), excluded) for t in (title, host))
+            or any(abs(v - p - s) > .02 + 1e-9 for v, p, s in zip(box, (0, top, 0, top), expected))
+            or any(top < i.bbox[3] and i.bbox[1] < bottom for i in page.image_boxes)
+            or len(grids) != (2 if separate else 1) or any(not t.cells or None in t.cells for t in grids)
+            or tuple(sorted((t for t in page.table_candidates if top < t.bbox[3] and t.bbox[1] < bottom),
+                            key=lambda t: t.bbox[1])) != grids
+            or any(len(t.cells) != (3 if separate else 4) or t.bbox != min(t.cells)[:2] + max(t.cells)[2:] for t in grids)):
+        return None
+
+    cells = tuple(c for g in grids for c in sorted(g.cells))
+    edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
+    cut = 184 if separate else 144
+    chars = tuple(sorted((c for line in page.lines for c in line.chars if top < c.bbox[3] and c.bbox[1] < bottom),
+                         key=lambda c: (len(c.id), c.id)))
+
+    if (not _metadata_grid(cells, separate, top) or len(strokes) != (56 if separate else 76)
+            or Counter(strokes) != Counter(e for e in edges if e.bbox[0] >= box[0])
+            or not _metadata_boxes(cells, box, edges[:cut], separate)
+            or not _metadata_loops(cells, box, edges[cut:], separate)
+            or not _metadata_print(chars, separate, title.chars[-1].id, page.number, excluded)
+            or not _metadata_text(cells, chars, separate) or not _metadata_labels(chars, top, host, separate)):
+        return None
+
+    boxes = [e.bbox for e in edges] + [c.bbox for c in chars] + [g.bbox for g in grids]
+
+    # 왼쪽과 위쪽 테두리는 중심선보다 바깥에도 잉크가 있으므로 인쇄 영역으로 포함한다.
+    return (min(a for a, _, _, _ in boxes) - 1, min(b for _, b, _, _ in boxes) - 1,
+            max(c for _, _, c, _ in boxes), max(d for _, _, _, d in boxes))

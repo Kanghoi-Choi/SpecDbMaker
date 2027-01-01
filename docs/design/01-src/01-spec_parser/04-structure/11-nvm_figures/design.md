@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py)
 - 역할: NVM 명령 집합의 도해에 속하는 인쇄 범위를 판별한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례, 보호 정보 형식의 축과 경계, 검사용 표의 제목 배경 대조 및 태그 분리 그림의 명칭과 경계 확인
+- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례, 보호 정보 형식의 축과 경계, 검사용 표의 제목 배경 대조 및 태그 분리 그림의 명칭과 경계 확인 및 버퍼 도해의 겹친 인쇄와 화살표 확인
 
 ## 범위·전제·실행 환경
 
@@ -35,6 +35,7 @@
 | `guard_region` | 보호 정보 그림의 원문 선과 안팎의 글자를 포함한 범위를 확인하는 함수 | [21-guard_region/design.md](21-guard_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `case_title_frame` | 검사용 표의 두 겹 제목 배경을 대조하는 함수 | [22-case_title_frame/design.md](22-case_title_frame/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `tag_region` | 태그 분리 그림과 바깥 명칭을 포함한 영역을 구하는 함수 | [27-tag_region/design.md](27-tag_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `metadata_region` | 메타데이터 버퍼의 격자·호스트·화살표와 외곽을 확인하는 함수 | [35-metadata_region/design.md](35-metadata_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -82,6 +83,14 @@
 | 25 `spec_parser.structure.nvm_figures._tag_braces` | 함수 | 태그 폭과 유효 비트를 나타내는 세 괄호를 뒤쪽 이미지의 위치와 대조한다. | [25-_tag_braces/design.md](25-_tag_braces/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 26 `spec_parser.structure.nvm_figures._tag_words` | 함수 | 태그 분리 그림의 여섯 명칭과 바깥 공백을 원래 문자 순서와 위치로 대조한다. | [26-_tag_words/design.md](26-_tag_words/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 27 `spec_parser.structure.nvm_figures.tag_region` | 함수 | 태그 분리 그림과 두 줄 표제를 대조해 괄호 위의 이름과 바깥 공백까지 포함한 외곽을 구한다. | [27-tag_region/design.md](27-tag_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 28 `spec_parser.structure.nvm_figures._ink_loop` | 함수 | 선분 범위의 양 끝점을 따라 인쇄 순서대로 닫힌 경로가 존재하는지 확인한다. | [28-_ink_loop/design.md](28-_ink_loop/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 29 `spec_parser.structure.nvm_figures._metadata_grid` | 함수 | 버퍼 도해의 격자가 하나인 경우와 위아래로 나뉜 경우의 폭과 높이를 대조한다. | [29-_metadata_grid/design.md](29-_metadata_grid/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 30 `spec_parser.structure.nvm_figures._metadata_boxes` | 함수 | 겹쳐 인쇄한 버퍼 칸과 호스트 및 화살표 축의 사각형을 위치·순서별로 대조한다. | [30-_metadata_boxes/design.md](30-_metadata_boxes/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 31 `spec_parser.structure.nvm_figures._metadata_loops` | 함수 | 겹친 테두리와 화살표의 닫힌 경로와 인쇄 범위를 대조한다. | [31-_metadata_loops/design.md](31-_metadata_loops/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 32 `spec_parser.structure.nvm_figures._metadata_text` | 함수 | 버퍼 칸에 반복 인쇄된 문자열과 칸 밖의 명칭을 원래 글자 순서대로 구별한다. | [32-_metadata_text/design.md](32-_metadata_text/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 33 `spec_parser.structure.nvm_figures._metadata_print` | 함수 | 메타데이터 버퍼 도해의 한 칸 공백과 따로 그린 문자들의 인쇄 행렬 및 원문 순번을 확인한다. | [33-_metadata_print/design.md](33-_metadata_print/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 34 `spec_parser.structure.nvm_figures._metadata_labels` | 함수 | 호스트 표시와 버퍼 이름, 생략부호 및 그림 바깥 공백의 원문 위치를 확인한다. | [34-_metadata_labels/design.md](34-_metadata_labels/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 35 `spec_parser.structure.nvm_figures.metadata_region` | 함수 | 연속형과 분리형 메타데이터 도해의 표제·호스트·격자·각 화살표와 겹친 문자의 인쇄 위치를 대조한다. | [35-metadata_region/design.md](35-metadata_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -99,3 +108,4 @@
 | nvm-guard | 8·16바이트 그림과 굵은 한 줄·두 줄의 표제 | 눈금과 세 구간이 모두 맞을 때만 외곽을 돌려준다. | 중복 획과 누락된 연결부, 숫자·문구·위치와 대조한다. |
 | nvm-case-frame | 32·64비트 검사용 표 제목과 여섯 잔여 획 | 두 사각형이 원문의 여덟 변과 일치할 때만 두 위치를 돌려준다. | 표제·격자·문자·획의 위치와 누락 및 중복을 확인한다. |
 | nvm-tags | 양쪽 배경과 띠, 세 괄호 및 여섯 명칭 | 그림 위 명칭과 바깥 공백까지 포함해 돌려준다. | 변의 중복 수와 이미지·글꼴·제목·원문 ID 및 위치를 대조한다. |
+| nvm-buffers | 메타데이터를 함께 실은 그림과 따로 실은 그림 | 인쇄 순서와 호스트, 칸과 화살표가 맞으면 원래 도해 전체를 돌려준다. | 격자·화살표·중첩 문자·이웃 제목 등 각각의 반례로 대조한다. |
