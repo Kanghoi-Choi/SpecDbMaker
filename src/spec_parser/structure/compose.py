@@ -46,7 +46,7 @@ from spec_parser.structure.nvm_paragraphs import (
     footer_space, front_turn, limit_word, paragraph_turn, sentence_turn, word_space,
 )
 from spec_parser.structure.nvm_lists import (
-    dword_lines, dword_turn, item_slots, ring_items, ring_turn, tag_items, tag_turn,
+    dword_lines, dword_turn, early_items, early_turn, item_slots, ring_items, ring_turn, tag_items, tag_turn,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -26898,16 +26898,21 @@ def compose_document(
         # 1.0a의 낮은 작은 원은 같은 단의 다음 줄까지 닿는다. 실물에서 확인한 두 줄 사이만 구별한다.
         ring_neighbors = set()
         tag_runs = ()
+        early_roles = False
 
         if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:
             if spec.version in ("1.0a", "1.0b", "1.0c", "1.0d", "1.0e") and page.number in (41, 92, 93, 94, 95):
                 tag_runs = tag_items(spec.version, page)
                 section_number = "3.2.8" if page.number == 41 else "5.2.3"
+            elif spec.version in ("1.0a", "1.0b", "1.0c", "1.0d", "1.0e"):
+                section_number, tag_runs = early_items(spec.version, page)
+                early_roles = True
             elif spec.version in ("1.1", "1.2", "1.3"):
                 section_number, tag_runs = ring_items(spec.version, page)
 
             if tag_runs:
                 tag_owners = [s for s in sections if s.number == section_number and not s.uncertain and s.scope == "target"]
+                tag_heads = {run[0].id: run[0].text[:2] for run in tag_runs if re.match(r"[a-e]\) ", run[0].text)}
                 tag_expected = {l.id: l for run in tag_runs for l in run}
                 tag_printed = [e for e in text_candidates if e["line"].id in tag_expected]
 
@@ -26915,11 +26920,13 @@ def compose_document(
                         or {e["line"].id: e["line"] for e in tag_printed} != tag_expected
                         or any(e["kind"] not in ("paragraph", "list") or e["column"] or e["parallel"]
                                or e["owner"][:4] != (tag_owners[0].id, "section", "target", False)
-                               or e["marker"] not in (None, e["line"].text[0])
+                               or (e["marker"] != tag_heads.get(e["line"].id)
+                                   or e["kind"] != ("list" if e["line"].id in tag_heads else "paragraph")
+                                   if early_roles else e["marker"] not in (None, e["line"].text[0]))
                                or not background_ends.isdisjoint(e["line"].fragment.char_ids)
                                or not background_starts.isdisjoint(e["line"].fragment.char_ids) for e in tag_printed)):
                     tag_runs = ()
-                elif spec.version == "1.0a":
+                elif spec.version == "1.0a" and not early_roles:
                     if page.number == 41:
                         ring_neighbors = {frozenset((tag_runs[i][0].id, tag_runs[i + 1][1].id)) for i in (0, 2)}
                     else:
@@ -27399,7 +27406,9 @@ def compose_document(
             if (slots and not selected.intersection(column_line_ids | list_blocked_lines)
                     and all(e["kind"] in ("paragraph", "list") and not e["column"] and not e["parallel"]
                             and e["owner"][:4] == (tag_owners[0].id, "section", "target", False)
-                            and e["marker"] in (None, e["line"].text[0]) for e in matched.values())):
+                            and (e["marker"] == tag_heads.get(e["line"].id)
+                                 and e["kind"] == ("list" if e["line"].id in tag_heads else "paragraph")
+                                 if early_roles else e["marker"] in (None, e["line"].text[0])) for e in matched.values())):
                 arranged = []
 
                 for position, group in enumerate(groups):
@@ -27410,7 +27419,9 @@ def compose_document(
                     for slot, run in zip(slots, tag_runs):
                         if slot == position:
                             head, *rest = (matched[l.id] for l in run)
-                            marked = dict(head, kind="list", marker=run[0].text[0], split_ring=run[0].text == "o")
+                            # 초기 판의 도입 문장과 두 글자 기호는 원래 구분을 유지한다.
+                            marked = head if early_roles else dict(head, kind="list", marker=run[0].text[0],
+                                                                   split_ring=run[0].text == "o")
                             arranged.append([marked, *rest])
 
                 groups = arranged
@@ -28084,6 +28095,24 @@ def compose_document(
 
         closing_item = False
 
+        # 초기 여섯 판의 도입과 항목이 새 쪽에서 독립하는 경우만 구별한다.
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None
+                and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e")
+                and page_number in (10, 14, 24, 29, 30, 31, 32, 41, 42, 46, 48, 49, 74, 85)
+                and page_number not in table_failures and page_number + 1 not in table_failures
+                and left.kind in ("paragraph", "list") and right.kind in ("paragraph", "list")
+                and "list" in (left.kind, right.kind)
+                and not any(l.id in column_line_ids or l.id in list_blocked_lines
+                            or not background_ends.isdisjoint(l.fragment.char_ids)
+                            or not background_starts.isdisjoint(l.fragment.char_ids)
+                            for e in (left, right) for l in element_lines[e.id])):
+            early_sections = [s.number for s in sections if s.id == left.section_id and s.scope == "target" and not s.uncertain]
+
+            if (len(early_sections) == 1 and early_sections[0]
+                    and early_turn(spec.version, early_sections[0], left_page, right_page, left, right, None, footer_rules)
+                    == "separate"):
+                continue
+
         # 작은 원 항목이 끝난 곳과 들여쓴 두 줄이 이어지는 곳을 구별한다.
         if (spec.kind == "nvm_command" and spec.version in ("1.1", "1.2", "1.3")
                 and scope.target_prefixes is None and page_number in (41, 42, 106, 151)
@@ -28110,6 +28139,17 @@ def compose_document(
                 closing_item = _item_continues(element_lines[left.id], element_lines[right.id],
                                                element_lines[following.id][0], left.content.marker, following.content.marker,
                                                following.content.text)
+
+                if (not closing_item and spec.kind == "nvm_command" and scope.target_prefixes is None
+                        and spec.version == "1.0b" and page_number == 86 and left.kind == "list"
+                        and page_number not in table_failures and page_number + 1 not in table_failures
+                        and not any(l.id in column_line_ids or not background_ends.isdisjoint(l.fragment.char_ids)
+                                    or not background_starts.isdisjoint(l.fragment.char_ids)
+                                    for e in (left, right, following) for l in element_lines[e.id])
+                        and [s.number for s in sections if s.id == left.section_id
+                             and s.scope == "target" and not s.uncertain] == ["5.2.2.1"]):
+                    closing_item = early_turn(spec.version, "5.2.2.1", left_page, right_page, left, right,
+                                              following, footer_rules) == "join"
 
                 if (not closing_item and spec.kind == "nvm_command" and scope.target_prefixes is None
                         and left.kind == "list" and left.content.marker == following.content.marker == "o"

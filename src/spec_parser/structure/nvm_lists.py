@@ -709,3 +709,257 @@ def ring_turn(
         return None
 
     return "join"
+
+
+def _early_span(version: str, number: int) -> tuple[str, int, int, str] | None:
+    """초기 개정판의 같은 쪽에서 다시 묶을 인쇄 구간을 찾는다."""
+    spans = {
+        ("1.0a", 14): ("2.1.4.2.2", 1695, 2527, "f27b8a31382faf0c6b818f6e19f24a5f5d8a50496bfd3e1845c63012e887217d"),
+        ("1.0a", 48): ("4.1.3.3", 2883, 3029, "c93b1db5e05d9e88895fa83eb745a2b8f0055b86bcdb9d4dbfa8932d4dcdc32d"),
+        ("1.0b", 14): ("2.1.4.2.2", 1695, 2573, "f14053e36be024435e15d3025caf03907a499c0eb7af243de199db612b896576"),
+        ("1.0b", 49): ("4.1.3.3", 64, 210, "ec98f390b3fffd66885a52fe5f28bc81d704ea0a5124f38a9b3ad501a022e9b7"),
+        ("1.0c", 14): ("2.1.4.2.2", 2055, 2514, "0428c493a45ea0e15cc8e7ac833c7fdd48b7650ff260a72b5bbb44a9e8d16e49"),
+        ("1.0c", 15): ("2.1.4.2.2", 64, 489, "863bfa40da0858efa59a4917672698746a5cef1170a0a814fdd62313c13f107d"),
+        ("1.0c", 49): ("4.1.3.3", 64, 210, "ec98f390b3fffd66885a52fe5f28bc81d704ea0a5124f38a9b3ad501a022e9b7"),
+        ("1.0c", 72): ("4.2.1", 1021, 3056, "867a8fc3a0d729c4cb9a51af25757ff1700b75f36d9b27733ee4d196e5bf39f7"),
+        ("1.0d", 14): ("2.1.4.2.2", 2055, 2514, "4328b79ffed657d7f5f31ae7e85dbcf95dbd4408e6903bbde839d0b31a3fc85c"),
+        ("1.0d", 15): ("2.1.4.2.2", 64, 489, "1e68ff611823cb97173c69d38f90b7bee412db49646b56ed5c8a49e0dd608691"),
+        ("1.0d", 50): ("4.1.3.3", 63, 209, "d78948b55a2f353113726738583251be6030e7f0a4c883a6c275606e595cf7e2"),
+        ("1.0d", 74): ("4.2.1", 1303, 2823, "59edf6387f39d73bebd9cb03f972ba41d8e955ebb5f58746cd92c1ccd6dcc222"),
+        ("1.0d", 75): ("4.2.1", 64, 492, "3b23df9aa8b209df3464d80261d6263f611ae913fcec022a059afe09e0cf215e"),
+        ("1.0e", 14): ("2.1.4.2.2", 2401, 2726, "027ec928d4a32f35fe2dc32190d7e3f8b3540067ba0a6f0e0ebf6051c07c02f9"),
+        ("1.0e", 15): ("2.1.4.2.2", 64, 623, "d75de4dea490ce1cefe17e541009a2c18c81c55258b486d9af0f7db9ad818551"),
+        ("1.0e", 50): ("4.1.3.3", 63, 209, "d78948b55a2f353113726738583251be6030e7f0a4c883a6c275606e595cf7e2"),
+        ("1.0e", 74): ("4.2.1", 1303, 2823, "59edf6387f39d73bebd9cb03f972ba41d8e955ebb5f58746cd92c1ccd6dcc222"),
+        ("1.0e", 75): ("4.2.1", 64, 492, "e03a374fb5bbce8942d3e376d1036fc0422d374064b78c07e53d135dd749fd2f"),
+    }
+
+    return spans.get((version, number))
+
+
+def _early_parts(version: str, number: int) -> tuple[tuple[str | None, int], ...]:
+    """초기 목록의 원문 순서에 따라 한 쪽의 도입·항목별 기호와 줄 수를 구한다."""
+    if _early_span(version, number) is None:
+        return ()
+
+    if number in (14, 15):
+        parts = ((None, 3), (None, 1), ("a)", 1), ("b)", 1), ("c)", 1), ("d)", 2), ("e)", 3))
+
+        if version in ("1.0a", "1.0b"):
+            return parts
+
+        split = 2 if version == "1.0e" else 5
+
+        return parts[:split] if number == 14 else parts[split:]
+
+    if number in (48, 49, 50):
+        return (("b)", 2),)
+
+    parts = ((None, 1), ("a)", 1), ("b)", 2), ("c)", 3), ("d)", 4), ("e)", 2),
+             (None, 1), ("a)", 2), ("b)", 3), ("c)", 4), ("d)", 1))
+
+    if number == 72:
+        return parts
+
+    return parts[:9] if number == 74 else parts[9:]
+
+
+def early_items(version: str, page: LayoutPage) -> tuple[str, tuple[tuple[Line, ...], ...]]:
+    """설명과 항목을 잘못 이어 읽은 초기 개정판의 인쇄 줄을 구분한다."""
+    scope = _early_span(version, page.number)
+
+    if (scope is None or page.failed or page.margin_numbers or page.printed_label != str(page.number)
+            or (page.width, page.height) != (612, 792)):
+        return "", ()
+
+    section, start, end, expected = scope
+    lines = _item_rows(page, start, end, expected)
+    parts = _early_parts(version, page.number)
+
+    if (not parts or len(lines) != sum(size for _, size in parts)
+            or any(not l.text.endswith(" ") for l in lines)):
+        return "", ()
+
+    eps = 1e-9
+    index = 0
+    runs = []
+
+    for marker, size in parts:
+        run = lines[index:index + size]
+        head = run[0]
+
+        if marker is None:
+            if any(abs(l.bbox[0] - 72) > .15 + eps for l in run):
+                return "", ()
+        else:
+            if (not head.text.startswith(marker + " ") or len(head.chars) <= 3 or not head.chars[3].text.strip()
+                    or head.chars[0].font != "ArialMT" or head.chars[3].font != "ArialMT"
+                    or min(abs(head.bbox[0] - x) for x in (90, 108)) > .15 + eps
+                    or any(abs(l.bbox[0] - head.chars[3].bbox[0]) > 1 + eps for l in run[1:])):
+                return "", ()
+
+        runs.append(run)
+        index += size
+
+    return section, tuple(runs)
+
+
+def _write_edges(version: str, number: int, section: str) -> tuple[tuple[int, int, str], ...]:
+    """논리 블록의 할당과 비휘발성 쓰기 조건 및 Write Zeroes 한도의 판별 경계 양쪽 인쇄 근거를 구한다."""
+    return {
+        ("1.0", 14, "2.1.4.2.1"): (
+            (2243, 2490, "33dd11a125cff6b0499cd684a8228388e9bab4a28d0e8c38d34b1ae8d1bcf573"),
+            (63, 203, "b282a6c1e709e00b9642b4660dae462cf205b8f4da74ac10f5c4e778ba1d3b70")),
+        ("1.0a", 14, "2.1.4.2.2"): (
+            (2280, 2527, "47c1770bfb8138ca47a7f3eb8ff65f55cec7986af9390123459502a6d2a515df"),
+            (64, 204, "fb98a161c70bb797468aa7a2eff411982bb8788c6d16dd2d9df883e6babd237a")),
+        ("1.0b", 14, "2.1.4.2.2"): (
+            (2326, 2573, "264ee96b9711aee1b1e8c4e9353a827ba4f9dc1080dbe31d9d8e66cc90fe87aa"),
+            (64, 204, "3b7c219007eca9d4245f439ae07b9465ca110841b70df9ca6eefc3988b0a98cd")),
+        ("1.0c", 10, "2.1.1"): (
+            (2806, 2862, "555f0bedd2e9a42b4756ef761f43fd236708d55598b4580a6ae063a7dc27773f"),
+            (64, 121, "0c5c6db0c6665cf74863250762d5d1d36c9e8275fc93cbc82eb73fd40093aca7")),
+        ("1.0c", 14, "2.1.4.2.2"): (
+            (2474, 2514, "d89a1c95bea7d70aadf42a2affff9e77afa73406755fe451c05b5db17b09c9a5"),
+            (64, 234, "59b06e7d6e8fdc1fc0aec54d0552e59c2bd582856bd2bdeb52219aba3899095b")),
+        ("1.0c", 41, "3.2.8"): (
+            (3320, 3438, "ef8d420d7e8bdf794643ac63a5c295cce622f34fc39bcedecd07c0855d9e0eef"),
+            (63, 422, "cf0d7d4b9881c264852b2923e3fa8e3556cf944156d48a4b663e03a401a22548")),
+        ("1.0d", 10, "2.1.1"): (
+            (2811, 2867, "7f9cf63a4a8102103b6bad2904c0b3d2c85e5ba4bcc51bf01674f5c67c17bf98"),
+            (64, 121, "dbcb5a93d77d03bbe5cca5f2aef796ba64889275ccfa36ddeb7abb7735cc0f99")),
+        ("1.0d", 14, "2.1.4.2.2"): (
+            (2474, 2514, "df67a1521690851642fe9e5ebcfb5bf73d93485b5d9a1a081be8fd0302d6c8f7"),
+            (64, 234, "74c283aabe72eecf0561306ec815930c9c7ff60fddee806fc7256ca1061633f1")),
+        ("1.0d", 42, "3.2.8"): (
+            (3321, 3439, "716d914b0b92732e522d599f9ff0253fe310b606b21e4573909345296eff6583"),
+            (64, 423, "a854d3cd4de7b9e05e57cc50034de3e329df731aea05de00a700b902ade60945")),
+        ("1.0e", 10, "2.1.1"): (
+            (2863, 2949, "b9e348cdc21b0313f20ccb0777df165f7c9f4d362b7cb07b5c9e4226e183d428"),
+            (64, 120, "66daad86fd679628df76b73de26e6681b67e57e3a2c01fd58d8a12ca22a5cc5e")),
+        ("1.0e", 14, "2.1.4.2.2"): (
+            (2683, 2726, "e4a605a8208692961cee106f8e6fcba85e3b08827df7527c1a84bd3e0e227ad7"),
+            (64, 115, "14511a0adfd3a70edc7ebfd8a21c2d73b082d68b01f906095a832bdd8dbd177c")),
+        ("1.0e", 42, "3.2.8"): (
+            (3321, 3439, "716d914b0b92732e522d599f9ff0253fe310b606b21e4573909345296eff6583"),
+            (64, 423, "a854d3cd4de7b9e05e57cc50034de3e329df731aea05de00a700b902ade60945")),
+    }.get((version, number, section), ())
+
+
+def _command_edges(version: str, number: int, section: str) -> tuple[tuple[int, int, str], ...]:
+    """복사·데이터셋 관리와 보호 정보 명령의 판별 경계 양쪽 인쇄 근거를 구한다."""
+    return {
+        ("1.0", 29, "3.2.3.1"): (
+            (2425, 2887, "e99b2b7a20d2e27b76c8948e41e5c099c7f5f18d5cd4ccdac1fc979bf8b4983b"),
+            (62, 411, "6760292c25c02b5d222d2d627f590b8c272327aa955ba2e28d4c38ee1f223078")),
+        ("1.0a", 29, "3.2.3.1"): (
+            (2426, 2888, "f6d43c6958608108e9a217a348d7ce35cc05cc0709fd3a076fcbda4745df7004"),
+            (63, 412, "73d6f0bab29af0feb75dbe09f6f84bf91e0a3690f3071da6d8191841465dd996")),
+        ("1.0b", 30, "3.2.3.1.1"): (
+            (3466, 3781, "b90d0d4f74e21ccfeab096752a959f3ad4c13814328c015126be76329e73057c"),
+            (64, 445, "ca5af7a1fc07d03f162fc933ad7cbc590518f1c1a2955a1dc6239549dc03a53e")),
+        ("1.0b", 31, "3.2.3.2.1"): (
+            (3247, 3321, "6fb096ecac39318c60d4a72ca2a11dca1689d84e60d37c261af62047bfd04822"),
+            (63, 168, "f4dfa76019c27fea03f7eec33765176bfb198e95336f74cc857c0ad2af1dac0e")),
+        ("1.0b", 85, "5.2.1.4.1"): (
+            (2120, 2330, "d9d6f511a72b8a3e91467a802513f112d49b9b24f953df6713d109fff85b346c"),
+            (63, 230, "5d442dc677df156e36c8b6eb89c16564cec2ddc24c78441a5e8150e5c3b9bc0d")),
+        ("1.0b", 86, "5.2.2.1"): (
+            (2130, 2519, "399735a2e33a0de6b4d71ff4b900d1cd826c337c2e2676aa99dd03f6d0ed34a1"),
+            (64, 185, "9f448ba9b61d369060ebfd25005d2a3792fcd51f1723cc096784f4b60c5dc697")),
+        ("1.0c", 24, "3.2.2"): (
+            (2961, 2964, "48697d4bc790692099604f4c753ac0e59972a787704cf60239fdf181f0cd8942"),
+            (64, 166, "765811c4bb215954ddf64cd36520dc3c17526aca651535f247cecd4c074d2df8")),
+        ("1.0c", 30, "3.2.3.1"): (
+            (3704, 3821, "3c83f731af350edf984eacbc3c462ee5f2f44f9771a8bc4a2498c4f36803aa90"),
+            (64, 535, "fbd69c5841a4d23c6451e1b22a1d3fce5b1497dbe5a963a45559004e3504e167")),
+        ("1.0d", 31, "3.2.3.1.1"): (
+            (3467, 3782, "95f9ec612a154abfb69f09aa72b10798090ba474051926c20cf35758b7ccd11b"),
+            (63, 444, "67ba9687e19e290d6e25a55a17dc06f0c768b986d6dc0c364712ed3393340a5e")),
+        ("1.0d", 32, "3.2.3.2.1"): (
+            (3246, 3320, "74da476d5157c196050a6d2afe869e37ec292fc945751225e562d4780d69bec1"),
+            (64, 173, "01baa71e7bb427080c0c3c77e438f1249aa10ad2a4272b3eef782bbe779c4ec8")),
+        ("1.0e", 31, "3.2.3.1.1"): (
+            (3467, 3782, "95f9ec612a154abfb69f09aa72b10798090ba474051926c20cf35758b7ccd11b"),
+            (63, 444, "67ba9687e19e290d6e25a55a17dc06f0c768b986d6dc0c364712ed3393340a5e")),
+        ("1.0e", 32, "3.2.3.2.1"): (
+            (3246, 3320, "74da476d5157c196050a6d2afe869e37ec292fc945751225e562d4780d69bec1"),
+            (64, 173, "01baa71e7bb427080c0c3c77e438f1249aa10ad2a4272b3eef782bbe779c4ec8")),
+    }.get((version, number, section), ())
+
+
+def _status_edges(version: str, number: int, section: str) -> tuple[tuple[int, int, str], ...]:
+    """LBA 범위와 상태 경보 및 상태 기록의 판별 경계 양쪽 인쇄 근거를 구한다."""
+    return {
+        ("1.0", 46, "4.1.3.1"): (
+            (2997, 3032, "058b77f54070df4d98e3333e100c7bd47386a38c6253aae01b7c37205aeeb806"),
+            (63, 152, "3c74ec90aae2f7f7569391ee37daee6c320e920b836757f9b57d35622db90235")),
+        ("1.0", 48, "4.1.3.3"): (
+            (2882, 3028, "b8c63935fcd9176b52722edd24570013b325041963085e3168533a833fa6cf19"),
+            (63, 351, "e479c585ea96be544d0a9637cb5b1834ae2bc83531315e929ae9f3f9e34be3ee")),
+        ("1.0a", 46, "4.1.3.1"): (
+            (2998, 3033, "716368aa562306d338bfb7de982a59863b525184a6140da9cd716dba1936b951"),
+            (64, 153, "c0828ef48f0a4c5188749404704487e6c0be5894a01ce14d48992780297b8e6b")),
+        ("1.0a", 48, "4.1.3.3"): (
+            (2883, 3029, "c93b1db5e05d9e88895fa83eb745a2b8f0055b86bcdb9d4dbfa8932d4dcdc32d"),
+            (64, 352, "24b0fe53713a1bfd238fc58fedbcf8518ffabcb2df09a1d77aad4f9aa4dd2d07")),
+        ("1.0b", 48, "4.1.3.3"): (
+            (3410, 3412, "eec7b9f0398c0dfb813072ab3565af0bf69406520669fef9cbc63e1da33a2524"),
+            (64, 210, "ec98f390b3fffd66885a52fe5f28bc81d704ea0a5124f38a9b3ad501a022e9b7")),
+        ("1.0c", 48, "4.1.3.3"): (
+            (3410, 3412, "eec7b9f0398c0dfb813072ab3565af0bf69406520669fef9cbc63e1da33a2524"),
+            (64, 210, "ec98f390b3fffd66885a52fe5f28bc81d704ea0a5124f38a9b3ad501a022e9b7")),
+        ("1.0d", 49, "4.1.3.3"): (
+            (3375, 3377, "52220643736070c1885502dfc493406435350f0c319251914b259c5196e053ea"),
+            (63, 209, "d78948b55a2f353113726738583251be6030e7f0a4c883a6c275606e595cf7e2")),
+        ("1.0d", 74, "4.2.1"): (
+            (2594, 2823, "669b0108b3eb6455e9b1b211fd375e18a288bac0a6b2140e45a5ea90cb1cdc87"),
+            (64, 420, "18127e7068c97bf91722da131788c1381da0d8fa55b374c3ba2505b0fe41f5d5")),
+        ("1.0e", 49, "4.1.3.3"): (
+            (3375, 3377, "52220643736070c1885502dfc493406435350f0c319251914b259c5196e053ea"),
+            (63, 209, "d78948b55a2f353113726738583251be6030e7f0a4c883a6c275606e595cf7e2")),
+        ("1.0e", 74, "4.2.1"): (
+            (2594, 2823, "669b0108b3eb6455e9b1b211fd375e18a288bac0a6b2140e45a5ea90cb1cdc87"),
+            (64, 420, "18127e7068c97bf91722da131788c1381da0d8fa55b374c3ba2505b0fe41f5d5")),
+    }.get((version, number, section), ())
+
+
+def early_turn(
+    version: str, section: str, previous: LayoutPage, following: LayoutPage, left: Element, right: Element,
+    sibling: Element | None, rules: set[tuple[int, Box]],
+) -> str | None:
+    """초기 여섯 판에서 새 조건과 앞 항목이 다음 쪽으로 이어지는 경우를 구분한다."""
+    ranges = (_write_edges(version, previous.number, section) or _command_edges(version, previous.number, section)
+              or _status_edges(version, previous.number, section))
+
+    if not ranges or left.id == right.id or left.section_id != right.section_id:
+        return None
+
+    before = _item_rows(previous, *ranges[0])
+    after = _item_rows(following, *ranges[1])
+
+    if not before or not after or not _item_space(version, previous, following, before[-1], after[0], rules, 44):
+        return None
+
+    for entry, lines in ((left, before), (right, after)):
+        tag = re.match(r"([a-e]\)|1\.|[\uf0b7•]) ", lines[0].text)
+
+        if not _tag_entry(entry, lines, tag[1] if tag else None):
+            return None
+
+    if previous.number != 86:
+        return "separate"
+
+    if (sibling is None or sibling.id in (left.id, right.id) or sibling.section_id != left.section_id
+            or len(left.content.text) != 390 or len(right.content.text) != 122
+            or not left.content.text.endswith("and the logical ") or not right.content.text.startswith("block data ")
+            or not right.content.text.endswith("the host buffer); and ")):
+        return None
+
+    second = _item_rows(following, 186, 794,
+                        "2d980cb4f8e6f6a874c688ff26f7481a2da3d7c16676c68ff48bf2a5d2b5cf85")
+
+    if len(second) != 7 or not _tag_entry(sibling, second, "2.") or len(sibling.content.text) != 609:
+        return None
+
+    return "join"

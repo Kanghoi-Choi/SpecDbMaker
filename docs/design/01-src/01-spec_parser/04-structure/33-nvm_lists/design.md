@@ -6,12 +6,12 @@
 
 - 종류는 소스 파일이다.
 - 이름은 `spec_parser.structure.nvm_lists`이고 구현 위치는 [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py)이다.
-- NVM 명령 집합에서 원문 기호와 줄의 들여쓰기를 확인해 같은 항목에 속하는 줄을 구한다. 글자처럼 인쇄된 작은 원과 그 옆의 설명, 다음 쪽 첫 두 줄까지 이어지는 조건을 구별한다. 명령 더블워드의 번호와 실제 목록도 구별한다. 작은 원 아래의 인쇄 줄과 다음 쪽에 걸친 조건을 확인한다.
+- NVM 명령 집합에서 원문 기호와 줄의 들여쓰기를 확인해 같은 항목에 속하는 줄을 구한다. 글자처럼 인쇄된 작은 원과 그 옆의 설명, 다음 쪽 첫 두 줄까지 이어지는 조건을 구별한다. 명령 더블워드의 번호와 실제 목록도 구별한다. 작은 원 아래의 인쇄 줄과 다음 쪽에 걸친 조건, 초기 판의 도입 문장과 세부 항목을 확인한다.
 - 표준 라이브러리와 자료형을 가져온 뒤 일반 함수를 선언한다.
 
 ## 범위·전제·실행 환경
 
-[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command 1.0~1.0e의 Write Zeroes 명령과 보호 정보 확인 절, 1.0c~1.2의 명령 더블워드 열거와 1.1~1.3의 작은 원으로 표시된 하위 항목에 해당하는 원문 줄을 사용한다. 런타임에 다른 파일이나 외부 자료를 읽지 않는다.
+[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command 1.0~1.0e의 쓰기·복사·할당과 LBA 상태 조건 및 보호 정보 확인 절, 1.0c~1.2의 명령 더블워드 열거와 1.1~1.3의 작은 원으로 표시된 하위 항목에 해당하는 원문 줄을 사용한다. 런타임에 다른 파일이나 외부 자료를 읽지 않는다.
 
 ## 참조 계약
 
@@ -34,6 +34,8 @@
 | `dword_turn` | 명령 더블워드 본문의 다섯 줄과 세 줄이 하나의 문단으로 이어지는지 확인한다. | [15-dword_turn/design.md](15-dword_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `ring_items` | 판본과 쪽에 해당하는 작은 원의 원문 항목을 모두 구한다. | [20-ring_items/design.md](20-ring_items/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `ring_turn` | 작은 원이 걸린 쪽 경계에서 앞 항목이 끝나는지 나머지 두 줄이 이어지는지 판별한다. | [22-ring_turn/design.md](22-ring_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `early_items` | 설명과 항목을 잘못 이어 읽은 초기 개정판의 인쇄 줄을 구분한다. | [25-early_items/design.md](25-early_items/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `early_turn` | 초기 여섯 판에서 새 조건과 앞 항목이 다음 쪽으로 이어지는 경우를 구분한다. | [29-early_turn/design.md](29-early_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -75,6 +77,13 @@
 | 20 `spec_parser.structure.nvm_lists.ring_items` | 함수 | 판본과 쪽에 해당하는 작은 원의 원문 항목을 모두 구한다. | [20-ring_items/design.md](20-ring_items/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
 | 21 `spec_parser.structure.nvm_lists._ring_case` | 함수 | 작은 원이 쪽 앞뒤에 있는 여덟 경계의 판과 절, 구간별 인쇄 근거를 구한다. | [21-_ring_case/design.md](21-_ring_case/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
 | 22 `spec_parser.structure.nvm_lists.ring_turn` | 함수 | 작은 원이 걸린 쪽 경계에서 앞 항목이 끝나는지 나머지 두 줄이 이어지는지 판별한다. | [22-ring_turn/design.md](22-ring_turn/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 23 `spec_parser.structure.nvm_lists._early_span` | 함수 | 초기 개정판의 같은 쪽에서 다시 묶을 인쇄 구간을 찾는다. | [23-_early_span/design.md](23-_early_span/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 24 `spec_parser.structure.nvm_lists._early_parts` | 함수 | 초기 목록의 원문 순서에 따라 한 쪽의 도입·항목별 기호와 줄 수를 구한다. | [24-_early_parts/design.md](24-_early_parts/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 25 `spec_parser.structure.nvm_lists.early_items` | 함수 | 설명과 항목을 잘못 이어 읽은 초기 개정판의 인쇄 줄을 구분한다. | [25-early_items/design.md](25-early_items/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 26 `spec_parser.structure.nvm_lists._write_edges` | 함수 | 논리 블록의 할당과 비휘발성 쓰기 조건 및 Write Zeroes 한도의 판별 경계 양쪽 인쇄 근거를 구한다. | [26-_write_edges/design.md](26-_write_edges/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 27 `spec_parser.structure.nvm_lists._command_edges` | 함수 | 복사·데이터셋 관리와 보호 정보 명령의 판별 경계 양쪽 인쇄 근거를 구한다. | [27-_command_edges/design.md](27-_command_edges/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 28 `spec_parser.structure.nvm_lists._status_edges` | 함수 | LBA 범위와 상태 경보 및 상태 기록의 판별 경계 양쪽 인쇄 근거를 구한다. | [28-_status_edges/design.md](28-_status_edges/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 29 `spec_parser.structure.nvm_lists.early_turn` | 함수 | 초기 여섯 판에서 새 조건과 앞 항목이 다음 쪽으로 이어지는 경우를 구분한다. | [29-early_turn/design.md](29-early_turn/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -91,3 +100,4 @@
 | nvm-lists-reference | 두 쪽의 항목, 그 아래의 설명 | 두 쪽에 걸친 참조 태그 한 항목과 독립 하위 항목 | 여섯 판의 원문 순서·마침표·누락·매핑·공백과 되읽기를 대조한다. |
 | nvm-lists-dword | 쪽과 함께 나뉜 명령 번호 및 뒤 표제 | 확인된 다섯 판의 여덟 줄 본문 | 기호·문자·방해물·꼬리선·판별 지문과 절별 소속을 대조한다. |
 | nvm-lists-rings | 원자성·복사·이름공간과 보호 등에서 작은 원이 인쇄된 쪽 | 세 판의 139항목 및 8곳 경계 복원 | 원문과 회전·공백·들여쓰기·인쇄 위치, 차단 및 재개봉을 비교한다. |
+| nvm-lists-early | 초기 여섯 판의 조건별 항목과 쪽을 넘긴 명령 설명 | 18쪽의 73개 요소, 별개 33곳과 512자 한 항목 | 원래 도입의 끝, 항목별 기호와 끝 공백, 절·위치·주변 차단·손상과 재개봉을 대조한다. |
