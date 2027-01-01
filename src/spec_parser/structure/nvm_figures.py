@@ -745,8 +745,10 @@ def guard_region(
         return None
 
     boxes = [edge.bbox for edge in edges] + [c.bbox for c in chars]
+    # 1.0a에서 Bit의 실제 인쇄 윗부분이 추출 문자보다 약 0.38포인트 위에 있다.
+    upper = min(b[1] for b in boxes) - (.5 if version == "1.0a" else 0)
 
-    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    return (min(b[0] for b in boxes), upper, max(b[2] for b in boxes), max(b[3] for b in boxes))
 
 
 def _case_top(table: TableCandidate, bottom: float, strokes: tuple[Edge, ...]) -> bool:
@@ -999,13 +1001,13 @@ def _ink_loop(edges: tuple[Edge, ...]) -> bool:
     return len(edges) >= 3 and any(start == end for start, end in paths)
 
 
-def _metadata_grid(cells: tuple[Box, ...], separate: bool, top: float) -> bool:
+def _metadata_grid(cells: tuple[Box, ...], separate: bool, top: float, *, early: bool = False) -> bool:
     """버퍼 그림의 한 줄 격자 또는 따로 그린 두 줄 격자가 원래 폭과 높이를 갖는지 확인한다."""
     if separate:
-        rows = ((cells[:3], (193.83, 255.54, 317.26, 378.97), 10.70, 21.81),
-                (cells[3:], (72.96, 175.18, 276.76, 378.97), 69.72, 21.17))
+        rows = ((cells[:3], (193.83, 255.54, 317.26, 378.97), 8.98 if early else 10.70, 21.81),
+                (cells[3:], (72.96, 175.18, 276.76, 378.97), 68.00 if early else 69.72, 21.17))
     else:
-        rows = ((cells, (73.39, 167.42, 224.10, 317.65, 374.30), 30.20, 19.50),)
+        rows = ((cells, (73.39, 167.42, 224.10, 317.65, 374.30), 28.54 if early else 30.20, 19.50),)
 
     for row, points, gap, height in rows:
         if (len(row) != len(points) - 1 or any(c[1] != row[0][1] or c[3] != row[0][3] for c in row)
@@ -1219,9 +1221,49 @@ def _metadata_labels(chars: tuple[Char, ...], top: float, host: Line, separate: 
     return True
 
 
+def _revised_buffers(
+    page: LayoutPage, title: Line, host: Line, box: Box, edges: tuple[Edge, ...], separate: bool,
+    excluded: set[str],
+) -> bool:
+    """1.0a 버퍼 그림 두 곳의 호스트 외곽과 중첩된 인쇄 및 화살표를 확인한다."""
+    number = 105 if separate else 104
+    top = title.bbox[3]
+    bottom = top + (115 if separate else 72)
+    lines = tuple(l for l in page.lines if top < l.bbox[3] and l.bbox[1] < bottom)
+    ink = [e.bbox for e in edges if e.bbox[0] > 400]
+
+    if (page.number != number or page.printed_label != str(number) or len(lines) != (15 if separate else 11)
+            or host not in lines or host.text != ("Host" if separate else "Host ")
+            or len(edges) != (134 if separate else 424) or len(ink) != (34 if separate else 100)
+            or box != (min(b[0] for b in ink), min(b[1] for b in ink), max(b[2] for b in ink), max(b[3] for b in ink))):
+        return False
+
+    chars = tuple(c for line in lines for c in line.chars)
+
+    if (len(chars) != (400 if separate else 196)
+            or chars != tuple(c for l in page.lines for c in l.chars if top < c.bbox[3] and c.bbox[1] < bottom)
+            or any(len(c.text) != 1 or c.id in excluded or c.rotation != (180 if separate and c.text == "…" else 0)
+                   for c in chars)):
+        return False
+
+    for line in lines:
+        part = line.fragment
+        raw = "".join(c.text for c in line.chars)
+
+        if (not raw or line.text != raw or part.raw_text != raw or part.role != "content" or part.page != page.number
+                or part.rotation != line.rotation or part.char_ids != tuple(c.id for c in line.chars)
+                or line.maps != tuple(TextMap("text", i, i + 1, 0, i, i + 1, False) for i in range(len(raw)))):
+            return False
+
+    expected = ("25349fef5a609d31bdf9301a4267221907fce3033da0f3c83048f8c4eb48d2f6" if separate
+                else "413fec2b3d41c5dbeaa8d815f4f4be04f4f6073290cdfba2bae5bce5010e61f9")
+
+    return _pi_digest((title, *lines), edges) == expected
+
+
 def metadata_region(
     page: LayoutPage, title: Line, host: Line, grids: tuple[TableCandidate, ...], box: Box,
-    strokes: tuple[Edge, ...], excluded: set[str],
+    strokes: tuple[Edge, ...], excluded: set[str], *, version: str = "1.0",
 ) -> Box | None:
     """버퍼와 호스트가 같은 메타데이터 도해인지 대조해 그 전체 인쇄 영역을 구한다."""
     tail = ("Contiguous with LBA Data, Forming Extended LBA ", "Transferred as Separate Buffer ")
@@ -1230,6 +1272,11 @@ def metadata_region(
     top = title.bbox[3]
     bottom = top + (115 if separate else 72)
     expected = (409.20, 20.32, 539.05, 75.49) if separate else (402.48, 9.51, 522.56, 61.44)
+
+    if version == "1.0a":
+        expected = (409.50, 18.60, 539.03, 73.77) if separate else (402.47, 7.85, 522.55, 59.78)
+    elif version != "1.0":
+        return None
 
     if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
             or not title.bold or not title.caption or not re.fullmatch(pattern, title.text)
@@ -1248,12 +1295,20 @@ def metadata_region(
     chars = tuple(sorted((c for line in page.lines for c in line.chars if top < c.bbox[3] and c.bbox[1] < bottom),
                          key=lambda c: (len(c.id), c.id)))
 
-    if (not _metadata_grid(cells, separate, top) or len(strokes) != (56 if separate else 76)
-            or Counter(strokes) != Counter(e for e in edges if e.bbox[0] >= box[0])
-            or not _metadata_boxes(cells, box, edges[:cut], separate)
-            or not _metadata_loops(cells, box, edges[cut:], separate)
-            or not _metadata_print(chars, separate, title.chars[-1].id, page.number, excluded)
-            or not _metadata_text(cells, chars, separate) or not _metadata_labels(chars, top, host, separate)):
+    early = version == "1.0a"
+    counts = (100, 34) if early else (76, 56)
+
+    if (not _metadata_grid(cells, separate, top, early=early) or len(strokes) != counts[int(separate)]
+            or Counter(strokes) != Counter(e for e in edges if e.bbox[0] >= box[0])):
+        return None
+
+    if early:
+        if not _revised_buffers(page, title, host, box, edges, separate, excluded):
+            return None
+    elif (not _metadata_boxes(cells, box, edges[:cut], separate)
+          or not _metadata_loops(cells, box, edges[cut:], separate)
+          or not _metadata_print(chars, separate, title.chars[-1].id, page.number, excluded)
+          or not _metadata_text(cells, chars, separate) or not _metadata_labels(chars, top, host, separate)):
         return None
 
     boxes = [e.bbox for e in edges] + [c.bbox for c in chars] + [g.bbox for g in grids]
@@ -1457,6 +1512,7 @@ def _copy_print(chars: tuple[Char, ...], protection: bool, header_end: str, page
 
 def copy_region(
     page: LayoutPage, title: Line, labels: tuple[Line, ...], frame: Box, strokes: tuple[Edge, ...], excluded: set[str],
+    *, version: str = "1.0",
 ) -> Box | None:
     """두 복사 그림에서 표제 바로 뒤의 선과 바깥 설명을 대조하고 원래 인쇄 범위를 구한다."""
     tail = ("Source LBA and Destination LBA Relationship Example ", "Protection Information Processing for Copy ")
@@ -1475,23 +1531,31 @@ def copy_region(
     edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
     boxes = [e.bbox for e in edges]
 
-    if (Counter(strokes) != Counter(edges) or not _copy_panels(edges, top, protection)
+    if (not edges or Counter(strokes) != Counter(edges)
             or frame != (min(p[0] for p in boxes), min(p[1] for p in boxes),
                          max(p[2] for p in boxes), max(p[3] for p in boxes))):
-        return None
-
-    if protection:
-        if not _transfer_arrows(edges, top) or not _transfer_braces(edges, top):
-            return None
-    elif not _range_arrows(edges, top):
         return None
 
     chars = tuple(sorted((c for line in page.lines for c in line.chars if top < c.bbox[3] and c.bbox[1] < bottom),
                          key=lambda c: (len(c.id), c.id)))
 
-    if (not _copy_print(chars, protection, title.chars[-1].id, page.number, excluded)
-            or not _copy_words(chars, top, protection)
-            or protection and (labels[0].chars != chars[12:15] or labels[1].chars != chars[80:84])):
+    if version == "1.0":
+        if not _copy_panels(edges, top, protection):
+            return None
+
+        if protection:
+            if not _transfer_arrows(edges, top) or not _transfer_braces(edges, top):
+                return None
+        elif not _range_arrows(edges, top):
+            return None
+
+        if (not _copy_print(chars, protection, title.chars[-1].id, page.number, excluded)
+                or not _copy_words(chars, top, protection)):
+            return None
+    elif not _revised_copy(version, page, title, edges, chars, protection, excluded):
+        return None
+
+    if protection and (labels[0].chars != chars[12:15] or labels[1].chars != chars[80:84]):
         return None
 
     boxes.extend(c.bbox for c in chars)
@@ -1936,7 +2000,7 @@ def _pi_entry(page: LayoutPage, item: Element, lines: tuple[Line, ...], marker: 
 
 
 def _pi_digest(lines: tuple[Line, ...], strokes: tuple[Edge, ...]) -> str:
-    """복사·보호 정보·태그 도해와 도입·항목, 검사 및 매개변수 표제의 글자·선분 지문을 구한다."""
+    """복사 범위·복사 보호 처리·보호 정보·태그·메타데이터 도해와 도입·항목, 검사 및 매개변수 표제의 글자·선분 지문을 구한다."""
     records = sorted(e.orientation + " " + " ".join(f"{x:.6f}" for x in e.bbox) for e in strokes)
 
     for line in lines:
@@ -2156,3 +2220,72 @@ def _revised_tags(
     records.extend(i.id + " " + " ".join(f"{x:.6f}" for x in i.bbox) for i in images)
 
     return hashlib.sha256("\n".join(records).encode("utf-8")).hexdigest() == key
+
+
+def _revised_copy(
+    version: str, page: LayoutPage, title: Line, edges: tuple[Edge, ...], chars: tuple[Char, ...],
+    protection: bool, excluded: set[str],
+) -> bool:
+    """개정판 복사 그림의 화살표와 전체 인쇄 및 떨어져 있는 이름·설명의 대응을 확인한다."""
+    key = _copy_imprint(version, page.number)
+    expected = (228 if version == "1.0a" else 234) if protection else 96
+
+    if (not key or page.printed_label != str(page.number) or len(edges) != expected
+            or len(chars) != (230 if protection else 127)):
+        return False
+
+    first = int(title.chars[-1].id.split(":c")[1]) + 1
+
+    if any(c.id != f"p{page.number}:c{first + i}" or c.id in excluded or len(c.text) != 1 or c.rotation != 0
+           or c.bbox[0] >= c.bbox[2] or c.bbox[1] >= c.bbox[3] for i, c in enumerate(chars)):
+        return False
+
+    top = title.bbox[3]
+    bottom = top + (216 if protection else 205)
+    lines = tuple(l for l in page.lines if top < l.bbox[3] and l.bbox[1] < bottom)
+    gaps = {} if protection else {4: (7, 15), 6: (7, 17, 25)}
+
+    if len(lines) != (18 if protection else 8) or sum(len(l.chars) for l in lines) != len(chars):
+        return False
+
+    for i, line in enumerate(lines):
+        part = line.fragment
+        raw = "".join(c.text for c in line.chars)
+
+        if (not raw or line.rotation != 0 or part.page != page.number or part.role != "content" or part.rotation != 0
+                or part.char_ids != tuple(c.id for c in line.chars) or part.raw_text != raw or part.bbox != line.bbox
+                or len(line.text) != len(raw) + len(gaps.get(i, ())) or len(line.maps) != len(line.text)):
+            return False
+
+        pos = 0
+
+        for j, (text, mapping) in enumerate(zip(line.text, line.maps)):
+            if j in gaps.get(i, ()):
+                if text != " " or mapping != TextMap("text", j, j + 1, None, None, None, True):
+                    return False
+            elif (pos >= len(raw) or text != raw[pos]
+                  or mapping != TextMap("text", j, j + 1, 0, pos, pos + 1, False)):
+                return False
+            else:
+                pos += 1
+
+    return _pi_digest((title, *lines), edges) == key
+
+
+def _copy_imprint(version: str, number: int) -> str | None:
+    """개정판의 복사 범위·보호 정보 처리 그림을 대조할 인쇄 지문을 구한다."""
+    return {
+        ("1.0a", 27): "1b789936dc0376d767be0b4903e48c912cba6d47df3b605a12cbc204a05250a2",
+        ("1.0a", 92): "83070159b5e6b110987a184bdf1e81ca1678738090a32e2537fd1ccb443475a2",
+        ("1.0b", 27): "709d1175be0a2a0984b51ebc42ddfaea8dbef175b7ab14cd58087b3104ee730d",
+        ("1.0b", 92): "5b83a8f59f39c8b0b075b97ff3e6a0011a83daf2fe241cf233b64b9ee386ef52",
+        ("1.0c", 27): "cd8cd3bdf870ae75debc57cde64e5ee87832ea1f57e369e0a30495c4057294fc",
+        ("1.0c", 92): "8faf49e72f9394440a99e3141ee6e519675b564367b6a699c8316737a24cf309",
+        ("1.0d", 28): "7329b4787bce74d3da361d8caeed30b6d56f9efe12eb90da23c0949081546732",
+        ("1.0d", 94): "7a64db8cfc6552c273780648b822b17474efdecbe64d7698ecdc9185ee235586",
+        ("1.0e", 28): "c5875b49f5586b499681e06d5ef2d6baf4ead6f14314a41bd3f6ffedee907e6b",
+        ("1.0e", 94): "b7f88a10a64018b755c43edd6114d9a47d796f4ce87a958f1475895b38500d3e",
+        ("1.1", 37): "c4026490ddeccff1cab6e9bcbf0953ae1bd222ad8f0384b569cd95546d4fb427",
+        ("1.2", 38): "4e95fd69c3ef5aa8e7f625a5667c4b65b770b35813b982c24c01b0d007e6fcc9",
+        ("1.3", 38): "d6a5b96a283964cccf0e578204e57afc2e84f3463d64662d538ac8415963f4e6",
+    }.get((version, number))

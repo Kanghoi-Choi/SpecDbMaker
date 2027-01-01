@@ -23211,7 +23211,7 @@ def compose_document(
 
         # 버퍼 칸에 여러 번 덧그린 이름은 실제 셀 값으로 읽지 않고 원래 그림 내부의 근거로 둔다.
         if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
-                and spec.version in ("1.0", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")):
+                and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")):
             for caption in tuple(captions):
                 if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
                         or ": Metadata – " not in caption["run"].text
@@ -23222,7 +23222,7 @@ def compose_document(
                 upper = title.bbox[3]
                 lower = upper + (115 if title.text.endswith("Separate Buffer ") else 72)
                 members = [r for r in regions if upper < r["bbox"][3] and r["bbox"][1] < lower]
-                vector = spec.version != "1.0"
+                vector = spec.version not in ("1.0", "1.0a")
                 visible = [r for r in members if r["kind"] == "figure" and r["unknown"] and not r["cells"]]
                 hosts = [r for r in visible if not vector or r["bbox"][0] > 400]
                 grids = sorted((r for r in members if r not in hosts), key=lambda r: r["bbox"][1])
@@ -23260,7 +23260,8 @@ def compose_document(
                         continue
 
                     strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"]) for e in ink.get("edges", ()))
-                    area = metadata_region(page, title, labels[0]["lines"][0], originals, box, strokes, excluded_ids)
+                    area = metadata_region(page, title, labels[0]["lines"][0], originals, box, strokes, excluded_ids,
+                                           version=spec.version)
 
                 other_titles = tuple((q["bbox"], max(l.size for l in q["lines"])) for q in captions
                                      if q is not caption and q not in labels)
@@ -23316,7 +23317,8 @@ def compose_document(
                         panel["pi_first"] = i == 0 and titles[i].text.endswith("MD=8 Pass-through ")
 
         # 복사 도해 밖에 그려진 범위명과 설명은 원래 그림의 모든 획과 글자가 맞을 때만 합친다.
-        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")):
             for caption in tuple(captions):
                 if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
                         or sum(q["key"] == caption["key"] for q in captions) != 1):
@@ -23351,7 +23353,8 @@ def compose_document(
                           and q["lines"][0].text in ("NVM", "CTLR") and upper < q["bbox"][1] < lower]
                 labels.sort(key=lambda q: q["lines"][0].text != "NVM")
                 strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"]) for e in ink.get("edges", ()))
-                area = copy_region(page, title, tuple(q["lines"][0] for q in labels), region["bbox"], strokes, excluded_ids)
+                area = copy_region(page, title, tuple(q["lines"][0] for q in labels), region["bbox"],
+                                   strokes, excluded_ids, version=spec.version)
                 other_titles = tuple((q["bbox"], max(l.size for l in q["lines"])) for q in captions
                                      if q is not caption and q not in labels)
                 other_frames = tuple((r["bbox"], r.get("frame_bbox", r["bbox"])) for r in regions if r is not region)
