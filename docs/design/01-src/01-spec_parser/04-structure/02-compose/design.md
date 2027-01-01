@@ -619,6 +619,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 521 `spec_parser.structure.compose._nvm_paragraph_break` | 함수 | 세미콜론으로 마친 짧은 줄 뒤의 독립 주석과 목록 도입문을 구분한다. | [521-_nvm_paragraph_break/design.md](521-_nvm_paragraph_break/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 522 `spec_parser.structure.compose._nvm_type_tail` | 함수 | 본문에 열거한 보호 유형의 마지막 숫자와 목록 번호를 구별한다. | [522-_nvm_type_tail/design.md](522-_nvm_type_tail/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 523 `spec_parser.structure.compose._nvm_lba_header` | 함수 | 논리 블록의 초기 상태 표에서 첫 칸의 중첩 공백과 실제 열 제목을 구분한다. | [523-_nvm_lba_header/design.md](523-_nvm_lba_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 524 `spec_parser.structure.compose._nvm_notice_marks` | 함수 | 공지면의 링크 두 곳과 소제목 네 곳을 밑줄의 네 변과 원문 순서로 판별한다. | [524-_nvm_notice_marks/design.md](524-_nvm_notice_marks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

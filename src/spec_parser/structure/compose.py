@@ -4381,6 +4381,48 @@ def _nvm_lba_header(page: int, cells: list[Cell], assignments: dict[int, list[Ch
             and all(38 - eps <= rows[i][0].bbox[0] - rows[i - 1][0].bbox[0] <= 50 + eps for i in range(2, 9)))
 
 
+def _nvm_notice_marks(
+    page: LayoutPage, marks: tuple[tuple[Box, tuple[Edge, ...]], ...], excluded_ids: set[str],
+) -> tuple[tuple[Box, set[str]], ...]:
+    """공지면 두 링크와 네 소제목에 밀착한 밑줄만 글자와 짝지어 돌려준다."""
+    expected = ("http://nvmexpress.org", "https://nvmexpress.org/changes-in-nvme-revision-2-0", "LEGAL NOTICE:",
+                "NOTICE TO USERS WHO ARE NVM EXPRESS, INC. MEMBERS", "NOTICE TO NON-MEMBERS OF NVM EXPRESS, INC.",
+                "LEGAL DISCLAIMER")
+
+    if len(marks) != len(expected):
+        return ()
+
+    result = []
+    eps = 1e-9
+
+    for index, (box, edges) in enumerate(sorted(marks, key=lambda pair: pair[0][1])):
+        x, y, z, w = box
+        border = {Edge((x, y, z, y), "h"), Edge((x, w, z, w), "h"), Edge((x, y, x, w), "v"), Edge((z, y, z, w), "v")}
+        font, height, gap = ("ArialMT", .72, .304) if index < 2 else ("Arial-BoldMT", 1.08, -.056)
+
+        if len(edges) != 4 or set(edges) != border or abs(w - y - height) > .01 + eps:
+            return ()
+
+        matches = [(line, c) for line in page.lines for c in line.chars
+                   if x <= (c.bbox[0] + c.bbox[2]) / 2 <= z and c.bbox[1] <= y <= c.bbox[3]]
+        chars = tuple(c for _, c in matches)
+        ids = {c.id for c in chars}
+
+        if (not _source_sequence(chars) or not chars[0].id.startswith(f"p{page.number}:c")
+                or any(line is not matches[0][0] or line.rotation != 0 for line, _ in matches)
+                or not excluded_ids.isdisjoint(matches[0][0].fragment.char_ids) or any(ids & prior for _, prior in result)
+                or expected[index] not in matches[0][0].text or "".join(c.text for c in chars) != expected[index]
+                or any(c.font != font or c.rotation != 0 or c.matrix[:4] != (1, 0, 0, 1)
+                       or abs(c.size - 10.02) > .01 + eps or abs(c.bbox[3] - w - gap) > .01 + eps for c in chars)
+                or abs(chars[0].bbox[0] - x) > .15 + eps or abs(chars[-1].bbox[2] - z) > .15 + eps
+                or any(abs(b.bbox[0] - a.bbox[2]) > .52 + eps for a, b in zip(chars, chars[1:]))):
+            return ()
+
+        result.append((box, ids))
+
+    return tuple(result)
+
+
 def _flow_continues(
     previous: Line, following: Line, width: float, marker: str | None, roman: bool = False,
 ) -> bool:
@@ -21811,6 +21853,34 @@ def compose_document(
         siis_links = (_siis_references(page_lines, section_records, direct_scopes, excluded_ids)
                       if spec.kind == "tcg_siis" and not table_failed else None)
 
+        notice_marks = ()
+
+        if (spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None
+                and not page.failed and not table_failed and not page.margin_numbers and (page.width, page.height) == (612, 792)
+                and not regions and not page.table_candidates and not page.image_boxes and not any(c["key"] for c in captions)
+                and not any(s.anchor.page == page.number for s in section_records)
+                and sum(line.text.strip() == "SPECIFICATION DISCLAIMER" for line in page_lines) == 1):
+            thin = tuple((f["bbox"], tuple(f["edges"])) for f in figures if f["bbox"][3] - f["bbox"][1] <= 1.1 + 1e-9)
+            marks = _nvm_notice_marks(page, thin, excluded_ids)
+            boxes = {box for box, _ in marks}
+            others = [f for f in figures if f["bbox"] not in boxes]
+
+            clear = not others
+
+            if marks and len(others) == 1 and len(others[0]["edges"]) == 4:
+                x, y, z, w = area = others[0]["bbox"]
+                border = {Edge((x, y, z, y), "h"), Edge((x, w, z, w), "h"), Edge((x, y, x, w), "v"), Edge((z, y, z, w), "v")}
+                footer_box = (70.5, 703.62, 541.56, 705.12)
+                clear = (y - max(a[3] for a in boxes) >= 60 - 1e-9 and set(others[0]["edges"]) == border
+                         and (area == _footer_box(page) or all(abs(a - b) <= .001 + 1e-9 for a, b in zip(area, footer_box))))
+
+            if (marks and clear
+                    and not any(max(a[0], b[0]) <= min(a[2], b[2]) and max(a[1], b[1]) <= min(a[3], b[3])
+                                for a in boxes for e in detached_strokes for b in (e.bbox,))):
+                notice_marks = marks
+                text_decorations.extend(marks)
+                figures = others
+
         for figure in figures:
             box = figure["bbox"]
             strokes = figure["edges"]
@@ -26288,6 +26358,21 @@ def compose_document(
                                                        item["line"].text)
         }
         paragraph_starts.update(page_labels)
+
+        # 공지면의 보조 문단 사이에는 문장 안 줄바꿈보다 큰 여백이 있다.
+        if notice_marks:
+            for left, right in zip(reading_order, reading_order[1:]):
+                end, start = left["line"], right["line"]
+                owner = left["owner"]
+
+                if (left["kind"] == right["kind"] == "paragraph" and not left["column"] and not right["column"]
+                        and not left["parallel"] and not right["parallel"] and owner == right["owner"]
+                        and owner[1] == "frontmatter" and owner[2] == "auxiliary" and not owner[3]
+                        and end.rotation == start.rotation == 0 and end.chars and start.chars
+                        and abs(end.bbox[0] - 72) <= .1 + 1e-9 and abs(start.bbox[0] - 72) <= .1 + 1e-9
+                        and 8 - 1e-9 <= start.bbox[1] - end.bbox[3] <= 16 + 1e-9
+                        and _source_sequence((end.chars[-1], start.chars[0]))):
+                    paragraph_starts.add(start.id)
 
         groups = []
         hanging_groups = []
