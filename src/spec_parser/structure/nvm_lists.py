@@ -10,21 +10,7 @@ from spec_parser.types import Box, Element, Fragment, LayoutPage, Line, TextCont
 
 def _item_line(number: int, line: Line) -> bool:
     """목록의 한 줄이 원문 글자·위치·표시와 직접 대응하는지 확인한다."""
-    chars = line.chars
-
-    if (not chars or not line.text.strip() or line.bold or line.caption or line.rotation != 0
-            or line.text != "".join(c.text for c in chars) or len(line.text) != len(chars)
-            or line.fragment != Fragment(number, line.bbox, tuple(c.id for c in chars), line.text, "content", 0)
-            or line.maps != tuple(TextMap("text", i, i + 1, 0, i, i + 1, False) for i in range(len(chars)))):
-        return False
-
-    if (any(c.rotation != 0 or len(c.text) != 1 or c.size <= 0
-            or c.bbox[0] >= c.bbox[2] or c.bbox[1] >= c.bbox[3] for c in chars)
-            or any(a.bbox[0] >= b.bbox[0] for a, b in zip(chars, chars[1:]))):
-        return False
-
-    return line.bbox == (min(c.bbox[0] for c in chars), min(c.bbox[1] for c in chars),
-                         max(c.bbox[2] for c in chars), max(c.bbox[3] for c in chars))
+    return not line.bold and not line.caption and _printed_line(number, line)
 
 
 def _item_imprint(lines: tuple[Line, ...], expected: str) -> bool:
@@ -575,28 +561,7 @@ def _ring_block(page: LayoutPage, lines: tuple[Line, ...]) -> bool:
         if not 542 - eps <= a.bbox[2] <= 543 + eps or not 11.5 - eps <= b.bbox[1] - a.bbox[1] <= 13.6 + eps:
             return False
 
-    ids = tuple(c.id for l in lines for c in l.chars)
-    first = re.fullmatch(rf"p{page.number}:c([0-9]{{1,7}})", ids[0])
-    keys = {l.id for l in lines}
-
-    if (first is None or len(keys) != len(lines) or [l for l in page.lines if l.id in keys] != list(lines)
-            or ids != tuple(f"p{page.number}:c{int(first[1]) + i}" for i in range(len(ids)))):
-        return False
-
-    selected = set(ids)
-    others = [l for l in page.lines if l.id not in keys]
-    excluded = [e.fragment for e in page.excluded]
-
-    if (any(not selected.isdisjoint(f.char_ids) for f in excluded)
-            or any(not selected.isdisjoint(l.fragment.char_ids) or any(c.id in selected for c in l.chars) for l in others)):
-        return False
-
-    top = min(l.bbox[1] for l in lines)
-    end, bottom = max(l.bbox[2] for l in lines), max(l.bbox[3] for l in lines)
-    obstacles = [obj.bbox for obj in (*others, *excluded, *page.table_candidates, *page.image_boxes, *page.edges)]
-    obstacles.extend(c.bbox for l in others for c in l.chars)
-
-    return not any(x <= b[2] and b[0] <= end and top <= b[3] and b[1] <= bottom for b in obstacles)
+    return _clear_run(page, lines)
 
 
 def ring_items(version: str, page: LayoutPage) -> tuple[str, tuple[tuple[Line, ...], ...]]:
@@ -960,6 +925,307 @@ def early_turn(
                         "2d980cb4f8e6f6a874c688ff26f7481a2da3d7c16676c68ff48bf2a5d2b5cf85")
 
     if len(second) != 7 or not _tag_entry(sibling, second, "2.") or len(sibling.content.text) != 609:
+        return None
+
+    return "join"
+
+
+def _printed_line(number: int, line: Line) -> bool:
+    """주표제 여부와 별개로 한 줄의 원문 글자·외곽과 직접 대응을 확인한다."""
+    chars = line.chars
+
+    if (not chars or not line.text.strip() or line.rotation != 0
+            or line.text != "".join(c.text for c in chars) or len(line.text) != len(chars)
+            or line.fragment != Fragment(number, line.bbox, tuple(c.id for c in chars), line.text, "content", 0)
+            or line.maps != tuple(TextMap("text", i, i + 1, 0, i, i + 1, False) for i in range(len(chars)))):
+        return False
+
+    if (any(c.rotation != 0 or len(c.text) != 1 or c.size <= 0
+            or c.bbox[0] >= c.bbox[2] or c.bbox[1] >= c.bbox[3] for c in chars)
+            or any(a.bbox[0] >= b.bbox[0] for a, b in zip(chars, chars[1:]))):
+        return False
+
+    return line.bbox == (min(c.bbox[0] for c in chars), min(c.bbox[1] for c in chars),
+                         max(c.bbox[2] for c in chars), max(c.bbox[3] for c in chars))
+
+
+def _clear_run(page: LayoutPage, lines: tuple[Line, ...]) -> bool:
+    """같은 쪽의 항목을 구성하는 글자 순서와 이웃 인쇄의 간섭을 확인한다."""
+    if not lines or any(not line.chars for line in lines):
+        return False
+
+    ids = tuple(c.id for l in lines for c in l.chars)
+    first = re.fullmatch(rf"p{page.number}:c([0-9]{{1,7}})", ids[0])
+    keys = {l.id for l in lines}
+
+    if (first is None or len(keys) != len(lines) or [l for l in page.lines if l.id in keys] != list(lines)
+            or ids != tuple(f"p{page.number}:c{int(first[1]) + i}" for i in range(len(ids)))):
+        return False
+
+    selected = set(ids)
+    others = [l for l in page.lines if l.id not in keys]
+    excluded = [e.fragment for e in page.excluded]
+
+    if (any(not selected.isdisjoint(f.char_ids) for f in excluded)
+            or any(not selected.isdisjoint(l.fragment.char_ids) or any(c.id in selected for c in l.chars) for l in others)):
+        return False
+
+    x = min(l.bbox[0] for l in lines)
+    top = min(l.bbox[1] for l in lines)
+    end, bottom = max(l.bbox[2] for l in lines), max(l.bbox[3] for l in lines)
+    obstacles = [obj.bbox for obj in (*others, *excluded, *page.table_candidates, *page.image_boxes, *page.edges)]
+    obstacles.extend(c.bbox for l in others for c in l.chars)
+
+    return not any(x <= b[2] and b[0] <= end and top <= b[3] and b[1] <= bottom for b in obstacles)
+
+
+def _wide_marker(version: str, section: str, line: Line, marker: str) -> bool:
+    """내어쓴 기호의 서체와 뒤 본문의 실제 가로 위치를 대조한다."""
+    if not re.fullmatch(r"(?:[a-e3-7]\)|[ab2]\.|[•▪])", marker):
+        return False
+
+    first = len(marker) + 1
+
+    if (not line.text.startswith(marker + " ") or len(line.chars) <= first
+            or line.chars[first - 1].font != "ArialMT" or not line.chars[first].text.strip()):
+        return False
+
+    font = line.chars[0].font
+
+    if marker == "•":
+        if font != "SymbolMT" and not (font == "ArialMT" and section in ("5.8.1", "5.2.1")):
+            return False
+    elif marker == "▪":
+        if version not in ("1.1", "1.2") or not re.fullmatch(r"[A-Z]{6}\+Wingdings-Regular", font):
+            return False
+    elif any(c.font != "ArialMT" for c in line.chars[:first]):
+        return False
+
+    x = line.bbox[0]
+    diff = line.chars[first].bbox[0] - x
+    eps = .15 + 1e-9
+
+    if min(abs(x - left) for left in (90, 108, 126, 162)) > eps:
+        if not (version == "1.3" and section == "5.10" and marker == "•" and abs(x - 92.904) <= eps):
+            return False
+
+    if abs(diff - 18) <= eps:
+        return True
+
+    return (version == "1.1" and section == "2.1.4.3.2" and abs(x - 108) <= eps
+            and (marker == "d)" and abs(diff - 11.5) <= eps or marker == "e)" and abs(diff - 13.5) <= eps))
+
+
+def _wide_print(version: str, section: str, page: LayoutPage, lines: tuple[Line, ...], marker: str) -> bool:
+    """같은 쪽에서 이어지는 내어쓰기 항목의 서체와 표시·인쇄 대응을 확인한다."""
+    if not 2 <= len(lines) <= 13 or not all(_printed_line(page.number, l) for l in lines):
+        return False
+
+    head = lines[0]
+    size = head.chars[0].size
+    matrix = (10.02, 0, 0, 10.02) if version == "1.0a" else (1, 0, 0, 1)
+
+    if (min(abs(size - x) for x in (9.96, 10.02)) > .01 + 1e-9
+            or not _wide_marker(version, section, head, marker)):
+        return False
+
+    definition = (version in ("1.1", "1.2", "1.3") and section == "3.3.2.4.1" and len(lines) == 2
+                  and head.text == "• corresponding protection information formats for copy (corresponding PI formats for copy): "
+                  and lines[1].text == "requirements that the namespace formats differ only by the presence or absence of PI. ")
+
+    if head.bold != definition or head.caption != definition:
+        return False
+
+    for i, line in enumerate(lines):
+        if (i and (line.bold or line.caption) or not re.match(r"\S", line.text)
+                or not line.text.endswith((" ", "re-"))):
+            return False
+
+        for j, c in enumerate(line.chars):
+            if definition and (i or j >= 2):
+                font = "Arial-BoldMT" if i == 0 and j < len(head.chars) - 2 else "ArialMT"
+
+                if c.font != font:
+                    return False
+
+            if (c.matrix[:4] != matrix or abs(c.size - size) > .01 + 1e-9
+                    or (i or j >= len(marker)) and c.font not in ("ArialMT", "Arial-BoldMT")):
+                return False
+
+    return True
+
+
+def _wide_breaks(version: str, section: str, lines: tuple[Line, ...], marker: str) -> bool:
+    """내어쓰기 뒤의 줄 간격과 어절의 끝을 확인한다."""
+    start = lines[0].chars[len(marker) + 1].bbox[0]
+    eps = 1e-9
+    marker_start = re.compile(r"(?:\(?(?:[a-z]|[ivxlcdm]+|[0-9]+)[.)]|[o•▪◦*†‡–—-])\s|notes?\s*:", re.I)
+
+    for i, (a, b) in enumerate(zip(lines, lines[1:])):
+        distance = b.bbox[1] - a.bbox[3]
+
+        if (not 540 - eps <= a.bbox[2] <= 543 + eps or abs(b.bbox[0] - start) > .7 + eps
+                or not (1.35 - eps <= distance <= 1.6 + eps or 3 - eps <= distance <= 3.4 + eps)
+                or marker_start.match(b.text)):
+            return False
+
+        end = a.text.rstrip().rstrip(")]}’”'\"").rstrip()
+
+        if (end.endswith((".", "!", "?")) or end.endswith(":") and not (i == 0 and a.bold)
+                or end.endswith(";") and (b.text != "and " or i + 2 != len(lines))):
+            return False
+
+        if not a.text.endswith(" "):
+            if not (version in ("1.1", "1.2") and section == "5.2.1" and i == 3 and len(lines) == 5
+                    and lines[0].text.startswith("• Potentially Unrecoverable LBAs are LBAs that,")
+                    and a.text.endswith("and re-") and b.text == "written. "):
+                return False
+
+    return lines[-1].text.endswith(" ")
+
+
+def indented_item(version: str, section: str, page: LayoutPage, lines: tuple[Line, ...], marker: str) -> bool:
+    """원문 기호 한 줄과 그 뒤에 독립 문단으로 나뉜 같은 항목의 뒷줄을 확인한다."""
+    if (version not in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")
+            or not section or page.failed or page.margin_numbers or page.printed_label != str(page.number)
+            or (page.width, page.height) != (612, 792) or _tag_ranges(version, page.number)
+            or _early_span(version, page.number)):
+        return False
+
+    return (_wide_print(version, section, page, lines, marker) and _wide_breaks(version, section, lines, marker)
+            and _clear_run(page, lines))
+
+
+def _command_print(version: str, number: int, section: str) -> tuple[int, int, str] | None:
+    """앞부분 정의와 복사·쓰기 명령의 쪽 경계에 있는 실제 줄 수와 인쇄 지문을 구한다."""
+    return {
+        ("1.1", 12, "2.1.1"): (1, 1, "0ddb323ea670787f81dfb518690e09cc7f16db8b47ee26ceefa8dfe422d7e797"),
+        ("1.1", 35, "3.3.2"): (2, 3, "50b383e02b9abb2e64c1c3a1285ff751d0f19b6e5c88ef5ec909e7505170b550"),
+        ("1.1", 47, "3.3.3.2.1"): (1, 1, "7f0ac6f707ef1ca5125842cd771cdb6c5765be07deaf098f84ed0604313f14bd"),
+        ("1.1", 51, "3.3.5"): (3, 2, "ffdcd1633d445a2bb49871186f0c03713e106a3d63daeaf2b0322f10618d0f32"),
+        ("1.1", 58, "3.3.8"): (2, 2, "0add9e0afbfc9515342ed040aafa8e02c11180beb62fc24a924e382ed35a6b4f"),
+        ("1.2", 12, "2.1.1"): (1, 1, "b7889a87621f4cca48187e883eb01262e4f5495e2371d77f9e01fbeec123c97d"),
+        ("1.2", 35, "3.3.2"): (6, 1, "5b0cd661f8510ba150c4609184eba5772eb3df1b70edc857a08294696b7fed02"),
+        ("1.2", 36, "3.3.2"): (2, 2, "74ea9c8041e9687578f426f49db20c30456bab7095788fee0b258908466324f2"),
+        ("1.2", 41, "3.3.2.4.1"): (2, 1, "d3b94beffc4234b596c99f7fd42fdb50583fe2dba1d1c49f08b9510848e894f5"),
+        ("1.2", 43, "3.3.2.5"): (4, 3, "84e7d4a8046749510bde545fe50b75c1790d98d5d7350d5f99be38a6b3ddb4dc"),
+        ("1.2", 46, "3.3.3.1"): (1, 2, "c35ae013095895b781c31910beee76e4b7da4dd91fdfcdef6889dfe9f11f9bda"),
+        ("1.2", 59, "3.3.8"): (2, 2, "9db5d029b446ebf1d8a239a5fe8b32d08bdffa8ac3c981e4d4d77f41f9cd3d72"),
+        ("1.3", 10, "1.4.2.6"): (1, 2, "9a7df49b529b00e6c20665c329cfed072e8425f9620248f90f63ee340eebd219"),
+        ("1.3", 13, "2.1.1"): (1, 1, "6e6c48f7351cd89fe1c3ec50c8ce546e863d5b06e3e9a439fe7b0103e42d70c4"),
+        ("1.3", 18, "2.1.4.3.2"): (3, 2, "1722a598012718e486af7ac0b8857f3dedd533668dbaee08f50e8ec7b83f8219"),
+        ("1.3", 36, "3.3.2"): (1, 2, "a505692bac31d5291be4b44ee87d61339de93831b7d1e3852f28cf20833cfc0e"),
+        ("1.3", 39, "3.3.2.2"): (5, 3, "6a98a6304a1d939ce3ff4dfbcbac9b1d138a73bba95a4d17ae0d2a80a6495469"),
+        ("1.3", 40, "3.3.2.4.1"): (2, 2, "00636c9a5e52ff74d11a4edd22952653a3d4936ac18cadde0a7b2c1531d0423d"),
+        ("1.3", 45, "3.3.3.1"): (2, 1, "6a131d09110582a2a6d9eac7211f3bf2bed909c3004d530165a1f563d3d1fd50"),
+        ("1.3", 57, "3.3.8"): (2, 2, "c4c30bb4cb9c358ca8e313e953ef31e1053a358ac364b8c9b3141e3031330e08"),
+    }.get((version, number, section))
+
+
+def _feature_print(version: str, number: int, section: str) -> tuple[int, int, str] | None:
+    """상태 경보와 기능·속성 및 식별 명령의 쪽 경계에 있는 실제 줄 수와 인쇄 지문을 구한다."""
+    return {
+        ("1.1", 68, "4.1.3.5"): (2, 3, "f13eb46ad943e4b4601f57eca0246debe13e51cce7116f2b88764cbc42298a60"),
+        ("1.1", 69, "4.1.3.6.1"): (1, 2, "ca908bc8c8f8accc00b12feda6c5a6b5a30c2c9ab21aa5accbfe97ea10bd2827"),
+        ("1.1", 70, "4.1.3.7"): (2, 1, "a89ba4ca84ee0b26bd98e07bba4bf02d195093d68270ea4ee7366c2c79d300c2"),
+        ("1.1", 73, "4.1.3.7.2"): (2, 2, "75aef5f9abb9bad3a4fe7f7439ae088cceb07bdde11fd2e0b6e1d70b73f582b4"),
+        ("1.1", 79, "4.1.5.1"): (4, 3, "c9da5543ef18f9e3f392eb0d64b06d9bf052f77af59d9241e52fc32a955f1fd8"),
+        ("1.1", 105, "4.1.5.10.2"): (2, 1, "80a6e5d4444eb3df3e250cb4a3059ae36e329fdbf0f8fc784a8b7b353b6c22bc"),
+        ("1.2", 69, "4.1.3.5"): (2, 3, "7017c9575bc97d209aa27bebb10e4e02a2799deaf7834b333f2fbce71353a2b9"),
+        ("1.2", 70, "4.1.3.6.1"): (1, 2, "88d78ce3e2af0befa1e740e75fd5edb0a9c7f0a5a34909189ef2da42c26b466d"),
+        ("1.2", 71, "4.1.3.7"): (2, 1, "6a1cc06d23221d4b08fbc6ec83ffb14dedba7f10d403fa16feec9054b6004a51"),
+        ("1.2", 74, "4.1.3.7.2"): (2, 2, "045c621f3d4ad327c9ba7fdeecfeae4b9aa70868fc69d3d2d6e1477fad191175"),
+        ("1.2", 106, "4.1.5.10.2"): (1, 1, "3c94a2141bdf0d1a4a36e3edb5cfb96c8697bfc5604f0171b14e34bddc6cc0fd"),
+        ("1.3", 67, "4.1.3.6"): (2, 1, "dcff62067ed847feff612668ec400f9a6af2427b52cedf6f431be74a72ab1dc9"),
+        ("1.3", 68, "4.1.3.7.1"): (1, 2, "24f1906a540e462257dfc5a4f0ef97e1eafef12f5d8a5cffd41c49821e511c4d"),
+        ("1.3", 69, "4.1.3.8"): (3, 1, "71a0c6d2ab8b3a576025104d2bde95158eb0f170d0480c80aa381f1e9295f3e4"),
+        ("1.3", 72, "4.1.3.8.2"): (2, 2, "b3952ea6640b2ef58573b7dec039df34040f510bfeb385d56810931253995ec4"),
+        ("1.3", 73, "4.1.3.9"): (1, 1, "69d64de0db13ced50086ddb90c7e0b2fc2f2e03eb3a916bafc5ad79ca3e6a195"),
+        ("1.3", 109, "4.1.5.10.2"): (1, 1, "d63124723b0998202621b3b67274801978c897651a3ca36d6a37fba15b898915"),
+    }.get((version, number, section))
+
+
+def _action_print(version: str, number: int, section: str) -> tuple[int, int, str] | None:
+    """상태 보고·복구와 내보내기 및 매체 동작의 쪽 경계에 있는 실제 줄 수와 인쇄 지문을 구한다."""
+    return {
+        ("1.1", 111, "4.2.1.1.2"): (1, 4, "3e04d717767041ef45b1bdbf83720a79cc44605e7a93401d70f2756a78389510"),
+        ("1.1", 115, "5.2.1"): (2, 2, "1020c587c70628e2042287ea92148ffdb1fa5d5bd20f0efdac4f8d67846f32d0"),
+        ("1.1", 118, "5.2.1.1.2"): (1, 1, "e30db48578fbc93b1cba8d1ff23bf8930b8e386d6cd9c6c8aebf60d64dcdc36e"),
+        ("1.1", 119, "5.2.2"): (3, 2, "e3d10a4054b2be1759672978d496a2ac9b27c20d0c69cddb0072baad78b37a9d"),
+        ("1.1", 147, "5.3.2.5.2"): (1, 1, "0b03bb7f6775e0b103f90e1dc747ba306348e6d77f713c3551fb4907a29d2053"),
+        ("1.2", 112, "4.2.1.1.2"): (6, 2, "cf0599373226b54d46312d8a4be18731461125d995b07da4ef9028a9a3c9009a"),
+        ("1.2", 119, "5.2.1.1.2"): (2, 2, "c38e68c370a128c9b2aa1023a1b95e63691e306d07c10ac0e7b96de37c0d683e"),
+        ("1.2", 120, "5.2.2"): (2, 1, "a7c23ae27fc836e49bb53101c58b3cb6cbb3dbe83d518d6de1e715a687213641"),
+        ("1.2", 148, "5.3.2.5.2"): (1, 1, "01d9ceba98c24b5a4a3a7bb00c08b3f6e42bf137a3f7d06511c924d40973f74a"),
+        ("1.3", 115, "4.2.1.1.2"): (1, 2, "fffeecf490eb5b05c4c2e8980468ef6c8be735f1ff1fb6d8a89adbaaf3778c29"),
+        ("1.3", 119, "5.2.1"): (3, 1, "ada348953e5678bb518a15a813c744bec68c3bb2331b2f5a5af0c3ba85379199"),
+        ("1.3", 122, "5.2.2"): (3, 1, "1595ab8f23a9f790f9c92e50a50cbae80f76e6aff32cbd6276d8945f059eed0e"),
+        ("1.3", 153, "5.4.1.1"): (1, 3, "e2489a4438407521f67d157fa492c8a4ebca5db1dfd39220d6a707c6ca2fe9fc"),
+        ("1.3", 166, "5.10.1"): (2, 3, "0561fe1103c95ddf1576101a918e6d16e983e606be9b0f0fbe9b7a4120a9c00d"),
+        ("1.3", 174, "5.12.1"): (3, 3, "f1a094ba5e6945712534c81b023766e9c846775a4117ce0b03d0131e31b68d31"),
+    }.get((version, number, section))
+
+
+def _recent_entry(page: LayoutPage, entry: Element, count: int) -> tuple[Line, ...]:
+    """최근 세 판의 쪽 경계에서 한 요소가 차지한 원래 줄을 대조한다."""
+    if count <= 0 or entry.kind not in ("paragraph", "list") or len(entry.fragments) != count:
+        return ()
+
+    lines = tuple(l for l in page.lines if l.fragment in entry.fragments)
+
+    if (len(lines) != count or not all(_item_line(page.number, line) for line in lines)
+            or not _clear_run(page, lines)):
+        return ()
+
+    tag = re.match(r"(•|ii\.|[a-e][.)]|2\.|[56]\)) ", lines[0].text)
+
+    if not _tag_entry(entry, lines, tag[1] if tag else None):
+        return ()
+
+    return lines
+
+
+def recent_turn(
+    version: str, section: str, previous: LayoutPage, following: LayoutPage, left: Element, right: Element,
+    sibling: Element | None, rules: set[tuple[int, Box]],
+) -> str | None:
+    """최근 세 판에서 독립한 항목과 다음 쪽에 두 줄 더 이어지는 설명을 구별한다."""
+    case = (_command_print(version, previous.number, section) or _feature_print(version, previous.number, section)
+            or _action_print(version, previous.number, section))
+
+    if case is None or left.id == right.id or left.section_id != right.section_id:
+        return None
+
+    before = _recent_entry(previous, left, case[0])
+    after = _recent_entry(following, right, case[1])
+
+    if not before or not after or not _item_space(version, previous, following, before[-1], after[0], rules, 44):
+        return None
+
+    joins = {
+        ("1.1", 73): ("•", 204, 115, "list", 4, 312),
+        ("1.2", 36): ("•", 202, 123, "list", 4, 319),
+        ("1.2", 74): ("•", 204, 115, "list", 4, 312),
+        ("1.2", 112): ("b)", 558, 105, "paragraph", 1, 67),
+        ("1.3", 72): ("•", 202, 110, "paragraph", 4, 340),
+    }
+    join = joins.get((version, previous.number))
+
+    if join is None:
+        return "separate" if sibling is None and _item_imprint(before + after, case[2]) else None
+
+    marker, head_size, tail_size, kind, length, size = join
+
+    if (not sibling or sibling.kind != kind or sibling.section_id != left.section_id
+            or sibling.id in (left.id, right.id) or left.content.marker != marker or right.kind != "paragraph"
+            or len(left.content.text) != head_size or len(right.content.text) != tail_size
+            or any(abs(l.bbox[0] - 108) > .15 + 1e-9 for l in (before[-1], *after))):
+        return None
+
+    rest = _recent_entry(following, sibling, length)
+
+    if (not rest or len(sibling.content.text) != size or not _clear_run(following, after + rest)
+            or not _item_imprint(before + after + rest, case[2])):
         return None
 
     return "join"

@@ -17,14 +17,9 @@ Python 3.12 가상환경에서 [../design.md](../design.md)의 경계를 따른�
 
 - [../../../01-types/30-layoutpage/design.md](../../../01-types/30-layoutpage/design.md)에서 한 페이지의 배치 분석 결과 계약을 따른다.
 - [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md)에서 배치 분석의 줄 계약을 따른다.
-- [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md)에서 원래 글자의 위치·서체·회전과 원문 ID 계약을 따른다.
-- [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md)에서 출력과 연결하는 원문 조각 계약을 따른다.
-- [../../../01-types/17-excluded/design.md](../../../01-types/17-excluded/design.md)에서 쪽의 머리글 등 본문에서 제외한 원문과 위치 계약을 따른다.
-- [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md)에서 선·도형의 선 조각 계약을 따른다.
-- [../../../01-types/07-imagebox/design.md](../../../01-types/07-imagebox/design.md)에서 픽셀을 담지 않는 이미지 위치 계약을 따른다.
-- [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md)에서 해석 전의 표·셀 후보 계약을 따른다.
 - [../01-_item_line/design.md](../01-_item_line/design.md)에서 목록의 한 줄이 원문 글자·위치·표시와 직접 대응하는지 확인 계약을 따른다.
 - [../05-_tag_marker/design.md](../05-_tag_marker/design.md)에서 항목의 머리표와 첫 글자 간격 및 다음 줄의 실제 들여쓰기를 확인 계약을 따른다.
+- [../31-_clear_run/design.md](../31-_clear_run/design.md)에서 같은 쪽의 항목을 구성하는 글자 순서와 이웃 인쇄의 간섭을 확인 계약을 따른다.
 
 ## 사용 조건과 보장
 
@@ -62,20 +57,15 @@ def _ring_block(page: LayoutPage, lines: tuple[Line, ...]) -> bool:
 | --- | --- | --- | --- |
 | [../../../01-types/30-layoutpage/design.md](../../../01-types/30-layoutpage/design.md) | 한 페이지의 배치 분석 결과 | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../../../01-types/29-line/design.md](../../../01-types/29-line/design.md) | 배치 분석의 줄 | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
-| [../../../01-types/05-char/design.md](../../../01-types/05-char/design.md) | 원래 글자의 위치·서체·회전과 원문 ID | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
-| [../../../01-types/16-fragment/design.md](../../../01-types/16-fragment/design.md) | 출력과 연결하는 원문 조각 | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
-| [../../../01-types/17-excluded/design.md](../../../01-types/17-excluded/design.md) | 쪽의 머리글 등 본문에서 제외한 원문과 위치 | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
-| [../../../01-types/06-edge/design.md](../../../01-types/06-edge/design.md) | 선·도형의 선 조각 | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
-| [../../../01-types/07-imagebox/design.md](../../../01-types/07-imagebox/design.md) | 픽셀을 담지 않는 이미지 위치 | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
-| [../../../01-types/08-tablecandidate/design.md](../../../01-types/08-tablecandidate/design.md) | 해석 전의 표·셀 후보 | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../01-_item_line/design.md](../01-_item_line/design.md) | 목록의 한 줄이 원문 글자·위치·표시와 직접 대응하는지 확인 | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
 | [../05-_tag_marker/design.md](../05-_tag_marker/design.md) | 항목의 머리표와 첫 글자 간격 및 다음 줄의 실제 들여쓰기를 확인 | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
+| [../31-_clear_run/design.md](../31-_clear_run/design.md) | 같은 쪽의 항목을 구성하는 글자 순서와 이웃 인쇄의 간섭을 확인 | 선언·계약 확정, 연결 시 구현 검증 | 구현 착수 전, 연결 시험 전 |
 
 ## 상세 동작
 
 1. 1~6줄인 한 항목이다. 각 줄의 문자·원문 조각·매핑이 같으며 매 줄은 공백으로 끝난다. 자체 줄의 식별자는 원래 쪽에서 모두 유일하다. 기호의 안쪽 18포인트를 본문과 이어진 줄의 기준점으로 쓴다. 기호는 왼쪽 126~129포인트(허용차 0.15포인트)의 Courier New 작은 원 o, 다음은 실제 공백과 본문이다.
 2. 마지막 줄을 제외한 줄의 오른쪽 끝이 542~543포인트이며 행의 윗변 간격은 11.5~13.6포인트다. 좌표의 포함 경계에 1e-9포인트를 더한다. 각 항목의 글자 ID는 실제 쪽의 연속한 순번으로 인쇄된다.
-3. 원문 구간과 겹치거나 원문 번호를 다시 쓰는 다른 줄이나 제외한 조각이 없어야 한다. 다른 글자 상자·표·선분·이미지가 항목 외곽에 닿아도 보류한다.
+3. 공통 순서·간섭 대조에서 다른 줄 또는 제외 조각의 원문 번호 재사용과 글자 상자·표·선분·이미지의 접촉을 확인한다. 실제 기호가 왼쪽에 있고 이어진 설명은 안쪽에 놓인다.
 
 ## 검증
 

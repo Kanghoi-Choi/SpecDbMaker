@@ -46,7 +46,8 @@ from spec_parser.structure.nvm_paragraphs import (
     footer_space, front_turn, limit_word, paragraph_turn, sentence_turn, word_space,
 )
 from spec_parser.structure.nvm_lists import (
-    dword_lines, dword_turn, early_items, early_turn, item_slots, ring_items, ring_turn, tag_items, tag_turn,
+    dword_lines, dword_turn, early_items, early_turn, indented_item, item_slots, recent_turn, ring_items,
+    ring_turn, tag_items, tag_turn,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -27471,6 +27472,34 @@ def compose_document(
                                         and e["owner"][:4] == (dword_owner.id, "section", "target", False) for e in whole)):
                             groups[index:index + 2] = [[dict(initial[0], kind="paragraph", marker=None), *final]]
 
+        # 오른쪽 여백까지 찬 목록 첫 줄과 같은 들여쓰기의 뒷줄을 문단 단위로 대조한다.
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")):
+            for index in range(len(groups) - 1, 0, -1):
+                initial, rest = groups[index - 1:index + 1]
+                head = initial[0]
+
+                if (len(initial) != 1 or head["kind"] != "list" or not head["marker"] or not rest
+                        or any(e["kind"] != "paragraph" or e["marker"] is not None for e in rest)):
+                    continue
+
+                owner = head["owner"]
+                whole = initial + rest
+
+                if (owner[1:4] != ("section", "target", False) or not owner[0]
+                        or any(e["owner"][:4] != owner[:4] or e["column"] or e["parallel"]
+                               or e["line"].id in column_line_ids or e["line"].id in list_blocked_lines
+                               or not background_starts.isdisjoint(e["line"].fragment.char_ids)
+                               or not background_ends.isdisjoint(e["line"].fragment.char_ids) for e in whole)):
+                    continue
+
+                owners = [s.number for s in sections if s.id == owner[0] and s.scope == "target" and not s.uncertain]
+                lines = tuple(e["line"] for e in whole)
+
+                if (len(owners) == 1 and owners[0]
+                        and indented_item(spec.version, owners[0], page, lines, head["marker"])):
+                    groups[index - 1:index + 1] = [[dict(head, direct_lines=True), *rest]]
+
         groups.extend(parameter_groups)
         groups.extend(fraction_groups)
         groups.extend(note_groups)
@@ -27483,8 +27512,8 @@ def compose_document(
 
             if first.rotation is None:
                 text, fragments, maps = first.text, (first.fragment,), first.maps
-            elif item.get("split_ring"):
-                # 낮은 기호보다 설명의 윗변이 먼저 온다. 인쇄 순서와 원래 공백·조각을 유지한다.
+            elif item.get("split_ring") or item.get("direct_lines"):
+                # 기호와 설명의 인쇄 순서를 복원하며 원래 공백·붙임표와 각 줄의 조각을 보존한다.
                 text = "".join(line.text for line in lines)
                 fragments = tuple(line.fragment for line in lines)
                 marks = []
@@ -28095,6 +28124,23 @@ def compose_document(
 
         closing_item = False
 
+        # 최근 세 판에서 새 항목과 다음 단계의 도입·결론을 앞 항목의 뒷줄과 구별한다.
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and spec.version in ("1.1", "1.2", "1.3")
+                and page_number not in table_failures and page_number + 1 not in table_failures
+                and left.kind in ("list", "paragraph") and right.kind in ("list", "paragraph")
+                and "list" in (left.kind, right.kind)
+                and not any(l.id in column_line_ids or l.id in list_blocked_lines
+                            or not background_ends.isdisjoint(l.fragment.char_ids)
+                            or not background_starts.isdisjoint(l.fragment.char_ids)
+                            for e in (left, right) for l in element_lines[e.id])):
+            recent_sections = [s.number for s in sections if s.id == left.section_id
+                               and s.scope == "target" and not s.uncertain]
+
+            if (len(recent_sections) == 1 and recent_sections[0]
+                    and recent_turn(spec.version, recent_sections[0], left_page, right_page, left, right, None,
+                                    footer_rules) == "separate"):
+                continue
+
         # 초기 여섯 판의 도입과 항목이 새 쪽에서 독립하는 경우만 구별한다.
         if (spec.kind == "nvm_command" and scope.target_prefixes is None
                 and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e")
@@ -28133,7 +28179,22 @@ def compose_document(
         if left.id in continued_lists and right.kind == "paragraph" and len(right_candidates) >= 2:
             following = sorted(right_candidates, key=lambda e: (e.fragments[0].bbox[1], e.fragments[0].bbox[0], e.id))[1]
 
-            if (following.kind == "list" and following.section_id == left.section_id
+            # 같은 항목의 두 줄 뒤에서 다른 문단이나 새 목록이 시작되는지까지 확인한다.
+            if (spec.kind == "nvm_command" and scope.target_prefixes is None and spec.version in ("1.1", "1.2", "1.3")
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and left.kind == "list" and following.kind in ("paragraph", "list")
+                    and not any(l.id in column_line_ids or l.id in list_blocked_lines
+                                or not background_ends.isdisjoint(l.fragment.char_ids)
+                                or not background_starts.isdisjoint(l.fragment.char_ids)
+                                for e in (left, right, following) for l in element_lines[e.id])):
+                recent_sections = [s.number for s in sections if s.id == left.section_id
+                                   and s.scope == "target" and not s.uncertain]
+
+                if len(recent_sections) == 1 and recent_sections[0]:
+                    closing_item = recent_turn(spec.version, recent_sections[0], left_page, right_page, left, right,
+                                               following, footer_rules) == "join"
+
+            if (not closing_item and following.kind == "list" and following.section_id == left.section_id
                     and not any(e.uncertain or e.caption is not None for e in (left, right, following))
                     and not any(line.id in list_blocked_lines for e in (left, right, following) for line in element_lines[e.id])):
                 closing_item = _item_continues(element_lines[left.id], element_lines[right.id],
