@@ -4585,6 +4585,53 @@ def _nvm_fraction_run(lines: tuple[Line, ...]) -> TextRun:
     return TextRun(text, tuple(fragments), tuple(maps))
 
 
+def _nvm_parameter_row(page: LayoutPage, parts: tuple[Line, ...], name: str) -> bool:
+    """이름과 콜론 및 값의 세 시작점과 한 줄에 인쇄한 문자를 확인한다."""
+    value = r"[0-9A-F]{8}_[0-9A-F]{8}h"
+    formats = {"Name": "“NVM Express 64b CRC”", "Width": "64", "Poly": value, "Init": value,
+               "RefIn": r"(?:True|False)", "RefOut": r"(?:True|False)", "XorOut": value, "Check": value}
+
+    if (name not in formats or len(parts) != (2 if name in ("Poly", "Init") else 1)
+            or any(not _nvm_body_line(page, l) or l.text != l.fragment.raw_text for l in parts)
+            or len(parts) == 2 and parts[0].text != name + " "):
+        return False
+
+    chars = tuple(c for l in parts for c in l.chars)
+    raw = "".join(c.text for c in chars)
+
+    if not _source_sequence(chars) or not re.fullmatch(name + " : " + formats[name] + " ", raw):
+        return False
+
+    anchor = ((0, 216.92), (len(name) + 1, 259.4), (len(name) + 3, 273.02))
+
+    return (all(abs(chars[i].bbox[0] - x) <= .01 + 1e-9 for i, x in anchor)
+            and all(c.font == "ArialMT" and c.bbox[1] == chars[0].bbox[1] and c.bbox[3] == chars[0].bbox[3]
+                    and c.bbox[0] < c.bbox[2] <= 390 for c in chars)
+            and all(a.bbox[0] < b.bbox[0] for a, b in zip(chars, chars[1:])))
+
+
+def _nvm_parameter_rows(page: LayoutPage, first: bool) -> tuple[tuple[Line, ...], ...]:
+    """쪽 아래의 두 이름 또는 쪽 위의 여섯 이름과 값이 같은 간격으로 정렬됐는지 확인한다."""
+    names = ("Name", "Width") if first else ("Poly", "Init", "RefIn", "RefOut", "XorOut", "Check")
+    lo, hi = (660, 700) if first else (70, 184)
+    rows = [line for line in page.lines if lo < line.bbox[3] and line.bbox[1] < hi]
+    levels = sorted({line.bbox[1] for line in rows})
+
+    if (len(levels) != len(names) or any(not lo <= l.bbox[1] < l.bbox[3] <= hi for l in rows)
+            or any(abs(b - a - 19.24) > .04 + 1e-9 for a, b in zip(levels, levels[1:]))
+            or any(lo < obj.bbox[3] and obj.bbox[1] < hi
+                   for obj in (*page.table_candidates, *page.image_boxes, *page.edges))):
+        return ()
+
+    ordered = tuple(tuple(sorted((l for l in rows if l.bbox[1] == y), key=lambda l: l.bbox[0])) for y in levels)
+
+    if (not all(_nvm_parameter_row(page, row, label) for row, label in zip(ordered, names))
+            or not _source_sequence(tuple(c for row in ordered for l in row for c in l.chars))):
+        return ()
+
+    return ordered
+
+
 def _flow_continues(
     previous: Line, following: Line, width: float, marker: str | None, roman: bool = False,
 ) -> bool:
@@ -26208,6 +26255,29 @@ def compose_document(
             else:
                 remaining_lines.extend(build_lines(page.number, chars))
 
+        # 같은 가로 위치에 인쇄된 이름과 값은 두 단으로 나누지 않고 행마다 별도 문단을 보존한다.
+        parameter_groups = []
+
+        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+            for at_end in (True, False):
+                parameter_rows = _nvm_parameter_rows(page, at_end)
+
+                if not parameter_rows:
+                    continue
+
+                field_owner = ownership.get(parameter_rows[0][0].bbox)
+                row_parts = tuple(l for row in parameter_rows for l in row)
+
+                if (not field_owner or field_owner[1:4] != ("section", "target", False)
+                        or any(l not in remaining_lines or ownership.get(l.bbox) != field_owner for l in row_parts)):
+                    continue
+
+                remaining_lines = [l for l in remaining_lines if l not in row_parts]
+
+                for row in parameter_rows:
+                    parameter_groups.append([{"line": l, "kind": "paragraph", "marker": None, "owner": field_owner,
+                                              "parameter": row[0].text.split()[0]} for l in row])
+
         # 본문 안에서 고정폭 식별자만 글꼴 기준선 차이로 별도 줄이 된 경우를 찾는다.
         original_ids = {line.id for line in original_lines}
         prose = [line for line in remaining_lines if line.id in original_ids and not line.caption
@@ -26927,6 +26997,7 @@ def compose_document(
 
             groups = first_page_groups
 
+        groups.extend(parameter_groups)
         groups.extend(fraction_groups)
         groups.extend(note_groups)
 
@@ -26971,6 +27042,9 @@ def compose_document(
                 continued_lists.add(identifier)
 
             element_geometry[identifier] = {"page": page.number, "bbox": first.bbox}
+
+            if "parameter" in item:
+                element_geometry[identifier]["parameter"] = item["parameter"]
 
             if first.id in note_areas:
                 element_geometry[identifier]["boundary_decoration"] = True
@@ -27557,6 +27631,11 @@ def compose_document(
             last_line, first_line = left_lines[-1], right_lines[0]
             current_label = reference_labels.get(left_lines[0].id)
             next_label = reference_labels.get(first_line.id)
+
+            if (not closing_item and left_geometry.get("parameter") == "Width" and right_geometry.get("parameter") == "Poly"
+                    and left.section_id and left.section_id == right.section_id and not left.uncertain and not right.uncertain
+                    and left.ownership == right.ownership == "section" and len(left_lines) == 1 and len(right_lines) == 2):
+                continue
 
             if (not closing_item and current_label and next_label and not left.uncertain and not right.uncertain
                     and int(current_label[1:-1]) + 1 == int(next_label[1:-1])

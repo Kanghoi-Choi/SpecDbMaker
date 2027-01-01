@@ -625,6 +625,8 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 527 `spec_parser.structure.compose._nvm_fraction_layout` | 함수 | 분자와 분모 및 가운데 줄과 오른쪽 공백의 인쇄 위치를 대조한다. | [527-_nvm_fraction_layout/design.md](527-_nvm_fraction_layout/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 528 `spec_parser.structure.compose._nvm_fraction_lines` | 함수 | 한 쪽에서 원문 번호와 글꼴을 대조해 두 분수가 있는 수식의 여섯 줄을 원문 순서로 찾는다. | [528-_nvm_fraction_lines/design.md](528-_nvm_fraction_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 529 `spec_parser.structure.compose._nvm_fraction_run` | 함수 | 확인한 수식 부분을 원문 순서로 잇고 각 조각의 문자와 삽입 공백의 대응을 유지한다. | [529-_nvm_fraction_run/design.md](529-_nvm_fraction_run/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 530 `spec_parser.structure.compose._nvm_parameter_row` | 함수 | 정렬된 매개변수 한 행에서 이름과 콜론, 값의 세 시작점과 원문 형식을 대조한다. | [530-_nvm_parameter_row/design.md](530-_nvm_parameter_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 531 `spec_parser.structure.compose._nvm_parameter_rows` | 함수 | 쪽 아래 두 매개변수와 쪽 위 여섯 매개변수를 각각 행 간격과 원문 번호로 확인한다. | [531-_nvm_parameter_rows/design.md](531-_nvm_parameter_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
