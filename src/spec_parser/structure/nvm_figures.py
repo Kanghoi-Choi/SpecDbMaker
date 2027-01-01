@@ -1240,3 +1240,240 @@ def metadata_region(
     # 왼쪽과 위쪽 테두리는 중심선보다 바깥에도 잉크가 있으므로 인쇄 영역으로 포함한다.
     return (min(a for a, _, _, _ in boxes) - 1, min(b for _, b, _, _ in boxes) - 1,
             max(c for _, _, c, _ in boxes), max(d for _, _, _, d in boxes))
+
+
+def _copy_panels(edges: tuple[Edge, ...], top: float, protection: bool) -> bool:
+    """원본·목적 범위와 보호 정보 처리 그림의 두 겹 둥근 테두리를 모서리까지 확인한다."""
+    if len(edges) != (234 if protection else 96):
+        return False
+
+    if protection:
+        indices = (12, 30, 46, 62, 80, 96, 112, 128, 144, 160, 178, 206)
+        dx, dy = 4.115, 4.081
+        upper = ((348.23, 70.45, 379.31, 84.73), (261.78, 70.16, 319.18, 84.44), (319.53, 70.16, 348.23, 84.44))
+        boxes = ((181.43, 9.66, 461.85, 183.90), (92.63, 41.24, 150.03, 82.05),
+                 (415.22, 21.96, 455.53, 158.88), (193.52, 23.39, 233.83, 158.88)) + upper
+        boxes += tuple((a, b + 33.54, c, d + 33.54) for a, b, c, d in upper)
+        boxes += ((263.13, 17.31, 378.29, 52.53), (263.13, 133.14, 378.29, 171.73))
+    else:
+        indices = (4, 20, 36, 52, 68)
+        dx, dy = 6.665, 6.817
+        boxes = ((434.80, 119.69, 508.08, 157.95), (369.26, 119.69, 435.91, 157.95),
+                 (218.19, 119.69, 284.84, 157.95), (284.84, 119.69, 373.54, 157.95),
+                 (215.14, 37.22, 505.03, 75.48))
+
+    for i, (x, y, z, w) in zip(indices, boxes):
+        y, w = y + top, w + top
+        a, b, c, d = x + dx, y + dy, z - dx, w - dy
+        pattern = ((a, w, c, w), (c, d, z, w), (z, b, z, d), (c, y, z, b),
+                   (a, y, c, y), (x, y, a, b), (x, b, x, d), (x, d, a, w))
+        part = edges[i:i + 8]
+
+        if (part != edges[i + 8:i + 16] or not _ink_loop(part) or not _match_strokes(part, pattern, .02)
+                or tuple(e.orientation for e in part) != ("h", "other", "v", "other") * 2):
+            return False
+
+    return True
+
+
+def _range_arrows(edges: tuple[Edge, ...], top: float) -> bool:
+    """복사 범위에서 위로 향하는 화살표 네 개의 수직선과 닫힌 화살촉을 대조한다."""
+    if len(edges) != 96:
+        return False
+
+    y, w = top + 75.48, top + 86.39
+
+    for i, x in enumerate((245.74, 333.18, 400.45, 467.72)):
+        start = 84 + i * 3
+        head = edges[start:start + 3]
+        path = ((x - 5.33, y, x, w), (x, y, x + 5.33, w), (x - 5.33, w, x + 5.33, w))
+        stem = (x, top + 85.025, x, top + 119.69)
+
+        if (edges[i].orientation != "v" or not _match_strokes((edges[i],), (stem,), .02)
+                or tuple(e.orientation for e in head) != ("other", "other", "h")
+                or not _ink_loop(head) or not _match_strokes(head, path, .02)):
+            return False
+
+    return True
+
+
+def _transfer_arrows(edges: tuple[Edge, ...], top: float) -> bool:
+    """복사 처리 도해의 양방향 화살표와 짧은 연결선, 가로로 놓인 두 띠를 확인한다."""
+    if len(edges) != 234:
+        return False
+
+    heights = ((97.19, 146.69, 113.04), (295.80, 345.29, 126.16), (319.18, 319.53, 77.29), (295.80, 345.29, 60.71))
+    shafts = tuple((x, top + y, z, top + y) for x, z, y in heights)
+    bands = edges[4:8], edges[8:12]
+    spans = ((233.83, top + 90.72, 415.22, top + 96.16), (89.56, top + 90.37, 193.52, top + 95.81))
+
+    if any(e.orientation != "h" for e in edges[:4]) or not _match_strokes(edges[:4], shafts, .02):
+        return False
+
+    for band, span in zip(bands, spans):
+        box = tuple(f(e.bbox[j] for e in band) for j, f in enumerate((min, min, max, max)))
+
+        if len(_printed_rectangles(band)) != 1 or any(abs(a - b) > .02 + 1e-9 for a, b in zip(box, span)):
+            return False
+
+    for start, i in ((28, 0), (78, 1), (176, 3)):
+        a, y, c, _ = shafts[i]
+        x, z = (a, a + 7.81) if i == 3 else (c - 7.81, c)
+        wings = ((x, y - 3.872, z, y), (x, y, z, y + 3.872))
+        part = edges[start:start + 2]
+
+        if any(e.orientation != "other" for e in part) or not _match_strokes(part, wings if i == 3 else wings[::-1], .02):
+            return False
+
+    return True
+
+
+def _transfer_braces(edges: tuple[Edge, ...], top: float) -> bool:
+    """복사 처리 그림의 읽기·쓰기 설명 양쪽에 있는 괄호의 원래 획을 대조한다."""
+    if len(edges) != 234:
+        return False
+
+    spans = ((194, 249.62, 18.11, 34.06, 50.02), (200, 392.87, 19.11, 35.36, 51.61),
+             (222, 248.95, 135.09, 151.45, 167.82), (228, 395.54, 135.23, 151.48, 167.73))
+
+    for i, x, y, middle, w in spans:
+        y, middle, w = top + y, top + middle, top + w
+        upper, lower = y + (middle - y) / 5, w - (w - middle) / 5
+        left, right = (x, x + 13.17), (x - 13.17, x)
+
+        if i in (200, 228):
+            left, right = right, left
+
+        center = (right[0], middle, right[1], middle)
+        path = ((left[0], lower, left[1], w), (x, middle, x, lower), center, center,
+                (x, upper, x, middle), (left[0], y, left[1], upper))
+        part = edges[i:i + 6]
+
+        if (part[2] != part[3] or not _match_strokes(part, path, .02)
+                or tuple(e.orientation for e in part) != ("other", "v", "h", "h", "v", "other")):
+            return False
+
+    return True
+
+
+def _copy_words(chars: tuple[Char, ...], top: float, protection: bool) -> bool:
+    """원래 복사 그림의 글자 묶음과 범위 이름·설명·공백의 인쇄 위치를 확인한다."""
+    if protection:
+        label = "Protection Information with PRACT bit cleared to     (i.e., pass)"
+        middle = "command with end-to-end "
+        parts = (("Copy ", 110.90, 49.91, 134.65), ("Command", 100.63, 63.01, 141.99),
+                 ("NVM", 425.99, 85.32, 445.89), (label, 200.04, 194.23, 450.10), ("CTLR", 201.91, 86.05, 226.25),
+                 ("PI", 361.08, 73.82, 367.77), ("LB Data", 278.64, 73.52, 303.03), ("MD", 329.08, 73.52, 339.45),
+                 ("PI", 361.08, 107.47, 367.77), ("LB Data", 278.64, 107.17, 303.03), ("MD", 329.08, 107.17, 339.45),
+                 ("Behavior like partial Read ", 268.95, 19.83, 375.58), (middle, 268.19, 30.71, 376.39),
+                 ("protection", 301.02, 41.65, 341.06), ("Behavior like partial Write ", 269.22, 137.73, 375.12),
+                 (middle, 268.19, 148.64, 376.38), ("protection", 301.02, 159.57, 341.06), (" ", 479.44, 203.88, 482.23))
+    else:
+        parts = (("Range 3", 449.39, 123.26, 495.07), ("215-224", 450.09, 141.59, 494.40),
+                 ("Range 2", 380.37, 123.26, 426.00), ("331-340", 381.04, 141.59, 425.39),
+                 ("Range 0", 228.89, 123.26, 274.53), ("101-150", 229.56, 141.59, 273.91),
+                 ("Range 1", 306.79, 123.26, 352.25), ("2300-2399", 300.69, 141.59, 358.45),
+                 ("SDLBA + Sum (all NLB fields)", 280.10, 40.36, 440.49), ("10001-10170", 324.91, 58.58, 396.12),
+                 ("Destination LBAs:", 115.30, 49.48, 211.80), ("Source LBAs:", 133.07, 132.46, 207.78),
+                 (" ", 515.98, 191.96, 518.77))
+
+    start = 0
+
+    for name, x, y, z in parts:
+        end = start + len(name)
+        line = chars[start:end]
+
+        if (len(line) != len(name) or "".join(c.text for c in line) != name
+                or max(abs(line[0].bbox[0] - x), abs(line[0].bbox[1] - top - y), abs(line[-1].bbox[2] - z)) > .02 + 1e-9
+                or any(a.bbox[0] >= b.bbox[0] or a.bbox[1] != b.bbox[1] or abs(a.bbox[2] - b.bbox[0]) > 1.15 + 1e-9
+                       for a, b in zip(line, line[1:]))):
+            return False
+
+        start = end
+
+    return start == len(chars)
+
+
+def _copy_print(chars: tuple[Char, ...], protection: bool, header_end: str, page: int, excluded: set[str]) -> bool:
+    """복사 그림에서 표제 직후의 연속 순번과 글자별 글꼴 및 확대·축소 비율을 확인한다."""
+    if len(chars) != (230 if protection else 127) or not re.fullmatch(f"p{page}:c[0-9]{{1,19}}", header_end):
+        return False
+
+    first = int(header_end.split(":c")[1]) + 1
+    matrix = (.914494, 0, 0, .906823) if protection else (1.481069, 0, 0, 1.514819)
+
+    if any(c.id != f"p{page}:c{first + i}" or c.id in excluded or len(c.text) != 1 or c.rotation != 0
+           or c.bbox[0] >= c.bbox[2] or c.bbox[1] >= c.bbox[3] or abs(c.bbox[0] - c.matrix[4]) > .00001 + 1e-9
+           or abs(792 - c.matrix[5] - c.bbox[1] - c.size * .79) > .00001 + 1e-9
+           or abs(c.bbox[3] - c.bbox[1] - c.size) > .00001 + 1e-9 for i, c in enumerate(chars)):
+        return False
+
+    for i, c in enumerate(chars[:-1]):
+        font = r"[A-Z]{6}\+ArialNarrow"
+
+        if not protection:
+            size = 14.883 if (i < 56 and i % 14 < 7) or 86 <= i < 97 else 14.845
+        elif i < 84:
+            size = 10.905 if 15 <= i < 80 else 10.927
+
+            if 12 <= i < 15 or 80 <= i < 84:
+                font += "-Bold"
+        elif i < 106:
+            size = 8.184
+        else:
+            size = 8.887 if 133 <= i < 157 else 8.864
+            font = "ArialMT"
+
+        if (not re.fullmatch(font, c.font) or abs(c.size - size) > .001 + 1e-9
+                or any(abs(a - b) > .000001 + 1e-9 for a, b in zip(c.matrix[:4], matrix))):
+            return False
+
+    blank = chars[-1]
+
+    return (blank.text == " " and blank.font == "ArialMT" and abs(blank.size - 10.02) <= .001 + 1e-9
+            and blank.matrix[:4] == (1, 0, 0, 1))
+
+
+def copy_region(
+    page: LayoutPage, title: Line, labels: tuple[Line, ...], frame: Box, strokes: tuple[Edge, ...], excluded: set[str],
+) -> Box | None:
+    """두 복사 그림에서 표제 바로 뒤의 선과 바깥 설명을 대조하고 원래 인쇄 범위를 구한다."""
+    tail = ("Source LBA and Destination LBA Relationship Example ", "Protection Information Processing for Copy ")
+    protection = title.text.endswith(tail[1])
+    top = title.bbox[3]
+    bottom = top + (216 if protection else 205)
+
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or not re.fullmatch(r"Figure [1-9][0-9]{0,3}: " + tail[int(protection)], title.text)
+            or len(labels) != (2 if protection else 0)
+            or any(not t.bold or not t.caption or t not in page.lines or not _printed_block(page, (t,), excluded)
+                   for t in (title, *labels))
+            or any(top < i.bbox[3] and i.bbox[1] < bottom for i in (*page.image_boxes, *page.table_candidates))):
+        return None
+
+    edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
+    boxes = [e.bbox for e in edges]
+
+    if (Counter(strokes) != Counter(edges) or not _copy_panels(edges, top, protection)
+            or frame != (min(p[0] for p in boxes), min(p[1] for p in boxes),
+                         max(p[2] for p in boxes), max(p[3] for p in boxes))):
+        return None
+
+    if protection:
+        if not _transfer_arrows(edges, top) or not _transfer_braces(edges, top):
+            return None
+    elif not _range_arrows(edges, top):
+        return None
+
+    chars = tuple(sorted((c for line in page.lines for c in line.chars if top < c.bbox[3] and c.bbox[1] < bottom),
+                         key=lambda c: (len(c.id), c.id)))
+
+    if (not _copy_print(chars, protection, title.chars[-1].id, page.number, excluded)
+            or not _copy_words(chars, top, protection)
+            or protection and (labels[0].chars != chars[12:15] or labels[1].chars != chars[80:84])):
+        return None
+
+    boxes.extend(c.bbox for c in chars)
+
+    return (min(a for a, _, _, _ in boxes), min(b for _, b, _, _ in boxes),
+            max(c for _, _, c, _ in boxes), max(d for _, _, _, d in boxes))

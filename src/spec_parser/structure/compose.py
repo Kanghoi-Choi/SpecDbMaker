@@ -44,7 +44,7 @@ from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example, fixed_message
 from spec_parser.structure.mi_tables import event_tables, frequency_tables, response_bits, udid_bits, udid_vendor
-from spec_parser.structure.nvm_figures import atomic_region, case_title_frame, guard_region, metadata_region, namespace_region, tag_region
+from spec_parser.structure.nvm_figures import atomic_region, case_title_frame, copy_region, guard_region, metadata_region, namespace_region, tag_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.spdm_tables import (
     attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links,
@@ -23123,6 +23123,66 @@ def compose_document(
                                 "parent": None, "samples": tuple(r["bbox"] for r in (*grids, *hosts)),
                                 "diagram_caption": title.id, "candidates": [r["candidates"][0] for r in (*grids, *hosts)]})
 
+        # 복사 도해 밖에 그려진 범위명과 설명은 원래 그림의 모든 획과 글자가 맞을 때만 합친다.
+        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+            for caption in tuple(captions):
+                if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                protection = title.text.endswith("Protection Information Processing for Copy ")
+
+                if not protection and not title.text.endswith("Source LBA and Destination LBA Relationship Example "):
+                    continue
+
+                upper = title.bbox[3]
+                lower = upper + (216 if protection else 205)
+                members = [r for r in regions if upper < r["bbox"][3] and r["bbox"][1] < lower]
+
+                if len(members) != 1:
+                    continue
+
+                region = members[0]
+
+                if (region["kind"] != "figure" or not region["unknown"] or not region["uncertain"]
+                        or region["parent"] is not None or region.get("samples") or region["cells"]
+                        or len(region["candidates"]) != 1 or region.get("frame_bbox")):
+                    continue
+
+                ink = region["candidates"][0]
+
+                if ink["bbox"] != region["bbox"] or ink.get("image_ids") or ink.get("cells"):
+                    continue
+
+                labels = [q for q in captions if not q["key"] and len(q["lines"]) == 1
+                          and q["lines"][0].text in ("NVM", "CTLR") and upper < q["bbox"][1] < lower]
+                labels.sort(key=lambda q: q["lines"][0].text != "NVM")
+                strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"]) for e in ink.get("edges", ()))
+                area = copy_region(page, title, tuple(q["lines"][0] for q in labels), region["bbox"], strokes, excluded_ids)
+                other_titles = tuple((q["bbox"], max(l.size for l in q["lines"])) for q in captions
+                                     if q is not caption and q not in labels)
+                other_frames = tuple((r["bbox"], r.get("frame_bbox", r["bbox"])) for r in regions if r is not region)
+                heads = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+                a = caption["bbox"]
+
+                if (not _nvm_drawing_space(area, page, tuple(page_chars.values()), a, title.size,
+                                           other_titles, other_frames, heads)
+                        or not protection and any(max(a[1], b[1]) - min(a[3], b[3]) <= 4 * title.size
+                                                  and min(a[2], b[2]) - max(a[0], b[0]) >= .5 * min(a[2] - a[0], b[2] - b[0])
+                                                  for _, b in other_frames)):
+                    continue
+
+                for label in labels:
+                    captions.remove(label)
+
+                caption_blocks = [q["lines"] for q in captions]
+                region["samples"] = (region["bbox"],)
+                region["bbox"] = area
+
+                if not protection:
+                    region["copy_span"] = title.id
+
         # 원자성 도해에서 세 하위 구간의 이름만 정렬된 두 행으로 검출되기도 한다.
         if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:
             for caption in captions:
@@ -24343,6 +24403,9 @@ def compose_document(
                     or all((char.bbox[1] + char.bbox[3]) / 2 > b[3] for char in caption_chars))
 
                 distance_limit = 3 if region.get("diagram_caption") in caption_ids else 1.5
+
+                if region.get("copy_span") in caption_ids:
+                    distance_limit = 4
 
                 if (spec.kind == "spdm" and rules.detect_margin_numbers and not table_failed
                         and len(caption["lines"]) == 1
