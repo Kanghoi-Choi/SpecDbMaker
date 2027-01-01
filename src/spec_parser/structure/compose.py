@@ -4423,6 +4423,48 @@ def _nvm_notice_marks(
     return tuple(result)
 
 
+def _nvm_table_tip(
+    box: Box, cells: tuple[Box | None, ...], tip: Box, strokes: tuple[Edge, ...], edges: tuple[Edge, ...],
+) -> bool:
+    """첫 행 오른쪽 모서리에서 끊기지 않은 인쇄선의 끝 세 변을 확인한다."""
+    eps, tol = 1e-9, .001 + 1e-9
+    left, top, right, _ = box
+    x, y, z, w = tip
+    wide = abs(w - y - .72) <= tol
+    outer = {Edge((x, y, z, y), "h"), Edge((x, w, z, w), "h"), Edge((z, y, z, w), "v")}
+
+    if (None in cells or not y <= top <= w or not 0 < x - right <= 1.2 + eps or not 3 < z - right <= 6 + eps
+            or abs(z - x - (4.8 if wide else 2.94)) > tol or not wide and abs(w - y - .48) > tol
+            or len(strokes) != 3 or set(strokes) != outer):
+        return False
+
+    first = sorted(c for c in cells if c[1] == top)
+
+    if (len(first) != (2 if wide else 4) or first[0][0] != left or first[-1][2] != right
+            or not 12 - eps <= first[0][3] - top <= 45 + eps or any(c[3] != first[0][3] for c in first)
+            or any(a[2] != b[0] for a, b in zip(first, first[1:]))):
+        return False
+
+    corner = x - (1.44 if wide else 1.20)
+    starts = [a for e in edges for a, b, c, d in (e.bbox,) if e.orientation == "h" and abs(b - y) <= tol
+              and abs(d - y) <= tol and abs(c - corner) <= tol and abs(a - first[-1][0]) <= 1 + eps]
+
+    if len(starts) != 1:
+        return False
+
+    points = (starts[0], corner, x - .72) + (() if wide else (x - .48,)) + (x, z)
+    sides = [("h", (a, b, c, b)) for a, c in zip(points, points[1:]) for b in (y, w)]
+    sides.extend(("v", (a, y, a, w)) for a in points)
+
+    if any(not any(e.orientation == axis and all(abs(a - b) <= tol for a, b in zip(coords, e.bbox))
+                   for e in edges) for axis, coords in sides):
+        return False
+
+    return all(any(e.orientation == "v" and abs(a - u) <= tol and abs(c - u) <= tol
+                   and -tol <= b - w <= .1 + tol and abs(d - first[0][3]) <= 1 + eps
+                   for e in edges for a, b, c, d in (e.bbox,)) for u in (corner, corner + .72))
+
+
 def _flow_continues(
     previous: Line, following: Line, width: float, marker: str | None, roman: bool = False,
 ) -> bool:
@@ -21854,6 +21896,7 @@ def compose_document(
                       if spec.kind == "tcg_siis" and not table_failed else None)
 
         notice_marks = ()
+        tip_candidates = {}
 
         if (spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None
                 and not page.failed and not table_failed and not page.margin_numbers and (page.width, page.height) == (612, 792)
@@ -21910,6 +21953,32 @@ def compose_document(
                     and not any(e.bbox[1] <= box[3] and box[1] <= e.bbox[3] for e in detached_strokes)):
                 regions[0]["samples"] = (box,)
                 continue
+
+            # 표의 오른쪽 경계 안에 흡수된 왼쪽 변을 원본에서 찾아 윗변의 짧은 끝을 구분한다.
+            if (can_recover and spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None
+                    and not page.failed and not page.margin_numbers and (page.width, page.height) == (612, 792)
+                    and len(strokes) == 3 and not near_caption and box[3] - box[1] <= .73):
+                adjacent = [r for r in regions if box[1] <= r["bbox"][1] <= box[3] and 0 < box[0] - r["bbox"][2] <= 1.2 + 1e-9]
+                conflict = any(
+                    max(box[0], b[0]) <= min(box[2], b[2]) and max(box[1], b[1]) <= min(box[3], b[3])
+                    for b in [c.bbox for line in page_lines for c in line.chars if c.text.strip()]
+                    + [i.bbox for i in page.image_boxes] + [e.bbox for e in detached_strokes]
+                    + [s.anchor.bbox for s in section_records if s.anchor.page == page.number]
+                    + [r["bbox"] for r in regions + figures if r is not figure]
+                )
+
+                if (not conflict and len(adjacent) == 1 and adjacent[0]["kind"] == "table" and not adjacent[0]["unknown"]
+                        and len(adjacent[0]["candidates"]) == 1 and not adjacent[0].get("samples")):
+                    table = adjacent[0]
+                    labels = [c for c in captions if 0 < table["bbox"][1] - c["bbox"][3] <= 24 + 1e-9
+                              and table["bbox"][0] <= (c["bbox"][0] + c["bbox"][2]) / 2 <= table["bbox"][2]]
+                    wording = ("I/O Controller – NVM Log Page Support" if box[3] - box[1] > .6
+                               else "Feature Identifiers – NVM Command Set")
+
+                    if (len(labels) == 1 and labels[0]["key"] and labels[0]["key"][0] == "figure"
+                            and re.fullmatch(r"Figure [1-9][0-9]*: " + re.escape(wording), labels[0]["run"].text.strip())
+                            and _nvm_table_tip(table["bbox"], table["cells"], box, tuple(strokes), page.edges)):
+                        tip_candidates[box] = (table, labels[0])
 
             # 한 칸으로 끝나는 표의 아래 획에 맞닿은 넓은 가로선을 별도 그림으로 만들지 않는다.
             if not table_failed and not figure["image_ids"] and len(strokes) == 4 and box[3] - box[1] <= 1 + 1e-9:
@@ -24704,6 +24773,37 @@ def compose_document(
 
         # 실제 표제의 단일 연결과 소속까지 확인한 뒤에만 근접 도형의 변경 표시를 채택한다.
         confirmed_marks = set()
+
+        # 끝 획을 찾은 뒤 실제로 같은 표에 표제가 붙고 격자도 온전하게 남은 경우만 연결한다.
+        for tip, (target, label) in tip_candidates.items():
+            index = label["bound"]
+
+            if (index is None or regions[index] is not target or target["caption"] is not label or len(label["lines"]) != 1
+                    or target["kind"] != "table" or target["unknown"] or target["uncertain"] or target["skip"]
+                    or target["parent"] is not None or target.get("samples") or len(target["candidates"]) != 1
+                    or any(c["missing"] for c in target["grid"]) or any(r["parent"] == index for r in regions)):
+                continue
+
+            box = target["bbox"]
+            pieces = [(n, r) for n, r in enumerate(regions) if r["bbox"] == tip]
+
+            if len(pieces) != 1 or any(
+                max(box[0], r["bbox"][0]) < min(box[2], r["bbox"][2])
+                and max(label["bbox"][3], r["bbox"][1]) < min(box[1], r["bbox"][3])
+                for r in regions if r is not target
+            ):
+                continue
+
+            number, piece = pieces[0]
+
+            if (piece["kind"] == "figure" and piece["unknown"] and not piece["skip"] and not piece["chars"]
+                    and piece["parent"] is None and not piece["caption"] and number not in proposal_owners
+                    and not any(r["parent"] == number for r in regions) and piece["owner"] == target["owner"]
+                    and tip not in confirmed_marks and len(piece["candidates"]) == 1
+                    and not piece["candidates"][0].get("image_ids") and not piece["candidates"][0].get("cells")
+                    and piece["candidates"][0]["bbox"] == tip):
+                confirmed_marks.add(tip)
+                target["samples"] = (tip,)
 
         if titled_marks and not unbound_without_region:
             for boxes, (label, marks, rows) in titled_marks.items():
