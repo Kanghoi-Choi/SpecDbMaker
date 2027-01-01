@@ -795,7 +795,8 @@ def _descriptor_tail(item: Element, page: LayoutPage, child: Element) -> bool:
     """04의 완료 조건부터 항목 목록의 마지막 식까지 뒤쪽 격자에 인쇄된 내용을 확인한다."""
     table = item.content
     frames = [f.bbox for f in item.fragments if f.role == "evidence"]
-    lines = [l for l in page.lines if l.caption and l.text.startswith("Figure 139:")]
+    number = {114: 131, 117: 139}.get(page.number)
+    lines = [l for l in page.lines if number and l.caption and l.text.startswith(f"Figure {number}:")]
 
     if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
             or item.kind != "table" or item.ownership != "section" or item.role != "target" or not item.section_id
@@ -811,7 +812,8 @@ def _descriptor_tail(item: Element, page: LayoutPage, child: Element) -> bool:
 
     if (not x < line.bbox[0] < line.bbox[2] < z or not 9.94 - eps <= line.size <= 10.04 + eps
             or not 460 - eps <= z - x <= 475 + eps or not 265 - eps <= w - y <= 275 + eps
-            or not 6.30 - eps <= y - line.bbox[3] <= 6.72 + eps):
+            or not ((7.97 - eps <= y - line.bbox[3] <= 8.43 + eps) if number == 131
+                    else (6.30 - eps <= y - line.bbox[3] <= 6.72 + eps))):
         return False
 
     for i, cell in enumerate(table.cells):
@@ -838,7 +840,12 @@ def _descriptor_tail(item: Element, page: LayoutPage, child: Element) -> bool:
 
 def descriptor_list(left: Element, right: Element, before: LayoutPage, after: LayoutPage, elements: list[Element]) -> bool:
     """Header 구분과 완료 조건이 다른 쪽에 놓였어도 실제 열 이름이 한 번만 반복되는지 본다."""
-    title = "Figure 139: LBA Status Descriptor List "
+    number = {(113, 114): 131, (116, 117): 139}.get((before.number, after.number))
+
+    if not number:
+        return False
+
+    title = f"Figure {number}: LBA Status Descriptor List "
     table = left.content
 
     if (before.number + 1 != after.number or left.id == right.id or not left.section_id

@@ -28910,8 +28910,9 @@ def compose_document(
             header_count = _repeated_headers(left_table, right_table)
 
             # Header 구분은 첫 쪽에만 있고 다음 쪽은 두 열 이름만 다시 인쇄한다.
-            if (spec.kind == "nvm_command" and spec.version == "1.3" and scope.target_prefixes is None
-                    and merge_allowed and not header_count and page_number not in table_failures
+            if (spec.kind == "nvm_command" and (spec.version, page_number) in (("1.2", 113), ("1.3", 116))
+                    and scope.target_prefixes is None and merge_allowed and not header_count
+                    and page_number not in table_failures
                     and page_number + 1 not in table_failures and left_table is left.content and right_table is right.content
                     and any(s.id == left.section_id and s.number == "4.2.1.2" and s.scope == "target"
                             and not s.uncertain for s in sections)
