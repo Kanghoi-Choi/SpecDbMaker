@@ -613,6 +613,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 515 `spec_parser.structure.compose._spdm_printed_area` | 함수 | 실제 여백 번호와 원래 지면의 각 문자를 대조해 수식 영역의 일부만 확인하는 경우를 막는다. | [515-_spdm_printed_area/design.md](515-_spdm_printed_area/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 516 `spec_parser.structure.compose._base_reference_break` | 함수 | NVMe Base에서 다음 줄의 세 자리 수가 문장 안의 그림 참조를 닫는지 확인한다. | [516-_base_reference_break/design.md](516-_base_reference_break/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 517 `spec_parser.structure.compose._wrapped_reference` | 함수 | 확인된 참조 번호가 줄 첫머리에서 새 목록 표식으로 분리됐는지 원문과 대조한다. | [517-_wrapped_reference/design.md](517-_wrapped_reference/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 518 `spec_parser.structure.compose._nvm_body_line` | 함수 | NVM Command 본문의 서식과 줄의 원문 대응을 확인한다. | [518-_nvm_body_line/design.md](518-_nvm_body_line/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 519 `spec_parser.structure.compose._nvm_bullet` | 함수 | 글꼴과 첫 본문 글자의 위치로 기호 목록의 표식을 판독한다. | [519-_nvm_bullet/design.md](519-_nvm_bullet/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 520 `spec_parser.structure.compose._nvm_list_wrap` | 함수 | 본문 줄 간격이 넓은 NVM Command 목록에서 같은 항목의 줄바꿈을 가린다. | [520-_nvm_list_wrap/design.md](520-_nvm_list_wrap/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -4234,6 +4234,71 @@ def _inline_return(
     return False
 
 
+def _nvm_body_line(page: LayoutPage, line: Line) -> bool:
+    """해당 판본 본문의 서식과 표시가 원문 글자에서 그대로 재현되는지 확인한다."""
+
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or line.rotation != 0 or line.bold or line.caption or not line.chars
+            or not line.chars[0].id.startswith(f"p{page.number}:c") or not _source_sequence(line.chars)
+            or any(len(c.text) != 1 or c.rotation != 0 or c.matrix[:4] != (1, 0, 0, 1)
+                   or abs(c.size - 10.02) > .01 + 1e-9 for c in line.chars)):
+        return False
+
+    return build_lines(page.number, line.chars) == (line,)
+
+
+def _nvm_bullet(page: LayoutPage, line: Line) -> bool:
+    """기호 글꼴과 본문 시작 위치가 모두 맞는 글머리표만 확인한다."""
+
+    if (not re.match(r"[\uf0b7\uf0a7o] [A-Za-z]", line.text) or len(line.chars) < 3
+            or any(c.text != t for c, t in zip(line.chars[:3], line.text[:3]))):
+        return False
+
+    mark, space, body = line.chars[:3]
+    font, positions = {"\uf0b7": ("SymbolMT", (90, 108)), "\uf0a7": ("Wingdings-Regular", (162,)),
+                       "o": ("CourierNewPSMT", (108, 126))}[mark.text]
+    start = mark.bbox[0]
+    tolerance = .05 + 1e-9
+
+    return (bool(re.fullmatch(r"(?:[A-Z]{6}\+)?" + font, mark.font))
+            and any(abs(start - x) <= tolerance for x in positions)
+            and space.font == body.font == "ArialMT" and start < space.bbox[0] < body.bbox[0]
+            and abs(body.bbox[0] - start - 18) <= tolerance and _nvm_body_line(page, line))
+
+
+def _nvm_list_wrap(page: LayoutPage, head: Line, previous: Line, following: Line, marker: str) -> bool:
+    """항목의 첫 본문 위치와 원문 순번으로 넓은 간격의 다음 줄을 확인한다."""
+    eps = 1e-9
+
+    if (not 3.1 - eps <= following.bbox[1] - previous.bbox[3] <= 3.3 + eps
+            or not 539 - eps <= previous.bbox[2] <= 544 + eps or previous.text.rstrip().endswith((".", "!", "?", ":", ";"))
+            or not re.match(r"\S", following.text) or following.text.startswith("Note:")
+            or not re.fullmatch(r"[\uf0b7\uf0a7o•]|[a-z1-9]\)", marker)):
+        return False
+
+    prefix = marker + " "
+
+    if (len(head.chars) <= len(prefix) or not re.match(re.escape(prefix) + r"\S", head.text)
+            or "".join(c.text for c in head.chars[:len(prefix)]) != prefix):
+        return False
+
+    if marker in ("\uf0b7", "\uf0a7", "o"):
+        if not _nvm_bullet(page, head):
+            return False
+    elif head.chars[0].font != "ArialMT":
+        return False
+
+    body = head.chars[len(prefix)]
+    start = body.bbox[0]
+
+    return (body.font == "ArialMT" and bool(body.text.strip())
+            and 11 - eps <= start - head.chars[0].bbox[0] <= 19 + eps
+            and abs(following.bbox[0] - start) <= 1 + eps
+            and (previous == head or abs(previous.bbox[0] - start) <= 1 + eps)
+            and all(_nvm_body_line(page, line) for line in (head, previous, following))
+            and _source_sequence((previous.chars[-1], following.chars[0])))
+
+
 def _flow_continues(
     previous: Line, following: Line, width: float, marker: str | None, roman: bool = False,
 ) -> bool:
@@ -25703,7 +25768,7 @@ def compose_document(
             identifier_ids.update(ids)
             column_parts.extend(row)
 
-        # 로마 순번이 확인된 목록의 이어지는 줄은 실제 경계만 검사한다.
+        # 로마 순번과 원문 서식을 확인한 목록의 줄바꿈은 실제 경계만 검사한다.
         flow_obstacles = tuple(obstacles)
         obstacles.extend(region["bbox"] for region in regions if region.get("reference"))
 
@@ -25943,6 +26008,15 @@ def compose_document(
         reading_order = sorted(text_candidates, key=lambda item: (
             360 if item["line"].rotation is None else item["line"].rotation, item["reading"][1], item["reading"][0], item["line"].id))
         note_starts = set()
+        nvm_body = (spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None
+                    and not table_failed and not page.failed and not page.margin_numbers and (page.width, page.height) == (612, 792))
+
+        if nvm_body:
+            for entry in reading_order:
+                if (entry["kind"] == "paragraph" and entry["owner"][1] == "section" and not entry["owner"][3]
+                        and not entry["column"] and _nvm_bullet(page, entry["line"])):
+                    entry["kind"], entry["marker"] = "list", entry["line"].text[0]
+
 
         # 아래쪽 설명부터 판정해야 두 줄에 등호가 있어도 같은 문단임을 확인할 수 있다.
         for index in range(len(reading_order) - 2, -1, -1):
@@ -26186,15 +26260,19 @@ def compose_document(
                     # 실제로 단이 나뉜 곳과 격자·제목·다른 항목의 경계를 넘지 않는다.
                     roman = head["line"].id in roman_lines
 
-                    if ((marker or restored or roman) and not previous["parallel"] and not item["parallel"]
-                            and ((previous_line.id, line.id) in uid_pairs
+                    nvm_wrap = (nvm_body and head["kind"] == "list" and head["marker"] and item["kind"] == "paragraph"
+                                and not head["column"] and not previous["column"] and not item["column"]
+                                and _nvm_list_wrap(page, head["line"], previous_line, line, head["marker"]))
+
+                    if ((marker or restored or roman or nvm_wrap) and not previous["parallel"] and not item["parallel"]
+                            and (nvm_wrap or (previous_line.id, line.id) in uid_pairs
                                  or _flow_continues(previous_line, line, page.width, marker, roman))):
                         borders = {x for box, ids in text_decorations if ids.issuperset(line.fragment.char_ids)
                                    and ids.issuperset(previous_line.fragment.char_ids) for x in (box[0], box[2])}
                         underlines = [area for area, ids in text_decorations if ids and area[3] - area[1] <= 1 + 1e-9
                                       and (ids.issubset(line.fragment.char_ids)
                                            or ids.issubset(previous_line.fragment.char_ids))]
-                        limits = flow_obstacles if roman else obstacles
+                        limits = flow_obstacles if roman or nvm_wrap else obstacles
                         continuous = not any(
                             max(a[1], box[1]) < min(b[3], box[3]) and not (
                                 box[0] == box[2] and (box[0] in borders or any(
@@ -27487,7 +27565,7 @@ def compose_document(
                                 and _source_sequence((element_lines[right.id][-1].chars[-1], element_lines[following.id][0].chars[0]))):
                             continue
                     prior, last = items[-2].content.marker, left.content.marker
-                    peers = (prior == last and prior in ("•", "◦", "▪")
+                    peers = (prior == last and prior in ("•", "◦", "▪", "\uf0b7")
                              or re.fullmatch(r"[a-y][.)]", prior or "") and last == chr(ord(prior[0]) + 1) + prior[1])
                     list_end = (bool(peers) and 12 <= head.bbox[0] - margin <= 36
                                 and abs(element_lines[items[-2].id][0].bbox[0] - head.bbox[0]) <= 3)
