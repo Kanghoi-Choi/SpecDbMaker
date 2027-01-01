@@ -1,4 +1,4 @@
-"""NVM 명령 집합에서 문단 경계와 붙임표로 나뉜 용어의 인쇄 근거를 확인한다."""
+"""NVM 명령 집합에서 표지·문단 경계와 붙임표로 나뉜 용어의 인쇄 근거를 확인한다."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import hashlib
 import re
 from dataclasses import replace
 
+from spec_parser.structure.text import build_lines
 from spec_parser.types import Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap
 
 
@@ -586,3 +587,174 @@ def sentence_turn(
         return False
 
     return _sentence_parts(version, previous.number, section, before, after)
+
+
+def _front_line(version: str, page: LayoutPage, line: Line) -> bool:
+    """표지·규격 소개·연락처·공지의 원문 한 줄과 서식·식별자를 확인한다."""
+    chars = line.chars
+    title = version == "1.3" and page.number == 3 and line.text == "NOTICE: "
+
+    if (not chars or not line.text.strip() or line.rotation != 0 or line.bold != title or line.caption != title
+            or line.fragment.page != page.number or line.text != line.fragment.raw_text or len(line.text) != len(chars)
+            or [raw for raw in page.lines if raw.id == line.id] != [line]):
+        return False
+
+    start = re.fullmatch(rf"p{page.number}:c(0|[1-9][0-9]{{0,14}})", chars[0].id)
+
+    if not start or int(start[1]) + len(chars) > 10**15:
+        return False
+
+    size = 10.02 if version in ("1.0a", "1.2") else 9.96
+    raised = {"1.0a": 1.0905, "1.2": .6834}.get(version, .26)
+    eps = 1e-9
+
+    for i, c in enumerate(chars):
+        small = c.text == "®" or line.text == "3855 SW 153rd Drive " and i in (11, 12)
+        height = 6.48 if small else size
+        scale = height if version == "1.0a" else 1
+        font = "Arial-BoldMT" if title else "ArialMT"
+
+        if page.number == 1 and i + 1 != len(chars):
+            font = "Arial-ItalicMT"
+
+        if (c.id != f"p{page.number}:c{int(start[1]) + i}" or c.text != line.text[i] or c.rotation != 0
+                or c.font != font or abs(c.size - height) > .05 + eps or c.bbox[0] >= c.bbox[2]
+                or abs(c.bbox[3] - c.bbox[1] - height) > .05 + eps
+                or abs(c.bbox[1] - chars[0].bbox[1] + (raised if small else 0)) > .05 + eps
+                or any(abs(x - y) > eps for x, y in zip(c.matrix[:4], (scale, 0, 0, scale)))):
+            return False
+
+        if i and (c.bbox[0] <= chars[i - 1].bbox[0] or not -1 - eps <= c.bbox[0] - chars[i - 1].bbox[2] <= 6 + eps):
+            return False
+
+    return build_lines(page.number, chars) == (replace(line, caption=False),)
+
+
+def _front_block(version: str, page: LayoutPage, item: Element, lines: tuple[Line, ...]) -> bool:
+    """보조 문단의 모든 줄과 원문 조각·출력 글자의 직접 대응을 확인한다."""
+    if (not lines or item.kind != "paragraph" or item.uncertain or item.caption is not None or item.merge
+            or item.ownership != "frontmatter" or item.section_id is not None or item.role != "auxiliary"
+            or not isinstance(item.content, TextContent) or item.content.marker is not None
+            or item.fragments[:len(lines)] != tuple(line.fragment for line in lines)
+            or any(f.page != page.number or f.role != "evidence" or f.char_ids or f.raw_text or f.rotation is not None
+                   for f in item.fragments[len(lines):])
+            or item.content.text != "".join(line.text for line in lines) or len(item.maps) != len(item.content.text)):
+        return False
+
+    offset = 0
+    eps = 1e-9
+    address = page.number == 2 and lines[0].text == "NVM Express Workgroup "
+    start = 198.4 if page.number == 1 else 360.1 if address else 72
+
+    for i, line in enumerate(lines):
+        if (abs(line.bbox[0] - start) > .15 + eps or line.bbox[2] > 543 + eps
+                or not _front_line(version, page, line)):
+            return False
+
+        if i:
+            low, high = (11.1, 12.2) if version in ("1.1", "1.2", "1.3") else (13.1, 14.4)
+
+            if page.number == 3:
+                gap = 19.20 if i == 1 else 12.48
+                low, high = gap - .05, gap + .05
+
+            if (not low - eps <= line.bbox[1] - lines[i - 1].bbox[1] <= high + eps
+                    or int(line.chars[0].id.split(":c")[1]) != int(lines[i - 1].chars[-1].id.split(":c")[1]) + 1):
+                return False
+
+        for j in range(len(line.text)):
+            mark = item.maps[offset + j]
+
+            if (mark.inserted or mark.field != "text" or mark.fragment != i or mark.start != offset + j
+                    or mark.end != offset + j + 1 or (mark.raw_start, mark.raw_end) != (j, j + 1)):
+                return False
+
+        offset += len(line.text)
+
+    return True
+
+
+def _front_space(previous: LayoutPage, following: LayoutPage, last: Line, first: Line, footer: Box) -> bool:
+    """표지나 우편 주소가 끝난 자리와 다음 쪽의 시작 위치 및 여백을 확인한다."""
+    eps = 1e-9
+
+    if previous.number == 1:
+        x, low, high = 198.4, 587.9, 640.6
+    else:
+        x, low, high = 360.1, 622.35, 622.6
+
+    if (abs(last.bbox[0] - x) > .15 + eps or not low - eps <= last.bbox[1] <= high + eps
+            or abs(first.bbox[0] - 72) > .15 + eps or not 72.7 - eps <= first.bbox[1] <= 73.7 + eps):
+        return False
+
+    for page, edge, low, high in ((previous, last, last.bbox[1], footer[1]), (following, first, 70, first.bbox[3])):
+        for line in page.lines:
+            if line.id == edge.id and line == edge:
+                continue
+
+            if any(c.text.strip() and c.bbox[1] < high and c.bbox[3] > low for c in line.chars):
+                return False
+
+        for item in (*page.edges, *page.image_boxes, *page.table_candidates):
+            x, y, right, bottom = item.bbox
+
+            if right >= footer[0] and x <= footer[2] and y < high and low < bottom:
+                return False
+
+    return True
+
+
+def front_turn(
+    version: str, previous: LayoutPage, following: LayoutPage, left: Element, right: Element,
+    before: tuple[Line, ...], after: tuple[Line, ...], rules: set[tuple[int, Box]],
+) -> bool:
+    """표지와 규격 소개, 우편 주소와 다음 쪽 공지가 별개의 문단인지 확인한다."""
+    if (following.number != previous.number + 1 or left.id == right.id or version == "1.0"
+            or not (previous.number == 1 or previous.number == 2 and version == "1.3")):
+        return False
+
+    footer = _body_rule(version, previous, rules)
+
+    if (footer is None or _body_rule(version, following, rules) is None
+            or not _front_block(version, previous, left, before) or not _front_block(version, following, right, after)):
+        return False
+
+    return (_front_space(previous, following, before[-1], after[0], footer)
+            and _front_words(version, previous.number, before, after))
+
+
+def _front_words(version: str, number: int, before: tuple[Line, ...], after: tuple[Line, ...]) -> bool:
+    """판본에 맞는 표지와 규격 소개 또는 주소와 별도 공지인지 확인한다."""
+    editions = {
+        ("1.0a", 1): (4, "e8a7e4ceb6877db88566840973e487d0a5a3e14b924ea819da8c64bc7dad7e79"),
+        ("1.0b", 1): (4, "fe2e5c282775af03ad8aa94d9e38de225fab6d2a2ad1e92e977c414bbc21dae5"),
+        ("1.0c", 1): (5, "617d68553156274eb268805961464c6d4d93743ab05b8fbdf370f8921b7f8c1f"),
+        ("1.0d", 1): (5, "6bcfecc56cb04a40b11d0cbf44864bb41f784a11a5e15d4069328a50ebe040ad"),
+        ("1.0e", 1): (6, "5b7b50002dddb37add05e52f8845db09f60335aaaa22b0f1771fa4e711d6bce1"),
+        ("1.1", 1): (8, "fcdd0dbe00975f7a258565530a80032b0a1442283e8ba3d1197593e592ba2f41"),
+        ("1.2", 1): (4, "af91ca855d5837a327b3fe5f00d11eb0d5a27a2c8ba722f0470e5606c9495493"),
+        ("1.3", 1): (5, "0905aff3a290e6f42cb08f08dd5962492f4e92e177b40f8cb2d0771f82a4c1af"),
+        ("1.3", 2): (3, "2aab2f008a7be418ad43ea2537904b2ef00dd409d2bd13e7237e8c11afd6be77"),
+    }
+    expected = editions.get((version, number))
+
+    if expected is None or len(after) != expected[0] or len(before) != (1 if number == 1 else 5):
+        return False
+
+    if number == 1:
+        case = "revision" if version in ("1.0a", "1.0b") else "Revision"
+        protocol = "https" if version in ("1.2", "1.3") else "http"
+        title = f"NVM Express® NVM Command Set Specification, {case} {version} is available for download at "
+
+        if (before[0].text != "Please send comments to info@nvmexpress.org "
+                or not "".join(line.text for line in after).startswith(title + protocol + "://nvmexpress.org. ")
+                or not after[-1].text.endswith(". ")):
+            return False
+    elif (before[0].text != "NVM Express Workgroup " or before[-1].text != "info@nvmexpress.org "
+          or after[0].text != "NOTICE: " or not after[1].text.startswith("This notice is to inform users ")
+          or not after[-1].text.endswith("in the August 2027 release: ")):
+        return False
+
+    original = "\n".join(line.text for line in before + after)
+
+    return hashlib.sha256(original.encode("utf-8")).hexdigest() == expected[1]

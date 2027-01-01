@@ -6,7 +6,7 @@
 
 - 종류는 소스 파일이다.
 - 이름은 `spec_parser.structure.nvm_paragraphs`이고 구현 위치는 [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py)이다.
-- NVM Command 본문의 마침표 뒤에 쪽이 바뀌면 한 문단을 계속하는지, 앞 문단이 끝나고 새 문단을 시작하는지 구분한다. 대문자나 인용 번호도 한 문장 안에서 다음 쪽으로 이어지는 경우를 대조한다. 같은 문단 또는 목록에서 줄이나 쪽이 바뀌며 나뉜 용어의 붙임표도 확인한다.
+- NVM Command 본문의 마침표 뒤에 쪽이 바뀌면 한 문단을 계속하는지, 앞 문단이 끝나고 새 문단을 시작하는지 구분한다. 대문자나 인용 번호도 한 문장 안에서 다음 쪽으로 이어지는 경우를 대조한다. 표지·공지의 앞부분은 본문과 다른 여백과 서체를 확인한다. 같은 문단 또는 목록에서 줄이나 쪽이 바뀌며 나뉜 용어의 붙임표도 확인한다.
 - 원래 줄의 끝 공백도 근거로 쓰고 표시 내용, 줄과 글자 사이의 간격, 반복 구분선, 절 및 인쇄 위치를 확인한다.
 - 필요한 표준 라이브러리와 자료형을 가져온 뒤 일반 함수를 선언한다.
 
@@ -20,7 +20,7 @@
 
 ## 사용 조건과 보장
 
-- 호출자는 전체 범위에서 같은 쪽의 대상 문단 또는 두 쪽에 걸친 같은 절의 본문·목록을 고른다. 일반 조립 과정의 배경, 표, 열거, 단 분리와 실패 여부를 먼저 확인한다.
+- 호출자는 전체 범위에서 같은 쪽의 대상 문단 또는 두 쪽에 걸친 앞부분의 두 보조 문단이나 같은 절의 본문·목록을 고른다. 일반 조립 과정의 배경, 표, 열거, 단 분리와 실패 여부를 먼저 확인한다.
 - 원문 지적을 직접 지우거나 검수·승인을 기록하지 않는다. 호출자가 문자와 출력 매핑을 보존해 조립할 수 있도록 독립·연결·보류 또는 합성 공백 위치를 반환한다.
 - 계약을 지킨 자료에서 근거가 부족하면 보류한다. 예기치 않은 예외는 호출자에게 전달한다.
 
@@ -32,6 +32,7 @@
 | `word_space` | 같은 쪽에서 나뉜 용어의 삽입 공백 위치를 찾는 함수 | [13-word_space/design.md](13-word_space/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `limit_word` | 한도 항목을 쪽 경계에서 이을 때 한 단어의 경계인지 확인하는 함수 | [14-limit_word/design.md](14-limit_word/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `sentence_turn` | 쪽이 바뀌며 대문자나 번호에서 계속되는 문장을 확인하는 함수 | [18-sentence_turn/design.md](18-sentence_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `front_turn` | 앞부분의 연락처 뒤에 시작하는 독립 문단을 확인하는 함수 | [22-front_turn/design.md](22-front_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -39,10 +40,11 @@
 | --- | --- | --- | --- |
 | annotations | Python 3.12의 `__future__` | 항상·선언 전 | 타입 표기 평가 연기 |
 | hashlib, re | Python 3.12 표준 라이브러리 | 항상·실행용 | 원문 지문·글꼴·단어·문자 순번 |
-| replace | Python 3.12 표준 라이브러리 dataclasses | 항상·실행용 | 본문으로 확인된 그림 인용 한 줄의 원래 잠정 표제 표시 비교 |
+| replace | Python 3.12 표준 라이브러리 dataclasses | 항상·실행용 | 본문의 그림 인용과 공지 제목이 가진 잠정 표제 표시의 지정 전후 비교 |
+| build_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 앞부분 인쇄 글자를 이용한 원래 줄의 재구성 |
 | Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 쪽 배치와 본문 조립 자료형 |
 
-`from __future__ import annotations`, `import hashlib`, `import re`, `from dataclasses import replace`, `from spec_parser.types import Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap` 순으로 불러온다. 불러오지 못하면 예외를 전파한다.
+`from __future__ import annotations`, `import hashlib`, `import re`, `from dataclasses import replace`, `from spec_parser.structure.text import build_lines`, `from spec_parser.types import Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap` 순으로 불러온다. 불러오지 못하면 예외를 전파한다.
 
 ## 초기화·진입점
 
@@ -70,12 +72,19 @@
 | 16 `spec_parser.structure.nvm_paragraphs._word_source` | 함수 | 붙임표가 있는 문단의 같은 쪽 원문 전체를 대조한다. | [16-_word_source/design.md](16-_word_source/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
 | 17 `spec_parser.structure.nvm_paragraphs._sentence_parts` | 함수 | 대문자나 인용 번호에서 쪽이 바뀐 문장을 문구와 두 쪽의 원문으로 식별한다. | [17-_sentence_parts/design.md](17-_sentence_parts/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
 | 18 `spec_parser.structure.nvm_paragraphs.sentence_turn` | 함수 | 대문자나 번호로 이어지는 한 문장을 쪽 경계에서 연결할 근거를 확인한다. | [18-sentence_turn/design.md](18-sentence_turn/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 19 `spec_parser.structure.nvm_paragraphs._front_line` | 함수 | 표지·규격 소개·연락처·공지의 원문 한 줄과 서식·식별자를 확인한다. | [19-_front_line/design.md](19-_front_line/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 20 `spec_parser.structure.nvm_paragraphs._front_block` | 함수 | 보조 문단의 모든 줄과 원문 조각·출력 글자의 직접 대응을 확인한다. | [20-_front_block/design.md](20-_front_block/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 21 `spec_parser.structure.nvm_paragraphs._front_space` | 함수 | 표지나 우편 주소가 끝난 자리와 다음 쪽의 시작 위치 및 여백을 확인한다. | [21-_front_space/design.md](21-_front_space/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 22 `spec_parser.structure.nvm_paragraphs.front_turn` | 함수 | 표지와 규격 소개, 우편 주소와 다음 쪽 공지가 별개의 문단인지 확인한다. | [22-front_turn/design.md](22-front_turn/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 23 `spec_parser.structure.nvm_paragraphs._front_words` | 함수 | 판본에 맞는 표지와 규격 소개 또는 주소와 별도 공지인지 확인한다. | [23-_front_words/design.md](23-_front_words/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
 
 ## 사용 대상과 선행 조건
 
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
 | [../../01-types/design.md](../../01-types/design.md) | 원문과 조립 자료형을 참조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+| [../05-text/01-build_lines/design.md](../05-text/01-build_lines/design.md) | 앞부분의 각 줄을 원래 문자로 재조립한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../05-text/01-build_lines/design.md](../05-text/01-build_lines/design.md) | 앞부분의 각 줄을 원래 문자로 재조립한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 검증
 
@@ -87,3 +96,4 @@
 | nvm-paragraphs-words | 줄 끝 붙임표 또는 한도 목록의 쪽을 넘긴 붙임표에 합성 공백이 들어감 | 세 문맥 일곱 곳과 한 항목에서 한 글자씩 공백 제거 | 실제 원문, 직접 대응, 첫머리와 뒤의 용어, 그 외 삽입·문장·범위를 대조한다. |
 | nvm-paragraphs-source | 붙임표가 든 문단의 다른 줄에서 원문과 표시가 불일치 | 문단 전체 보류 | 나머지 줄의 쪽·표식·문자·매핑·좌표와 두 등록상표의 크기를 확인한다. |
 | nvm-paragraphs-sentence | 다음 쪽의 첫 글자가 대문자나 숫자인 미완성 문장 | 여섯 판 열두 곳의 원문 그대로 연결 | 두 쪽의 접속 표현, 같은 문단 안의 다른 단어와 인쇄 줄을 바꾸어 보고 기존 단락과 지적도 비교한다. |
+| nvm-paragraphs-front | 여덟 판의 표지와 별도 주소·고지 | 서로 독립된 두 문단으로 유지 | 실제 아홉 곳의 여백·서체·주소·매핑, 한 문자 변경과 인접 쪽 오류를 대조한다. |
