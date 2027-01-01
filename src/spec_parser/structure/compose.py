@@ -42,6 +42,7 @@ from spec_parser.structure.base_titles import separate_titles
 from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, descriptor_list, separate_bit_tables,
                                                   separate_field_tables, separate_namespace_tables)
 from spec_parser.structure.nvm_examples import example_tables, join_example_entry
+from spec_parser.structure.nvm_paragraphs import paragraph_turn
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -27971,6 +27972,22 @@ def compose_document(
                             and recovered_bands.get(page_number + 1) == tuple(line.id for line in right_lines)
                             and band_pairs[page_number][2] and not band_pairs[page_number + 1][2]):
                         merge_allowed = True
+
+            if (spec.kind == "nvm_command" and scope.target_prefixes is None and zero_direction and not closing_item
+                    and left.content.text.rstrip(" ").endswith(".")
+                    and left_page.number not in table_failures and right_page.number not in table_failures
+                    and background_ends.isdisjoint(last_line.fragment.char_ids)
+                    and background_starts.isdisjoint(first_line.fragment.char_ids)
+                    and not any(line.id in column_line_ids or line.id in list_blocked_lines
+                                for line in left_lines + right_lines)):
+                turn = paragraph_turn(spec.version, left_page, right_page, left, right, tuple(left_lines),
+                                      tuple(right_lines), footer_rules)
+
+                if turn == "separate":
+                    continue
+
+                if turn == "join":
+                    merge_allowed = True
 
             if merge_allowed:
                 merged_text = left.content.text

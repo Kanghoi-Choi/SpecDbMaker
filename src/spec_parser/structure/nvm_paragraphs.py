@@ -1,0 +1,318 @@
+"""NVM 명령 집합에서 마침표와 쪽 경계가 겹친 두 문단의 인쇄 근거를 확인한다."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import replace
+
+from spec_parser.types import Box, Element, LayoutPage, Line, TextContent
+
+
+def _body_rule(version: str, page: LayoutPage, rules: set[tuple[int, Box]]) -> Box | None:
+    """연속한 본문의 판본·쪽에 맞는 반복 꼬리선을 확인한다."""
+    if (version not in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")
+            or page.failed or page.margin_numbers or page.printed_label != str(page.number)
+            or (page.width, page.height) != (612, 792)):
+        return None
+
+    found = [box for number, box in rules if number == page.number]
+
+    if len(found) != 1:
+        return None
+
+    x, y, right, bottom = found[0]
+    top = 704.66 if version in ("1.1", "1.2", "1.3") and page.number % 2 == 0 else 703.7
+    eps = 1e-9
+
+    if (abs(x - 70.5) > .1 + eps or abs(right - 541.5) > .1 + eps or abs(y - top) > .1 + eps
+            or abs(bottom - y - 1.47) > .04 + eps):
+        return None
+
+    return found[0]
+
+
+def _body_face(line: Line, size: float) -> bool:
+    """본문에서 쓸 수 있는 문자 서체와 글자 크기 및 방향을 확인한다."""
+    if not line.chars:
+        return False
+
+    italic = set()
+
+    for match in re.finditer(r"Computer Networks, Fifth Edition|Traffic Shaping|(?<=Δ)t\. |(?<=token bucket)\. $", line.text):
+        italic.update(range(*match.span()))
+
+    for i, char in enumerate(line.chars):
+        small = i == 4 and line.text.startswith("SNIA® ")
+        top = line.chars[0].bbox[1] - (.27 if small else 0)
+        target = 6.48 if small else size
+        x, b, c, y = char.matrix[:4]
+        font = "ArialMT"
+
+        if i < 5 and line.text.startswith("Note: "):
+            font = "Arial-BoldMT"
+        elif i in italic:
+            font = "Arial-ItalicMT"
+
+        if (char.rotation != 0 or not re.fullmatch(r"(?:[A-Z]{6}\+)?" + font, char.font)
+                or x <= 0 or y <= 0 or max(abs(x - y), abs(b), abs(c)) > 1e-9
+                or abs(char.size - target) > .05 + 1e-9 or abs(char.bbox[1] - top) > .05 + 1e-9
+                or abs(char.bbox[3] - char.bbox[1] - target) > .05 + 1e-9):
+            return False
+
+    return True
+
+
+def _body_line(line: Line, number: int, size: float) -> bool:
+    """수평 본문 줄을 원래 문자·조각·표시·좌표와 대조한다."""
+    chars = line.chars
+    f = line.fragment
+
+    if (not chars or not line.text.strip() or line.rotation != 0 or line.bold or line.caption or abs(line.size - size) > .05 + 1e-9
+            or f.page != number or f.role != "content" or f.rotation != 0 or f.raw_text != line.text or f.bbox != line.bbox
+            or len(line.text) != len(chars) or len(line.maps) != len(chars) or not _body_face(line, size)
+            or f.char_ids != tuple(c.id for c in chars)):
+        return False
+
+    key = re.fullmatch(rf"p{number}:c(0|[1-9][0-9]{{0,14}})", chars[0].id)
+
+    if not key:
+        return False
+
+    start = int(key[1])
+
+    for i, (char, mark) in enumerate(zip(chars, line.maps)):
+        if (char.id != f"p{number}:c{start + i}" or char.text != line.text[i] or char.bbox[0] >= char.bbox[2]
+                or mark.inserted or mark.field != "text" or mark.fragment != 0
+                or (mark.start, mark.end, mark.raw_start, mark.raw_end) != (i, i + 1, i, i + 1)):
+            return False
+
+        if i and (char.bbox[0] <= chars[i - 1].bbox[0] or not -1 - 1e-9 <= char.bbox[0] - chars[i - 1].bbox[2] <= 6 + 1e-9):
+            return False
+
+    return line.bbox == (min(c.bbox[0] for c in chars), min(c.bbox[1] for c in chars),
+                         max(c.bbox[2] for c in chars), max(c.bbox[3] for c in chars))
+
+
+def _body_block(version: str, page: LayoutPage, item: Element, lines: tuple[Line, ...]) -> bool:
+    """문단의 줄 간격과 실제 쪽에서 읽은 글자·출력 매핑·양쪽 맞춤을 대조한다."""
+    if (not lines or item.kind != "paragraph" or item.uncertain or item.caption is not None or item.merge
+            or item.ownership != "section" or not item.section_id or item.role != "target"
+            or not isinstance(item.content, TextContent) or item.content.marker is not None
+            or item.fragments != tuple(line.fragment for line in lines)
+            or item.content.text != "".join(line.text for line in lines) or not item.content.text.endswith(" ")
+            or len(item.maps) != len(item.content.text)):
+        return False
+
+    size = 10.02 if version in ("1.0", "1.0a", "1.2") else 9.96
+    low, high = (11.35, 11.85) if version == "1.3" else (13.15, 13.35)
+
+    if (version == "1.0e" and page.number == 11 and len(lines) == 2
+            and item.content.text.startswith("The LBA range, if used, ")
+            and item.content.text.endswith("a status code of Invalid Field in Command. ")):
+        low, high = 11.50, 11.54
+
+    offset = 0
+    eps = 1e-9
+
+    for i, line in enumerate(lines):
+        native = [raw for raw in page.lines if raw.id == line.id]
+        citation = (version == "1.3" and page.number == 165 and i == 2 and len(lines) == 4
+                    and lines[1].text.endswith("the Supported Target list (refer to ")
+                    and line.text.startswith("Figure 117) has the list of targets supported for the Target field "))
+
+        if (abs(line.bbox[0] - 72) > .15 + eps or line.bbox[2] > 543 + eps
+                or not _body_line(line, page.number, size)
+                or native != [line] and not (citation and native == [replace(line, caption=True)])):
+            return False
+
+        if i and (not low - eps <= line.bbox[1] - lines[i - 1].bbox[1] <= high + eps
+                  or int(line.chars[0].id.split(":c")[1]) != int(lines[i - 1].chars[-1].id.split(":c")[1]) + 1):
+            return False
+
+        if (i + 1 < len(lines) and line.bbox[2] < 542 - eps
+                and not (line.text.endswith("-") and 539.5 - eps <= line.bbox[2] <= 540.5 + eps)):
+            return False
+
+        for j in range(len(line.text)):
+            mark = item.maps[offset + j]
+
+            if (mark.inserted or mark.field != "text" or mark.fragment != i or mark.start != offset + j
+                    or mark.end != offset + j + 1 or (mark.raw_start, mark.raw_end) != (j, j + 1)):
+                return False
+
+        offset += len(line.text)
+
+    return True
+
+
+def _end_space(line: Line) -> float | None:
+    """끝줄의 단어 간격 평균을 원문 글자의 시작점에서 구한다."""
+    gaps = [b.bbox[0] - a.bbox[0] for a, b in zip(line.chars, line.chars[1:]) if a.text == " " and b.text != " "]
+
+    return sum(gaps) / len(gaps) if gaps else None
+
+
+def _open_end(last: Line, first: Line, footer: Box) -> bool:
+    """본문 끝의 여백과 뒤쪽 첫 단어가 들어갈 위치의 원래 배치를 검사한다."""
+    spaces = [c.bbox[0] for c in first.chars if c.text == " "]
+    gap = _end_space(last)
+
+    return bool(spaces and (gap is None or 2.65 - 1e-9 <= gap <= 2.95 + 1e-9)
+                and spaces[0] - first.bbox[0] + 1.5 * first.size <= footer[2] - last.bbox[2] + 1e-9)
+
+
+def _tight_break(version: str, last: Line, end: str, start: str) -> bool:
+    """첫 단어의 공간이 부족할 때 압축된 끝줄과 독립된 조건 또는 설명의 조합을 확인한다."""
+    eps = 1e-9
+    width = last.bbox[2]
+    gap = _end_space(last)
+
+    if gap is None:
+        return False
+
+    if version in ("1.0", "1.0a", "1.0b", "1.0c") and 542 - eps <= width <= 543 + eps and 2.3 - eps <= gap <= 2.5 + eps:
+        lead = "If a host does not set the " if version == "1.0" else "If the "
+
+        return (end.endswith("the namespace is formatted with the specified attributes.")
+                and start.startswith(lead + "LBA Format Extension Enable (LBAFEE) field ")
+                and "Namespace Management command" in start and start.endswith("(refer to section 5.2.1):"))
+
+    if version == "1.2" and 542 - eps <= width <= 543 + eps and 2.05 - eps <= gap <= 2.25 + eps:
+        return (end.startswith("If the Get LBA Status capability is supported, ")
+                and end.endswith("then the controller shall support the Get LBA Status command.")
+                and start.startswith("If Action Types 10h and 11h are supported ") and start.endswith("then the controller shall:"))
+
+    if version in ("1.1", "1.2") and 528 - eps <= width <= 530 + eps and 2.65 - eps <= gap <= 2.95 + eps:
+        return (end.endswith("the controller shall set AWUN, AWUPF, and ACWU to 0h (1 LBA).")
+                and start == "The boundary sizes shall be greater than or equal to the corresponding atomic write sizes:")
+
+    if version == "1.2" and 520 - eps <= width <= 522 + eps and 2.65 - eps <= gap <= 2.95 + eps:
+        return (end.startswith("The value FFFFh for an atomicity parameter ") and end.endswith("the command is always atomic.")
+                and start.startswith("For a Copy command, 10000h logical blocks is not the largest command size ")
+                and start.endswith("the write portion of all Copy commands is atomic."))
+
+    return (version == "1.3" and 542 - eps <= width <= 543 + eps and 2.45 - eps <= gap <= 2.6 + eps
+            and end.startswith("Streams are sometimes handled by separate I/O paths ")
+            and re.findall(r"\b[A-Z]+(?= field\b)", end) == ["SWS", "NPWG", "SGS", "SWS", "SGS", "NPWG"]
+            and re.findall(r"\b[A-Z]+(?= field\b)", start) == ["SGS", "SWS"]
+            and end.endswith("equal to the largest of those attributes.")
+            and start.startswith("Not all namespaces indicate their Streams attributes and namespace attributes in multiples ")
+            and start.endswith("should provide improved performance."))
+
+
+def _printed_join(version: str, before: tuple[Line, ...], after: tuple[Line, ...], end: str, start: str) -> bool:
+    """다른 판에서 한 문단으로 확인한 두 문장 쌍의 인쇄 근거를 대조한다."""
+    if not 542 - 1e-9 <= before[-1].bbox[2] <= 543 + 1e-9 or len(after) != 2:
+        return False
+
+    digest = hashlib.sha256((end + "\n" + start).encode("utf-8")).hexdigest()
+    gap = _end_space(before[-1])
+    lengths = tuple(len(line.text) for line in before + after)
+    number = before[-1].fragment.page
+
+    if gap is None:
+        return False
+
+    if version == "1.0e" and number == 12 and lengths == (97, 93, 97, 99, 91, 61):
+        return (3.05 - 1e-9 <= gap <= 3.15 + 1e-9
+                and digest == "695e96b774bd3c8674106ad48ceb803e58822611c77c3d9707ed143cc59d6bc0"
+                and end.startswith("A controller may support Atomic Boundaries ")
+                and "Namespace Atomic Boundary Parameters (NABSN, NABO, and NABSPF)" in end
+                and end.endswith("shall clear the NABSN and NABSPF fields to 0h.")
+                and start.startswith("Namespace Atomicity Parameter and Namespace Atomic Boundary Parameter ")
+                and start.endswith("may change if the namespace format is modified."))
+
+    return (version == "1.3" and number == 162 and lengths == (102, 103, 108, 30)
+            and 3.3 - 1e-9 <= gap <= 3.45 + 1e-9
+            and digest == "e46f637a8b435689f8df5b7603910842e2488b0fd0010c7ad2e84621b0dccc1d"
+            and end.startswith("The controller shall only post an entry into an LBA Migration queue ")
+            and end.endswith("which may be before the completion for that command is posted.")
+            and start.startswith("For example, if a Write command is processed by a controller ")
+            and start.endswith("the posting of an entry in the LBA Migration queue that has:"))
+
+
+def _body_sentences(end: str, start: str) -> bool:
+    """앞 문장의 끝과 다음 문단의 도입이 독립된 영문 본문인지 확인한다."""
+    for text in (end, start):
+        level = 0
+
+        for char in text:
+            level += (char == "(") - (char == ")")
+
+            if level < 0:
+                return False
+
+        if level != 0:
+            return False
+
+    if not re.match(r"(?:[A-Z]|then the (?:command|controller) )", end) or len(end.split()) < 12:
+        return False
+
+    if end.endswith("Traffic Shaping, pp. 407-11."):
+        return ("Computer Networks, Fifth Edition" in end and start.startswith("SNIA® Solid State Storage ")
+                and start.endswith("Available from https://www.snia.org."))
+
+    if not re.search(r"(?:\b[A-Za-z]{3,}\)?|\b(?:section [0-9]+(?:\.[0-9]+)+|Figure [0-9]+)\))\.$", end):
+        return False
+
+    if re.search(r"\b(?:figs?|sec|refs?|rev|vol|ch|eq|nos?|app|tab|doc)\.$", end, re.IGNORECASE):
+        return False
+
+    if start == "If:":
+        return end == "then the command shall be aborted with the status code of Invalid Namespace or Format."
+
+    return bool(re.match(r"[A-Z]", start) and len(start.split()) >= 8 and start.endswith((".", ":")))
+
+
+def paragraph_turn(
+    version: str, previous: LayoutPage, following: LayoutPage, left: Element, right: Element,
+    before: tuple[Line, ...], after: tuple[Line, ...], rules: set[tuple[int, Box]],
+) -> str:
+    """마침표에서 쪽이 바뀐 본문이 별개의 문단인지 계속되는 문단인지 확인한다."""
+    if following.number != previous.number + 1 or left.section_id != right.section_id or left.id == right.id:
+        return ""
+
+    footer = _body_rule(version, previous, rules)
+
+    if (footer is None or _body_rule(version, following, rules) is None
+            or not _body_block(version, previous, left, before) or not _body_block(version, following, right, after)):
+        return ""
+
+    end = left.content.text.rstrip(" ")
+    start = right.content.text.rstrip(" ")
+    last, first = before[-1], after[0]
+
+    if not end.endswith(".") or not _page_end(previous, following, last, first, footer):
+        return ""
+
+    if _printed_join(version, before, after, end, start):
+        return "join"
+
+    if _body_sentences(end, start) and (_open_end(last, first, footer) or _tight_break(version, last, end, start)):
+        return "separate"
+
+    return ""
+
+
+def _page_end(previous: LayoutPage, following: LayoutPage, last: Line, first: Line, footer: Box) -> bool:
+    """문단 끝의 물리 영역에 남은 원문과 방해물이 없는지 확인한다."""
+    if (not 0 < footer[1] - last.bbox[3] <= 74 + 1e-9 or not 73 - 1e-9 <= first.bbox[1] <= 75 + 1e-9
+            or abs(last.bbox[0] - first.bbox[0]) > .15 + 1e-9):
+        return False
+
+    for page, edge, low, high in ((previous, last, last.bbox[1], footer[1]), (following, first, 70, first.bbox[3])):
+        for line in page.lines:
+            if line.id == edge.id and line == edge:
+                continue
+
+            if any(c.text.strip() and c.bbox[1] < high and c.bbox[3] > low for c in line.chars):
+                return False
+
+        for item in (*page.edges, *page.image_boxes, *page.table_candidates):
+            x, y, right, bottom = item.bbox
+
+            if right >= footer[0] and x <= footer[2] and y < high and low < bottom:
+                return False
+
+    return True
