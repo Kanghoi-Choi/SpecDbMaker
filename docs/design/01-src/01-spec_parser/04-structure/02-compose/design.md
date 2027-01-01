@@ -621,6 +621,10 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 523 `spec_parser.structure.compose._nvm_lba_header` | 함수 | 논리 블록의 초기 상태 표에서 첫 칸의 중첩 공백과 실제 열 제목을 구분한다. | [523-_nvm_lba_header/design.md](523-_nvm_lba_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 524 `spec_parser.structure.compose._nvm_notice_marks` | 함수 | 공지면의 링크 두 곳과 소제목 네 곳을 밑줄의 네 변과 원문 순서로 판별한다. | [524-_nvm_notice_marks/design.md](524-_nvm_notice_marks/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 525 `spec_parser.structure.compose._nvm_table_tip` | 함수 | 표 윗변의 오른쪽 끝에 붙은 짧은 획을 모서리 연결부와 첫 행의 오른쪽 세로선으로 판별한다. | [525-_nvm_table_tip/design.md](525-_nvm_table_tip/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 526 `spec_parser.structure.compose._nvm_fraction_bars` | 함수 | 원문 분수선 두 개와 각 그림 후보의 네 변을 독립적으로 대조한다. | [526-_nvm_fraction_bars/design.md](526-_nvm_fraction_bars/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 527 `spec_parser.structure.compose._nvm_fraction_layout` | 함수 | 분자와 분모 및 가운데 줄과 오른쪽 공백의 인쇄 위치를 대조한다. | [527-_nvm_fraction_layout/design.md](527-_nvm_fraction_layout/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 528 `spec_parser.structure.compose._nvm_fraction_lines` | 함수 | 한 쪽에서 원문 번호와 글꼴을 대조해 두 분수가 있는 수식의 여섯 줄을 원문 순서로 찾는다. | [528-_nvm_fraction_lines/design.md](528-_nvm_fraction_lines/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 529 `spec_parser.structure.compose._nvm_fraction_run` | 함수 | 확인한 수식 부분을 원문 순서로 잇고 각 조각의 문자와 삽입 공백의 대응을 유지한다. | [529-_nvm_fraction_run/design.md](529-_nvm_fraction_run/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

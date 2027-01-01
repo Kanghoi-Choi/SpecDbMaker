@@ -4465,6 +4465,126 @@ def _nvm_table_tip(
                    for e in edges for a, b, c, d in (e.bbox,)) for u in (corner, corner + .72))
 
 
+def _nvm_fraction_bars(
+    page: LayoutPage, first: Box, second: Box, strokes: tuple[Edge, ...],
+) -> bool:
+    """수식 한 줄을 가로지르는 분수선 두 개와 원문 사각형의 여덟 변을 대조한다."""
+    eps = 1e-9
+    x, y, z, w = first
+    a, b, c, d = second
+
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or y != b or w != d or abs(w - y - .72) > .001 + eps or abs(a - z - 55.6) > .4 + eps
+            or abs(x + c - 612) > .25 + eps or not 24 - eps <= z - x <= 58 + eps
+            or not 19 - eps <= c - a <= 27 + eps or not 90 <= y <= 700):
+        return False
+
+    strip = tuple(e for e in page.edges if y - 16 < e.bbox[3] and e.bbox[1] < y + 15)
+    shapes = (*page.table_candidates, *page.image_boxes)
+
+    if len(strokes) != 8 or len(strip) != 8 or any(y - 16 < s.bbox[3] and s.bbox[1] < y + 15 for s in shapes):
+        return False
+
+    sides = [Edge((p, v, r, v), "h") for p, r in ((x, z), (a, c)) for v in (y, w)]
+    sides.extend(Edge((p, y, p, w), "v") for p in (x, z, a, c))
+
+    if set(strokes) != set(strip):
+        return False
+
+    for side in sides:
+        group = strokes[:4] if side.bbox[2] <= z else strokes[4:]
+
+        if not any(e.orientation == side.orientation and all(abs(a - b) <= max(math.ulp(a), math.ulp(b))
+                   for a, b in zip(e.bbox, side.bbox)) for e in group):
+            return False
+
+    return True
+
+
+def _nvm_fraction_layout(lines: tuple[Line, ...], first: Box, second: Box) -> bool:
+    """분자와 분모, 등호에서 더하기 기호까지의 가운데 줄, 오른쪽 공백의 위치를 대조한다."""
+    eps = 1e-9
+    x, y, z, w = first
+    a, _, c, _ = second
+    raw = tuple(line.fragment.raw_text for line in lines)
+
+    if (len(raw) != 6 or raw[1] != "𝐺(𝑥)" or raw[4:] != ("𝐺(𝑥)", " ")
+            or (raw[0], raw[2], raw[3]) not in (
+                ("(𝑥64×𝐹(𝑥))", "=𝑄𝐴(𝑥)+ ", "𝑅(𝑥)"),
+                ("(𝑥64×𝐹′(𝑥))", "=𝑄𝐵(𝑥)+ ", "𝑅𝐵(𝑥)"),
+                ("𝑀′(𝑥)", "=𝑄𝐶(𝑥)+ ", "𝑅𝐶(𝑥)"))):
+        return False
+
+    for top, bottom, left, right in ((lines[0], lines[1], x, z), (lines[3], lines[4], a, c)):
+        l, t, r, u = top.bbox
+        k, s, h, j = bottom.bbox
+
+        if (abs(l - left) > .01 + eps or abs(r - right) > .1 + eps or abs(k + h - left - right) > .15 + eps
+                or abs(h - k - 19.94) > .1 + eps or not y - 14.5 - eps <= t < u < y
+                or abs(y - u - 2.5) > .1 + eps or abs(s - w - 2.4) > .01 + eps or abs(j - s - 10.02) > .01 + eps):
+            return False
+
+    l, t, r, u = lines[2].bbox
+    k, s, h, j = lines[5].bbox
+
+    return (abs(l - z - 3.06) <= .01 + eps and abs(a - r - 1.22) <= .01 + eps
+            and abs(t - y + 5.48) <= .01 + eps and abs(u - y - 5.76) <= .01 + eps
+            and abs(k - c) <= .1 + eps and abs(s - y + 4.38) <= .01 + eps
+            and abs(h - k - 2.79) <= .01 + eps and abs(j - s - 10.02) <= .01 + eps)
+
+
+def _nvm_fraction_lines(page: LayoutPage, first: Box, second: Box, blocked: set[str]) -> tuple[Line, ...]:
+    """화면의 행 순서가 아닌 원문 문자 ID 순서로 두 분수를 포함한 한 수식의 여섯 부분을 찾는다."""
+    y = first[1]
+    matches = [line for line in page.lines if y - 16 < line.bbox[3] and line.bbox[1] < y + 15]
+
+    if (len(matches) != 6 or any(not line.chars or line.rotation != 0 or line.caption or line.bold
+                                or line.fragment.page != page.number for line in matches)):
+        return ()
+
+    lines = tuple(sorted(matches, key=lambda t: (len(t.chars[0].id), t.chars[0].id)))
+    chars = tuple(c for line in lines for c in line.chars)
+
+    if (not _source_sequence(chars) or not chars[0].id.startswith(f"p{page.number}:c")
+            or any(c.id in blocked or c.rotation != 0 or c.matrix[:4] != (1, 0, 0, 1) or len(c.text) != 1
+                   or c.bbox[0] >= c.bbox[2] or c.bbox[1] >= c.bbox[3] for c in chars)
+            or any(build_lines(page.number, line.chars) != (line,) for line in lines)
+            or not _nvm_fraction_layout(lines, first, second)):
+        return ()
+
+    for c in chars:
+        superscript = c.text in "64"
+        expected = (7.02,) if superscript else (10.02, 10.98) if c.text in "()" else (10.02,)
+        font = "ArialMT" if c is chars[-1] else "ABCDEE+CambriaMath"
+
+        if (c.font != font or min(abs(c.size - value) for value in expected) > .01 + 1e-9
+                or superscript and abs(c.bbox[1] - y + 14.3) > .1 + 1e-9):
+            return ()
+
+    return lines
+
+
+def _nvm_fraction_run(lines: tuple[Line, ...]) -> TextRun:
+    """원문 ID 순으로 확인한 여섯 조각과 삽입 공백의 근거를 순서를 바꾸지 않고 합친다."""
+    text = ""
+    fragments = []
+    maps = []
+
+    for line in lines:
+        run = join_lines((line,), "content", "text")
+
+        if text and not text[-1].isspace() and not run.text[0].isspace():
+            maps.append(TextMap("text", len(text), len(text) + 1, None, None, None, True))
+            text += " "
+
+        maps.extend(replace(m, start=m.start + len(text), end=m.end + len(text),
+                            fragment=None if m.inserted else len(fragments)) for m in run.maps)
+        fragments.extend(run.fragments)
+        text += run.text
+
+    return TextRun(text, tuple(fragments), tuple(maps))
+
+
 def _flow_continues(
     previous: Line, following: Line, width: float, marker: str | None, roman: bool = False,
 ) -> bool:
@@ -25006,6 +25126,55 @@ def compose_document(
                     confirmed_marks.add(pieces[0]["bbox"])
                     target["samples"] = frames
 
+        # 분수선이 그림 두 개로 남았을 때 같은 소속의 여섯 원문 조각과 두 선을 한 수식에 배정한다.
+        fraction_groups = []
+
+        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+            fraction_bars = [
+                r for i, r in enumerate(regions)
+                if r["kind"] == "figure" and r["unknown"]
+                    and not r["caption"] and not r["skip"] and r["parent"] is None and not r["chars"]
+                    and i not in proposal_owners and not r.get("samples") and not any(o["parent"] == i for o in regions)
+                    and r["bbox"] not in confirmed_marks and len(r["candidates"]) == 1
+                    and not r["candidates"][0].get("image_ids") and not r["candidates"][0].get("cells")
+                    and r["bbox"] == r["candidates"][0]["bbox"] and len(r["candidates"][0].get("edges", ())) == 4
+                    and abs(r["bbox"][3] - r["bbox"][1] - .72) < .01 and r["owner"][1:4] == ("section", "target", False)
+            ]
+
+            for lhs in fraction_bars:
+                bar_y, bar_end = lhs["bbox"][1:3]
+                vicinity = [r for r in regions if bar_y - 16 < r["bbox"][3] and r["bbox"][1] < bar_y + 15]
+
+                if len(vicinity) != 2 or lhs["bbox"] in confirmed_marks:
+                    continue
+
+                rhs = next(r for r in vicinity if r is not lhs)
+
+                if rhs not in fraction_bars or rhs["owner"] != lhs["owner"] or rhs["bbox"][0] <= bar_end:
+                    continue
+
+                bar_edges = tuple(Edge(tuple(e["bbox"]), e["orientation"])
+                                  for r in (lhs, rhs) for e in r["candidates"][0]["edges"])
+
+                if not _nvm_fraction_bars(page, lhs["bbox"], rhs["bbox"], bar_edges):
+                    continue
+
+                unavailable = excluded_ids | consumed_caption_ids | consumed_region_ids
+                math_lines = _nvm_fraction_lines(page, lhs["bbox"], rhs["bbox"], unavailable)
+
+                if (not math_lines or any(l not in original_lines or ownership.get(l.bbox) != lhs["owner"] for l in math_lines)
+                        or any(bar_y - 16 < q["bbox"][3] and q["bbox"][1] < bar_y + 15 for q in captions)
+                        or any(s.anchor.page == page.number and bar_y - 16 < s.anchor.bbox[3]
+                               and s.anchor.bbox[1] < bar_y + 15 for s in section_records)):
+                    continue
+
+                fraction_ids = {c.id for l in math_lines for c in l.chars}
+                consumed_region_ids.update(fraction_ids)
+                confirmed_marks.update(r["bbox"] for r in vicinity)
+                text_decorations.extend((r["bbox"], fraction_ids) for r in (lhs, rhs))
+                fraction_groups.append([{"line": l, "kind": "math", "marker": None, "owner": lhs["owner"],
+                                         "fractions": True} for l in math_lines])
+
         # 일반 그림으로 처리하기 전에 표의 변경 근거와 대조할 독립된 여백 표시만 따로 둔다.
         table_bars = []
 
@@ -26758,6 +26927,7 @@ def compose_document(
 
             groups = first_page_groups
 
+        groups.extend(fraction_groups)
         groups.extend(note_groups)
 
         for group in groups:
@@ -26771,6 +26941,8 @@ def compose_document(
             else:
                 if item["kind"] in ("paragraph", "list"):
                     run = _join_content(lines, forms)
+                elif item.get("fractions"):
+                    run = _nvm_fraction_run(lines)
                 else:
                     run = join_lines(lines, "content", "text")
 
