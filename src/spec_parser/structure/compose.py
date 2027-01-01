@@ -4680,8 +4680,93 @@ def _nvm_fraction_lines(
     return lines
 
 
+def _nvm_split_imprint(page: LayoutPage, blocked: set[str]) -> tuple[Line, ...]:
+    """1.0a에서 수식 네 개와 절 제목 및 이웃 문장의 원문과 배치를 한꺼번에 대조한다."""
+    if (page.number != 80 or page.printed_label != "80" or (page.width, page.height) != (612, 792)
+            or page.failed or page.margin_numbers):
+        return ()
+
+    lines = tuple(l for l in page.lines if 192 < l.bbox[3] and l.bbox[1] < 612)
+    ink = [e for e in page.edges if 192 < e.bbox[3] and e.bbox[1] < 612]
+    obstacles = [x.bbox for x in (*page.table_candidates, *page.image_boxes)]
+    obstacles.extend(x.fragment.bbox for x in page.excluded)
+
+    if len(lines) != 36 or len(ink) != 24 or any(192 < b[3] and b[1] < 612 for b in obstacles):
+        return ()
+
+    wanted = {f"p80:c{i}" for i in range(541, 1914)}
+    heading = {f"p80:c{i}" for i in range(1017, 1044)}
+    ids = [c.id for l in page.lines for c in l.chars if c.id in wanted]
+
+    if (len(ids) != len(wanted) or set(ids) != wanted or (wanted - heading) & blocked
+            or any(not wanted.isdisjoint(e.fragment.char_ids) for e in page.excluded)
+            or any(c.id not in wanted and 192 < c.bbox[3] and c.bbox[1] < 612 for l in page.lines for c in l.chars)):
+        return ()
+
+    # 추출 문자 하나에 복수의 표시 글자가 대응하는 원본이다. 표시와 원문 사이의 대응도 그대로 대조한다.
+    body = [[asdict(l) for l in lines], [asdict(e) for e in sorted(ink, key=lambda e: (e.bbox, e.orientation))]]
+    raw = json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    if hashlib.sha256(raw.encode("utf-8")).hexdigest() != "a4d6ee6cda8cccf85e090c03989ccd6a84154b45c4cf04ee92a1c6b68616f1cf":
+        return ()
+
+    return lines
+
+
+def _nvm_split_runs(lines: tuple[Line, ...]) -> tuple[tuple[Line, ...], ...]:
+    """문장 사이에 섞인 분모와 작은 윗글자를 원문 순번에 따라 식 네 개로 분리한다."""
+    chars = {c.id: c for line in lines for c in line.chars}
+    groups = []
+
+    for limits in ((781, 783, 785, 791, 795, 803, 807, 811, 812),
+                   (996, 1003, 1005, 1016, 1017),
+                   (1498, 1500, 1502, 1509, 1513, 1521, 1526, 1530, 1531),
+                   (1733, 1738, 1742, 1750, 1755, 1759, 1760)):
+        rows = []
+
+        for start, stop in zip(limits, limits[1:]):
+            part = tuple(chars[f"p80:c{i}"] for i in range(start, stop))
+            built = build_lines(80, part)
+
+            if len(built) != 1 or built[0].chars != part or not built[0].text:
+                return ()
+
+            rows.append(built[0])
+
+        groups.append(tuple(rows))
+
+    return tuple(groups)
+
+
+def _nvm_split_fractions(
+    page: LayoutPage, lines: tuple[Line, ...], marks: tuple[tuple[Box, tuple[Edge, ...]], ...],
+) -> tuple[tuple[tuple[Line, ...], tuple[Box, ...]], ...]:
+    """1.0a의 수식 네 개와 여섯 분수선을 인쇄 화면에서 확인한 네 위치에 대응시킨다."""
+    if len(marks) != 6 or any(len(edges) != 4 for _, edges in marks):
+        return ()
+
+    pairs = []
+
+    for (left, first), (right, second) in zip(marks[::2], marks[1::2]):
+        if not _nvm_fraction_bars(page, left, right, first + second):
+            return ()
+
+        pairs.append((left, right))
+
+    groups = _nvm_split_runs(lines)
+
+    if not groups:
+        return ()
+
+    # 첫 번째 위치는 실제 화면에서 확인한 글자 범위다. 문자별 추출 좌표는 바꾸지 않는다.
+    samples = (((240., 239., 373., 270.), *pairs[0]), ((243., 327., 368., 343.),),
+               ((236., 449., 376., 478.), *pairs[1]), ((252., 536., 360., 565.), *pairs[2]))
+
+    return tuple(zip(groups, samples, strict=True))
+
+
 def _nvm_fraction_run(lines: tuple[Line, ...]) -> TextRun:
-    """원문 ID 순으로 확인한 여섯 조각과 삽입 공백의 근거를 순서를 바꾸지 않고 합친다."""
+    """원문 ID 순으로 확인한 조각과 삽입 공백의 근거를 순서를 바꾸지 않고 합친다."""
     text = ""
     fragments = []
     maps = []
@@ -25729,7 +25814,7 @@ def compose_document(
         # 분수선이 그림 두 개로 남았을 때 같은 소속의 여섯 원문 조각과 두 선을 한 수식에 배정한다.
         fraction_groups = []
 
-        fraction_pages = {"1.0b": 80, "1.0c": 80, "1.0d": 82, "1.0e": 82, "1.1": 132, "1.2": 133, "1.3": 135}
+        fraction_pages = {"1.0a": 80, "1.0b": 80, "1.0c": 80, "1.0d": 82, "1.0e": 82, "1.1": 132, "1.2": 133, "1.3": 135}
 
         if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
                 and (spec.version == "1.0" or page.number == fraction_pages.get(spec.version)
@@ -25744,6 +25829,41 @@ def compose_document(
                     and r["bbox"] == r["candidates"][0]["bbox"] and len(r["candidates"][0].get("edges", ())) == 4
                     and abs(r["bbox"][3] - r["bbox"][1] - .72) < .01 and r["owner"][1:4] == ("section", "target", False)
             ]
+
+            if spec.version == "1.0a":
+                unavailable = excluded_ids | consumed_caption_ids | consumed_region_ids
+                printed = _nvm_split_imprint(page, unavailable)
+                ordered_bars = sorted(fraction_bars, key=lambda r: (r["bbox"][1], r["bbox"][0]))
+                inside = [r for r in regions if 192 < r["bbox"][3] and r["bbox"][1] < 612]
+                headings = [s for s in page_sections if 192 < s.anchor.bbox[3] and s.anchor.bbox[1] < 612]
+                before = [s for s in page_sections if s.anchor.bbox[3] <= 192]
+
+                if (printed and len(ordered_bars) == len(inside) == 6 and all(r in inside for r in ordered_bars)
+                        and all(l in original_lines for l in printed)
+                        and not any(192 < q["bbox"][3] and q["bbox"][1] < 612 for q in captions)
+                        and before and before[-1].number == "5.2.1.3.2" and not before[-1].uncertain
+                        and len(headings) == 1 and headings[0].number == "5.2.1.3.3" and not headings[0].uncertain
+                        and headings[0].anchor == printed[16].fragment):
+                    earlier = (before[-1].id, "section", "target", False, ())
+                    later = (headings[0].id, "section", "target", False, ())
+
+                    if (all(ownership.get(l.bbox) == earlier for l in printed[:16])
+                            and all(ownership.get(l.bbox) == later for l in printed[16:])
+                            and all(r["owner"] == (earlier if i < 2 else later) for i, r in enumerate(ordered_bars))):
+                        pairs = tuple((r["bbox"], tuple(Edge(tuple(e["bbox"]), e["orientation"])
+                                                        for e in r["candidates"][0]["edges"])) for r in ordered_bars)
+                        layouts = _nvm_split_fractions(page, printed, pairs)
+
+                        for index, (parts, samples) in enumerate(layouts):
+                            fraction_ids = {c.id for l in parts for c in l.chars}
+                            consumed_region_ids.update(fraction_ids)
+                            confirmed_marks.update(samples[1:])
+                            text_decorations.extend((box, fraction_ids) for box in samples)
+                            fraction_groups.append([{"line": l, "kind": "math", "marker": None, "fractions": True,
+                                                     "owner": earlier if index < 2 else later} for l in parts])
+
+                # 문자층과 인쇄 위치가 다른 판에서는 일반 여섯 줄 판정을 함께 적용하지 않는다.
+                fraction_bars = []
 
             for lhs in fraction_bars:
                 bar_y, bar_end = lhs["bbox"][1:3]

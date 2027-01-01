@@ -632,6 +632,9 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 530 `spec_parser.structure.compose._nvm_parameter_row` | 함수 | 정렬된 매개변수 한 행에서 이름과 콜론, 값의 세 시작점과 원문 형식을 대조한다. | [530-_nvm_parameter_row/design.md](530-_nvm_parameter_row/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 531 `spec_parser.structure.compose._nvm_parameter_rows` | 함수 | 쪽 아래 두 매개변수와 쪽 위 여섯 매개변수를 각각 행 간격과 원문 번호로 확인한다. | [531-_nvm_parameter_rows/design.md](531-_nvm_parameter_rows/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 532 `spec_parser.structure.compose._nvm_drawing_space` | 함수 | 도해와 표제 사이에 다른 근거가 있거나 이웃 후보에 연결될 여지가 있는지 확인한다. | [532-_nvm_drawing_space/design.md](532-_nvm_drawing_space/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 533 `spec_parser.structure.compose._nvm_split_imprint` | 함수 | 1.0a에서 수식 네 개와 절 제목 및 이웃 문장의 원문과 배치를 한꺼번에 대조한다. | [533-_nvm_split_imprint/design.md](533-_nvm_split_imprint/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 534 `spec_parser.structure.compose._nvm_split_runs` | 함수 | 문장 사이에 섞인 분모와 작은 윗글자를 원문 순번에 따라 식 네 개로 분리한다. | [534-_nvm_split_runs/design.md](534-_nvm_split_runs/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 535 `spec_parser.structure.compose._nvm_split_fractions` | 함수 | 1.0a의 수식 네 개와 여섯 분수선을 인쇄 화면에서 확인한 네 위치에 대응시킨다. | [535-_nvm_split_fractions/design.md](535-_nvm_split_fractions/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 

@@ -308,6 +308,23 @@ def paragraph_turn(
     if _printed_join(version, before, after, end, start):
         return "join"
 
+    # 인용한 절 번호 뒤의 마침표는 복사 예시를 소개하는 다음 문장과 구분한다.
+    if (version == "1.2" and previous.number == 37 and (len(before), len(after)) == (2, 1)
+            and end == ("If the read portion of a copy operation attempts to access a deallocated or unwritten logical "
+                        "block, the controller shall operate as described in section 3.3.3.2.1.")
+            and start == "Figure 41 shows an example of the relationship between the source LBAs and the destination LBAs."
+            and before[0].chars[0].id == "p37:c3598" and last.chars[-1].id == "p37:c3762"
+            and first.chars[0].id == "p38:c62" and first.chars[-1].id == "p38:c158"
+            and _open_end(last, first, footer)):
+        titles = [l for l in following.lines if l.caption and l.text.startswith("Figure 41:")]
+
+        if (len(titles) == 1 and titles[0].bold and titles[0].rotation == 0
+                and titles[0].text == "Figure 41: Source LBA and Destination LBA Relationship Example "
+                and tuple(c.id for c in titles[0].chars) == tuple(f"p38:c{i}" for i in range(159, 222))
+                and build_lines(38, titles[0].chars) == (replace(titles[0], caption=False),)
+                and abs(titles[0].bbox[1] - first.bbox[3] - 15.18) <= .001 + 1e-9):
+            return "separate"
+
     if _body_sentences(end, start) and (_open_end(last, first, footer) or _tight_break(version, last, end, start)):
         return "separate"
 
@@ -534,6 +551,8 @@ def _sentence_parts(
 ) -> bool:
     """대문자나 인용 번호에서 쪽이 바뀐 문장을 문구와 두 쪽의 원문으로 식별한다."""
     cases = {
+        ("1.0b", 26, "3.2.2", 4, 2): ("numbered LBAs specified by the ", "SDLBA field). ",
+                                      "edfb4a8f82dac55a3901511ca72c76631bd078969bc4d10aa32bb15ae49afca0"),
         ("1.0c", 27, "3.2.2.1", 3, 2): ("Source Range 3 and ", "Source Range 4 are",
                                         "241f17ea1707d46af4755784f57a5db67c80d57ab36496a89d6cc1ad5303b455"),
         ("1.0d", 24, "3.2.2", 3, 2): ("the Copy Descriptor ", "Format specified in ",
