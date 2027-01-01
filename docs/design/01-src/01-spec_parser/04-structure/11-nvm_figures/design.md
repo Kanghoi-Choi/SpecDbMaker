@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py)
 - 역할: NVM 명령 집합의 도해에 속하는 인쇄 범위를 판별한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례, 보호 정보 형식의 축과 경계, 검사용 표의 제목 배경, 태그 분리 그림의 명칭과 경계, 격자 또는 기울어진 선으로 인쇄된 버퍼 도해의 겹친 글자와 화살표, 복사 도해의 범위명과 아래 설명 대조
+- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례, 보호 정보 형식의 축과 경계, 검사용 표의 제목 배경, 태그 분리 그림의 명칭과 경계, 격자 또는 기울어진 선으로 인쇄된 버퍼 도해의 겹친 글자와 화살표, 복사 도해의 범위명과 아래 설명, 복사 보호 예시의 처리 방식별 영역과 직전 목록 경계 대조
 
 ## 범위·전제·실행 환경
 
@@ -17,14 +17,14 @@
 
 ## 참조 계약
 
-- [../../01-types/design.md](../../01-types/design.md)의 원문 조각·위치·문자·줄·그림 선과 쪽 배치를 사용한다.
+- [../../01-types/design.md](../../01-types/design.md)의 원문 조각·위치·문자·줄·그림 선과 쪽 배치, 조립된 문단·목록·그림를 사용한다.
 
 ## 사용 조건과 보장
 
 - 사용 전 조건: 해당 문서의 배치와 원래 그림 후보를 읽을 수 있어야 한다.
 - 정상 완료 시 보장: 원문 좌표로 그림 외곽을 구하는 함수를 제공한다.
 - 실패 시 보장: import 실패를 호출자에게 알린다. 입력 자료를 변경하지 않는다.
-- 호출자 책임: 규격 종류·대상 절과 이웃 후보를 점검하고 원래 근거 및 종류 확인을 보존한다.
+- 호출자는 규격 종류·대상 절과 이웃 후보를 점검하고 원래 근거 및 종류 확인을 보존한다.
 
 ## 공개 인터페이스
 
@@ -38,17 +38,20 @@
 | `metadata_region` | 메타데이터 버퍼의 격자·호스트·화살표와 외곽을 확인하는 함수 | [35-metadata_region/design.md](35-metadata_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `copy_region` | 복사 도해의 위와 아래 상자·화살표·범위명·내부 표지와 설명을 대조하는 함수 | [42-copy_region/design.md](42-copy_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `vector_buffer_region` | 미세하게 기울어진 메타데이터 도해의 각 칸과 호스트 및 표제를 대조하는 함수 | [48-vector_buffer_region/design.md](48-vector_buffer_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `copy_pi_pair` | 복사 보호 인쇄 그림 두 개의 전체 범위를 확인하는 함수 | [53-copy_pi_pair/design.md](53-copy_pi_pair/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `copy_pi_end` | 복사 쓰기 항목의 끝과 바로 다음 쪽의 보호 그림을 구별하는 함수 | [54-copy_pi_end/design.md](54-copy_pi_end/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
 | 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
 | --- | --- | --- | --- |
 | annotations | Python 표준 `__future__` | 항상·컴파일 시 | 타입 표기 평가 연기 |
+| hashlib | Python 표준 `hashlib` | 항상·실행용 | 그림의 선·글자 및 앞쪽 도입·목록과 다음 첫 표제의 인쇄 지문 대조 |
 | re | Python 표준 `re` | 항상·실행용 | 표제와 원문 문자 번호 확인 |
 | Counter | Python 표준 `collections` | 항상·실행용 | 원문 선분과 인쇄 사각형의 중복 횟수 확인 |
-| Box, Char, Edge, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextMap | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 범위·선·줄과 원문 조각과의 대응 |
+| Box, Char, Edge, Element, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextContent, TextMap | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 범위·선·줄·문단·목록·그림과 원문 조각의 대응 |
 
-`from __future__ import annotations`, `import re`, `from collections import Counter`, `from spec_parser.types import Box, Char, Edge, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextMap` 순서로 가져온다.
+`from __future__ import annotations`, `import hashlib`, `import re`, `from collections import Counter`, `from spec_parser.types import Box, Char, Edge, Element, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextContent, TextMap` 순서로 가져온다.
 
 ## 초기화·진입점
 
@@ -106,6 +109,14 @@
 | 46 `spec_parser.structure.nvm_figures._buffer_vectors` | 함수 | 미세하게 기울어진 도해에서 칸과 호스트에 이어진 양방향 화살표 및 남은 선까지 대조한다. | [46-_buffer_vectors/design.md](46-_buffer_vectors/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 47 `spec_parser.structure.nvm_figures._buffer_groups` | 함수 | 기울어진 그림에서 버퍼 줄과 호스트의 각 원문 획이 독립 후보와 같은지 대조한다. | [47-_buffer_groups/design.md](47-_buffer_groups/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 48 `spec_parser.structure.nvm_figures.vector_buffer_region` | 함수 | 격자 없이 선으로만 그려진 두 종류의 메타데이터 버퍼와 표제 전체를 원문에 대조한다. | [48-vector_buffer_region/design.md](48-vector_buffer_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 49 `spec_parser.structure.nvm_figures._pi_imprint` | 함수 | 복사 보호 도해의 모든 획과 글자 배치를 판별 원문 지문과 대조한다. | [49-_pi_imprint/design.md](49-_pi_imprint/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 50 `spec_parser.structure.nvm_figures._pi_words` | 함수 | 각 복사 처리 예시의 제목과 아래 설명, 원본·목적지 이름의 순서를 대조한다. | [50-_pi_words/design.md](50-_pi_words/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 51 `spec_parser.structure.nvm_figures._pi_print` | 함수 | 번호 표제와 도해 내부 인쇄 줄의 글자 순서 및 끝 공백을 대조한다. | [51-_pi_print/design.md](51-_pi_print/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 52 `spec_parser.structure.nvm_figures._pi_panel` | 함수 | 복사 보호 그림 한 개의 원래 외곽과 아래 설명까지 포함한 인쇄 영역을 구한다. | [52-_pi_panel/design.md](52-_pi_panel/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 53 `spec_parser.structure.nvm_figures.copy_pi_pair` | 함수 | 한 쪽의 두 복사 보호 도해를 함께 판독해 각 번호 제목 아래의 인쇄 영역을 돌려준다. | [53-copy_pi_pair/design.md](53-copy_pi_pair/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 54 `spec_parser.structure.nvm_figures.copy_pi_end` | 함수 | 복사 쓰기 처리의 두 항목이 끝나고 다음 쪽에 독립한 도해가 시작되는지 확인한다. | [54-copy_pi_end/design.md](54-copy_pi_end/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 55 `spec_parser.structure.nvm_figures._pi_entry` | 함수 | 복사 쓰기 도입 한 문단이나 목록 한 항목이 원래 줄을 그대로 나타내는지 확인한다. | [55-_pi_entry/design.md](55-_pi_entry/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 56 `spec_parser.structure.nvm_figures._pi_digest` | 함수 | 복사 도해 또는 도입과 항목 및 첫 표제의 인쇄 순서·글자·선분 지문을 구한다. | [56-_pi_digest/design.md](56-_pi_digest/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -126,3 +137,4 @@
 | nvm-buffers | 메타데이터를 함께 실은 그림과 따로 실은 그림 | 인쇄 순서와 호스트, 칸과 화살표가 맞으면 원래 도해 전체를 돌려준다. | 격자·화살표·중첩 문자·이웃 제목 등 각각의 반례로 대조한다. |
 | nvm-copy | 복사 명령의 원본·목적 범위와 보호 정보 처리 | 화살표 및 각 테두리, 이름과 내부 문구가 일치하면 선과 글자의 전체 외곽을 반환한다. | 이중 인쇄와 명칭, 공백 및 안팎의 제목 간섭을 각각 변경해 대조한다. |
 | nvm-buffer-vectors | 표 없이 기울어진 선만 있는 연속형 및 분리형 메타데이터 도해 | 모든 겹침·문구·후보가 맞으면 각 그림 전체의 외곽을 반환한다. | 두 종류의 표제와 첫 공백 서식·화살표 대체·경쟁·개별 원문 획을 대조한다. |
+| nvm-copy-pi | 복사 보호 처리 여섯 가지의 각 표제와 도해, 첫 쪽 직전의 글머리표 | 세 판의 그림 열여덟 개와 독립한 목록 세 곳 | 선·문자·설명·내부 명칭·공백, 경쟁 제목, 절과 도입 및 원래 항목의 글자 근거를 대조한다. |

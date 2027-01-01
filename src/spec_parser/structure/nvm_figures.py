@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections import Counter
 
-from spec_parser.types import Box, Char, Edge, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextMap
+from spec_parser.types import (
+    Box, Char, Edge, Element, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextContent, TextMap,
+)
 
 
 def _printed_block(page: LayoutPage, lines: tuple[Line, ...], excluded: set[str]) -> bool:
@@ -1674,3 +1677,252 @@ def vector_buffer_region(
     ink = boxes + tuple(c.bbox for c in chars)
 
     return (min(p[0] for p in ink) - 1, min(p[1] for p in ink) - 1, max(p[2] for p in ink), max(p[3] for p in ink))
+
+
+def _pi_imprint(version: str, number: int, lines: tuple[Line, ...], strokes: tuple[Edge, ...]) -> bool:
+    """복사 보호 도해의 모든 획과 글자 배치를 판별 원문 지문과 대조한다."""
+    expected = {
+        ("1.1", 169): "a63fb526093cc6929a313edba7ef1915d949b1d2780ce84de44bc7a591be726a",
+        ("1.1", 170): "7e332009fb73747abb040ab4f6db54a85e32a5e62bf541c44c6e9f7370ddedf9",
+        ("1.1", 171): "3f9b92c22680654ad74d934b7f5ff29edc7f93c0aaad693cbe4b833f31230331",
+        ("1.1", 172): "fb3fc902a9c0130b14c95f77290dd74102878a7a2f7397bac4c23e886c4d3aba",
+        ("1.1", 173): "f3670639e925845b21e1cab47b9973df949672633358a55f3d697a75c141649a",
+        ("1.1", 174): "b9f6c21fde84897ed8c008d8d1ae3b9fb4027ba55a7026e815c1131b8658b7b7",
+        ("1.2", 169): "49cbae3efa7466db952a752d8c4f8aa1ff6768fb53a6d617b4c9f41633766372",
+        ("1.2", 170): "cc4876a81ad1d8e64cd8b9f6c4527ff90ca19196ddaaf0280671ef9c138c21f2",
+        ("1.2", 171): "ab583eefda2ff2cf4f299cd9bfe9a66733d18cfcebfaf76e9c30c5ebd58d4b84",
+        ("1.2", 172): "31cf24ab4c343077ca601843aecbe8e861cc017cea7b055159903cc05e41c90e",
+        ("1.2", 173): "131ff4e5f1837d40e22816bca9f816df1a208b2de53f5022f77f666df3bfee7d",
+        ("1.2", 174): "67f39e78a1d855bd2fb11a5f87154b23a377445c59e04c307cbde15ea36bb20b",
+        ("1.3", 177): "8eacacd349dcfe6d3c6516245764246908ec7d053638da926b4f89ad966b9317",
+        ("1.3", 178): "2559fb7d2f19ee1992862fd1d2bf5c415888ec56a4557430ba16bba4b6909f59",
+        ("1.3", 179): "8ccd5f0b9852061e995f9e7e8fee57e58d6eb4b48152f969637303aef87f3da3",
+        ("1.3", 180): "06141224624d1817b6c344796afeddee0a5c322c717f26500220fdce2c01363f",
+        ("1.3", 181): "13021ca09e08b3883da62e0ca515a9921bc39f2944565b2e4b36e9c9ccda7254",
+        ("1.3", 182): "54376de66d0dc2325dc63b0a417899f55b5e1f11e4b3b6158d8b34a80293f6a4",
+    }
+
+    return _pi_digest(lines, strokes) == expected.get((version, number))
+
+
+def _pi_words(index: int, number: int, title: Line, lines: tuple[Line, ...]) -> bool:
+    """각 복사 처리 예시의 제목과 아래 설명, 원본·목적지 이름의 순서를 대조한다."""
+    if not 0 <= index < 6:
+        return False
+
+    mode = ("Pass-through", "Pass-through", "Replace", "Replace", "Insert", "Strip")[index]
+    width = "MD=16" if index in (1, 3) else "MD=8"
+
+    if title.text != f"Figure {number}: PI Processing for Copy {width} {mode} ":
+        return False
+
+    if index < 4:
+        note = f"{width}, PI, PRINFOR.PRACT=PRINFOW.PRACT={index // 2} : PI " + mode.lower()
+    elif index == 4:
+        note = "destination MD=8, PI, PRINFOW.PRACT=1: PI insert"
+    else:
+        note = "source MD=8, PI, PRINFOR.PRACT=1: PI strip"
+
+    names = ("Copy ", "Command", "NVM", note, "CTLR")
+
+    if width == "MD=16":
+        names += ("LB Data", "LB Data", "Source 1", "Source 0", "Destination", "PI", "MD", "PI", "MD", width, width)
+    else:
+        names += ("LB Data", "PI", "LB Data", "Source 1", width, "Source 0", "Destination")
+
+        if index < 4:
+            names += ("PI", width)
+
+    return tuple(line.text for line in lines) == (*names, " ")
+
+
+def _pi_print(
+    page: LayoutPage, title: Line, lines: tuple[Line, ...], labels: tuple[Line, ...], excluded: set[str],
+) -> bool:
+    """번호 표제와 도해 내부 인쇄 줄의 글자 순서 및 끝 공백을 대조한다."""
+    if (len(lines) < 6 or labels != (lines[2], lines[4]) or labels[0].text != "NVM" or labels[1].text != "CTLR"
+            or not _printed_block(page, (title, *lines[:-1]), excluded)):
+        return False
+
+    block = (title, *lines)
+
+    for i, line in enumerate(block):
+        heading = i in (0, 3, 5)
+
+        if (line.bold != heading or line.caption != heading or not line.chars
+                or [row for row in page.lines if row.id == line.id] != [line]):
+            return False
+
+    blank = lines[-1]
+    space = blank.chars[0]
+
+    if (len(blank.chars) != 1 or blank.rotation != 0 or blank.text != " " or space.text != " " or space.rotation != 0
+            or space.id in excluded or blank.bbox != space.bbox or space.bbox[0] >= space.bbox[2]
+            or space.bbox[1] >= space.bbox[3] or blank.maps != (TextMap("text", 0, 1, 0, 0, 1, False),)
+            or blank.fragment != Fragment(page.number, space.bbox, (space.id,), " ", "content", 0)):
+        return False
+
+    first = int(title.chars[0].id.split(":c")[1])
+    ids = tuple(c.id for line in block for c in line.chars)
+
+    if ids != tuple(f"p{page.number}:c{first + i}" for i in range(len(ids))):
+        return False
+
+    taken = set(ids)
+    own = {line.id for line in block}
+
+    return not any(line.id not in own and not taken.isdisjoint(line.fragment.char_ids) for line in page.lines)
+
+
+def _pi_panel(
+    version: str, page: LayoutPage, index: int, title: Line, lines: tuple[Line, ...], labels: tuple[Line, ...],
+    frame: Box, strokes: tuple[Edge, ...], excluded: set[str], bottom: float,
+) -> Box | None:
+    """복사 보호 그림 한 개의 원래 외곽과 아래 설명까지 포함한 인쇄 영역을 구한다."""
+    top = title.bbox[3]
+    number = (177 if version == "1.3" else 169) + index
+
+    if (not _pi_words(index, number, title, lines) or not _pi_print(page, title, lines, labels, excluded)
+            or any(top < obj.bbox[3] and obj.bbox[1] < bottom for obj in (*page.image_boxes, *page.table_candidates))):
+        return None
+
+    edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
+
+    if (len(edges) != (243, 275, 243, 275, 205, 205)[index] or Counter(strokes) != Counter(edges)
+            or not 0 < frame[1] - top <= 1.5 * title.size
+            or not _pi_imprint(version, number, (title, *lines), strokes)):
+        return None
+
+    boxes = [e.bbox for e in edges]
+
+    if frame != (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                 max(b[2] for b in boxes), max(b[3] for b in boxes)):
+        return None
+
+    boxes.extend(line.bbox for line in lines)
+
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes),
+            max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def copy_pi_pair(
+    version: str, page: LayoutPage, titles: tuple[Line, ...], labels: tuple[Line, ...],
+    frames: tuple[Box, ...], groups: tuple[tuple[Edge, ...], ...], excluded: set[str],
+) -> tuple[Box, ...]:
+    """한 쪽의 두 복사 보호 도해를 함께 판독해 각 번호 제목 아래의 인쇄 영역을 돌려준다."""
+    start = {"1.1": 144, "1.2": 145, "1.3": 147}.get(version)
+
+    if (start is None or not 0 <= page.number - start < 3 or page.failed or page.margin_numbers
+            or page.printed_label != str(page.number) or (page.width, page.height) != (612, 792)
+            or len(titles) != 2 or len(labels) != 4 or len(frames) != 2 or len(groups) != 2):
+        return ()
+
+    areas = []
+    prior = None
+
+    for i, title in enumerate(titles):
+        top = title.bbox[3]
+        bottom = top + 210 if i else titles[1].bbox[1]
+        body = [line for line in page.lines if top < line.bbox[3] and line.bbox[1] < bottom]
+
+        if not body or not title.chars or any(not line.chars for line in body):
+            return ()
+
+        lines = tuple(sorted(body, key=lambda l: (len(l.chars[0].id), l.chars[0].id)))
+        index = (page.number - start) * 2 + i
+        area = _pi_panel(version, page, index, title, lines, labels[i * 2:i * 2 + 2],
+                         frames[i], groups[i], excluded, bottom)
+
+        if area is None or prior is not None and title.chars[0].id != f"p{page.number}:c{prior + 1}":
+            return ()
+
+        areas.append(area)
+        prior = int(lines[-1].chars[-1].id.split(":c")[1])
+
+    if areas[0][3] >= titles[1].bbox[1] or titles[1].bbox[1] - frames[0][3] <= 1.5 * titles[1].size:
+        return ()
+
+    return tuple(areas)
+
+
+def copy_pi_end(
+    version: str, page: LayoutPage, following: LayoutPage, intro: Element, items: tuple[Element, ...],
+    figure: Element, lines: tuple[Line, ...],
+) -> bool:
+    """복사 쓰기 처리의 두 항목이 끝나고 다음 쪽에 독립한 도해가 시작되는지 확인한다."""
+    number = {"1.1": 143, "1.2": 144, "1.3": 146}.get(version)
+
+    if (page.number != number or page.failed or page.margin_numbers or page.printed_label != str(number)
+            or following.number != page.number + 1 or following.failed or following.margin_numbers
+            or following.printed_label != str(following.number) or (page.width, page.height) != (612, 792)
+            or (following.width, following.height) != (612, 792)
+            or len({e.id for e in (intro, *items, figure)}) != 4
+            or len(items) != 2 or len(lines) != 7 or figure.kind != "figure" or not figure.caption
+            or figure.ownership != "section" or figure.role != "target"
+            or any(item.section_id != intro.section_id for item in (*items, figure))
+            or not _pi_entry(page, intro, lines[:4], None) or not _pi_entry(page, items[0], lines[4:5], "•")
+            or not _pi_entry(page, items[1], lines[5:], "•") or not _printed_block(page, lines, set())):
+        return False
+
+    x = (72, 72, 72, 72, 90, 90, 108)
+    low, high = (634, 634.2) if version == "1.3" else (668.4, 668.7)
+    label = 177 if version == "1.3" else 169
+    title = f"Figure {label}: PI Processing for Copy MD=8 Pass-through "
+    printed = tuple(line for line in following.lines if line.text == title)
+    index = len(figure.fragments) - 1
+
+    if (any(abs(line.bbox[0] - pos) > .15 + 1e-9 for line, pos in zip(lines, x))
+            or not low - 1e-9 <= lines[-1].bbox[1] <= high + 1e-9 or "PRINFOW" not in intro.content.text
+            or not items[-1].content.text.endswith("in section 5.3.2.1. ") or len(printed) != 1
+            or not _printed_block(following, printed, set()) or figure.caption != TextContent(title, None)
+            or index != 17 or any(f.page != following.number or f.role != "evidence" for f in figure.fragments[:index])
+            or figure.fragments[index] != Fragment(following.number, printed[0].bbox, printed[0].fragment.char_ids,
+                                                   title, "caption", 0)
+            or figure.maps != tuple(TextMap("caption.text", i, i + 1, index, i, i + 1, False) for i in range(len(title)))):
+        return False
+
+    expected = {
+        "1.1": "e9138399903d85f10ab26102648b419d9a95fbe00516ea2d177ad0575c596680",
+        "1.2": "4eeb351d30b83d19c3f8e687aadb6f9dcf09e474719a5f82510e16c90fd1b9c3",
+        "1.3": "e92b636463b982c45548e88ea3b2dea9373cef4b9baeb04cc93c2c53d9602a5f",
+    }
+
+    return _pi_digest(lines + printed, ()) == expected[version]
+
+
+def _pi_entry(page: LayoutPage, item: Element, lines: tuple[Line, ...], marker: str | None) -> bool:
+    """복사 쓰기 도입 한 문단이나 목록 한 항목이 원래 줄을 그대로 나타내는지 확인한다."""
+    if (not lines or item.kind != ("paragraph" if marker is None else "list") or not item.section_id
+            or item.ownership != "section" or item.role != "target" or item.uncertain or item.caption or item.merge
+            or not isinstance(item.content, TextContent) or item.content.marker != marker
+            or item.fragments != tuple(line.fragment for line in lines)
+            or item.content.text != "".join(line.text for line in lines) or len(item.maps) != len(item.content.text)):
+        return False
+
+    offset = 0
+
+    for i, line in enumerate(lines):
+        if [raw for raw in page.lines if raw.id == line.id] != [line]:
+            return False
+
+        for j in range(len(line.text)):
+            if item.maps[offset + j] != TextMap("text", offset + j, offset + j + 1, i, j, j + 1, False):
+                return False
+
+        offset += len(line.text)
+
+    return True
+
+
+def _pi_digest(lines: tuple[Line, ...], strokes: tuple[Edge, ...]) -> str:
+    """복사 도해 또는 도입과 항목 및 첫 표제의 인쇄 순서·글자·선분 지문을 구한다."""
+    records = sorted(e.orientation + " " + " ".join(f"{x:.6f}" for x in e.bbox) for e in strokes)
+
+    for line in lines:
+        records.append(f"{line.id} {int(line.bold)} {int(line.caption)} {line.size:.6f}")
+
+        for c in line.chars:
+            values = " ".join(f"{x:.6f}" for x in (c.size, *c.bbox, *c.matrix))
+            records.append(f"{c.id} {ord(c.text)} {c.font} {values}")
+
+    return hashlib.sha256("\n".join(records).encode("utf-8")).hexdigest()

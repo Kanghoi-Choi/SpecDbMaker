@@ -50,7 +50,10 @@ from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example, fixed_message
 from spec_parser.structure.mi_tables import event_tables, frequency_tables, response_bits, udid_bits, udid_vendor
-from spec_parser.structure.nvm_figures import atomic_region, case_title_frame, copy_region, guard_region, metadata_region, namespace_region, tag_region, vector_buffer_region
+from spec_parser.structure.nvm_figures import (
+    atomic_region, case_title_frame, copy_pi_end, copy_pi_pair, copy_region, guard_region, metadata_region,
+    namespace_region, tag_region, vector_buffer_region,
+)
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.spdm_tables import (
     attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links,
@@ -23190,6 +23193,42 @@ def compose_document(
                                 "parent": None, "samples": tuple(r["bbox"] for r in (*grids, *hosts)),
                                 "diagram_caption": title.id, "candidates": [r["candidates"][0] for r in (*grids, *hosts)]})
 
+        # 한 쪽에 두 개씩 있는 복사 보호 처리 그림을 내부 설명과 바깥 표제까지 함께 대조한다.
+        if (spec.kind == "nvm_command" and spec.version in ("1.1", "1.2", "1.3")
+                and scope.target_prefixes is None and not table_failed and 144 <= page.number <= 149
+                and len(captions) == 6 and len(regions) == 2
+                and all(len(q["lines"]) == 1 and q["lines"][0].chars and q["bbox"] == q["lines"][0].bbox
+                        for q in captions)):
+            names = sorted((q for q in captions if q["key"]), key=lambda q: q["bbox"][1])
+            labels = [q["lines"][0] for q in captions if not q["key"]]
+            labels.sort(key=lambda l: (len(l.chars[0].id), l.chars[0].id))
+            panels = sorted(regions, key=lambda r: r["bbox"][1])
+
+            if (len(names) == 2 and names[0]["key"] != names[1]["key"]
+                    and all(q["key"][0] == "figure" and q["lines"][0].text.startswith(f"Figure {q['key'][1]}: ")
+                            for q in names)
+                    and all(r["kind"] == "figure" and r["unknown"] and r["uncertain"] and r["parent"] is None
+                            and not r.get("samples") and not r["cells"] and not r.get("frame_bbox")
+                            and len(r["candidates"]) == 1 and r["candidates"][0]["bbox"] == r["bbox"]
+                            and not r["candidates"][0].get("image_ids") and not r["candidates"][0].get("cells")
+                            for r in panels)):
+                titles = tuple(q["lines"][0] for q in names)
+                frames = tuple(r["bbox"] for r in panels)
+                strokes = tuple(tuple(Edge(tuple(e["bbox"]), e["orientation"])
+                                      for e in r["candidates"][0].get("edges", ())) for r in panels)
+                areas = copy_pi_pair(spec.version, page, titles, tuple(labels), frames, strokes, excluded_ids)
+                heads = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                if areas and all(_drawing_space(areas[i], titles[i].bbox, page, tuple(page_chars.values()),
+                                                (titles[1 - i].bbox, areas[1 - i], *heads)) for i in (0, 1)):
+                    captions = names
+                    caption_blocks = [q["lines"] for q in captions]
+
+                    for i, panel in enumerate(panels):
+                        panel["frame_bbox"] = frames[i]
+                        panel["bbox"] = areas[i]
+                        panel["pi_first"] = i == 0 and titles[i].text.endswith("MD=8 Pass-through ")
+
         # 복사 도해 밖에 그려진 범위명과 설명은 원래 그림의 모든 획과 글자가 맞을 때만 합친다.
         if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
             for caption in tuple(captions):
@@ -26511,6 +26550,7 @@ def compose_document(
                                              "boundary_decoration": boundary_decoration,
                                              "numbered": bool(caption and caption["key"]),
                                              "message_flow": region.get("message_flow", False),
+                                             "pi_first": region.get("pi_first", False),
                                              "transfer": region.get("transfer"),
                                              "uid_grid": region.get("uid_grid", False),
                                              "split_limit": region.get("split_limit"),
@@ -28670,6 +28710,17 @@ def compose_document(
 
                     if (left.id in continued_lists and right_geometry["message_flow"]
                             and _numbered_example(intro, group, right)):
+                        continue
+
+                    if (right_geometry.get("pi_first") and right_geometry["numbered"]
+                            and left_page.number not in table_failures and right_page.number not in table_failures
+                            and any(s.id == left.section_id and s.number == "5.3.2.5"
+                                    and s.scope == "target" and not s.uncertain for s in sections)
+                            and all(line.id not in column_line_ids for e in ordered[start:] for line in element_lines[e.id])
+                            and background_ends.isdisjoint(element_lines[left.id][-1].fragment.char_ids)
+                            and _source_sequence(tuple(c for e in ordered[start:] for l in element_lines[e.id] for c in l.chars))
+                            and copy_pi_end(spec.version, left_page, right_page, intro, group, right,
+                                            tuple(l for e in ordered[start:] for l in element_lines[e.id]))):
                         continue
 
                     if (right_geometry["numbered"] and _listed_figure(intro, group, right)
