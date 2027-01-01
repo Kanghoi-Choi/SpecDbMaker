@@ -4589,14 +4589,16 @@ def _nvm_fraction_run(lines: tuple[Line, ...]) -> TextRun:
     return TextRun(text, tuple(fragments), tuple(maps))
 
 
-def _nvm_parameter_row(page: LayoutPage, parts: tuple[Line, ...], name: str) -> bool:
+def _nvm_parameter_row(page: LayoutPage, parts: tuple[Line, ...], name: str, *, version: str = "1.0") -> bool:
     """이름과 콜론 및 값의 세 시작점과 한 줄에 인쇄한 문자를 확인한다."""
     value = r"[0-9A-F]{8}_[0-9A-F]{8}h"
     formats = {"Name": "“NVM Express 64b CRC”", "Width": "64", "Poly": value, "Init": value,
                "RefIn": r"(?:True|False)", "RefOut": r"(?:True|False)", "XorOut": value, "Check": value}
 
-    if (name not in formats or len(parts) != (2 if name in ("Poly", "Init") else 1)
-            or any(not _nvm_body_line(page, l) or l.text != l.fragment.raw_text for l in parts)
+    if (version not in ("1.0", "1.0a", "1.0b") or name not in formats
+            or len(parts) != (2 if name in ("Poly", "Init") else 1)
+            or any(l.text != l.fragment.raw_text for l in parts)
+            or version == "1.0" and any(not _nvm_body_line(page, l) for l in parts)
             or len(parts) == 2 and parts[0].text != name + " "):
         return False
 
@@ -4606,7 +4608,21 @@ def _nvm_parameter_row(page: LayoutPage, parts: tuple[Line, ...], name: str) -> 
     if not _source_sequence(chars) or not re.fullmatch(name + " : " + formats[name] + " ", raw):
         return False
 
-    anchor = ((0, 216.92), (len(name) + 1, 259.4), (len(name) + 3, 273.02))
+    positions = {"1.0": (216.92, 259.4, 273.02), "1.0a": (216.9, 259.38, 273), "1.0b": (216.89, 259.49, 273.05)}
+    anchor = zip((0, len(name) + 1, len(name) + 3), positions[version])
+
+    if version != "1.0":
+        size, scale = (10.02, 10.02) if version == "1.0a" else (9.96, 1)
+
+        if (page.number != (80 if name in ("Name", "Width") else 81) or page.printed_label != str(page.number)
+                or page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+                or not chars[0].id.startswith(f"p{page.number}:c")
+                or any(c.rotation != 0 or len(c.text) != 1 or abs(c.size - size) > .01 + 1e-9
+                       or abs(c.bbox[3] - c.bbox[1] - size) > .01 + 1e-9
+                       or any(abs(x - y) > 1e-9 for x, y in zip(c.matrix[:4], (scale, 0, 0, scale))) for c in chars)
+                or any(not l.chars or l.caption or l.bold or l.rotation != 0 or build_lines(page.number, l.chars) != (l,)
+                       or [x for x in page.lines if x.id == l.id] != [l] for l in parts)):
+            return False
 
     return (all(abs(chars[i].bbox[0] - x) <= .01 + 1e-9 for i, x in anchor)
             and all(c.font == "ArialMT" and c.bbox[1] == chars[0].bbox[1] and c.bbox[3] == chars[0].bbox[3]
@@ -4614,22 +4630,29 @@ def _nvm_parameter_row(page: LayoutPage, parts: tuple[Line, ...], name: str) -> 
             and all(a.bbox[0] < b.bbox[0] for a, b in zip(chars, chars[1:])))
 
 
-def _nvm_parameter_rows(page: LayoutPage, first: bool) -> tuple[tuple[Line, ...], ...]:
+def _nvm_parameter_rows(page: LayoutPage, first: bool, *, version: str = "1.0") -> tuple[tuple[Line, ...], ...]:
     """쪽 아래의 두 이름 또는 쪽 위의 여섯 이름과 값이 같은 간격으로 정렬됐는지 확인한다."""
     names = ("Name", "Width") if first else ("Poly", "Init", "RefIn", "RefOut", "XorOut", "Check")
     lo, hi = (660, 700) if first else (70, 184)
     rows = [line for line in page.lines if lo < line.bbox[3] and line.bbox[1] < hi]
     levels = sorted({line.bbox[1] for line in rows})
+    gaps = (19.24,) * (len(names) - 1)
+    tolerance = .04 if version == "1.0" else .01
+
+    if version == "1.0a":
+        gaps = (19.26,) if first else (19.2, 19.26, 19.2, 19.26, 19.2)
+    elif version == "1.0b":
+        gaps = (19.196,) if first else (19.2, 19.2, 19.32, 19.2, 19.2)
 
     if (len(levels) != len(names) or any(not lo <= l.bbox[1] < l.bbox[3] <= hi for l in rows)
-            or any(abs(b - a - 19.24) > .04 + 1e-9 for a, b in zip(levels, levels[1:]))
+            or any(abs(b - a - gap) > tolerance + 1e-9 for a, b, gap in zip(levels, levels[1:], gaps))
             or any(lo < obj.bbox[3] and obj.bbox[1] < hi
                    for obj in (*page.table_candidates, *page.image_boxes, *page.edges))):
         return ()
 
     ordered = tuple(tuple(sorted((l for l in rows if l.bbox[1] == y), key=lambda l: l.bbox[0])) for y in levels)
 
-    if (not all(_nvm_parameter_row(page, row, label) for row, label in zip(ordered, names))
+    if (not all(_nvm_parameter_row(page, row, label, version=version) for row, label in zip(ordered, names))
             or not _source_sequence(tuple(c for row in ordered for l in row for c in l.chars))):
         return ()
 
@@ -26518,9 +26541,10 @@ def compose_document(
         # 같은 가로 위치에 인쇄된 이름과 값은 두 단으로 나누지 않고 행마다 별도 문단을 보존한다.
         parameter_groups = []
 
-        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+        if (spec.kind == "nvm_command" and spec.version in ("1.0", "1.0a", "1.0b")
+                and scope.target_prefixes is None and not table_failed):
             for at_end in (True, False):
-                parameter_rows = _nvm_parameter_rows(page, at_end)
+                parameter_rows = _nvm_parameter_rows(page, at_end, version=spec.version)
 
                 if not parameter_rows:
                     continue
@@ -26529,6 +26553,8 @@ def compose_document(
                 row_parts = tuple(l for row in parameter_rows for l in row)
 
                 if (not field_owner or field_owner[1:4] != ("section", "target", False)
+                        or spec.version != "1.0" and not any(s.id == field_owner[0] and s.number == "5.2.1.3.4"
+                                                             and s.scope == "target" and not s.uncertain for s in sections)
                         or any(l not in remaining_lines or ownership.get(l.bbox) != field_owner for l in row_parts)):
                     continue
 
