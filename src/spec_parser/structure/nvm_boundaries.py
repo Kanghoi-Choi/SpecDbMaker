@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from spec_parser.types import Cell, Element, LayoutPage, Line, TableContent
 
@@ -250,36 +251,16 @@ def _table_text(table: TableContent, page: LayoutPage, *, spaces: tuple[int, ...
 
 def _title_source(item: Element, page: LayoutPage, line: Line) -> bool:
     """한 줄에 표시된 제목과 표제의 직접 매핑을 확인하고 머리칸까지의 문자 순서를 비교한다."""
-    if (not item.caption or item.caption.marker or not line.bold or not line.caption or not line.chars or line.rotation
-            or not isinstance(item.content, TableContent) or not item.content.cells):
+    if (not isinstance(item.content, TableContent) or not item.content.cells
+            or len(item.content.cells[0].fragments) != 1 or not _caption_letters(item, page, line)):
         return False
 
-    name = item.caption.text
-    ids = [i for i, f in enumerate(item.fragments) if f.role == "caption"]
-    heads = item.content.cells[0].fragments
-    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,15}})", line.chars[0].id)
+    head = item.content.cells[0].fragments[0]
+    first = int(line.chars[-1].id.split(":c")[1]) + 1
 
-    if (not start or len(ids) != 1 or len(heads) != 1 or line.text != name or len(name) != len(line.chars)
-            or any(c.rotation or c.text != t for c, t in zip(line.chars, name))):
-        return False
-
-    label = item.fragments[ids[0]]
-    head = heads[0]
-    keys = tuple(c.id for c in line.chars)
-
-    if (any(f.page != page.number or f.rotation or f.bbox != line.bbox or f.raw_text != name or f.char_ids != keys
-            for f in (line.fragment, label)) or not head.raw_text or head.page != page.number
-            or head.raw_text != item.content.cells[0].text or head.role != "content" or head.rotation
-            or keys + head.char_ids != tuple(f"p{page.number}:c{int(start[1]) + i}"
-                                               for i in range(len(name) + len(head.raw_text)))):
-        return False
-
-    for maps, field, index in ((line.maps, "text", 0), (item.maps, "caption.text", ids[0])):
-        if (len(maps) != len(name) or any(m.field != field or m.inserted or m.fragment != index
-                or (m.start, m.end, m.raw_start, m.raw_end) != (i, i + 1, i, i + 1) for i, m in enumerate(maps))):
-            return False
-
-    return True
+    return (bool(head.raw_text) and head.page == page.number and head.raw_text == item.content.cells[0].text
+            and head.role == "content" and not head.rotation
+            and head.char_ids == tuple(f"p{page.number}:c{first + i}" for i in range(len(head.raw_text))))
 
 
 def _controller_title(item: Element, page: LayoutPage, version: str) -> bool:
@@ -884,3 +865,232 @@ def descriptor_list(left: Element, right: Element, before: LayoutPage, after: La
     matches = [e for e in elements if e.id == ids[0]]
 
     return len(matches) == 1 and _descriptor_tail(right, after, matches[0])
+
+
+def _caption_letters(item: Element, page: LayoutPage, line: Line) -> bool:
+    """한 줄짜리 표제에서 직접 인쇄한 모든 글자와 줄 및 표제의 두 매핑을 확인한다."""
+    if not item.caption or item.caption.marker or not line.bold or not line.caption or not line.chars or line.rotation:
+        return False
+
+    name = item.caption.text
+    ids = [i for i, f in enumerate(item.fragments) if f.role == "caption"]
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,15}})", line.chars[0].id)
+
+    if (not start or len(ids) != 1 or line.text != name or len(name) != len(line.chars)
+            or any(c.rotation or c.text != t for c, t in zip(line.chars, name))):
+        return False
+
+    label = item.fragments[ids[0]]
+    keys = tuple(c.id for c in line.chars)
+
+    if (keys != tuple(f"p{page.number}:c{int(start[1]) + i}" for i in range(len(name)))
+            or any(f.page != page.number or f.rotation or f.bbox != line.bbox or f.raw_text != name or f.char_ids != keys
+                   for f in (line.fragment, label))):
+        return False
+
+    for maps, field, index in ((line.maps, "text", 0), (item.maps, "caption.text", ids[0])):
+        if (len(maps) != len(name) or any(m.field != field or m.inserted or m.fragment != index
+                or (m.start, m.end, m.raw_start, m.raw_end) != (i, i + 1, i, i + 1) for i, m in enumerate(maps))):
+            return False
+
+    return True
+
+
+def _namespace_face(item: Element, page: LayoutPage, title: str) -> bool:
+    """이름공간 제목 뒤에 따로 찍힌 공백 하나와 정렬 표의 두 줄짜리 첫 칸을 구별한다."""
+    table = item.content
+
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or item.kind != "table" or item.role != "target" or item.ownership != "section" or not item.section_id
+            or item.uncertain or item.merge or item.related_ids or not item.caption or item.caption.text != title
+            or not isinstance(table, TableContent) or table.columns not in (4, 5) or not table.cells
+            or len(item.fragments) != 2 or not _grid_edges(item, page)):
+        return False
+
+    lines = [l for l in page.lines if l.caption and l.text.startswith(title.partition(":")[0] + ":")]
+
+    if len(lines) != 1 or not _caption_letters(item, page, lines[0]):
+        return False
+
+    line = lines[0]
+    x, y, z, w = next(f.bbox for f in item.fragments if f.role == "evidence")
+    gap = y - line.bbox[3]
+    wide = table.columns == 4
+    low, high = (494, 496) if wide else (343, 344)
+    eps = 1e-9
+
+    if (not x < line.bbox[0] < line.bbox[2] < z or not 9.94 - eps <= line.size <= 10.04 + eps
+            or not low - eps <= z - x <= high + eps
+            or not (6.30 - eps <= gap <= 6.72 + eps or 7.97 - eps <= gap <= 8.50 + eps)):
+        return False
+
+    first = int(line.chars[-1].id.split(":c")[1]) + 1
+    head = table.cells[0].fragments
+
+    if wide:
+        if not _namespace_space(page, line, f"p{page.number}:c{first}"):
+            return False
+
+        first += 1
+    elif len(head) != 2 or head[0].bbox[3] >= head[1].bbox[1]:
+        return False
+
+    return (tuple(f.raw_text for f in head) == (("Bytes ",) if wide else ("Field ", "Supported "))
+            and tuple(k for f in head for k in f.char_ids) == tuple(f"p{page.number}:c{first + i}" for i in range(6 if wide else 16)))
+
+
+def _namespace_end(item: Element, page: LayoutPage, version: str) -> bool:
+    """끝부분의 119:104부터 마지막 공급업체 바이트와 두 주석까지 대조한다."""
+    table = item.content
+
+    if (not isinstance(table, TableContent) or (table.rows, table.columns, table.header_rows) != (10, 4, (0,))
+            or len(table.cells) != 34 or not _table_text(table, page, spaces=(22, 23, 24))):
+        return False
+
+    for i, cell in enumerate(table.cells):
+        if ((cell.row, cell.column) != divmod(i + 3 * (i > 12), 4) or cell.nested_table_ids
+                or cell.rowspan != 1 or cell.colspan != (4 if i in (12, 33) else 1)):
+            return False
+
+    v = tuple(c.text for c in table.cells)
+    newer = version == "1.3"
+    number = 125 if newer else 116
+
+    if (v[:4] != ("Bytes ", "O/M1 ", "Description ", "Common2 " if newer else "Reported2 ")
+            or v[4:6] != ("119:104 ", "O ") or v[7:10] != ("No ", "127:120 ", "O ") or v[11] != "No "
+            or not v[6].startswith("Namespace Globally Unique Identifier (NGUID): ") or not v[6].endswith(". ")
+            or not v[10].startswith("IEEE Extended Unique Identifier (EUI64): ") or not v[10].endswith(". ")
+            or v[12] != f"LBA Formats (refer to section 5.{6 if newer else 5}) " or v[21] != "… "
+            or v[29:33] != ("4095:384 ", "O ", "Vendor Specific (VS) ", "No ")):
+        return False
+
+    for i, n in ((13, 0), (17, 1), (25, 63)):
+        description = (f"LBA Format {n} Support (LBAF{n}): This field indicates the LBA format {n} that is supported "
+                       f"by the controller. The LBA format field is defined in Figure {number}. Additional information "
+                       f"may be provided in the ELBAF{n} field (refer to Figure {number + 2}). ")
+
+        if v[i:i + 4] != (f"{131 + 4 * n}:{128 + 4 * n} ", "O " if n else "M ", description, "Yes "):
+            return False
+
+    notes = ("Notes: 1. O/M definition: O = Optional, M = Mandatory. 2. Identifies fields that report information "
+             "for the Identify command when querying the capabilities of LBA formats. ")
+    keys = tuple(k for c in table.cells for f in c.fragments for k in f.char_ids)
+
+    return v[-1] == notes and _grid_source(item, page, keys)
+
+
+def _alignment_values(item: Element, page: LayoutPage) -> bool:
+    """지원 필드에 따른 네 가지 값의 열과 최적화 절을 가리키는 마지막 행을 확인한다."""
+    table = item.content
+
+    if (not isinstance(table, TableContent) or (table.rows, table.columns, table.header_rows) != (10, 5, (0, 1))
+            or len(table.cells) != 42 or not _table_text(table, page)):
+        return False
+
+    for i, cell in enumerate(table.cells):
+        width = 4 if i == 1 else 5 if i == 41 else 1
+
+        if ((cell.row, cell.column) != divmod(i + 4 * (i >= 2), 5) or cell.nested_table_ids
+                or cell.rowspan != 1 + (i == 0) or cell.colspan != width):
+            return False
+
+    values = tuple(c.text for c in table.cells)
+    head = ("Field Supported ", "Optimal Write Performance Value ", "00b ", "01b ", "10b ", "11b ")
+    names = ("NPWG ", "NPWA ", "NPDG ", "NPDA ", "NPDGL ", "NPDAL ", "NOWS ")
+
+    for i, name in enumerate(names):
+        offset = 6 + 5 * i
+        codes = ("No ", "No " if i in (4, 5) else "Yes ", "No " if i == 2 else "Yes ", "Yes ")
+
+        if values[offset:offset + 5] != (name, *codes):
+            return False
+
+    keys = tuple(k for c in table.cells for f in c.fragments for k in f.char_ids)
+    note = "The use of these fields by the host for I/O optimization is described in section 5.2.2. "
+
+    return values[:6] == head and values[-1] == note and _grid_source(item, page, keys)
+
+
+def _namespace_history(item: Element, parts: dict[str, Element], version: str) -> bool:
+    """이름공간 표의 모든 원래 표제와 반복 머리 및 마지막 아홉 행의 문자 근거를 비교한다."""
+    table = item.content
+    merge = item.merge
+
+    if (not merge or merge.evidence != ("page_continuation",) or len(merge.source_ids) != (9 if version == "1.3" else 10)
+            or len(set(merge.source_ids)) != len(merge.source_ids) or not isinstance(table, TableContent)
+            or (table.rows, table.columns, table.header_rows, len(table.cells)) != (49, 4, (0,), 190)
+            or not item.fragments or item.kind != "table" or item.role != "target" or item.ownership != "section"
+            or item.uncertain or item.related_ids or not item.caption or item.caption.marker):
+        return False
+
+    fragments = []
+    head = ("Bytes ", "O/M1 ", "Description ", "Common2 " if version == "1.3" else "Reported2 ")
+
+    for i, key in enumerate(merge.source_ids):
+        part = parts.get(key)
+        number = item.fragments[0].page + i
+
+        if (not part or part.id != key or part.kind != "table" or part.ownership != "section" or part.role != "target"
+                or part.uncertain or part.merge or part.related_ids or part.section_id != item.section_id
+                or part.caption != item.caption or part.maps != item.maps or not isinstance(part.content, TableContent)
+                or part.content.columns != 4 or part.content.header_rows != (0,) or len(part.fragments) != 2
+                or part.fragments[1].raw_text != item.caption.text or part.fragments[1].rotation
+                or len(part.fragments[1].char_ids) != len(item.caption.text)
+                or tuple((f.page, f.role) for f in part.fragments) != ((number, "evidence"), (number, "caption"))):
+            return False
+
+        cells = part.content.cells[:4]
+
+        if (tuple(c.text for c in cells) != head or any((c.row, c.column, c.rowspan, c.colspan) != (0, j, 1, 1)
+                or c.nested_table_ids or not c.fragments for j, c in enumerate(cells))):
+            return False
+
+        if not i:
+            if cells != table.cells[:4]:
+                return False
+
+            fragments.extend(part.fragments)
+        else:
+            fragments.extend((part.fragments[0], replace(part.fragments[1], role="evidence")))
+            fragments.extend(replace(f, role="repeated_header") for c in cells for f in c.fragments)
+
+    return (item.fragments == tuple(fragments)
+            and table.cells[-30:] == tuple(replace(c, row=c.row + 39) for c in part.content.cells[4:]))
+
+
+def separate_namespace_tables(left: Element, right: Element, before: LayoutPage, after: LayoutPage, version: str,
+                              parts: dict[str, Element]) -> bool:
+    """긴 이름공간 표의 끝과 별도의 정렬·세분도 표 사이에서만 서로 다른 표로 판정한다."""
+    if (version not in ("1.1", "1.2", "1.3") or before.number + 1 != after.number or left.id == right.id
+            or not left.section_id or left.section_id != right.section_id or not _namespace_history(left, parts, version)):
+        return False
+
+    last = parts[left.merge.source_ids[-1]]
+    number = 123 if version == "1.3" else 114
+    title = f"Figure {number}: Identify – Identify Namespace Data Structure, NVM Command Set  "
+    next_title = f"Figure {number + 1}: Namespace Alignment and Granularity Attributes "
+
+    return (_namespace_face(last, before, title) and _namespace_end(last, before, version)
+            and _namespace_face(right, after, next_title) and _alignment_values(right, after))
+
+
+def _namespace_space(page: LayoutPage, line: Line, key: str) -> bool:
+    """제목 오른쪽의 인쇄 공백 하나를 원래 줄과 글자, 조각 및 표시 대응에서 확인한다."""
+    found = [l for l in page.lines for c in l.chars if c.id == key]
+
+    if len(found) != 1 or len(found[0].chars) != 1 or len(found[0].maps) != 1 or not line.chars:
+        return False
+
+    blank = found[0]
+    char = blank.chars[0]
+    f = blank.fragment
+    m = blank.maps[0]
+    eps = 1e-9
+
+    return (blank.text == char.text == f.raw_text == " " and not blank.caption and blank.bold
+            and blank.rotation == char.rotation == f.rotation == 0 and f.role == "content" and f.page == page.number
+            and f.char_ids == (key,) and f.bbox == blank.bbox == char.bbox and char.size == blank.size
+            and char.matrix[:4] == (1, 0, 0, 1) and char.font == line.chars[-1].font
+            and abs(blank.size - line.size) <= .01 + eps and abs(blank.bbox[0] - 525.82) <= .01 + eps
+            and abs(blank.bbox[1] - line.bbox[1]) <= .01 + eps and m.field == "text" and not m.inserted
+            and (m.fragment, m.start, m.end, m.raw_start, m.raw_end) == (0, 0, 1, 0, 1))

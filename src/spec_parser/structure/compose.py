@@ -40,7 +40,7 @@ from spec_parser.structure.base_tables import (
 )
 from spec_parser.structure.base_titles import separate_titles
 from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, descriptor_list, separate_bit_tables,
-                                                  separate_field_tables)
+                                                  separate_field_tables, separate_namespace_tables)
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -27732,6 +27732,21 @@ def compose_document(
         if controller_axes:
             controller_turns = controller_links(tuple(elements), layout.pages, spec.version, controller_axes, boundary_ignored)
 
+    namespace_parts = {}
+
+    if spec.kind == "nvm_command" and spec.version in ("1.1", "1.2", "1.3") and scope.target_prefixes is None:
+        namespace_sections = {s.id for s in sections if s.scope == "target" and not s.uncertain and s.number == "4.1.5.1"}
+
+        for element in elements:
+            if (element.section_id not in namespace_sections or not isinstance(element.content, TableContent)
+                    or element.content.columns != 4 or not element.fragments or element.fragments[0].page in table_failures):
+                continue
+
+            geometry = element_geometry[element.id]
+
+            if not geometry.get("unknown") and not geometry.get("caption_ambiguous"):
+                namespace_parts[element.id] = element
+
     # 페이지 경계는 앞쪽 병합 결과를 다음 페이지와 계속 비교한다.
     for page_number in range(1, len(layout.pages)):
         left_page, right_page = pages_by_number[page_number], pages_by_number[page_number + 1]
@@ -28027,6 +28042,13 @@ def compose_document(
                     and any(s.id == left.section_id and s.scope == "target" and not s.uncertain
                             and s.number == ("3.1.2" if left_table.columns == 3 else "4.1.4.5") for s in sections)
                     and separate_field_tables(left, right, left_page, right_page, spec.version)):
+                continue
+
+            if (namespace_parts and left.merge and boundary_position and not same_geometry and not repeated and all(closed)
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
+                    and left_table is left.content and right_table is right.content
+                    and separate_namespace_tables(left, right, left_page, right_page, spec.version, namespace_parts)):
                 continue
 
             # 연속 주소와 비연속 주소 예시는 두 열을 같은 모양으로 그려도 서로 다른 번호의 완결된 표다.

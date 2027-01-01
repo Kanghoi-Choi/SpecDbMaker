@@ -7,12 +7,12 @@
 - 종류는 소스 파일이다.
 - 이름은 `spec_parser.structure.nvm_boundaries`이고 구현 위치는 [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py)이다.
 - NVM Command의 쪽 경계에서 독립된 표와 이어진 표의 인쇄 근거를 확인한다.
-- 파일은 타입 평가를 미루고 정규식과 자료형을 가져와 함수들을 선언한다.
-- 하위에서는 원문 표제와 머리, 비트 열과 설명, 명령어·포인터·조건과 예시의 끝과 컨트롤러 표의 바이트·안표 및 마지막 주석을 확인한다.
+- 파일은 타입 평가를 미루고 정규식·자료 복제 함수와 자료형을 가져와 함수들을 선언한다.
+- 하위에서는 비트와 필드 정의의 시작·끝, 컨트롤러·이름공간 정보의 반복 머리와 주석, 각주 순서, 상태 기술자 목록의 본문 구분과 안표를 확인한다.
 
 ## 범위·전제·실행 환경
 
-[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command에서 절을 제한하지 않은 입력의 연속된 두 쪽 또는 네 물리 쪽을 다룬다.
+[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command에서 절을 제한하지 않은 입력의 CNS 한 쪽이나 이웃한 두 쪽, 네 쪽의 컨트롤러 정보와 아홉 쪽 또는 열 쪽을 합친 이름공간 정보의 마지막 경계를 다룬다.
 
 ## 참조 계약
 
@@ -33,6 +33,7 @@
 | `separate_field_tables` | 코드 값과 범위의 독립된 정의를 확인하는 함수 | [22-separate_field_tables/design.md](22-separate_field_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `cns_header` | 일곱 열의 CNS 표에서 각주 1의 원문 순서를 확인하는 함수 | [24-cns_header/design.md](24-cns_header/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `descriptor_list` | 상태 기술자 목록의 반복 머리 한 행을 확인하는 함수 | [27-descriptor_list/design.md](27-descriptor_list/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `separate_namespace_tables` | 이름공간 정보와 다음 정렬 표의 독립된 경계를 확인하는 함수 | [33-separate_namespace_tables/design.md](33-separate_namespace_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -40,9 +41,10 @@
 | --- | --- | --- | --- |
 | annotations | Python 3.12의 `__future__` | 항상·선언 전 | 타입 표기의 평가 연기 |
 | re | Python 3.12 표준 라이브러리 | 항상·실행용 | 표제·번호·비트 구간·문자 ID |
+| replace | Python 3.12 표준 라이브러리 dataclasses | 항상·실행용 | 원문 조각과 칸에서 역할 또는 행 번호만 바꾼 비교용 사본 |
 | Cell, Element, LayoutPage, Line, TableContent | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 문서 요소·쪽 배치·원문 줄과 표의 내용 |
 
-`from __future__ import annotations`, `import re`, `from spec_parser.types import Cell, Element, LayoutPage, Line, TableContent` 순으로 불러온다. 선언에 필요한 타입을 가져오지 못하면 오류를 전파한다.
+`from __future__ import annotations`, `import re`, `from dataclasses import replace`, `from spec_parser.types import Cell, Element, LayoutPage, Line, TableContent` 순으로 불러온다. 선언에 필요한 타입을 가져오지 못하면 오류를 전파한다.
 
 ## 초기화·진입점
 
@@ -79,6 +81,13 @@
 | 25 `spec_parser.structure.nvm_boundaries._completion_values` | 함수 | 완료 조건 칸에 인쇄된 네 가지 값을 안표의 실제 위치 및 글자와 대조한다. | [25-_completion_values/design.md](25-_completion_values/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 26 `spec_parser.structure.nvm_boundaries._descriptor_tail` | 함수 | 뒤 표의 완료 조건과 항목 목록을 끝까지 읽고 설명 안표를 포함한 원문 순서를 대조한다. | [26-_descriptor_tail/design.md](26-_descriptor_tail/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 27 `spec_parser.structure.nvm_boundaries.descriptor_list` | 함수 | LBA 상태 기술자 목록에서 두 이름만 반복되고 Header는 첫 쪽에만 있는 연결을 확인한다. | [27-descriptor_list/design.md](27-descriptor_list/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 28 `spec_parser.structure.nvm_boundaries._caption_letters` | 함수 | 한 줄에 인쇄된 번호 표제의 실제 글자·원문 순서와 이중 매핑을 대조한다. | [28-_caption_letters/design.md](28-_caption_letters/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 29 `spec_parser.structure.nvm_boundaries._namespace_face` | 함수 | 이름공간 표 끝 또는 정렬 표 첫머리에서 별도 공백과 두 줄짜리 머리의 원래 위치를 대조한다. | [29-_namespace_face/design.md](29-_namespace_face/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 30 `spec_parser.structure.nvm_boundaries._namespace_end` | 함수 | 마지막 이름공간 정보에서 LBA 형식과 공급업체 바이트 및 필수 여부 주석이 완결되었는지 확인한다. | [30-_namespace_end/design.md](30-_namespace_end/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 31 `spec_parser.structure.nvm_boundaries._alignment_values` | 함수 | 지원 필드와 최적 쓰기 성능 값 네 가지의 조합 및 마지막 절 인용을 확인한다. | [31-_alignment_values/design.md](31-_alignment_values/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 32 `spec_parser.structure.nvm_boundaries._namespace_history` | 함수 | 쪽마다 읽은 표의 원래 순서와 병합본에 보존된 제목·머리 및 끝 행을 대조한다. | [32-_namespace_history/design.md](32-_namespace_history/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 33 `spec_parser.structure.nvm_boundaries.separate_namespace_tables` | 함수 | 여러 쪽의 이름공간 정보 표가 끝나고 새 정렬·세분도 표가 시작한 경계를 구분한다. | [33-separate_namespace_tables/design.md](33-separate_namespace_tables/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 34 `spec_parser.structure.nvm_boundaries._namespace_space` | 함수 | 이름공간 제목 오른쪽에 따로 인쇄된 한 글자 공백의 원래 위치와 매핑을 확인한다. | [34-_namespace_space/design.md](34-_namespace_space/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -96,3 +105,4 @@
 | nvm-boundaries-fields | 명령별 상태 값과 미디어 오류, 이름공간 원소와 기술자 | 각 표가 완결된 경우에만 독립된 표 | 여덟 표와 번호·글자·열과 순서가 달라진 사례를 대조한다. |
 | nvm-boundaries-cns | 분리된 위 첨자와 두 머리 | 정해진 원문만 참 | 인쇄된 두 머리와 다른 글꼴·순서·기준선·위치 및 판본을 대조한다. |
 | nvm-boundaries-descriptors | 같은 목록과 서로 다른 기술자 표 | 전체가 같은 목록일 때만 참 | 앞뒤 머리와 구분, 안표 및 마지막 식을 변경해 대조한다. |
+| nvm-boundaries-namespace | 긴 병합 이력과 두 독립된 마지막·다음 표 | 실제 경계 세 곳만 참 | 각 원본의 순서와 반복 머리, 두 표의 열·값·쪽·글자와 매핑을 개별 변경해 비교한다. |
