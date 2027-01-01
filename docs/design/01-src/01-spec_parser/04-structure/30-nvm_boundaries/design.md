@@ -6,13 +6,13 @@
 
 - 종류는 소스 파일이다.
 - 이름은 `spec_parser.structure.nvm_boundaries`이고 구현 위치는 [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py)이다.
-- NVM Command의 쪽 경계에서 독립된 두 표의 인쇄 근거를 확인한다.
+- NVM Command의 쪽 경계에서 독립된 표와 이어진 표의 인쇄 근거를 확인한다.
 - 파일은 타입 평가를 미루고 정규식과 자료형을 가져와 함수들을 선언한다.
-- 하위에서는 원문 표제와 머리, 비트 열과 설명, 명령어·포인터·조건과 예시의 끝을 확인한다.
+- 하위에서는 원문 표제와 머리, 비트 열과 설명, 명령어·포인터·조건과 예시의 끝과 컨트롤러 표의 바이트·안표 및 마지막 주석을 확인한다.
 
 ## 범위·전제·실행 환경
 
-[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command에서 절을 제한하지 않은 입력의 연속된 두 물리 쪽을 다룬다.
+[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command에서 절을 제한하지 않은 입력의 연속된 두 쪽 또는 네 물리 쪽을 다룬다.
 
 ## 참조 계약
 
@@ -20,7 +20,7 @@
 
 ## 사용 조건과 보장
 
-- 호출자는 표 추출 실패와 불명확한 경계·표제를 먼저 제외한다.
+- 호출자는 표 추출 실패와 불명확한 경계·표제를 먼저 제외한다. 컨트롤러 표는 대상 절과 세 열의 축을 확인한 뒤에만 연결한다.
 - 확인이 되지 않으면 기존의 쪽 경계 처리를 계속한다. 입력과 인접한 다른 지적, 원문과 매핑을 바꾸지 않는다.
 - 가져오기나 호출에서 예상하지 않은 오류가 나면 호출자에게 전달한다.
 
@@ -29,6 +29,7 @@
 | 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
 | --- | --- | --- | --- |
 | `separate_bit_tables` | 인접한 두 표의 비트 정의와 표제가 독립인지 확인하는 함수 | [07-separate_bit_tables/design.md](07-separate_bit_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `controller_links` | 한 컨트롤러 정보 표의 마지막 행까지 확인한 뒤 쪽별 병합에 필요한 앞쪽 표들의 원래 ID를 제공하는 함수 | [16-controller_links/design.md](16-controller_links/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -36,9 +37,9 @@
 | --- | --- | --- | --- |
 | annotations | Python 3.12의 `__future__` | 항상·선언 전 | 타입 표기의 평가 연기 |
 | re | Python 3.12 표준 라이브러리 | 항상·실행용 | 표제·번호·비트 구간·문자 ID |
-| Element, LayoutPage, Line, TableContent | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 문서 요소·쪽 배치·원문 줄과 표의 내용 |
+| Cell, Element, LayoutPage, Line, TableContent | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 문서 요소·쪽 배치·원문 줄과 표의 내용 |
 
-`from __future__ import annotations`, `import re`, `from spec_parser.types import Element, LayoutPage, Line, TableContent` 순으로 불러온다. 선언에 필요한 타입을 가져오지 못하면 오류를 전파한다.
+`from __future__ import annotations`, `import re`, `from spec_parser.types import Cell, Element, LayoutPage, Line, TableContent` 순으로 불러온다. 선언에 필요한 타입을 가져오지 못하면 오류를 전파한다.
 
 ## 초기화·진입점
 
@@ -57,6 +58,15 @@
 | 07 `spec_parser.structure.nvm_boundaries.separate_bit_tables` | 함수 | 인접 쪽의 두 비트 표에서 독립적인 번호 표제와 완전한 필드 정의를 확인한다. | [07-separate_bit_tables/design.md](07-separate_bit_tables/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 08 `spec_parser.structure.nvm_boundaries._table_text` | 함수 | 같은 쪽의 모든 표 칸에서 원문 한 글자씩의 ID·방향·표시와 매핑을 확인한다. | [08-_table_text/design.md](08-_table_text/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 09 `spec_parser.structure.nvm_boundaries._title_source` | 함수 | 표제 한 줄의 인쇄 문자와 매핑을 첫 머리칸까지 대조한다. | [09-_title_source/design.md](09-_title_source/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 10 `spec_parser.structure.nvm_boundaries._controller_title` | 함수 | 컨트롤러 정보 표의 인쇄된 제목과 왼쪽 머리칸의 연속성을 확인한다. | [10-_controller_title/design.md](10-_controller_title/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 11 `spec_parser.structure.nvm_boundaries._controller_fields` | 함수 | 판본별로 첫째 바이트부터 4095까지의 필드 이름·O/M과 안표 유무를 정한다. | [11-_controller_fields/design.md](11-_controller_fields/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 12 `spec_parser.structure.nvm_boundaries._controller_rows` | 함수 | 첫 머리와 쪽별 바이트·설명·안표 및 마지막 O/M 주석의 실제 열 배치를 확인한다. | [12-_controller_rows/design.md](12-_controller_rows/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 13 `spec_parser.structure.nvm_boundaries._controller_grid` | 함수 | 세 열의 원래 경계와 윗선·아랫선의 실제 가로 인쇄 범위를 쪽별로 대조한다. | [13-_controller_grid/design.md](13-_controller_grid/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 14 `spec_parser.structure.nvm_boundaries._controller_child` | 함수 | 컨트롤러 설명에 딸린 안표의 실제 범위와 비트 또는 값의 순서를 대조한다. | [14-_controller_child/design.md](14-_controller_child/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 15 `spec_parser.structure.nvm_boundaries._controller_source` | 함수 | 바깥 칸과 설명 속 안표를 원문 순서에 넣어 쪽에 인쇄된 모든 표 문자를 대조한다. | [15-_controller_source/design.md](15-_controller_source/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 16 `spec_parser.structure.nvm_boundaries.controller_links` | 함수 | 컨트롤러 정보 표가 마지막 주석까지 모두 맞을 때 각 연결의 앞쪽 표 ID 순서를 제공한다. | [16-controller_links/design.md](16-controller_links/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 17 `spec_parser.structure.nvm_boundaries._grid_source` | 함수 | 격자 안에 실제 인쇄된 글자 전체와 칸의 원문 ID 순서를 대조한다. | [17-_grid_source/design.md](17-_grid_source/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 18 `spec_parser.structure.nvm_boundaries._grid_edges` | 함수 | 실제 인쇄 획의 합집합이 각 표의 네 변을 따라 이어지는지 확인한다. | [18-_grid_edges/design.md](18-_grid_edges/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -70,3 +80,4 @@
 | --- | --- | --- | --- |
 | nvm-boundaries-load | 모듈 가져오기와 직접 실행 | 선언 완료, 별도 출력이나 외부 상태 변경 없음 | 공개 이름·참조·순환·모듈 초기화 예외를 확인한다. |
 | nvm-boundaries-bits | 같은 절의 양쪽 인쇄와 실제 조립 표 | 독립된 필드만 참이고 이어지는 필드는 거짓 | 실제 두 표와 한 표의 계속 부분 및 변형본에서 각 호출의 입력과 불변성을 대조한다. |
+| nvm-boundaries-controller | 쪽마다 머리를 반복하지 않은 표 | 머리부터 끝까지 모두 맞을 때만 순서대로 앞 표 ID 반환 | 아홉 판의 해당 쪽에서 안표와 변형된 마지막 행·누락된 쪽 및 중복 참조를 대조한다. |

@@ -39,7 +39,7 @@ from spec_parser.structure.base_tables import (
     speed_columns,
 )
 from spec_parser.structure.base_titles import separate_titles
-from spec_parser.structure.nvm_boundaries import separate_bit_tables
+from spec_parser.structure.nvm_boundaries import controller_links, separate_bit_tables
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -27692,6 +27692,24 @@ def compose_document(
                         if isinstance(element.content, TextContent) and not element.content.text.strip()
                         or element_geometry[element.id].get("boundary_decoration", False)}
     spdm_links = part_links(elements, spdm_parts) if spdm_parts else {}
+    controller_turns = {}
+
+    if spec.kind == "nvm_command" and scope.target_prefixes is None:
+        controller_sections = {s.id for s in sections if s.scope == "target" and not s.uncertain and s.number == "4.1.5.4"}
+        controller_axes = {}
+
+        for element in elements:
+            if (element.section_id not in controller_sections or not isinstance(element.content, TableContent)
+                    or element.content.columns != 3 or not element.fragments or element.fragments[0].page in table_failures):
+                continue
+
+            geometry = element_geometry[element.id]
+
+            if not geometry.get("unknown") and not geometry.get("caption_ambiguous"):
+                controller_axes[element.id] = tuple(geometry.get("xs", ()))
+
+        if controller_axes:
+            controller_turns = controller_links(tuple(elements), layout.pages, spec.version, controller_axes, boundary_ignored)
 
     # 페이지 경계는 앞쪽 병합 결과를 다음 페이지와 계속 비교한다.
     for page_number in range(1, len(layout.pages)):
@@ -28093,6 +28111,11 @@ def compose_document(
                 open_row = spdm_links[edge_key]
 
             merge_allowed = merge_allowed and caption_compatible and (boundary_position or numbered_repeated_header or long_row)
+
+            # 컨트롤러 정보 표는 첫 쪽 머리부터 주석까지 모든 쪽을 확인한 경우에만 연결한다.
+            if (controller_turns and same_geometry and all(closed) and not repeated and not open_row
+                    and controller_turns.get(right.id) == (left.merge.source_ids if left.merge else (left.id,))):
+                merge_allowed = True
 
             if (spec.kind == "nvme_base" and scope.target_prefixes is None and boundary_position
                     and same_geometry and not repeated and all(closed) and left_table.columns == right_table.columns == 4
