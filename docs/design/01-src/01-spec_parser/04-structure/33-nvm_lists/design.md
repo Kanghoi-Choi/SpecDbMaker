@@ -6,12 +6,12 @@
 
 - 종류는 소스 파일이다.
 - 이름은 `spec_parser.structure.nvm_lists`이고 구현 위치는 [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py)이다.
-- NVM 명령 집합에서 원문 기호와 줄의 들여쓰기를 확인해 같은 항목에 속하는 줄을 구한다. 글자처럼 인쇄된 작은 원과 그 옆의 설명, 다음 쪽 첫 두 줄까지 이어지는 조건을 구별한다. 명령 더블워드의 번호와 실제 목록도 구별한다.
+- NVM 명령 집합에서 원문 기호와 줄의 들여쓰기를 확인해 같은 항목에 속하는 줄을 구한다. 글자처럼 인쇄된 작은 원과 그 옆의 설명, 다음 쪽 첫 두 줄까지 이어지는 조건을 구별한다. 명령 더블워드의 번호와 실제 목록도 구별한다. 작은 원 아래의 인쇄 줄과 다음 쪽에 걸친 조건을 확인한다.
 - 표준 라이브러리와 자료형을 가져온 뒤 일반 함수를 선언한다.
 
 ## 범위·전제·실행 환경
 
-[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command 1.0~1.0e의 Write Zeroes 명령과 보호 정보 확인 절, 1.0c~1.2의 명령 더블워드 열거에 해당하는 원문 줄을 사용한다. 런타임에 다른 파일이나 외부 자료를 읽지 않는다.
+[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command 1.0~1.0e의 Write Zeroes 명령과 보호 정보 확인 절, 1.0c~1.2의 명령 더블워드 열거와 1.1~1.3의 작은 원으로 표시된 하위 항목에 해당하는 원문 줄을 사용한다. 런타임에 다른 파일이나 외부 자료를 읽지 않는다.
 
 ## 참조 계약
 
@@ -32,6 +32,8 @@
 | `tag_turn` | 쪽이 바뀌며 이어진 참조 태그 항목을 확인하는 함수 | [10-tag_turn/design.md](10-tag_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `dword_lines` | 명령 더블워드 14를 목록으로 오인할 수 있는 두 쪽의 원문을 확인한다. | [14-dword_lines/design.md](14-dword_lines/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `dword_turn` | 명령 더블워드 본문의 다섯 줄과 세 줄이 하나의 문단으로 이어지는지 확인한다. | [15-dword_turn/design.md](15-dword_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `ring_items` | 판본과 쪽에 해당하는 작은 원의 원문 항목을 모두 구한다. | [20-ring_items/design.md](20-ring_items/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `ring_turn` | 작은 원이 걸린 쪽 경계에서 앞 항목이 끝나는지 나머지 두 줄이 이어지는지 판별한다. | [22-ring_turn/design.md](22-ring_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -67,6 +69,12 @@
 | 14 `spec_parser.structure.nvm_lists.dword_lines` | 함수 | 명령 더블워드 14를 목록으로 오인할 수 있는 두 쪽의 원문을 확인한다. | [14-dword_lines/design.md](14-dword_lines/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
 | 15 `spec_parser.structure.nvm_lists.dword_turn` | 함수 | 명령 더블워드 본문의 다섯 줄과 세 줄이 하나의 문단으로 이어지는지 확인한다. | [15-dword_turn/design.md](15-dword_turn/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
 | 16 `spec_parser.structure.nvm_lists._dword_table` | 함수 | 명령 번호 다음에 나오는 표의 25칸과 첫 가로획 및 열 이름을 확인한다. | [16-_dword_table/design.md](16-_dword_table/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 17 `spec_parser.structure.nvm_lists._copy_marks` | 함수 | 원자성과 복사 명령의 작은 원이 인쇄된 쪽과 항목별 줄 수를 대조한다. | [17-_copy_marks/design.md](17-_copy_marks/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 18 `spec_parser.structure.nvm_lists._feature_marks` | 함수 | 이름공간·보호 정보·마이그레이션과 매체 동작의 작은 원이 인쇄된 쪽과 항목별 줄 수를 대조한다. | [18-_feature_marks/design.md](18-_feature_marks/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 19 `spec_parser.structure.nvm_lists._ring_block` | 함수 | 작은 원이 시작하는 하위 항목의 각 줄과 외곽, 들여쓰기와 원문 순번을 확인한다. | [19-_ring_block/design.md](19-_ring_block/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 20 `spec_parser.structure.nvm_lists.ring_items` | 함수 | 판본과 쪽에 해당하는 작은 원의 원문 항목을 모두 구한다. | [20-ring_items/design.md](20-ring_items/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 21 `spec_parser.structure.nvm_lists._ring_case` | 함수 | 작은 원이 쪽 앞뒤에 있는 여덟 경계의 판과 절, 구간별 인쇄 근거를 구한다. | [21-_ring_case/design.md](21-_ring_case/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 22 `spec_parser.structure.nvm_lists.ring_turn` | 함수 | 작은 원이 걸린 쪽 경계에서 앞 항목이 끝나는지 나머지 두 줄이 이어지는지 판별한다. | [22-ring_turn/design.md](22-ring_turn/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -82,3 +90,4 @@
 | nvm-lists-markers | 개정판 작은 원과 큰 점·네모 및 줄의 소속 | 원래 글머리표별로 나눈 항목 | 실제 41쪽의 독립한 두 묶음, 5.2.3절의 주석과 주변 항목 및 서체·획·합성 손상 사례를 대조한다. |
 | nvm-lists-reference | 두 쪽의 항목, 그 아래의 설명 | 두 쪽에 걸친 참조 태그 한 항목과 독립 하위 항목 | 여섯 판의 원문 순서·마침표·누락·매핑·공백과 되읽기를 대조한다. |
 | nvm-lists-dword | 쪽과 함께 나뉜 명령 번호 및 뒤 표제 | 확인된 다섯 판의 여덟 줄 본문 | 기호·문자·방해물·꼬리선·판별 지문과 절별 소속을 대조한다. |
+| nvm-lists-rings | 원자성·복사·이름공간과 보호 등에서 작은 원이 인쇄된 쪽 | 세 판의 139항목 및 8곳 경계 복원 | 원문과 회전·공백·들여쓰기·인쇄 위치, 차단 및 재개봉을 비교한다. |

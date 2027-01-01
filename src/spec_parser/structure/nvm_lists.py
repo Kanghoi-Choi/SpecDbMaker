@@ -503,3 +503,209 @@ def _dword_table(page: LayoutPage, line: Line) -> bool:
         titles.append("".join(c[-1] for c in chars))
 
     return titles == ["STS Value ", "LBST/ELBST Bit Size ", "ILBRT/EILBRT Bit Size "]
+
+
+def _copy_marks(version: str, number: int) -> tuple[str, str, str] | None:
+    """원자성과 복사 명령의 작은 원이 인쇄된 쪽과 항목별 줄 수를 대조한다."""
+    cases = {
+        ("1.1", 38): ("3.3.2.2", "11", "f5e3d59b0789efb1331cfbdc216edceb712b1b7fdaaa80b14e5bb8d96a2395e3"),
+        ("1.1", 40): ("3.3.2.4.1", "2232", "6a35301f2f92eb6521da7fbf35ebecc446625f8dab78efaa32277c480dfea5d5"),
+        ("1.1", 41): ("3.3.2.4.2", "111", "3b91b828ae0cc8983105b1ee777d2062509a540352a5a0146aa528f91afda59c"),
+        ("1.1", 42): ("3.3.2.4.2", "1111111", "4413ee439b4779dcde2ee3a01684da8e7a56d8eb06b95376439e8d0bd29b70f9"),
+        ("1.2", 34): ("3.3.2", "111", "175b68c1577632d436e49ba8a71797d783df9de1f8d772af778c8e7f6c6ffd91"),
+        ("1.2", 36): ("3.3.2", "111111", "4e4de056d8728c8c210b825430bcbd4e685fb78aed31b236464d1db4e1e9e2b2"),
+        ("1.2", 39): ("3.3.2.2", "11", "d9170432b6433c7837fa179c044c6d3d95ee549d358ab5f17d77eb81f7753c96"),
+        ("1.2", 41): ("3.3.2.4.1", "2232", "f0d150ad19762bd7e498b393415569a24d536d84564ddcbc7bfb0b6ec6a2658c"),
+        ("1.2", 42): ("3.3.2.4.2", "111111", "7883f8bafdcb73db3a1c702c74d8b6ae9f159520199961acadd2d004afad7052"),
+        ("1.2", 43): ("3.3.2.4.2", "1111", "46476b2d069a2d4601c67e8ab4be09a49cd41394ad4e23b33b1f71f374c5ce48"),
+        ("1.3", 15): ("2.1.4", "22", "eae53037230959e72ac29e7615679a29613036ccabaa3e5cf7a7b23869a46069"),
+        ("1.3", 34): ("3.3.2", "111", "101339eff79a70f508608e2d776684c5ee591159d49285d057ba16531130c998"),
+        ("1.3", 36): ("3.3.2", "111111", "13b02b13197b9c691a86e072ce0b1958308e8267ca9d6daf0c4b449c487a7c40"),
+        ("1.3", 39): ("3.3.2.2", "11", "6a3226897ad702eaec1902449127d9eaa2c981388a24713814d860699afc878b"),
+        ("1.3", 41): ("3.3.2.4.1", "2232", "2c8b5dad5f02f628dcced91ecc61dcc3b922a0814b266f04829d934cfe83a2d4"),
+        ("1.3", 42): ("3.3.2.4.2", "11111111", "2a015044fb315388be04bbe88db73e7a363bd74df971a52dcbcd54cc56927bdc"),
+        ("1.3", 43): ("3.3.2.4.2", "11", "3d9f4bb9325eed0130e8054a559222d9a825053b16febbcfc8e15e7c2d3183c9"),
+    }
+
+    return cases.get((version, number))
+
+
+def _feature_marks(version: str, number: int) -> tuple[str, str, str] | None:
+    """이름공간·보호 정보·마이그레이션과 매체 동작의 작은 원이 인쇄된 쪽과 항목별 줄 수를 대조한다."""
+    cases = {
+        ("1.1", 106): ("4.1.6", "21", "e2301143fea1bc78c63be500ecbd520c38f166649a3e21d83a33340b49583d5e"),
+        ("1.1", 107): ("4.1.6", "56131321", "65748e1c01796b8d79cc512b1a5939896cd939124d1ae35098ed323f10375e08"),
+        ("1.1", 148): ("5.3.3", "4", "22d6dd931a9d1315a1afbe411abdb828c85f1a0c877182170765908d79643957"),
+        ("1.1", 149): ("5.3.3", "22", "f38e8f0633aba3f204848bd28927ea35f41285e7094a6ebf818be05db4d2754c"),
+        ("1.1", 151): ("5.6", "1212", "a7b2c5df7e6f0ea6e2991b6af05c7f82c1372dfc47a0493b5eefb3c96777efad"),
+        ("1.1", 152): ("5.6.1", "22", "d1d96790b1fda2864c5f995e04682ff1bb762469691bb601c266e62ebeeeb581"),
+        ("1.1", 156): ("5.10.1", "212", "5387a6531c33e7eab730402eaabed8b388151050cc9185a3c15d639362d781c6"),
+        ("1.2", 107): ("4.1.6", "213", "ac6c30775766888f3a5c77100950a5fb9c94fd68c8d527222fbc2c54d062a465"),
+        ("1.2", 108): ("4.1.6", "6131321", "20e17aa9bbf15cbcfc0b7ae90e13898a346ffd72e552bde5dbe438f2dde517cc"),
+        ("1.2", 149): ("5.3.3", "4", "ad98e66f31d682821b15425f1c6be7228722dbd55a5dd64950dce51e1fff6e16"),
+        ("1.2", 150): ("5.3.3", "22", "663cbd0799880b4129806ec8adc4e0eae6610f00ce5447c4c7d077f366a84485"),
+        ("1.2", 152): ("5.6", "1212", "a0a4c1f47cda687e57ac12899410864b0cec325627815755641489c7c1cfdc6b"),
+        ("1.2", 153): ("5.6.1", "22", "0fd0b587c79589516c215e4f8475f78cc865e01f27b50dd29523246792df144e"),
+        ("1.2", 157): ("5.10.1", "212", "ef0540e2f690bdbfdf89a7bb4e590fd41ccabf50a19b96fb1d6c54135923377d"),
+        ("1.3", 110): ("4.1.6.3", "213", "e593d3f80ffc1cd7737a56225d753ac47c4500e42b925ee448d3966174b55175"),
+        ("1.3", 111): ("4.1.6.3", "6111323", "0b3fe78ae92e87fab151f0a4f2622edff64d4e7329731d459c4861f6fd5eb8ca"),
+        ("1.3", 151): ("5.3.3", "42", "3dec66d7a1e1f05e9b2de1255a4e87bf67684a5cdd5699c2004f34179afc94bc"),
+        ("1.3", 152): ("5.3.3", "2", "82f30002a91e7e13103ff9249030b700bf80511768405bfeb8faf5050b1e2985"),
+        ("1.3", 162): ("5.7", "1212", "5f3ef540094a768bd762559946c01a671812742e3ff0444fb113fd4ce761c691"),
+        ("1.3", 163): ("5.7.1", "22", "a9305ee7ed4f71b641b4a54d383782fcc2dd3242b8d46f020e706ef7ef193ea3"),
+        ("1.3", 166): ("5.10", "11221", "8c46f821d657fdb86e8b288223fcc5c6e472dd52afb234e9526d04212bccb7a9"),
+        ("1.3", 174): ("5.12.1", "212", "97d885fab76bbcaf6db0f745b7ce55546dd09030d8bc2708a38e9a857f4af9a0"),
+    }
+
+    return cases.get((version, number))
+
+
+def _ring_block(page: LayoutPage, lines: tuple[Line, ...]) -> bool:
+    """작은 원이 시작하는 하위 항목의 각 줄과 외곽, 들여쓰기와 원문 순번을 확인한다."""
+    if not 1 <= len(lines) <= 6 or not all(_item_line(page.number, l) and l.text.endswith(" ") for l in lines):
+        return False
+
+    x = lines[0].bbox[0]
+    eps = 1e-9
+
+    if not 125.85 - eps <= x <= 129.15 + eps or not _tag_marker(lines, "o", x):
+        return False
+
+    for a, b in zip(lines, lines[1:]):
+        if not 542 - eps <= a.bbox[2] <= 543 + eps or not 11.5 - eps <= b.bbox[1] - a.bbox[1] <= 13.6 + eps:
+            return False
+
+    ids = tuple(c.id for l in lines for c in l.chars)
+    first = re.fullmatch(rf"p{page.number}:c([0-9]{{1,7}})", ids[0])
+    keys = {l.id for l in lines}
+
+    if (first is None or len(keys) != len(lines) or [l for l in page.lines if l.id in keys] != list(lines)
+            or ids != tuple(f"p{page.number}:c{int(first[1]) + i}" for i in range(len(ids)))):
+        return False
+
+    selected = set(ids)
+    others = [l for l in page.lines if l.id not in keys]
+    excluded = [e.fragment for e in page.excluded]
+
+    if (any(not selected.isdisjoint(f.char_ids) for f in excluded)
+            or any(not selected.isdisjoint(l.fragment.char_ids) or any(c.id in selected for c in l.chars) for l in others)):
+        return False
+
+    top = min(l.bbox[1] for l in lines)
+    end, bottom = max(l.bbox[2] for l in lines), max(l.bbox[3] for l in lines)
+    obstacles = [obj.bbox for obj in (*others, *excluded, *page.table_candidates, *page.image_boxes, *page.edges)]
+    obstacles.extend(c.bbox for l in others for c in l.chars)
+
+    return not any(x <= b[2] and b[0] <= end and top <= b[3] and b[1] <= bottom for b in obstacles)
+
+
+def ring_items(version: str, page: LayoutPage) -> tuple[str, tuple[tuple[Line, ...], ...]]:
+    """판본과 쪽에 해당하는 작은 원의 원문 항목을 모두 구한다."""
+    if (page.failed or page.margin_numbers or page.printed_label != str(page.number)
+            or (page.width, page.height) != (612, 792)):
+        return "", ()
+
+    source = _copy_marks(version, page.number) or _feature_marks(version, page.number)
+
+    if source is None:
+        return "", ()
+
+    section, sizes, expected = source
+    starts = [i for i, l in enumerate(page.lines) if l.text.startswith("o ")]
+
+    if len(starts) != len(sizes):
+        return "", ()
+
+    runs = tuple(page.lines[i:i + int(size)] for i, size in zip(starts, sizes))
+    rows = tuple(l for run in runs for l in run)
+
+    if (any(len(run) != int(size) or not _ring_block(page, run) for run, size in zip(runs, sizes))
+            or len({l.id for l in rows}) != len(rows) or not _item_imprint(rows, expected)):
+        return "", ()
+
+    return section, runs
+
+
+def _ring_case(version: str, number: int, section: str) -> tuple[int, int, str, int, int, str] | None:
+    """작은 원이 쪽 앞뒤에 있는 여덟 경계의 판과 절, 구간별 인쇄 근거를 구한다."""
+    cases = {
+        ("1.1", 41, "3.3.2.4.2"): (
+            3254, 3326, "aab2226c6861d6042ea74613c8669784067a0b3857f29379d3108c6e314bc503",
+            62, 143, "01d1b0cce6d54a6914129a1d2bb0e0fa4692412cc7fe469e450cbc408d5601e0",
+        ),
+        ("1.1", 42, "3.3.2.4.2"): (
+            3205, 3286, "4a299be9d1b9c17943a5d0caba3050641928cd4ae5d958a22bb48ca360e62c88",
+            63, 323, "0d23c8623a8298549216a225b50eb342af91959573d041fbe419e2004cae1e40",
+        ),
+        ("1.1", 106, "4.1.6"): (
+            2694, 2740, "6bf1f896f4d76939a0e445acbcee9bd546a5ec90a957819f97b2b0510b4037c0",
+            64, 489, "50c83b0e7b62ada19d0c04bc7a12d7469a3b5ae38817a8f1bae6124dd420a817",
+        ),
+        ("1.2", 42, "3.3.2.4.2"): (
+            3192, 3273, "43b7f4acfc211b667c7092a4b8b23d0675f2cff4c21679dc5e21617867a9b0e8",
+            63, 343, "0917ac218376bc658d8503317d3f93d8be8fa36e1c1bf31395fe365f4872489c",
+        ),
+        ("1.2", 107, "4.1.6"): (
+            2683, 2938, "6261525333ca9ab8b27ac9034a937f9e4d973c2f40fbefa731a384170ec307de",
+            63, 232, "a215938336fa490f32f7f8607c1e5410c27a0798fa2d97fadce382052f914532",
+        ),
+        ("1.3", 42, "3.3.2.4.2"): (
+            3769, 3850, "d35eef7bb4b10bb354642864bc362e6436da0744f6a14807bb688e7dac55a520",
+            63, 323, "38b931349131a9ebcadd30063d6bcf274042147911e0898f163c89800309ee45",
+        ),
+        ("1.3", 110, "4.1.6.3"): (
+            2799, 3054, "92305673245ef344ad7ddc3cd2d61564e30276afcf6ec8a2e260df951da16655",
+            64, 233, "1c50192d3aff9fea8234afea68565081a4c6682f85c1f621ae1bc54e10170797",
+        ),
+        ("1.3", 151, "5.3.3"): (
+            3700, 3934, "e0b45dcfc8f015349565cc2d49fa25db0a684896ec7774140b4a85dc2c0c8df6",
+            63, 226, "82f30002a91e7e13103ff9249030b700bf80511768405bfeb8faf5050b1e2985",
+        ),
+    }
+
+    return cases.get((version, number, section))
+
+
+def ring_turn(
+    version: str, section: str, previous: LayoutPage, following: LayoutPage, left: Element, right: Element,
+    sibling: Element | None, rules: set[tuple[int, Box]],
+) -> str | None:
+    """작은 원이 걸린 쪽 경계에서 앞 항목이 끝나는지 나머지 두 줄이 이어지는지 판별한다."""
+    case = _ring_case(version, previous.number, section)
+
+    if case is None or left.id == right.id or left.section_id != right.section_id:
+        return None
+
+    a, b, x, c, d, y = case
+    before = _item_rows(previous, a, b, x)
+    after = _item_rows(following, c, d, y)
+
+    if not before or not after or not _item_space(version, previous, following, before[-1], after[0], rules, 36):
+        return None
+
+    first = before[0].text[0]
+    marker = "o" if after[0].text.startswith("o ") else None
+
+    if (first not in ("•", "▪", "o") or not _tag_entry(left, before, first)
+            or not _tag_entry(right, after, marker)):
+        return None
+
+    if previous.number not in (107, 110):
+        return "separate"
+
+    if (not sibling or sibling.id in (left.id, right.id) or sibling.section_id != left.section_id
+            or first != "o" or marker is not None or len(before) != 3 or len(after) != 2
+            or len(left.content.text) != 256 or len(right.content.text) != 170
+            or not left.content.text.endswith("Associated RUH ") or not right.content.text.startswith("field that ")
+            or any(abs(l.bbox[0] - 144) > .15 + 1e-9 for l in (before[-1], *after))):
+        return None
+
+    prev_section, earlier = ring_items(version, previous)
+    next_section, later = ring_items(version, following)
+
+    if (prev_section != section or next_section != section or not earlier or not later or earlier[-1] != before
+            or len(later[0]) != 6 or not _tag_entry(sibling, later[0], "o")
+            or not sibling.content.text.startswith("o if any namespace exists ")):
+        return None
+
+    return "join"

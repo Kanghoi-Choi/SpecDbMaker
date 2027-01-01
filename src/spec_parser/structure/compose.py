@@ -45,7 +45,9 @@ from spec_parser.structure.nvm_examples import example_tables, join_example_entr
 from spec_parser.structure.nvm_paragraphs import (
     footer_space, front_turn, limit_word, paragraph_turn, sentence_turn, word_space,
 )
-from spec_parser.structure.nvm_lists import dword_lines, dword_turn, item_slots, tag_items, tag_turn
+from spec_parser.structure.nvm_lists import (
+    dword_lines, dword_turn, item_slots, ring_items, ring_turn, tag_items, tag_turn,
+)
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -26897,12 +26899,14 @@ def compose_document(
         ring_neighbors = set()
         tag_runs = ()
 
-        if (spec.kind == "nvm_command" and spec.version in ("1.0a", "1.0b", "1.0c", "1.0d", "1.0e")
-                and scope.target_prefixes is None and not table_failed and page.number in (41, 92, 93, 94, 95)):
-            tag_runs = tag_items(spec.version, page)
+        if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:
+            if spec.version in ("1.0a", "1.0b", "1.0c", "1.0d", "1.0e") and page.number in (41, 92, 93, 94, 95):
+                tag_runs = tag_items(spec.version, page)
+                section_number = "3.2.8" if page.number == 41 else "5.2.3"
+            elif spec.version in ("1.1", "1.2", "1.3"):
+                section_number, tag_runs = ring_items(spec.version, page)
 
             if tag_runs:
-                section_number = "3.2.8" if page.number == 41 else "5.2.3"
                 tag_owners = [s for s in sections if s.number == section_number and not s.uncertain and s.scope == "target"]
                 tag_expected = {l.id: l for run in tag_runs for l in run}
                 tag_printed = [e for e in text_candidates if e["line"].id in tag_expected]
@@ -27385,6 +27389,8 @@ def compose_document(
 
             groups = first_page_groups
 
+        ring_heads = set()
+
         if tag_runs:
             slots = item_slots(tag_runs, tuple(tuple(e["line"] for e in group) for group in groups))
             selected = {l.id for run in tag_runs for l in run}
@@ -27408,6 +27414,9 @@ def compose_document(
                             arranged.append([marked, *rest])
 
                 groups = arranged
+
+                if spec.version in ("1.1", "1.2", "1.3"):
+                    ring_heads = {run[0].id for run in tag_runs if run[0].text.startswith("o ")}
 
         # 같은 여백에서 14로 끝난 명령 더블워드 열거 뒤에는 다음 표를 설명하는 두 번째 문장이 있다.
         if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
@@ -27597,8 +27606,13 @@ def compose_document(
                     head, tail = element_lines[element.id][0], element_lines[previous.id]
                     start = next((e for e in reversed(page_elements[:index - 1]) if e.kind != "paragraph"), None)
 
+                    # 네모 항목의 설명이 끝나고 작은 원으로 돌아오면 이 설명을 도입으로 연결하지 않는다.
+                    back_to_ring = (head.id in ring_heads and start is page_elements[index - 2] and start.kind == "list"
+                                    and start.content.marker == "▪" and start.fragments[0].bbox[0] > head.bbox[0])
+
                     if (start and start.kind == "list" and start.section_id == element.section_id and not start.uncertain
-                            and head.id in restored_ids and head.rotation == 0 and head.chars and tail[-1].chars
+                            and (head.id in restored_ids or back_to_ring)
+                            and head.rotation == 0 and head.chars and tail[-1].chars
                             and all(line.rotation == 0 and line.bbox[0] >= head.bbox[0] + 8 for line in tail)
                             and -.2 * head.size <= head.bbox[1] - tail[-1].bbox[3] <= head.size
                             and _source_sequence((tail[-1].chars[-1], head.chars[0]))):
@@ -28070,6 +28084,23 @@ def compose_document(
 
         closing_item = False
 
+        # 작은 원 항목이 끝난 곳과 들여쓴 두 줄이 이어지는 곳을 구별한다.
+        if (spec.kind == "nvm_command" and spec.version in ("1.1", "1.2", "1.3")
+                and scope.target_prefixes is None and page_number in (41, 42, 106, 151)
+                and page_number not in table_failures and page_number + 1 not in table_failures
+                and left.kind == "list" and right.kind in ("paragraph", "list")
+                and (left.content.marker == "o" or right.content.marker == "o")
+                and not any(l.id in column_line_ids or l.id in list_blocked_lines
+                            or not background_ends.isdisjoint(l.fragment.char_ids)
+                            or not background_starts.isdisjoint(l.fragment.char_ids)
+                            for e in (left, right) for l in element_lines[e.id])):
+            ring_sections = [s.number for s in sections if s.id == left.section_id and s.scope == "target" and not s.uncertain]
+
+            if (len(ring_sections) == 1 and ring_sections[0]
+                    and ring_turn(spec.version, ring_sections[0], left_page, right_page, left, right, None, footer_rules)
+                    == "separate"):
+                continue
+
         if left.id in continued_lists and right.kind == "paragraph" and len(right_candidates) >= 2:
             following = sorted(right_candidates, key=lambda e: (e.fragments[0].bbox[1], e.fragments[0].bbox[0], e.id))[1]
 
@@ -28079,6 +28110,20 @@ def compose_document(
                 closing_item = _item_continues(element_lines[left.id], element_lines[right.id],
                                                element_lines[following.id][0], left.content.marker, following.content.marker,
                                                following.content.text)
+
+                if (not closing_item and spec.kind == "nvm_command" and scope.target_prefixes is None
+                        and left.kind == "list" and left.content.marker == following.content.marker == "o"
+                        and spec.version in ("1.2", "1.3") and page_number in (107, 110)
+                        and page_number not in table_failures and page_number + 1 not in table_failures
+                        and not any(l.id in column_line_ids or not background_ends.isdisjoint(l.fragment.char_ids)
+                                    or not background_starts.isdisjoint(l.fragment.char_ids)
+                                    for e in (left, right, following) for l in element_lines[e.id])):
+                    ring_sections = [s.number for s in sections if s.id == left.section_id
+                                     and s.scope == "target" and not s.uncertain]
+
+                    if len(ring_sections) == 1 and ring_sections[0]:
+                        closing_item = ring_turn(spec.version, ring_sections[0], left_page, right_page, left, right,
+                                                 following, footer_rules) == "join"
 
                 if (not closing_item and spec.kind == "nvm_command" and scope.target_prefixes is None
                         and left.kind == "list" and left.content.marker == "o" and page_number in (92, 94)
