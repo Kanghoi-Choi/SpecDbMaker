@@ -784,7 +784,7 @@ def case_title_frame(
     page: LayoutPage, title: Line, table: TableCandidate, box: Box, strokes: tuple[Edge, ...], excluded: set[str],
     *, version: str = "1.0",
 ) -> tuple[Box, ...]:
-    """검사와 매개변수 표의 제목을 채운 두 상자와 아래쪽까지 이어지는 원본 획을 대조한다."""
+    """검사·매개변수·상태 참조 표의 제목을 채운 두 상자와 아래쪽까지 이어지는 원본 획을 대조한다."""
     if version != "1.0":
         return _revised_frame(version, page, title, table, box, strokes, excluded)
 
@@ -2000,7 +2000,7 @@ def _pi_entry(page: LayoutPage, item: Element, lines: tuple[Line, ...], marker: 
 
 
 def _pi_digest(lines: tuple[Line, ...], strokes: tuple[Edge, ...]) -> str:
-    """복사 범위·복사 보호 처리·보호 정보·태그·메타데이터 도해와 도입·항목, 검사 및 매개변수 표제의 글자·선분 지문을 구한다."""
+    """복사 범위·복사 보호 처리·보호 정보·태그·메타데이터·형식 목록·속도 제한 도해와 도입·항목, 검사·매개변수·상태 참조 표제의 글자·선분 지문을 구한다."""
     records = sorted(e.orientation + " " + " ".join(f"{x:.6f}" for x in e.bbox) for e in strokes)
 
     for line in lines:
@@ -2049,14 +2049,48 @@ def _case_imprint(version: str, number: int) -> str | None:
     }.get((version, number))
 
 
+def _frame_layout(version: str, number: int, title: str) -> tuple[str, int, float] | None:
+    """검사·매개변수·상태 참조 표의 배경을 대조할 인쇄 지문과 격자 기준을 구한다."""
+    if version == "1.3" and ": Reference " in title:
+        return {
+            (153, "Figure 183"): ("5912bacabbd18e5ce1b240e7247820e73f335d8f2d7368b78a1a50ea1d3c54a7",
+                                   6, 115.34),
+            (155, "Figure 187"): ("bd87825301a7be4a9309b4624a63cc9aaeb6edde9c62864953b5ab852bbea0da",
+                                   20, 162.14),
+            (157, "Figure 189"): ("ebd9d20535f6495c0c76fc74cc3f4b8836bf9527154fddfe1d949531469af71e",
+                                   30, 115.34),
+            (158, "Figure 189"): ("4855d2ce24b7d63d5c9c551dc8ae8f7986b47f62571fe0b0d636ea3419ea1c34",
+                                   19, 115.34),
+            (158, "Figure 190"): ("9f6f319144478c4c8691e938b0334c0de0f54e8e486d8e43129fd0c46bbdfc3d",
+                                   6, 107.42),
+            (159, "Figure 190"): ("ad242704b813a5153051b8ba6335dec9003700b55e513bbb8c38b4d29a407b17",
+                                   19, 107.42),
+            (159, "Figure 191"): ("7306d4c15c90281b28ca05ddfcd5634cf3b85cc2b4f588057552891a7b6a5b5d",
+                                   14, 169.580005),
+            (160, "Figure 191"): ("fe3b369aba2014fe8fa83e154cb8849b0b69c289a97b37fd93c6a6231aaa81bc",
+                                   18, 169.580005),
+        }.get((number, title.partition(":")[0]))
+
+    key = _case_imprint(version, number)
+
+    if not key:
+        return None
+
+    mode = 2 if "Model Parameters" in title else 0 if "32b CRC" in title else 1
+    split = {"1.0a": (434.240, 342.480, 0), "1.2": (434.280, 342.520, 249.800)}
+    divider = split.get(version, (434.356, 342.550, 249.770))[mode]
+
+    return key, 18 if mode == 2 else 10, divider
+
+
 def _revised_frame(
     version: str, page: LayoutPage, title: Line, table: TableCandidate, box: Box, strokes: tuple[Edge, ...],
     excluded: set[str],
 ) -> tuple[Box, ...]:
-    """개정판 검사와 매개변수 표에 겹친 제목 배경을 인쇄 지문과 격자에 맞춰 확인한다."""
-    key = _case_imprint(version, page.number)
+    """개정판 검사·매개변수·상태 참조 표에 겹친 제목 배경을 인쇄 지문과 격자에 맞춰 확인한다."""
+    layout = _frame_layout(version, page.number, title.text)
 
-    if (not key or page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+    if (not layout or page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
             or page.printed_label != str(page.number) or not title.bold or not title.caption or title not in page.lines
             or not _printed_block(page, (title,), excluded) or table not in page.table_candidates or None in table.cells
             or sum(t.bbox == table.bbox for t in page.table_candidates) != 1):
@@ -2064,16 +2098,23 @@ def _revised_frame(
 
     x, y, z, w = box
     a, b, c, _ = table.bbox
-    mode = 2 if "Model Parameters" in title.text else 0 if "32b CRC" in title.text else 1
-    split = {"1.0a": (434.240, 342.480, 0), "1.2": (434.280, 342.520, 249.800)}
-    divider = split.get(version, (434.356, 342.550, 249.770))[mode]
+    key, total, divider = layout
     row = sorted(q for q in table.cells if q[1] == b)
     eps = 1e-9
 
-    if (len(table.cells) != (18 if mode == 2 else 10) or len(row) != 2 or row[0][3] != row[1][3]
+    if (len(table.cells) != total or len(row) != 2 or row[0][3] != row[1][3]
             or row[0][0] != a or row[1][2] != c or row[0][2] != row[1][0] or abs(row[0][2] - divider) > .001 + eps
             or abs(x - a) > .10 + eps or abs(c - z) > .36 + eps or abs(b - w - .24) > .001 + eps):
         return ()
+
+    if version == "1.3" and ": Reference " in title.text:
+        area = sum((r - l) * (d - t) for l, t, r, d in table.cells)
+
+        if (abs(area - (c - a) * (table.bbox[3] - b)) > eps
+                or any(not (a <= l < r <= c and b <= t < d <= table.bbox[3]) for l, t, r, d in table.cells)
+                or any(l < v and u < r and t < h and g < d for i, (l, t, r, d) in enumerate(table.cells)
+                       for u, g, v, h in table.cells[:i])):
+            return ()
 
     others = (*page.image_boxes, *page.table_candidates, *(l for l in page.lines if l is not title))
     tops = sorted(e.bbox for e in strokes if e.orientation == "h")
@@ -2289,3 +2330,148 @@ def _copy_imprint(version: str, number: int) -> str | None:
         ("1.2", 38): "4e95fd69c3ef5aa8e7f625a5667c4b65b770b35813b982c24c01b0d007e6fcc9",
         ("1.3", 38): "d6a5b96a283964cccf0e578204e57afc2e84f3463d64662d538ac8415963f4e6",
     }.get((version, number))
+
+
+def _format_grid(grid: TableCandidate, middle: tuple[Edge, ...]) -> bool:
+    """1.2의 형식 목록 한가운데에 격자로 검출된 네모 아홉 칸을 대조한다."""
+    if (len(grid.cells) != 9 or None in grid.cells or len(middle) != 64
+            or Counter(e.orientation for e in middle) != {"h": 32, "v": 32}):
+        return False
+
+    left, top, right, bottom = grid.bbox
+    cells = sorted(grid.cells, key=lambda cell: cell[1])
+
+    if (cells[-1][3] != bottom or any(a != left or z != right for a, _, z, _ in cells)
+            or any(c[1] != pos for c, pos in zip(cells, (top, *(row[3] for row in cells[:-1]))))):
+        return False
+
+    points = (left, right, top, *(c[3] for c in cells))
+
+    return tuple(round(x, 6) for x in points) == (
+        198.899767, 429.339303, 414.391031, 443.070915, 471.136948, 499.202980,
+        527.769270, 557.152417, 584.980721, 607.406984, 612.847717, 633.449167,
+    )
+
+
+def _format_parts(
+    boxes: tuple[Box, ...], strokes: tuple[tuple[Edge, ...], ...], edges: tuple[Edge, ...],
+    grid: TableCandidate | None,
+) -> bool:
+    """형식 목록의 좌우 괄호와 가운데의 선 또는 격자를 세 후보의 원래 위치에 대응시킨다."""
+    if len(boxes) != 3 or len(strokes) != 3:
+        return False
+
+    left = tuple(e for e in edges if e.bbox[0] < 195)
+    middle = tuple(e for e in edges if 195 <= e.bbox[0] <= 433)
+    right = tuple(e for e in edges if e.bbox[0] > 433)
+
+    if (len(left), len(middle), len(right)) != (16, 64, 15):
+        return False
+
+    for i, group in enumerate((left, middle, right)):
+        if i == 1 and grid is not None:
+            if grid.bbox != boxes[i] or strokes[i] or not _format_grid(grid, middle):
+                return False
+
+            continue
+
+        area = (min(e.bbox[0] for e in group), min(e.bbox[1] for e in group),
+                max(e.bbox[2] for e in group), max(e.bbox[3] for e in group))
+
+        if area != boxes[i] or Counter(group) != Counter(strokes[i]):
+            return False
+
+    return True
+
+
+def format_region(
+    version: str, page: LayoutPage, title: Line, boxes: tuple[Box, ...], strokes: tuple[tuple[Edge, ...], ...],
+    excluded: set[str],
+) -> Box | None:
+    """형식 목록 한 장의 제목과 양쪽 괄호·설명까지 들어간 인쇄 영역을 대조한다."""
+    expected = {
+        ("1.1", 150): "dc908f2634ad7a1b43919ccddfa8b1caf2c7b8ea19c3d00d438acedee09d8c91",
+        ("1.2", 151): "518b6ec9a9e35611ed172818fbb7fa89633738f0ade223ac986e264be67a9d80",
+        ("1.3", 161): "0282239507554fd5a890d2628694d3f7402d62b9b52012fcc71a45ab9f29ed6e",
+    }.get((version, page.number))
+
+    if (not expected or page.printed_label != str(page.number) or page.failed or page.margin_numbers
+            or (page.width, page.height) != (612, 792) or not title.caption):
+        return None
+
+    top = title.bbox[3]
+    bottom = top + 240
+    lines = tuple(l for l in page.lines if top < l.bbox[3] and l.bbox[1] < bottom)
+    edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
+    grids = tuple(t for t in page.table_candidates if top < t.bbox[3] and t.bbox[1] < bottom)
+
+    if (len(lines) != 18 or len(edges) != 95 or len(grids) != (1 if version == "1.2" else 0)
+            or any(top < b.bbox[3] and b.bbox[1] < bottom for b in page.image_boxes)
+            or not _format_parts(boxes, strokes, edges, grids[0] if grids else None)
+            or not _example_print(page, title, lines, edges, excluded, expected, bottom)):
+        return None
+
+    bounds = boxes + tuple(l.bbox for l in lines)
+
+    return (min(b[0] for b in bounds) - 1, min(b[1] for b in bounds) - 1,
+            max(b[2] for b in bounds), max(b[3] for b in bounds))
+
+
+def _example_print(
+    page: LayoutPage, title: Line, lines: tuple[Line, ...], edges: tuple[Edge, ...], excluded: set[str],
+    expected: str, bottom: float,
+) -> bool:
+    """형식 목록과 포트·속도 제한 그림의 내부 원문과 끝 공백을 따로 대조한다."""
+    if (not expected or len(lines) < 2 or title not in page.lines or not title.bold or not title.caption
+            or not _printed_block(page, (title,), excluded) or not _printed_block(page, lines[:-1], excluded)):
+        return False
+
+    last = lines[-1]
+    blank = last.fragment
+
+    if (len(last.chars) != 1 or last.rotation != 0 or last.text != " " or last.chars[0].text != " "
+            or blank.char_ids != (last.chars[0].id,) or blank.raw_text != " " or blank.role != "content"
+            or blank.page != page.number or blank.rotation != 0 or last.chars[0].id in excluded
+            or last.chars[0].rotation != 0 or blank.bbox != last.bbox or last.bbox != last.chars[0].bbox
+            or last.maps != (TextMap("text", 0, 1, 0, 0, 1, False),)):
+        return False
+
+    chars = tuple(c for line in page.lines for c in line.chars if title.bbox[3] < c.bbox[3] and c.bbox[1] < bottom)
+
+    if chars != tuple(c for line in lines for c in line.chars):
+        return False
+
+    return _pi_digest((title, *lines), edges) == expected
+
+
+def rate_region(
+    page: LayoutPage, title: Line, box: Box, strokes: tuple[Edge, ...], excluded: set[str],
+) -> Box | None:
+    """1.3의 포트 그래프와 이중 포트 예제 및 토큰 버킷 그림의 설명과 선을 한 영역으로 확인한다."""
+    source = {
+        169: (170, 20, 49, "8958fcb87b5ef471823ace365c02a72b90a41d57038cb0cb4d2b8e74674f3445"),
+        171: (170, 18, 68, "d6452ca6f3b9417baa697303e14660c832c3e3a7a5efd5a508f87834d48484cd"),
+        176: (165, 17, 87, "7a7fe72512a2e8e80b1ca73689f7721fcfd19e4b2a1821303a95612b32a43a7e"),
+    }.get(page.number)
+
+    if (not source or page.printed_label != str(page.number) or page.failed or page.margin_numbers
+            or (page.width, page.height) != (612, 792)):
+        return None
+
+    height, count, amount, expected = source
+    top = title.bbox[3]
+    bottom = top + height
+    lines = tuple(l for l in page.lines if top < l.bbox[3] and l.bbox[1] < bottom)
+    edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
+
+    if (len(lines) != count or len(edges) != amount or Counter(edges) != Counter(strokes)
+            or any(top < b.bbox[3] and b.bbox[1] < bottom for b in (*page.table_candidates, *page.image_boxes))
+            or box != (min(e.bbox[0] for e in edges), min(e.bbox[1] for e in edges),
+                       max(e.bbox[2] for e in edges), max(e.bbox[3] for e in edges))
+            or not _example_print(page, title, lines, edges, excluded, expected, bottom)):
+        return None
+
+    bounds = (box, *(l.bbox for l in lines))
+
+    return (min(b[0] for b in bounds) - 1, min(b[1] for b in bounds) - 1,
+            max(b[2] for b in bounds) + 1, max(b[3] for b in bounds) + 1)

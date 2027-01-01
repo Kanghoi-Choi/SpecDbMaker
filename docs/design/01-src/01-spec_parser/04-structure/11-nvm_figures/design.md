@@ -33,11 +33,13 @@
 | `atomic_region` | 쓰기 원자성 예시 도해의 범위를 구하는 함수 | [05-atomic_region/design.md](05-atomic_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `namespace_region` | 이름공간 정렬 설정의 범례와 본체 범위를 확인하는 함수 | [13-namespace_region/design.md](13-namespace_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `guard_region` | 보호 정보 그림의 원문 선과 안팎의 글자를 포함한 범위를 확인하는 함수 | [21-guard_region/design.md](21-guard_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
-| `case_title_frame` | 검사 및 매개변수 표의 두 겹 제목 배경을 대조하는 함수 | [22-case_title_frame/design.md](22-case_title_frame/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `case_title_frame` | 검사·매개변수·상태 참조 표의 두 겹 제목 배경을 대조하는 함수 | [22-case_title_frame/design.md](22-case_title_frame/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `tag_region` | 태그 분리 그림과 바깥 명칭을 포함한 영역을 구하는 함수 | [27-tag_region/design.md](27-tag_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `metadata_region` | 메타데이터 버퍼의 격자·호스트·화살표와 외곽을 확인하는 함수 | [35-metadata_region/design.md](35-metadata_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `copy_region` | 복사 도해의 위와 아래 상자·화살표·범위명·내부 표지와 설명을 대조하는 함수 | [42-copy_region/design.md](42-copy_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `vector_buffer_region` | 미세하게 기울어진 메타데이터 도해의 각 칸과 호스트 및 표제를 대조하는 함수 | [48-vector_buffer_region/design.md](48-vector_buffer_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `format_region` | 형식 목록의 본체, 양쪽 괄호와 설명이 차지하는 전체 영역을 대조하는 함수 | [67-format_region/design.md](67-format_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `rate_region` | 포트·속도 제한 예제의 선과 실제 내부 설명의 위치를 확인하는 함수 | [70-rate_region/design.md](70-rate_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `copy_pi_pair` | 복사 보호 인쇄 그림 두 개의 전체 범위를 확인하는 함수 | [53-copy_pi_pair/design.md](53-copy_pi_pair/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `copy_pi_end` | 복사 쓰기 항목의 끝과 바로 다음 쪽의 보호 그림을 구별하는 함수 | [54-copy_pi_end/design.md](54-copy_pi_end/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
@@ -82,7 +84,7 @@
 | 19 `spec_parser.structure.nvm_figures._guard_frame` | 함수 | 보호 정보 그림의 잉크 외곽과 격자 세 칸의 분할 위치가 서로 맞는지 확인한다. | [19-_guard_frame/design.md](19-_guard_frame/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 20 `spec_parser.structure.nvm_figures._guard_words` | 함수 | 보호 정보 그림의 축 이름·비트와 바이트 번호·영역 이름·양끝 문구를 인쇄 위치별로 확인한다. | [20-_guard_words/design.md](20-_guard_words/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 21 `spec_parser.structure.nvm_figures.guard_region` | 함수 | 보호 정보 배치도의 표제와 세 구간 및 바깥 눈금을 한 원문 영역으로 묶는다. | [21-guard_region/design.md](21-guard_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
-| 22 `spec_parser.structure.nvm_figures.case_title_frame` | 함수 | 검사 및 매개변수 표 제목의 두 겹 배경을 표제와 원본 여덟 변으로 대조한다. | [22-case_title_frame/design.md](22-case_title_frame/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 22 `spec_parser.structure.nvm_figures.case_title_frame` | 함수 | 검사·매개변수·상태 참조 표 제목의 두 겹 배경을 표제와 원본 여덟 변으로 대조한다. | [22-case_title_frame/design.md](22-case_title_frame/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 23 `spec_parser.structure.nvm_figures._case_top` | 함수 | 원본 배경 경계 안에 걸친 표 윗변을 일곱 가로선과 양 끝의 세로선으로 대조한다. | [23-_case_top/design.md](23-_case_top/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 24 `spec_parser.structure.nvm_figures._tag_bands` | 함수 | 태그 분리 그림의 겹친 바탕 사각형과 중앙 띠 가장자리의 원문 획을 대조한다. | [24-_tag_bands/design.md](24-_tag_bands/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 25 `spec_parser.structure.nvm_figures._tag_braces` | 함수 | 태그 폭과 유효 비트를 나타내는 세 괄호를 뒤쪽 이미지의 위치와 대조한다. | [25-_tag_braces/design.md](25-_tag_braces/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
@@ -116,15 +118,21 @@
 | 53 `spec_parser.structure.nvm_figures.copy_pi_pair` | 함수 | 한 쪽의 두 복사 보호 도해를 함께 판독해 각 번호 제목 아래의 인쇄 영역을 돌려준다. | [53-copy_pi_pair/design.md](53-copy_pi_pair/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 54 `spec_parser.structure.nvm_figures.copy_pi_end` | 함수 | 복사 쓰기 처리의 두 항목이 끝나고 다음 쪽에 독립한 도해가 시작되는지 확인한다. | [54-copy_pi_end/design.md](54-copy_pi_end/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 55 `spec_parser.structure.nvm_figures._pi_entry` | 함수 | 복사 쓰기 도입 한 문단이나 목록 한 항목이 원래 줄을 그대로 나타내는지 확인한다. | [55-_pi_entry/design.md](55-_pi_entry/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
-| 56 `spec_parser.structure.nvm_figures._pi_digest` | 함수 | 복사 범위·복사 보호 처리·보호 정보·태그·메타데이터 도해와 도입·항목, 검사 및 매개변수 표제의 글자·선분 지문을 구한다. | [56-_pi_digest/design.md](56-_pi_digest/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 56 `spec_parser.structure.nvm_figures._pi_digest` | 함수 | 복사 범위·복사 보호 처리·보호 정보·태그·메타데이터·형식 목록·속도 제한 도해와 도입·항목, 검사·매개변수·상태 참조 표제의 글자·선분 지문을 구한다. | [56-_pi_digest/design.md](56-_pi_digest/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 57 `spec_parser.structure.nvm_figures._case_imprint` | 함수 | 개정판의 32·64비트 검사와 매개변수 표제, 겹친 사각형과 표 윗변의 인쇄 지문을 구한다. | [57-_case_imprint/design.md](57-_case_imprint/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
-| 58 `spec_parser.structure.nvm_figures._revised_frame` | 함수 | 개정판 검사와 매개변수 표에 겹친 제목 배경을 인쇄 지문과 격자에 맞춰 확인한다. | [58-_revised_frame/design.md](58-_revised_frame/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 58 `spec_parser.structure.nvm_figures._revised_frame` | 함수 | 개정판 검사·매개변수·상태 참조 표에 겹친 제목 배경을 인쇄 지문과 격자에 맞춰 확인한다. | [58-_revised_frame/design.md](58-_revised_frame/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 59 `spec_parser.structure.nvm_figures._guard_imprint` | 함수 | 개정판의 보호 정보 배치도 표제와 눈금·안쪽 글자·획의 전체 지문을 구한다. | [59-_guard_imprint/design.md](59-_guard_imprint/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 60 `spec_parser.structure.nvm_figures._revised_guard` | 함수 | 개정판 보호 정보 배치도의 원문과 세 칸의 높이를 대조해 인쇄선 범위를 구한다. | [60-_revised_guard/design.md](60-_revised_guard/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 61 `spec_parser.structure.nvm_figures._revised_tags` | 함수 | 개정판 저장 태그 그림의 여섯 명칭과 바깥 공백·다섯 이미지 및 원래 획을 대조한다. | [61-_revised_tags/design.md](61-_revised_tags/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 62 `spec_parser.structure.nvm_figures._revised_copy` | 함수 | 개정판 복사 그림의 화살표와 전체 인쇄 및 떨어져 있는 이름·설명의 대응을 확인한다. | [62-_revised_copy/design.md](62-_revised_copy/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 63 `spec_parser.structure.nvm_figures._copy_imprint` | 함수 | 개정판의 복사 범위·보호 정보 처리 그림을 대조할 인쇄 지문을 구한다. | [63-_copy_imprint/design.md](63-_copy_imprint/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 64 `spec_parser.structure.nvm_figures._revised_buffers` | 함수 | 1.0a 버퍼 그림 두 곳의 호스트 외곽과 중첩된 인쇄 및 화살표를 확인한다. | [64-_revised_buffers/design.md](64-_revised_buffers/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 65 `spec_parser.structure.nvm_figures._format_grid` | 함수 | 1.2의 형식 목록 한가운데에 격자로 검출된 네모 아홉 칸을 대조한다. | [65-_format_grid/design.md](65-_format_grid/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 66 `spec_parser.structure.nvm_figures._format_parts` | 함수 | 형식 목록의 좌우 괄호와 가운데의 선 또는 격자를 세 후보의 원래 위치에 대응시킨다. | [66-_format_parts/design.md](66-_format_parts/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 67 `spec_parser.structure.nvm_figures.format_region` | 함수 | 형식 목록 한 장의 제목과 양쪽 괄호·설명까지 들어간 인쇄 영역을 대조한다. | [67-format_region/design.md](67-format_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 68 `spec_parser.structure.nvm_figures._frame_layout` | 함수 | 검사·매개변수·상태 참조 표의 배경을 대조할 인쇄 지문과 격자 기준을 구한다. | [68-_frame_layout/design.md](68-_frame_layout/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 69 `spec_parser.structure.nvm_figures._example_print` | 함수 | 형식 목록과 포트·속도 제한 그림의 내부 원문과 끝 공백을 따로 대조한다. | [69-_example_print/design.md](69-_example_print/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 70 `spec_parser.structure.nvm_figures.rate_region` | 함수 | 1.3의 포트 그래프와 이중 포트 예제 및 토큰 버킷 그림의 설명과 선을 한 영역으로 확인한다. | [70-rate_region/design.md](70-rate_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -140,9 +148,11 @@
 | nvm-region | 문자 표 후보와 겹친 쓰기 구간 | 모든 근거가 대응할 때만 한 그림의 범위 | 표제가 다른 쪽 위치에 있고 쓰기 배치가 같은 경우와 선·문자가 불완전한 경우를 대조한다. |
 | nvm-settings | 이름공간 예시의 읽기·쓰기 본체와 범례 | 각각 한 영역과 검토 근거를 얻는다. | 실제 혼합 이미지와 일곱 칸 후보, 두 범례와 잘림 경계를 비교한다. |
 | nvm-guard | 아홉 판의 8·16바이트 그림과 굵은 한 줄·두 줄의 표제 | 눈금과 세 구간이 모두 맞을 때만 외곽을 돌려준다. | 중복 획과 누락된 연결부, 개정판 인쇄 지문, 숫자·문구·위치와 대조한다. |
-| nvm-case-frame | 32·64비트 검사 및 매개변수 표 제목과 여섯 잔여 획 | 두 사각형이 원문의 여덟 변과 일치할 때만 두 위치를 돌려준다. | 표제·격자·문자·획의 위치와 누락 및 중복을 확인한다. |
+| nvm-case-frame | 검사·매개변수·상태 참조 표 제목과 여섯 잔여 획 | 두 사각형이 원문의 여덟 변과 일치할 때만 두 위치를 돌려준다. | 표제·격자·문자·획의 위치와 누락 및 중복을 확인한다. |
 | nvm-tags | 아홉 판의 양쪽 배경과 띠, 세 괄호 및 여섯 명칭 | 그림 위 명칭과 바깥 공백까지 포함해 돌려준다. | 변의 중복 수와 이미지·글꼴·제목·원문 ID 및 위치를 대조한다. |
 | nvm-buffers | 1.0·1.0a에서 메타데이터를 함께 실은 그림과 따로 실은 그림 | 인쇄 순서와 호스트, 칸과 화살표가 맞으면 원래 도해 전체를 돌려준다. | 격자·화살표·중첩 문자·이웃 제목 등 각각의 반례로 대조한다. |
 | nvm-copy | 아홉 판 복사 명령의 원본·목적 범위와 보호 정보 처리 | 화살표 및 각 테두리, 이름과 내부 문구가 일치하면 선과 글자의 전체 외곽을 반환한다. | 이중 인쇄와 명칭, 공백 및 안팎의 제목 간섭을 각각 변경해 대조한다. |
 | nvm-buffer-vectors | 표 없이 기울어진 선만 있는 연속형 및 분리형 메타데이터 도해 | 모든 겹침·문구·후보가 맞으면 각 그림 전체의 외곽을 반환한다. | 두 종류의 표제와 첫 공백 서식·화살표 대체·경쟁·개별 원문 획을 대조한다. |
 | nvm-copy-pi | 복사 보호 처리 여섯 가지의 각 표제와 도해, 첫 쪽 직전의 글머리표 | 세 판의 그림 열여덟 개와 독립한 목록 세 곳 | 선·문자·설명·내부 명칭·공백, 경쟁 제목, 절과 도입 및 원래 항목의 글자 근거를 대조한다. |
+| nvm-format | 양옆 설명과 괄호를 포함한 세 판의 형식 목록 | 판마다 한 도해 | 가운데 격자 여부, 양옆 설명과 후보 세 개 및 실제 칸 근거를 대조한다. |
+| nvm-rate | 포트 그래프와 이중 포트, 토큰 버킷 예제 | 번호 제목과 내부 설명 및 선을 한 영역에 보존 | 양옆 글자와 공백, 원문 번호·방향·위치와 획에 대한 반례를 대조한다. |

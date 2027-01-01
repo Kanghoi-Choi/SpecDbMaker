@@ -27,7 +27,7 @@ Python 3.12 가상환경에서 [../design.md](../design.md)의 경계를 따른�
 ## 호출 정의
 
 ```python
-def _nvm_drawing_space(area: Box | None, page: LayoutPage, native: tuple[Char, ...], caption: Box, size: float, others: tuple[tuple[Box, float], ...], neighbors: tuple[tuple[Box, Box], ...], headings: tuple[Box, ...]) -> bool:
+def _nvm_drawing_space(area: Box | None, page: LayoutPage, native: tuple[Char, ...], caption: Box, size: float, others: tuple[tuple[Box, float], ...], neighbors: tuple[tuple[Box, Box], ...], headings: tuple[Box, ...], *, ordinary_below: bool = False) -> bool:
     ...
 ```
 
@@ -47,6 +47,12 @@ def _nvm_drawing_space(area: Box | None, page: LayoutPage, native: tuple[Char, .
 | `others` | `tuple[tuple[Box, float], ...]` | 위치 또는 이름 | 다른 각 제목의 위치와 가장 큰 줄 크기 |
 | `neighbors` | `tuple[tuple[Box, Box], ...]` | 위치 또는 이름 | 다른 각 후보의 현재 범위와 제목 연결에 쓸 외곽 범위 |
 | `headings` | `tuple[Box, ...]` | 위치 또는 이름 | 같은 쪽의 절 머리말 위치 |
+
+### 선택 매개변수
+
+| 이름 | 타입 | 전달 방식 | 기본값 | 의미·제약 |
+| --- | --- | --- | --- | --- |
+| `ordinary_below` | `bool` | 이름만 | `False` | 해당 번호에 연결되지 않는 아래쪽 다른 제목의 일반 거리 기준을 사용하는지 여부 |
 
 ## 반환값
 
@@ -68,7 +74,7 @@ def _nvm_drawing_space(area: Box | None, page: LayoutPage, native: tuple[Char, .
 ## 상세 동작
 
 1. 그림을 판독하지 못했으면 거짓이다. 이웃의 현재 범위와 다른 표제 위치, 절 머리말 위치를 차례로 장애물로 모아 원래 글자와 함께 그림과 표제 사이의 공간을 확인한다.
-2. 도해의 제목과 다른 후보의 표제 연결 외곽, 다른 제목과 확장한 도해를 차례로 검사한다. 두 세로 시작점의 최댓값에서 두 끝점의 최솟값을 뺀 거리가 그 제목 최대 줄 크기의 세 배 이하이고 가로 겹침이 작은 폭의 절반 이상인 조합이 하나라도 있으면 거짓이다. 위와 아래의 후보 모두를 포함한다.
+2. 도해의 제목과 다른 후보의 표제 연결 외곽, 다른 제목과 확장한 도해를 차례로 검사한다. 두 세로 시작점의 최댓값에서 두 끝점의 최솟값을 뺀 거리가 그 제목 최대 줄 크기의 세 배 이하이고 가로 겹침이 작은 폭의 절반 이상인 조합이 하나라도 있으면 거짓이다. 위와 아래의 후보 모두를 포함한다. ordinary_below가 참이면 그림 아래에서 시작하는 다른 표제와 해당 그림의 거리만 일반 연결 규칙의 1.5배 한도로 확인한다. 그림에 대응한 번호의 제목은 3배를 유지한다.
 
 ## 검증
 
@@ -76,3 +82,4 @@ def _nvm_drawing_space(area: Box | None, page: LayoutPage, native: tuple[Char, .
 | --- | --- | --- | --- |
 | 01 독립 그림 | 표제와 확인된 도해 사이가 빈 쪽 | 참 | 기존 보호 정보 그림의 결과와 대조한다. |
 | 02 경쟁 | 위아래 후보·다른 그림 제목·절 제목·본문이나 보류 영역 | 거짓 | 가로 겹침 및 거리 경계와 두 방향을 따로 대조한다. |
+| 03 다음 표의 제목 | 1.3의 171쪽에서 해당 그림에 대응하지 않는 아래쪽 표제 | 다른 후보가 없고 이격이 해당 크기 1.5배보다 크면 참 | 바로 아래와 위를 바꾸고 1.5배 경계와 3배 기본값을 대조한다. |

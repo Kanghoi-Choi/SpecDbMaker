@@ -55,8 +55,8 @@ from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example, fixed_message
 from spec_parser.structure.mi_tables import event_tables, frequency_tables, response_bits, udid_bits, udid_vendor
 from spec_parser.structure.nvm_figures import (
-    atomic_region, case_title_frame, copy_pi_end, copy_pi_pair, copy_region, guard_region, metadata_region,
-    namespace_region, tag_region, vector_buffer_region,
+    atomic_region, case_title_frame, copy_pi_end, copy_pi_pair, copy_region, format_region, guard_region,
+    metadata_region, namespace_region, rate_region, tag_region, vector_buffer_region,
 )
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.spdm_tables import (
@@ -4733,6 +4733,7 @@ def _nvm_parameter_rows(page: LayoutPage, first: bool, *, version: str = "1.0") 
 def _nvm_drawing_space(
     area: Box | None, page: LayoutPage, native: tuple[Char, ...], caption: Box, size: float,
     others: tuple[tuple[Box, float], ...], neighbors: tuple[tuple[Box, Box], ...], headings: tuple[Box, ...],
+    *, ordinary_below: bool = False,
 ) -> bool:
     """그림의 원문 영역과 표제 사이를 확인하고 이웃한 후보가 같은 표제에 연결될 여지를 걸러 낸다."""
     obstacles = tuple(box for box, _ in neighbors) + tuple(box for box, _ in others) + headings
@@ -4740,12 +4741,13 @@ def _nvm_drawing_space(
     if area is None or not _drawing_space(area, caption, page, native, obstacles):
         return False
 
-    pairs = [(caption, size, frame) for _, frame in neighbors]
-    pairs.extend((box, height, area) for box, height in others)
+    pairs = [(caption, 3 * size, frame) for _, frame in neighbors]
+    pairs.extend((box, (1.5 if ordinary_below and box[1] > area[3] else 3) * height, area)
+                 for box, height in others)
 
-    return not any(max(a[1], b[1]) - min(a[3], b[3]) <= 3 * height
+    return not any(max(a[1], b[1]) - min(a[3], b[3]) <= limit
                    and min(a[2], b[2]) - max(a[0], b[0]) >= .5 * min(a[2] - a[0], b[2] - b[0])
-                   for a, height, b in pairs)
+                   for a, limit, b in pairs)
 
 
 def _flow_continues(
@@ -23280,6 +23282,91 @@ def compose_document(
                                 "parent": None, "samples": tuple(r["bbox"] for r in (*grids, *hosts)),
                                 "diagram_caption": title.id, "candidates": [r["candidates"][0] for r in (*grids, *hosts)]})
 
+        # 양옆 설명과 괄호를 포함한 형식 목록은 한 판에서만 가운데가 아홉 칸 격자로 검출된다.
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                and page.number == {"1.1": 150, "1.2": 151, "1.3": 161}.get(spec.version)):
+            for caption in captions:
+                if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
+                        or not caption["run"].text.endswith(": LBA Format List Structure ")
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                title = caption["lines"][0]
+                upper = title.bbox[3]
+                members = sorted((r for r in regions if upper < r["bbox"][3] and r["bbox"][1] < upper + 240),
+                                 key=lambda r: r["bbox"][0])
+
+                if (len(members) != 3 or any(r["parent"] is not None or r.get("samples") or len(r["candidates"]) != 1
+                        or r["bbox"] != r["candidates"][0]["bbox"] or r["candidates"][0].get("image_ids") for r in members)):
+                    continue
+
+                drawings = members[::2] if spec.version == "1.2" else members
+
+                if any(r["kind"] != "figure" or not r["unknown"] or not r["uncertain"] or r["cells"]
+                       or r.get("frame_bbox") or r["candidates"][0].get("cells") for r in drawings):
+                    continue
+
+                if spec.version == "1.2":
+                    middle = members[1]
+
+                    if (middle["kind"] != "table" or middle["uncertain"] or middle["unknown"]
+                            or not any(g.bbox == middle["bbox"] and g.cells == middle["cells"]
+                                       for g in page.table_candidates)):
+                        continue
+
+                boxes = tuple(r["bbox"] for r in members)
+                groups = tuple(tuple(Edge(tuple(e["bbox"]), e["orientation"])
+                                     for e in r["candidates"][0].get("edges", ())) for r in members)
+                area = format_region(spec.version, page, title, boxes, groups, excluded_ids)
+                other_titles = tuple((q["bbox"], max(l.size for l in q["lines"])) for q in captions if q is not caption)
+                other_frames = tuple((r["bbox"], r.get("frame_bbox", r["bbox"])) for r in regions if r not in members)
+                heads = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                if not _nvm_drawing_space(area, page, tuple(page_chars.values()), caption["bbox"], title.size,
+                                          other_titles, other_frames, heads):
+                    continue
+
+                regions = [r for r in regions if r not in members]
+                regions.append({"bbox": area, "cells": (), "kind": "figure", "unknown": True, "uncertain": True,
+                                "parent": None, "samples": boxes, "diagram_caption": title.id,
+                                "candidates": [r["candidates"][0] for r in members]})
+                break
+
+        # 포트 예제의 좌우 설명과 버킷 위 토큰 설명, 마지막 한 칸까지 그림의 일부다.
+        if (spec.kind == "nvm_command" and spec.version == "1.3" and scope.target_prefixes is None
+                and not table_failed and page.number in (169, 171, 176)):
+            example = {169: "195", 171: "197", 176: "202"}[page.number]
+            titles = [q for q in captions if q["key"] == ("figure", example)]
+
+            if len(titles) == 1 and len(titles[0]["lines"]) == 1:
+                caption = titles[0]
+                title = caption["lines"][0]
+                upper = title.bbox[3]
+                lower = upper + (165 if page.number == 176 else 170)
+                members = [r for r in regions if upper < r["bbox"][3] and r["bbox"][1] < lower]
+
+                if len(members) == 1:
+                    region = members[0]
+
+                    if (region["kind"] == "figure" and region["unknown"] and region["uncertain"] and not region["cells"]
+                            and region["parent"] is None and not region.get("samples") and not region.get("frame_bbox")
+                            and len(region["candidates"]) == 1 and region["bbox"] == region["candidates"][0]["bbox"]
+                            and not region["candidates"][0].get("image_ids") and not region["candidates"][0].get("cells")):
+                        edges = tuple(Edge(tuple(e["bbox"]), e["orientation"])
+                                      for e in region["candidates"][0].get("edges", ()))
+                        area = rate_region(page, title, region["bbox"], edges, excluded_ids)
+                        other_titles = tuple((q["bbox"], max(l.size for l in q["lines"]))
+                                             for q in captions if q is not caption)
+                        other_frames = tuple((r["bbox"], r.get("frame_bbox", r["bbox"]))
+                                             for r in regions if r is not region)
+                        heads = tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                        if _nvm_drawing_space(area, page, tuple(page_chars.values()), caption["bbox"], title.size,
+                                              other_titles, other_frames, heads, ordinary_below=page.number == 171):
+                            region["samples"] = (region["bbox"],)
+                            region["bbox"] = area
+                            region["diagram_caption"] = title.id
+
         # 한 쪽에 두 개씩 있는 복사 보호 처리 그림을 내부 설명과 바깥 표제까지 함께 대조한다.
         if (spec.kind == "nvm_command" and spec.version in ("1.1", "1.2", "1.3")
                 and scope.target_prefixes is None and not table_failed and 144 <= page.number <= 149
@@ -25555,23 +25642,26 @@ def compose_document(
                 confirmed_marks.update(boxes)
                 target["samples"] = boxes
 
-        # 검사 및 매개변수 표 제목을 채운 두 사각형은 기존 표제 배정과 격자 확인이 끝난 뒤에만 표에 붙인다.
+        # 검사·매개변수·상태 참조 표 제목을 채운 두 사각형은 기존 표제 배정과 격자 확인이 끝난 뒤에만 표에 붙인다.
         if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
                 and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")):
             for index, target in enumerate(regions):
                 label = target["caption"]
                 parameters = label and "64-bit CRC Rocksoft" in label["run"].text and spec.version != "1.0"
+                reference = spec.version == "1.3" and label and ": Reference " in label["run"].text
 
                 if (target["kind"] != "table" or target["parent"] is not None or target.get("samples")
                         or target["skip"] or target["uncertain"] or target["unknown"] or not label or not label["key"]
                         or label["key"][0] != "figure" or label["bound"] != index or len(label["lines"]) != 1
                         or sum(q["key"] == label["key"] for q in captions) != 1
-                        or not (parameters or "CRC Test Cases" in label["run"].text)
+                        or not (reference or parameters or "CRC Test Cases" in label["run"].text)
                         or len(target["candidates"]) != 1
-                        or (target["rows"], target["columns"], len(target["cells"])) != ((9, 2, 18) if parameters else (5, 2, 10))
+                        or (not reference and (target["rows"], target["columns"], len(target["cells"]))
+                            != ((9, 2, 18) if parameters else (5, 2, 10)))
                         or target["owner"][1:4] != ("section", "target", False)
                         or ownership.get(label["lines"][0].bbox) != target["owner"]
-                        or any(r["parent"] == index for r in regions)):
+                        or any(r["parent"] == index and (not reference or r["bbox"][1] < target["bbox"][1] + 12
+                                or r["owner"] != target["owner"] or r["kind"] != "table") for r in regions)):
                     continue
 
                 pieces = [r for i, r in enumerate(regions) if r["kind"] == "figure" and r["unknown"]
