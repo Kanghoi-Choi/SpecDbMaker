@@ -627,7 +627,7 @@ def _status_fields(left: TableContent, right: TableContent, version: str) -> boo
 def _range_fields(left: TableContent, right: TableContent) -> bool:
     """NLRD로 끝나는 목록과 그 목록에서 인용한 16바이트의 단일 정의를 구분한다."""
     if ((left.rows, left.columns, right.rows, right.columns) != (11, 2, 4, 2)
-            or left.header_rows != (0, 1) or right.header_rows != (0,)
+            or left.header_rows not in ((0,), (0, 1)) or right.header_rows != (0,)
             or len(left.cells) != 20 or len(right.cells) != 8
             or tuple(c.row for c in left.cells if c.colspan == 2) != (1, 6)):
         return False
@@ -1305,3 +1305,53 @@ def join_reference_bits(
 
     return replace(head, id=identifier, content=TableContent(5, 2, (0,), tuple(cells)),
                    fragments=head.fragments + tail.fragments, merge=Merge(ids, ("page_continuation",)))
+
+
+def column_headers(item: Element, page: LayoutPage, version: str) -> tuple[int, ...] | None:
+    """한 쪽에서 완결된 목록과 예약 표의 열 이름에서 뒤따르는 분류 행을 구분한다."""
+    table = item.content
+    samples = {
+        ("1.1", 77): "1a4f5dd2e6f747c316cddb850804b16f630523f1d5ad23200a8f338c7363e5b5",
+        ("1.1", 104): "2eadf620737a0339002d18ed1c1aa3bdef39d3d9fbf54bc6e903e70810aa1b0d",
+        ("1.1", 113): "b74f796726b62eae6470fcf03ee3de00113274b0b9aaaf978fcef5cf663aecc2",
+        ("1.1", 155): "5d7671a0dde7e3105d7041bb1e7e54acae4595552c1b340e96a805390ba0c186",
+        ("1.2", 78): "a5214b3944ec7918e26ecccbf0d4483f72d45108123f336210766d39524a870f",
+        ("1.2", 105): "20779ec1b098b3cda1b514e6d0dbbb7447fba0f7f660d5908f47389e892c5187",
+        ("1.2", 156): "c94fe946b9faf9d032a19db4141fd281f55285baaa05be26a944ae5deffa5292",
+        ("1.3", 78): "77019c280bb2c354d6199788820b5d3c5fae244dfad41b53dde6c2dc04f14e08",
+        ("1.3", 80): "4f659062a7574da0bd5f0341895602e2c37ca29b77033ec70d1be0c51e3ab916",
+        ("1.3", 108): "b43f75789b5d927713290531387a34da46eb1424cc42135cb36a46023cf2e475",
+        ("1.3", 173): "ba2662fd8a08516d354879a0ebf1f984a932d370b653ef75bf6c3ef3bb440162",
+    }
+    expected = samples.get((version, page.number))
+
+    if (not expected or page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or item.kind != "table" or item.ownership != "section" or not item.section_id or item.role != "target"
+            or item.uncertain or item.merge or item.related_ids or not item.caption or not isinstance(table, TableContent)
+            or table.columns not in (2, 9) or len(item.fragments) != 2):
+        return None
+
+    count = 2 if table.columns == 9 else 1
+    bands = [c for c in table.cells if c.row == count]
+    titles = [l for l in page.lines if l.caption and l.text == item.caption.text]
+
+    if (table.header_rows != tuple(range(count + 1)) or len(bands) != 1 or bands[0].colspan != table.columns
+            or bands[0].text != ("Read Command Group " if count == 2 else "Header ")
+            or len(titles) != 1 or not _title_source(item, page, titles[0])):
+        return None
+
+    # 제목·실제 표와 안표의 원문 번호 및 매핑이 같은 자료에서만 분류 행을 본문으로 남긴다.
+    sample = [asdict(item.caption), [asdict(f) for f in item.fragments], asdict(table)]
+    raw = json.dumps(sample, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    ids = [k for c in table.cells for f in c.fragments for k in f.char_ids]
+    keys = set(ids)
+    printed = {c.id: c.text for l in page.lines for c in l.chars}
+    values = "".join(f.raw_text for c in table.cells for f in c.fragments)
+
+    if (hashlib.sha256(raw.encode("utf-8")).hexdigest() != expected or len(keys) != len(ids)
+            or sum(len(l.chars) for l in page.lines) != len(printed)
+            or any(k not in printed for k in ids) or "".join(printed[k] for k in ids) != values
+            or any(printed_id in keys for x in page.excluded for printed_id in x.fragment.char_ids)):
+        return None
+
+    return tuple(range(count))

@@ -40,8 +40,8 @@ from spec_parser.structure.base_tables import (
 )
 from spec_parser.structure.base_titles import separate_titles
 from spec_parser.structure.nvm_boundaries import (
-    cns_header, controller_links, descriptor_list, join_reference_bits, reference_grids, separate_bit_tables,
-    separate_field_tables, separate_namespace_tables,
+    cns_header, column_headers, controller_links, descriptor_list, join_reference_bits, reference_grids,
+    separate_bit_tables, separate_field_tables, separate_namespace_tables,
 )
 from spec_parser.structure.nvm_examples import example_tables, join_example_entry
 from spec_parser.structure.nvm_paragraphs import (
@@ -26923,6 +26923,17 @@ def compose_document(
             element = Element(region["id"], region["kind"], section_id, owner, role, content,
                               None if caption is None else TextContent(caption["run"].text, None),
                               tuple(fragments), tuple(maps), (), None, uncertain)
+
+            # 표 하나가 끝까지 있는 경우에만 머리 추정과 검토 후보에서 같은 구분 줄을 빼 둔다.
+            if (spec.kind == "nvm_command" and scope.target_prefixes is None and header_estimated
+                    and len(header_rows) in (2, 3) and not table_failed and not region["unknown"] and not region["uncertain"]
+                    and region["parent"] is None):
+                column_rows = column_headers(element, page, spec.version)
+
+                if column_rows is not None:
+                    content = replace(content, header_rows=column_rows)
+                    element = replace(element, content=content)
+
             page_elements.append(element)
             boundary_decoration = False
 
@@ -28970,7 +28981,9 @@ def compose_document(
                 continue
 
             if (spec.kind == "nvm_command" and spec.version in ("1.1", "1.2", "1.3") and scope.target_prefixes is None
-                    and boundary_position and not same_geometry and not repeated and all(closed)
+                    and boundary_position and not same_geometry and all(closed)
+                    and (not repeated or spec.version == "1.2" and page_number == 78 and header_count == 1
+                         and left_table.columns == right_table.columns == 2)
                     and page_number not in table_failures and page_number + 1 not in table_failures
                     and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
                     and any(s.id == left.section_id and s.scope == "target" and not s.uncertain

@@ -57,7 +57,7 @@ def _range_fields(left: TableContent, right: TableContent) -> bool:
 
 ## 상세 동작
 
-1. 두 표의 첫 행은 `Bytes `와 `Description `이다. 앞은 11행 2열, 첫 두 행이 머리고 두 열을 합친 Header와 LBA Range Descriptor List가 행 1과 6에 있다. 나머지는 한 칸씩이다. 바이트와 제목·예약 행 끝에는 공백 하나가 있다.
+1. 두 표의 첫 행은 `Bytes `와 `Description `이다. 앞은 11행 2열, 첫 한 행이 머리다. 분류 행을 구분하기 전의 두 행 추정도 받는다. 두 열을 합친 Header와 LBA Range Descriptor List가 행 1과 6에 있다. 나머지는 한 칸씩이다. 바이트와 제목·예약 행 끝에는 공백 하나가 있다.
 2. 앞 표는 03:00, 07:04, 08, 15:09에 각각 NEID, NLRD, RATYPE의 전체 이름과 Reserved가 있다. NLRD 설명은 괄호 전체를 포함한 ` (refer to Figure 111) `이 정확히 한 번 있고 다른 그림 인용이 없다. 앞뒤의 공백도 일치한다. 목록은 31:16, 47:32, …, `(NLRD*16+31): (NLRD*16+16)` 순으로 진행하며 `LBA Range Descriptor `의 0·1·생략·`N LRD-1`이다. 생략은 양쪽이 `… `다. 각 설명은 콜론·공백으로 시작과 구분되며 끝은 마침표와 공백이다.
 3. 뒤 표는 4행 2열이고 첫 행만 머리로 삼는다. 07:00의 Range Starting LBA (RSLBA), 11:08의 Range Number of Logical Blocks (RNLB), 15:12의 Reserved 순으로 끝나야 한다.
 

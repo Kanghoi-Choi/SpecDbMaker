@@ -36,6 +36,7 @@
 | `separate_namespace_tables` | 이름공간 정보와 다음 정렬 표의 독립된 경계를 확인하는 함수 | [33-separate_namespace_tables/design.md](33-separate_namespace_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `reference_grids` | 상태 참조 표에서 뒤쪽 내부 격자를 구별하는 함수 | [36-reference_grids/design.md](36-reference_grids/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `join_reference_bits` | 연속된 바이트 설명의 비트 표를 원문과 대조해 잇는 함수 | [39-join_reference_bits/design.md](39-join_reference_bits/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `column_headers` | 한 쪽의 열 이름과 분류 행을 구분하는 함수 | [40-column_headers/design.md](40-column_headers/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -96,6 +97,7 @@
 | 37 `spec_parser.structure.nvm_boundaries._reference_cells` | 함수 | 두 상태 참조 표의 바이트·비트 칸마다 줄과 문자 순번을 따라 첫 칸부터 끝 칸까지의 직접 대응을 확인한다. | [37-_reference_cells/design.md](37-_reference_cells/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 38 `spec_parser.structure.nvm_boundaries._reference_part` | 함수 | 1.3의 연속된 참조 상태 표 한 쪽에서 유일한 바깥 설명 칸과 그 안의 비트 표를 확인한다. | [38-_reference_part/design.md](38-_reference_part/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 39 `spec_parser.structure.nvm_boundaries.join_reference_bits` | 함수 | 1.3의 상태 참조 표 189와 190에서 다음 쪽으로 이어진 비트 설명과 비트 행을 구분해 안표를 연결한다. | [39-join_reference_bits/design.md](39-join_reference_bits/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 40 `spec_parser.structure.nvm_boundaries.column_headers` | 함수 | 한 쪽에서 완결된 목록과 예약 표에서 열 이름과 뒤따르는 분류 행을 구분한다. | [40-column_headers/design.md](40-column_headers/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 
 ## 사용 대상과 선행 조건
 
