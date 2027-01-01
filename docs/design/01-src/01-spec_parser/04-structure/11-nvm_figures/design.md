@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py)
 - 역할: NVM 명령 집합의 도해에 속하는 인쇄 범위를 판별한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 경계와 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례 대조
+- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 경계와 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례 대조 및 보호 정보 형식의 축과 경계 판정
 
 ## 범위·전제·실행 환경
 
@@ -32,6 +32,7 @@
 | --- | --- | --- | --- |
 | `atomic_region` | 쓰기 원자성 예시 도해의 범위를 구하는 함수 | [05-atomic_region/design.md](05-atomic_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `namespace_region` | 이름공간 정렬 설정의 범례와 본체 범위를 확인하는 함수 | [13-namespace_region/design.md](13-namespace_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `guard_region` | 보호 정보 그림의 원문 선과 안팎의 글자를 포함한 범위를 확인하는 함수 | [21-guard_region/design.md](21-guard_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -39,9 +40,10 @@
 | --- | --- | --- | --- |
 | annotations | Python 표준 `__future__` | 항상·컴파일 시 | 타입 표기 평가 연기 |
 | re | Python 표준 `re` | 항상·실행용 | 표제와 원문 문자 번호 확인 |
-| Box, Edge, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextMap | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 범위·선·줄과 원문 조각과의 대응 |
+| Counter | Python 표준 `collections` | 항상·실행용 | 원문 선분과 인쇄 사각형의 중복 횟수 확인 |
+| Box, Char, Edge, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextMap | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 범위·선·줄과 원문 조각과의 대응 |
 
-`from __future__ import annotations`, `import re`, `from spec_parser.types import Box, Edge, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextMap` 순서로 가져온다.
+`from __future__ import annotations`, `import re`, `from collections import Counter`, `from spec_parser.types import Box, Char, Edge, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextMap` 순서로 가져온다.
 
 ## 초기화·진입점
 
@@ -66,6 +68,12 @@
 | 13 `spec_parser.structure.nvm_figures.namespace_region` | 함수 | 이름공간 정렬 예시에서 읽기·쓰기 표제, 본체와 범례를 함께 저장할 범위를 확인한다. | [13-namespace_region/design.md](13-namespace_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 14 `spec_parser.structure.nvm_figures._setting_mark` | 함수 | 실선과 점선의 모든 조각 및 양 끝 표시의 네 변과 간격을 확인한다. | [14-_setting_mark/design.md](14-_setting_mark/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 15 `spec_parser.structure.nvm_figures._settings_ink` | 함수 | 상단과 가운데 여덟 상자의 안쪽 모서리 및 본체의 실선·점선 여섯 구간을 대조한다. | [15-_settings_ink/design.md](15-_settings_ink/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 16 `spec_parser.structure.nvm_figures._printed_rectangles` | 함수 | 가로·세로 획의 방향과 중복 개수를 지키며 모두 닫힌 사각형으로 짝지을 수 있는지 확인한다. | [16-_printed_rectangles/design.md](16-_printed_rectangles/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 17 `spec_parser.structure.nvm_figures._guard_joints` | 함수 | 보호 정보 배치도의 양옆 세로획과 눈금 사이에 인쇄된 짧은 연결부를 대조한다. | [17-_guard_joints/design.md](17-_guard_joints/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 18 `spec_parser.structure.nvm_figures._guard_bands` | 함수 | 여덟 비트 눈금과 바이트별 표시, 세 구간을 가르는 획의 폭과 높이를 대조한다. | [18-_guard_bands/design.md](18-_guard_bands/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 19 `spec_parser.structure.nvm_figures._guard_frame` | 함수 | 보호 정보 그림의 잉크 외곽과 격자 세 칸의 분할 위치가 서로 맞는지 확인한다. | [19-_guard_frame/design.md](19-_guard_frame/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 20 `spec_parser.structure.nvm_figures._guard_words` | 함수 | 보호 정보 그림의 축 이름·비트와 바이트 번호·영역 이름·양끝 문구를 인쇄 위치별로 확인한다. | [20-_guard_words/design.md](20-_guard_words/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 21 `spec_parser.structure.nvm_figures.guard_region` | 함수 | 보호 정보 배치도의 표제와 세 구간 및 바깥 눈금을 한 원문 영역으로 묶는다. | [21-guard_region/design.md](21-guard_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -80,3 +88,4 @@
 | nvm-import | 단독 실행 및 반복 import | 같은 함수 제공과 외부 변화 없음 | 파일 경로와 공개 이름, 의존 방향과 순환을 대조한다. |
 | nvm-region | 문자 표 후보와 겹친 쓰기 구간 | 모든 근거가 대응할 때만 한 그림의 범위 | 표제가 다른 쪽 위치에 있고 쓰기 배치가 같은 경우와 선·문자가 불완전한 경우를 대조한다. |
 | nvm-settings | 이름공간 예시의 읽기·쓰기 본체와 범례 | 각각 한 영역과 검토 근거를 얻는다. | 실제 혼합 이미지와 일곱 칸 후보, 두 범례와 잘림 경계를 비교한다. |
+| nvm-guard | 8·16바이트 그림과 굵은 한 줄·두 줄의 표제 | 눈금과 세 구간이 모두 맞을 때만 외곽을 돌려준다. | 중복 획과 누락된 연결부, 숫자·문구·위치와 대조한다. |

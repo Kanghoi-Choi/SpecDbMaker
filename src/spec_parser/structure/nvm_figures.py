@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 
-from spec_parser.types import Box, Edge, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextMap
+from spec_parser.types import Box, Char, Edge, Fragment, ImageBox, LayoutPage, Line, TableCandidate, TextMap
 
 
 def _printed_block(page: LayoutPage, lines: tuple[Line, ...], excluded: set[str]) -> bool:
@@ -527,3 +528,215 @@ def _settings_ink(edges: tuple[Edge, ...], blocks: Box, top: float) -> bool:
     )
 
     return all(_setting_mark(parts, x + center, top + level, width, 6.24) for parts, center, level, width in marks)
+
+
+def _printed_rectangles(edges: tuple[Edge, ...]) -> tuple[Box, ...]:
+    """닫힌 직사각형의 네 변을 중복 수까지 지키며 짝짓는다."""
+    counts = Counter()
+    ends = {}
+
+    for edge in edges:
+        a, b, c, d = (round(v, 3) for v in edge.bbox)
+
+        if edge.orientation == "h" and a < c and b == d:
+            ends.setdefault((a, b), set()).add(c)
+        elif edge.orientation != "v" or a != c or b >= d:
+            return ()
+
+        counts[a, b, c, d] += 1
+
+    result = []
+
+    for a, b, c, d in sorted(counts):
+        if a != c:
+            continue
+
+        while counts[a, b, c, d]:
+            choices = [z for z in ends.get((a, b), ()) if counts[a, b, z, b] and counts[a, d, z, d] and counts[z, b, z, d]]
+
+            if len(choices) != 1:
+                return ()
+
+            z = choices[0]
+            result.append((a, b, z, d))
+            counts.subtract(((a, b, a, d), (a, d, z, d), (z, b, z, d), (a, b, z, b)))
+
+    return tuple(sorted(result)) if not any(counts.values()) else ()
+
+
+def _guard_joints(ink: tuple[Box, ...], bands: tuple[tuple[Box, ...], ...], frame: Box) -> bool:
+    """긴 가로선을 뺀 양쪽 테두리와 눈금 사이 연결부의 위치·중복을 확인한다."""
+    x, y, z, w = frame
+    last = len(bands) - 1
+    actual = Counter(r for r in ink if r[2] - r[0] <= 20)
+    small = [(x + .72, y, x + 1.44, y + .72)]
+
+    for i, row in enumerate(bands):
+        level = row[0][1]
+
+        if len(row) > 2:
+            small.extend((a[2], level, b[0], level + .72) for a, b in zip(row, row[1:]))
+
+        for a in (x, z - .72):
+            if i == 0 or i == last:
+                small.append((a, level, a + .72, level + .72))
+
+            if i == last:
+                small.append((a, level, a + .72, w))
+                continue
+
+            start = level
+
+            if i == 0 and a > x and not actual[round(a, 3), y, z, round(y + .78, 3)]:
+                start += .72
+
+            small.append((a, start, a + .72, level + .78))
+            small.append((a, level + .78, a + .72, bands[i + 1][0][1]))
+
+    return Counter(tuple(round(v, 3) for v in r) for r in small) == actual
+
+
+def _guard_bands(ink: tuple[Box, ...], frame: Box, bits: int) -> bool:
+    """여덟 비트 눈금과 보호 정보의 세 구간에 맞게 가로선이 그어졌는지 확인한다."""
+    x, y, z, w = frame
+    eps = 1e-9
+    tol = .001 + eps
+    count = 8 if bits == 16 else 16
+    rows = {}
+
+    for rect in ink:
+        if rect[2] - rect[0] > 20:
+            rows.setdefault(rect[1], []).append(rect)
+
+    bands = tuple(tuple(sorted(rows[b])) for b in sorted(rows))
+
+    if (len(bands) != count + 1 or len(bands[0]) != 8 or bands[0][0][1] != y
+            or abs(bands[-1][0][1] + .72 - w) > tol
+            or any(not 30 - eps <= a[2] - a[0] <= 35 + eps for a in bands[0])):
+        return False
+
+    for i, row in enumerate(bands):
+        full = i in (bits // 8, bits // 8 + 2, count)
+
+        if (abs(row[0][1] - y - i * 15.15) > .1 + eps or any(abs(d - b - .72) > tol for _, b, _, d in row)
+                or abs(row[0][0] - x - (1.44 if i == 0 else .72)) > tol or abs(z - row[-1][2] - .72) > tol
+                or len(row) > 2 and any(abs(b[0] - a[2] - .72) > tol for a, b in zip(row, row[1:]))):
+            return False
+
+        if i and (len(row) != (3 if full else 2) or row[0][2] != bands[0][0][2]
+                  or abs(bands[0][-1][0] - row[-1][0] - (0 if full else .72)) > tol):
+            return False
+
+    return _guard_joints(ink, bands, frame)
+
+
+def _guard_frame(table: TableCandidate, edges: tuple[Edge, ...], bits: int) -> Box | None:
+    """축 눈금을 구분하는 실제 사각형과 검출한 안쪽 세 칸을 대조한다."""
+    size = 8 if bits == 16 else 16
+    eps = 1e-9
+
+    if len(edges) != (6 * size + 31) * 4 or len(table.cells) != 3 or None in table.cells:
+        return None
+
+    ink = _printed_rectangles(edges)
+
+    if not ink:
+        return None
+
+    x, y = min(a[0] for a in ink), min(a[1] for a in ink)
+    z, w = max(a[2] for a in ink), max(a[3] for a in ink)
+    left, top, right, bottom = table.bbox
+    cells = sorted(table.cells)
+    stops = (bits // 8, bits // 8 + 2, size)
+
+    if (abs(left - x) > 1.5 + eps or abs(right - z) > 1.5 + eps or abs(top - y - .36) > .01 + eps
+            or abs(z - x - (254.42 if bits == 32 else 269.84)) > .01 + eps
+            or cells[0][1] != top or cells[-1][3] != bottom or any(a[3] != b[1] for a, b in zip(cells, cells[1:]))
+            or any(a != left or c != right or abs(d - top - 15.15 * n) > .1 + eps
+                   for (a, _, c, d), n in zip(cells, stops))):
+        return None
+
+    frame = x, y, z, w
+
+    return frame if _guard_bands(ink, frame, bits) else None
+
+
+def _guard_words(chars: tuple[Char, ...], frame: Box, bits: int, short: bool) -> bool:
+    """바깥 두 축과 세 구간에 들어 있는 이름과 양쪽 끝의 바이트 위치를 확인한다."""
+    x, y, z, w = frame
+    middle = (x + z) / 2
+    count = 8 if bits == 16 else 16
+    labels = [("Bit", middle, y - 19)]
+    labels.extend((str(7 - i), x + (z - x) * (i + .5) / 8, y - 6.6) for i in range(8))
+    labels.append(("Byte", x - 49, (y + w) / 2))
+    last = "Reference Tag" if short else "Storage and Reference Space"
+    entries = {0: (bits // 8, "Guard"), bits // 8: (2, "Application Tag"), bits // 8 + 2: (count - bits // 8 - 2, last)}
+
+    for i in range(count):
+        pos = y + 8.5 + i * 15.15
+        labels.append((str(i), x - 15.5, pos))
+
+        if i in entries:
+            length, label = entries[i]
+            labels.append(("MSB", x + 17, pos))
+            labels.append((label, middle, pos + (length - 1) * 15.15 / 2))
+
+        if i + 1 in entries or i == count - 1:
+            labels.append(("LSB", z - 20, pos - 2.1))
+
+    raw = "".join(c.text for c in chars)
+    end = 0
+
+    for label, cx, cy in labels:
+        start = len(raw) - len(raw[end:].lstrip(" "))
+        end = start + len(label)
+
+        if (not raw.startswith(label, start) or end < len(raw) and raw[end] != " "
+                or abs((chars[start].bbox[0] + chars[end - 1].bbox[2]) / 2 - cx) > (5 if label == "Byte" else 3) + 1e-9
+                or any(abs((c.bbox[1] + c.bbox[3]) / 2 - cy) > 1 + 1e-9 for c in chars[start:end])):
+            return False
+
+    return not raw[end:].strip(" ")
+
+
+def guard_region(
+    page: LayoutPage, titles: tuple[Line, ...], table: TableCandidate, excluded: set[str],
+) -> Box | None:
+    """보호 정보 형식의 표제, 비트와 바이트 축, 칸과 구획이 맞을 때만 원문 외곽을 구한다."""
+    eps = 1e-9
+    pattern = (r"Figure [1-9][0-9]{0,3}: (16|32|64)b Guard Protection Information Format"
+               r"(?: when STS field is (cleared to 0h|non-zero))? ")
+    match = re.fullmatch(pattern, "".join(t.text for t in titles))
+
+    if (not match or (match[1] == "16") != bool(match[2]) or page.failed or page.margin_numbers
+            or (page.width, page.height) != (612, 792) or not titles[0].caption
+            or any(not t.bold or t not in page.lines for t in titles) or not _printed_block(page, titles, excluded)
+            or len(titles) != 1 and not (len(titles) == 2 and titles[1].text == "zero " and titles[0].text.endswith("non-"))):
+        return None
+
+    bits = int(match[1])
+    short = match[2] == "cleared to 0h"
+    top, bottom = titles[-1].bbox[3], table.bbox[3] + 1.5
+
+    if (not 32 - eps <= table.bbox[1] - top <= 34 + eps
+            or any(top < i.bbox[3] and i.bbox[1] < bottom for i in page.image_boxes)
+            or [t for t in page.table_candidates if top < t.bbox[3] and t.bbox[1] < bottom] != [table]):
+        return None
+
+    edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
+    frame = _guard_frame(table, edges, bits)
+    chars = tuple(sorted((c for line in page.lines for c in line.chars if top < c.bbox[3] and c.bbox[1] < bottom),
+                         key=lambda c: (len(c.id), c.id)))
+    first = int(titles[-1].chars[-1].id.split(":c")[1]) + 1
+
+    if (not frame or len(chars) != (125 if short else 129 if bits == 16 else 167)
+            or any(c.id != f"p{page.number}:c{first + i}" or c.id in excluded or len(c.text) != 1
+                   or c.rotation != 0 or c.matrix[:4] != (1, 0, 0, 1) or c.font != "ArialMT" or abs(c.size - 9) > .01 + eps
+                   or not frame[0] - 64 - eps <= c.bbox[0] < c.bbox[2] <= frame[2] + 40 + eps
+                   or not top < c.bbox[1] < c.bbox[3] <= bottom for i, c in enumerate(chars))
+            or not _guard_words(chars, frame, bits, short)):
+        return None
+
+    boxes = [edge.bbox for edge in edges] + [c.bbox for c in chars]
+
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))

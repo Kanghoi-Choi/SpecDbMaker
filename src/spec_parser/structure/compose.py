@@ -44,7 +44,7 @@ from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example, fixed_message
 from spec_parser.structure.mi_tables import event_tables, frequency_tables, response_bits, udid_bits, udid_vendor
-from spec_parser.structure.nvm_figures import atomic_region, namespace_region
+from spec_parser.structure.nvm_figures import atomic_region, guard_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.spdm_tables import (
     attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links,
@@ -22813,6 +22813,48 @@ def compose_document(
                 region["kind"] = "figure"
                 region["bbox"] = area
                 region["diagram_caption"] = title.id
+
+        # 비트·바이트 눈금과 실제 구획이 모두 맞을 때만 안쪽 세 칸을 하나의 배치도로 되돌린다.
+        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+            for caption in captions:
+                if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) not in (1, 2)
+                        or "Guard Protection Information Format" not in caption["run"].text
+                        or sum(q["key"] == caption["key"] for q in captions) != 1):
+                    continue
+
+                for region in regions:
+                    if (region["kind"] != "table" or region["unknown"] or region["uncertain"]
+                            or region["parent"] is not None or region.get("samples") or len(region["cells"]) != 3
+                            or len(region["candidates"]) != 1):
+                        continue
+
+                    originals = [g for g in page.table_candidates if g.bbox == region["bbox"] and g.cells == region["cells"]]
+
+                    if len(originals) != 1:
+                        continue
+
+                    area = guard_region(page, tuple(caption["lines"]), originals[0], excluded_ids)
+                    obstacles = tuple(r["bbox"] for r in regions if r is not region)
+                    obstacles += tuple(q["bbox"] for q in captions if q is not caption)
+                    obstacles += tuple(s.anchor.bbox for s in section_records if s.anchor.page == page.number)
+
+                    if area is None or not _drawing_space(area, caption["bbox"], page, tuple(page_chars.values()), obstacles):
+                        continue
+
+                    # 그림 위의 별도 후보나 아래의 다른 표제가 최종 연결을 가로채지 않도록 확인한다.
+                    pairs = [(caption, r.get("frame_bbox", r["bbox"])) for r in regions if r is not region]
+                    pairs.extend((q, area) for q in captions if q is not caption)
+
+                    if any(max(a[1], b[1]) - min(a[3], b[3]) <= 3 * max(l.size for l in q["lines"])
+                           and min(a[2], b[2]) - max(a[0], b[0]) >= .5 * min(a[2] - a[0], b[2] - b[0])
+                           for q, b in pairs for a in (q["bbox"],)):
+                        continue
+
+                    region["samples"] = (region["bbox"],)
+                    region["bbox"], region["cells"], region["kind"] = area, (), "figure"
+                    region["unknown"] = region["uncertain"] = True
+                    region["diagram_caption"] = caption["lines"][0].id
+                    break
 
         # 원자성 도해에서 세 하위 구간의 이름만 정렬된 두 행으로 검출되기도 한다.
         if spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed:
