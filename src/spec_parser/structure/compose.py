@@ -43,7 +43,7 @@ from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, 
                                                   separate_field_tables, separate_namespace_tables)
 from spec_parser.structure.nvm_examples import example_tables, join_example_entry
 from spec_parser.structure.nvm_paragraphs import (
-    footer_space, front_turn, limit_word, paragraph_turn, sentence_turn, word_space,
+    footer_space, front_starts, front_turn, front_underlines, limit_word, paragraph_turn, sentence_turn, word_space,
 )
 from spec_parser.structure.nvm_lists import (
     dword_lines, dword_turn, early_items, early_turn, indented_item, item_slots, recent_turn, ring_items,
@@ -22120,13 +22120,16 @@ def compose_document(
         notice_marks = ()
         tip_candidates = {}
 
-        if (spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None
+                and (spec.version == "1.0" or page.number == 2 or spec.version == "1.3" and page.number == 3)
                 and not page.failed and not table_failed and not page.margin_numbers and (page.width, page.height) == (612, 792)
                 and not regions and not page.table_candidates and not page.image_boxes and not any(c["key"] for c in captions)
                 and not any(s.anchor.page == page.number for s in section_records)
-                and sum(line.text.strip() == "SPECIFICATION DISCLAIMER" for line in page_lines) == 1):
+                and (sum(line.text.strip() == "SPECIFICATION DISCLAIMER" for line in page_lines) == 1
+                     or spec.version == "1.3" and page.number == 3 and any(l.text == "NOTICE: " for l in page_lines))):
             thin = tuple((f["bbox"], tuple(f["edges"])) for f in figures if f["bbox"][3] - f["bbox"][1] <= 1.1 + 1e-9)
-            marks = _nvm_notice_marks(page, thin, excluded_ids)
+            marks = (_nvm_notice_marks(page, thin, excluded_ids) if spec.version == "1.0"
+                     else front_underlines(spec.version, page, thin, excluded_ids))
             boxes = {box for box, _ in marks}
             others = [f for f in figures if f["bbox"] not in boxes]
 
@@ -22135,9 +22138,17 @@ def compose_document(
             if marks and len(others) == 1 and len(others[0]["edges"]) == 4:
                 x, y, z, w = area = others[0]["bbox"]
                 border = {Edge((x, y, z, y), "h"), Edge((x, w, z, w), "h"), Edge((x, y, x, w), "v"), Edge((z, y, z, w), "v")}
-                footer_box = (70.5, 703.62, 541.56, 705.12)
-                clear = (y - max(a[3] for a in boxes) >= 60 - 1e-9 and set(others[0]["edges"]) == border
-                         and (area == _footer_box(page) or all(abs(a - b) <= .001 + 1e-9 for a, b in zip(area, footer_box))))
+                strokes = set(others[0]["edges"])
+                separated = y - max(a[3] for a in boxes) >= 60 - 1e-9
+
+                if spec.version == "1.0":
+                    footer_box = (70.5, 703.62, 541.56, 705.12)
+                    clear = (separated and strokes == border and (area == _footer_box(page)
+                             or all(abs(a - b) <= .001 + 1e-9 for a, b in zip(area, footer_box))))
+                elif separated and area == _footer_box(page) and 703.5 <= y <= 704.8 and strokes.issubset(page.edges):
+                    clear = all(any(e.orientation == side.orientation
+                                    and all(abs(a - b) <= max(math.ulp(a), math.ulp(b)) for a, b in zip(e.bbox, side.bbox))
+                                    for e in strokes) for side in border)
 
             if (marks and clear
                     and not any(max(a[0], b[0]) <= min(a[2], b[2]) and max(a[1], b[1]) <= min(a[3], b[3])
@@ -26868,6 +26879,12 @@ def compose_document(
             list_match = re.match(r"^(?:[-•◦▪]|\(?\d+[.)]|[a-zA-Z][.)])\s+", line.text)
             footnote_match = re.match(r"^(?:\d+|[*†‡])\s+", line.text)
 
+            # 우편 주소 안의 번지는 각주 번호가 아니다. 공지 전체의 인쇄와 같은 위치인지 확인한다.
+            if (notice_marks and spec.version == "1.0b" and page.number == 2
+                    and owner_data[1:4] == ("frontmatter", "auxiliary", False)
+                    and line.text == "3855 SW 153rd Drive " and line in page.lines):
+                footnote_match = None
+
             if line.rotation is not None:
                 if line.bbox[1] >= .75 * page.height and line.size < page_size and footnote_match:
                     kind, marker = "footnote", footnote_match[0].rstrip()
@@ -27166,8 +27183,18 @@ def compose_document(
         }
         paragraph_starts.update(page_labels)
 
-        # 공지면의 보조 문단 사이에는 문장 안 줄바꿈보다 큰 여백이 있다.
-        if notice_marks:
+        # 개정판의 공지에서는 회원 안내와 상표 문구의 첫 줄을 원문 공지 순서로 구분한다.
+        if notice_marks and spec.version != "1.0" and page.number == 2:
+            starts = front_starts(spec.version, page)
+            printed = [e for e in reading_order if e["line"].text.strip()]
+
+            if (starts and [e["line"] for e in printed] == [l for l in page.lines if l.text.strip()]
+                    and all(e["kind"] == "paragraph" and not e["column"] and not e["parallel"]
+                            and e["owner"][1:4] == ("frontmatter", "auxiliary", False) for e in printed)):
+                paragraph_starts.update(starts)
+
+        # 1.0의 공지 문단 사이에는 문장 안 줄바꿈보다 큰 여백이 있다.
+        if notice_marks and spec.version == "1.0":
             for left, right in zip(reading_order, reading_order[1:]):
                 end, start = left["line"], right["line"]
                 owner = left["owner"]
@@ -27499,6 +27526,23 @@ def compose_document(
                 if (len(owners) == 1 and owners[0]
                         and indented_item(spec.version, owners[0], page, lines, head["marker"])):
                     groups[index - 1:index + 1] = [[dict(head, direct_lines=True), *rest]]
+
+        # 1.3의 별도 공지에서 첫 점의 인용은 다음 줄의 Base Specification까지다.
+        if notice_marks and spec.version == "1.3" and page.number == 3:
+            head, tail, next_head = page.lines[3:6]
+
+            for index in range(1, len(groups) - 1):
+                parts = groups[index - 1] + groups[index] + groups[index + 1]
+
+                if (len(parts) == 3 and [e["line"] for e in parts] == [head, tail, next_head]
+                        and [e["kind"] for e in parts] == ["list", "paragraph", "list"]
+                        and [e["marker"] for e in parts] == ["•", None, "•"]
+                        and all(not e["column"] and not e["parallel"]
+                                and e["owner"][1:4] == ("frontmatter", "auxiliary", False)
+                                and e["line"].id not in list_blocked_lines and e["line"].id not in column_line_ids
+                                for e in parts)):
+                    groups[index - 1].extend(groups.pop(index))
+                    break
 
         groups.extend(parameter_groups)
         groups.extend(fraction_groups)

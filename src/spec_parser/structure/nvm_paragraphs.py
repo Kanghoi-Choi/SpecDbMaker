@@ -7,7 +7,7 @@ import re
 from dataclasses import replace
 
 from spec_parser.structure.text import build_lines
-from spec_parser.types import Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap
+from spec_parser.types import Box, Edge, Element, Fragment, LayoutPage, Line, TextContent, TextMap
 
 
 def _body_rule(version: str, page: LayoutPage, rules: set[tuple[int, Box]]) -> Box | None:
@@ -875,3 +875,185 @@ def _footer_gap(page: LayoutPage, last: Line, footer: Box) -> bool:
                 ("v", (x, y, x, bottom)), ("v", (right, y, right, bottom))}
 
     return len(edges) == 4 and set(edges) == expected
+
+
+def _notice_key(version: str, number: int) -> tuple[str, str] | None:
+    """개정판 공지와 기능 종료 예고의 원문 인쇄 및 획 지문을 구한다."""
+    return {
+        ("1.0a", 2): ("314023fce16785fdba68db1da7363f8423fffce4c75c41e2552822e5e3bb4834",
+                    "8e917495d3680d8af6b5dd6dcf395db2d3adddf676a1853bddcff609b9dae32d"),
+        ("1.0b", 2): ("80129fbcfb1a9620196c5955b639277fddebd2589f9901086b145897397ca728",
+                    "cd18ee60d53df37742bb69044925144a10a5c071cd5506739f92533d6028f709"),
+        ("1.0c", 2): ("8034dd8059406cc89046aac2e7fcd1b718e90c92600dcb42fc620380a621cc2b",
+                    "dd65f93c32a6f3a07a39c2249318d6a5aef349f426ad80e36e90de8b4df28a9f"),
+        ("1.0d", 2): ("a30596cf6ec41afb2212ae57e326b7070b5c5f74e30028450a276f39783ab03a",
+                    "b0e501349f988d0298a803a6ee10616b6e5a5c35e4eb8c162030d04c62b4ec60"),
+        ("1.0e", 2): ("c3675ca216ac575285bd4cda33fc8b547de21b4f3c990d195d6987b3c54ccbe5",
+                    "ca0aaaf2ed872987d06b34c314f2336845a9a8c2cab40e7f92757b2f1fb47dc6"),
+        ("1.1", 2): ("2b0f2d56c9c11a8d7be36afeec042f005459ec5b77ab8e740f908d7e92d350df",
+                    "2eff484a8983e75add83b17f88ebc5b217f0af5171314471c65d2a4e292608ae"),
+        ("1.2", 2): ("6a31cdc69775919e0b40a32514c767bfb02edcadd6fb7496b2dc5e57d9611177",
+                    "5bb105a27d66d9c32344af3392d3587127f1d5a304b3274af4ac45443196c296"),
+        ("1.3", 2): ("edb0d58068e4a7a548bb7a73b873c2c15aa5389a282d7182ccad84222df7a8cc",
+                    "05282594ddb6eabb4846aafcc45132018eec677b28644f92ccdd15d5fd9d2a0e"),
+        ("1.3", 3): ("43cbc94994f6c2695552c3edb8e04b7cd9a4eda7d4760d982642381a1a990600",
+                    "4c9712a9d6a0bd628ff0da16b7b2b67d81a18b442087bad61e87042b1cc80625"),
+    }.get((version, number))
+
+
+def _notice_source(version: str, page: LayoutPage, excluded_ids: set[str]) -> bool:
+    """공지면의 실제 줄·글자와 밑줄·꼬리선의 원래 인쇄를 대조한다."""
+    key = _notice_key(version, page.number)
+
+    if (not key or page.failed or page.margin_numbers or page.printed_label != str(page.number)
+            or (page.width, page.height) != (612, 792) or page.table_candidates or page.image_boxes):
+        return False
+
+    seen = set(excluded_ids)
+    seen.update(i for e in page.excluded for i in e.fragment.char_ids)
+    records = []
+
+    for line in page.lines:
+        ids = tuple(c.id for c in line.chars)
+
+        if (not ids or line.rotation != 0 or len(ids) != len(set(ids)) or not seen.isdisjoint(ids)
+                or len(line.text) != len(ids) or line.text != "".join(c.text for c in line.chars)
+                or line.fragment != Fragment(page.number, line.bbox, ids, line.text, "content", 0)
+                or line.maps != tuple(TextMap("text", i, i + 1, 0, i, i + 1, False) for i in range(len(ids)))):
+            return False
+
+        seen.update(ids)
+        box = (min(c.bbox[0] for c in line.chars), min(c.bbox[1] for c in line.chars),
+               max(c.bbox[2] for c in line.chars), max(c.bbox[3] for c in line.chars))
+
+        if box != line.bbox:
+            return False
+
+        records.append(f"{line.id} {int(line.bold)} {int(line.caption)} {line.size:.5f}")
+
+        for c in line.chars:
+            if c.rotation != 0 or len(c.text) != 1:
+                return False
+
+            values = " ".join(f"{x:.5f}" for x in (c.size, *c.bbox, *c.matrix))
+            records.append(f"{c.id} {ord(c.text)} {c.font} {values}")
+
+    strokes = sorted(e.orientation + " " + " ".join(f"{x:.5f}" for x in e.bbox) for e in page.edges)
+
+    return (hashlib.sha256("\n".join(records).encode("utf-8")).hexdigest() == key[0]
+            and hashlib.sha256("\n".join(strokes).encode("utf-8")).hexdigest() == key[1])
+
+
+def _notice_words(version: str, number: int) -> tuple[str, ...]:
+    """밑줄로 표시한 공지 문구를 판과 쪽에 따라 인쇄 순서로 구한다."""
+    if number == 3 and version == "1.3":
+        return ("admin@nvmexpress.org",)
+
+    if number != 2 or version not in ("1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3"):
+        return ()
+
+    headings = ("LEGAL NOTICE:", "NOTICE TO USERS WHO ARE NVM EXPRESS, INC. MEMBERS",
+                "NOTICE TO NON-MEMBERS OF NVM EXPRESS, INC.", "LEGAL DISCLAIMER")
+
+    if version in ("1.1", "1.2", "1.3"):
+        return headings
+
+    change = "https://nvmexpress.org/changes-in-nvm-express-revision-2-0"
+
+    if version in ("1.0a", "1.0b"):
+        return "http://nvmexpress.org", change, *headings
+
+    return change, *headings
+
+
+def _notice_characters(version: str, page: LayoutPage, box: Box, edges: tuple[Edge, ...], word: str) -> set[str]:
+    """밑줄의 네 변과 맞닿은 문자들의 원문 번호와 서체를 확인한다."""
+    x, y, z, w = box
+    border = {Edge((x, y, z, y), "h"), Edge((x, w, z, w), "h"), Edge((x, y, x, w), "v"), Edge((z, y, z, w), "v")}
+    link = word.startswith("http") or "@" in word
+    height = .72 if link else 1.08
+    eps = 1e-9
+
+    if (len(edges) != 4 or set(edges) != border or not border.issubset(page.edges)
+            or abs(w - y - height) > .01 + eps):
+        return set()
+
+    matches = [(l.id, c) for l in page.lines for c in l.chars
+               if x <= (c.bbox[0] + c.bbox[2]) / 2 <= z and c.bbox[1] <= y <= c.bbox[3]]
+    chars = tuple(c for _, c in matches)
+
+    if (len({key for key, _ in matches}) != 1 or "".join(c.text for c in chars) != word
+            or abs(chars[0].bbox[0] - x) > .01 + eps or abs(chars[-1].bbox[2] - z) > .25 + eps
+            or any(abs(a.bbox[2] - b.bbox[0]) > .58 + eps for a, b in zip(chars, chars[1:]))):
+        return set()
+
+    size = 10.02 if version in ("1.0a", "1.2") else 9.96
+    font = "ArialMT" if link else "Arial-BoldMT"
+    gap = .292 if link else -.068
+
+    if version == "1.0a":
+        gap = 1.45 if link else 1.61
+    elif version == "1.2":
+        gap = -.056
+
+    if any(c.font != font or abs(c.size - size) > .01 + eps or abs(c.bbox[3] - w - gap) > .01 + eps for c in chars):
+        return set()
+
+    return {c.id for c in chars}
+
+
+def front_underlines(
+    version: str, page: LayoutPage, marks: tuple[tuple[Box, tuple[Edge, ...]], ...], excluded_ids: set[str],
+) -> tuple[tuple[Box, set[str]], ...]:
+    """개정판 공지의 실제 밑줄과 그 위의 원문 문자 번호를 함께 구한다."""
+    expected = _notice_words(version, page.number)
+
+    if not expected or len(marks) != len(expected) or not _notice_source(version, page, excluded_ids):
+        return ()
+
+    seen = set()
+    result = []
+
+    for (box, edges), word in zip(sorted(marks, key=lambda pair: pair[0][1]), expected):
+        ids = _notice_characters(version, page, box, edges, word)
+
+        if len(ids) != len(word) or not seen.isdisjoint(ids):
+            return ()
+
+        seen.update(ids)
+        result.append((box, ids))
+
+    return tuple(result)
+
+
+def front_starts(version: str, page: LayoutPage) -> set[str]:
+    """개정판 2쪽에서 서로 다른 공지 문단이 시작되는 원래 줄의 번호를 구한다."""
+    if page.number != 2 or not _notice_words(version, page.number):
+        return set()
+
+    intro = {"1.0a": 4, "1.0b": 4, "1.0c": 5, "1.0d": 5, "1.0e": 6, "1.1": 8, "1.2": 4, "1.3": 5}
+    runs = [("NVM Express®", intro[version]), ("SPECIFICATION DISCLAIMER", 1), ("LEGAL NOTICE:", 1),
+            ("© Copyright", 1), ("This NVM Express", 2), ("NOTICE TO USERS", 4), ("NOTICE TO NON-MEMBERS", 11),
+            ("LEGAL DISCLAIMER:", 1), ("THIS DOCUMENT", 7), ("All product names", 2),
+            ("The NVM Express®", 1), ("PCIe®", 1)]
+
+    if version in ("1.1", "1.2", "1.3"):
+        runs.append(("SNIA®", 1))
+
+    runs.append(("NVM Express Workgroup", 5))
+    lines = [l for l in page.lines if l.text.strip()]
+
+    if len(lines) != sum(n for _, n in runs):
+        return set()
+
+    starts = set()
+    index = 0
+
+    for word, count in runs:
+        if not lines[index].text.startswith(word):
+            return set()
+
+        starts.add(lines[index].id)
+        index += count
+
+    return starts
