@@ -4438,36 +4438,64 @@ def _nvm_notice_marks(
 
 def _nvm_table_tip(
     box: Box, cells: tuple[Box | None, ...], tip: Box, strokes: tuple[Edge, ...], edges: tuple[Edge, ...],
+    *, version: str = "1.0",
 ) -> bool:
-    """첫 행 오른쪽 모서리에서 끊기지 않은 인쇄선의 끝 세 변을 확인한다."""
+    """판에 따라 첫 행 오른쪽 모서리에서 이어지는 윗선의 끝 세 변을 확인한다."""
     eps, tol = 1e-9, .001 + 1e-9
     left, top, right, _ = box
     x, y, z, w = tip
     wide = abs(w - y - .72) <= tol
+    revised = version in ("1.0b", "1.0c", "1.0d", "1.0e")
+    width = (4.92 if wide else 3) if revised else (4.8 if wide else 2.94)
     outer = {Edge((x, y, z, y), "h"), Edge((x, w, z, w), "h"), Edge((z, y, z, w), "v")}
 
-    if (None in cells or not y <= top <= w or not 0 < x - right <= 1.2 + eps or not 3 < z - right <= 6 + eps
-            or abs(z - x - (4.8 if wide else 2.94)) > tol or not wide and abs(w - y - .48) > tol
-            or len(strokes) != 3 or set(strokes) != outer):
+    if not revised and version not in ("1.0", "1.0a"):
         return False
+
+    if (None in cells or not y <= top <= w or not 0 < x - right <= 1.2 + eps or not 3 < z - right <= 6 + eps
+            or abs(z - x - width) > tol or not wide and abs(w - y - .48) > tol
+            or len(strokes) != 3):
+        return False
+
+    if version != "1.0":
+        printed = [e for e in edges for a, b, c, d in (e.bbox,) if x + tol < c and a <= z and b <= w and y <= d]
+
+        if len(printed) != 3 or set(strokes) != set(printed):
+            return False
+
+    if set(strokes) != outer:
+        # 1.0c의 로그 표는 아래 획 왼쪽과 오른쪽 세로획의 끝만 한 단위 높게 인쇄됐다.
+        lower = math.nextafter(w, -math.inf)
+        actual = {Edge((x, y, z, y), "h"), Edge((x, lower, z, w), "h"), Edge((z, y, z, lower), "v")}
+
+        if version != "1.0c" or not wide or set(strokes) != actual:
+            return False
 
     first = sorted(c for c in cells if c[1] == top)
 
     if (len(first) != (2 if wide else 4) or first[0][0] != left or first[-1][2] != right
-            or not 12 - eps <= first[0][3] - top <= 45 + eps or any(c[3] != first[0][3] for c in first)
+            or any(c[3] != first[0][3] for c in first)
             or any(a[2] != b[0] for a, b in zip(first, first[1:]))):
         return False
 
+    height = first[0][3] - top
+    valid_height = abs(height - (16.8 if wide else 47.76)) <= tol if revised else 12 - eps <= height <= 45 + eps
+
+    if not valid_height:
+        return False
+
     corner = x - (1.44 if wide else 1.20)
+    end = corner - (.01 if revised and (wide or version in ("1.0d", "1.0e")) else 0)
     starts = [a for e in edges for a, b, c, d in (e.bbox,) if e.orientation == "h" and abs(b - y) <= tol
-              and abs(d - y) <= tol and abs(c - corner) <= tol and abs(a - first[-1][0]) <= 1 + eps]
+              and abs(d - y) <= tol and abs(c - end) <= tol and abs(a - first[-1][0]) <= 1 + eps]
 
     if len(starts) != 1:
         return False
 
-    points = (starts[0], corner, x - .72) + (() if wide else (x - .48,)) + (x, z)
-    sides = [("h", (a, b, c, b)) for a, c in zip(points, points[1:]) for b in (y, w)]
-    sides.extend(("v", (a, y, a, w)) for a in points)
+    points = (corner, x - .72) + (() if wide else (x - .48,)) + (x, z)
+    spans = [(starts[0], end), *zip(points, points[1:])]
+    sides = [("h", (a, b, c, b)) for a, c in spans for b in (y, w)]
+    sides.extend(("v", (a, y, a, w)) for a in (starts[0], end, *points))
 
     if any(not any(e.orientation == axis and all(abs(a - b) <= tol for a, b in zip(coords, e.bbox))
                    for e in edges) for axis, coords in sides):
@@ -22188,7 +22216,9 @@ def compose_document(
                 continue
 
             # 표의 오른쪽 경계 안에 흡수된 왼쪽 변을 원본에서 찾아 윗변의 짧은 끝을 구분한다.
-            if (can_recover and spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None
+            if (can_recover and spec.kind == "nvm_command" and scope.target_prefixes is None
+                    and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e")
+                    and (spec.version == "1.0" or page.printed_label == str(page.number))
                     and not page.failed and not page.margin_numbers and (page.width, page.height) == (612, 792)
                     and len(strokes) == 3 and not near_caption and box[3] - box[1] <= .73):
                 adjacent = [r for r in regions if box[1] <= r["bbox"][1] <= box[3] and 0 < box[0] - r["bbox"][2] <= 1.2 + 1e-9]
@@ -22205,12 +22235,17 @@ def compose_document(
                     table = adjacent[0]
                     labels = [c for c in captions if 0 < table["bbox"][1] - c["bbox"][3] <= 24 + 1e-9
                               and table["bbox"][0] <= (c["bbox"][0] + c["bbox"][2]) / 2 <= table["bbox"][2]]
-                    wording = ("I/O Controller – NVM Log Page Support" if box[3] - box[1] > .6
+                    tip_wide = box[3] - box[1] > .6
+                    wording = ("I/O Controller – NVM Log Page Support" if tip_wide
                                else "Feature Identifiers – NVM Command Set")
+                    tip_number = r"[1-9][0-9]*" if spec.version == "1.0" else ("13" if tip_wide else "79")
 
                     if (len(labels) == 1 and labels[0]["key"] and labels[0]["key"][0] == "figure"
-                            and re.fullmatch(r"Figure [1-9][0-9]*: " + re.escape(wording), labels[0]["run"].text.strip())
-                            and _nvm_table_tip(table["bbox"], table["cells"], box, tuple(strokes), page.edges)):
+                            and re.fullmatch(f"Figure {tip_number}: " + re.escape(wording), labels[0]["run"].text.strip())
+                            and (spec.version == "1.0" or len(table["cells"]) == (5 if tip_wide else 21)
+                                 and sum(t.bbox == table["bbox"] for t in page.table_candidates) == 1)
+                            and _nvm_table_tip(table["bbox"], table["cells"], box, tuple(strokes), page.edges,
+                                               version=spec.version)):
                         tip_candidates[box] = (table, labels[0])
 
             # 한 칸으로 끝나는 표의 아래 획에 맞닿은 넓은 가로선을 별도 그림으로 만들지 않는다.
@@ -25340,6 +25375,14 @@ def compose_document(
                 continue
 
             number, piece = pieces[0]
+
+            if spec.version != "1.0":
+                owner = target["owner"]
+                expected = "2.2.2" if tip[3] - tip[1] > .6 else "4.1.3"
+
+                if (owner[1:4] != ("section", "target", False) or ownership.get(label["lines"][0].bbox) != owner
+                        or [s.number for s in sections if s.id == owner[0] and s.scope == "target" and not s.uncertain] != [expected]):
+                    continue
 
             if (piece["kind"] == "figure" and piece["unknown"] and not piece["skip"] and not piece["chars"]
                     and piece["parent"] is None and not piece["caption"] and number not in proposal_owners
