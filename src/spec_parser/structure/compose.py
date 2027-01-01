@@ -23134,7 +23134,8 @@ def compose_document(
                 region["diagram_caption"] = title.id
 
         # 비트·바이트 눈금과 실제 구획이 모두 맞을 때만 안쪽 세 칸을 하나의 배치도로 되돌린다.
-        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")):
             for caption in captions:
                 if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) not in (1, 2)
                         or "Guard Protection Information Format" not in caption["run"].text
@@ -23152,7 +23153,7 @@ def compose_document(
                     if len(originals) != 1:
                         continue
 
-                    area = guard_region(page, tuple(caption["lines"]), originals[0], excluded_ids)
+                    area = guard_region(page, tuple(caption["lines"]), originals[0], excluded_ids, version=spec.version)
                     other_titles = tuple((q["bbox"], max(l.size for l in q["lines"])) for q in captions
                                          if q is not caption)
                     other_frames = tuple((r["bbox"], r.get("frame_bbox", r["bbox"])) for r in regions
@@ -23170,7 +23171,8 @@ def compose_document(
                     break
 
         # 태그 분리 그림에서 위쪽 괄호의 이름과 맨 오른쪽 공백까지 원래 그림에 포함한다.
-        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")):
             for caption in captions:
                 if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 2
                         or "Separation of Storage and Reference Space" not in caption["run"].text
@@ -23186,12 +23188,12 @@ def compose_document(
                     ink = region["candidates"][0]
 
                     if (ink["bbox"] != region["bbox"] or len(ink.get("image_ids", ())) != 5
-                            or len(ink.get("edges", ())) != 42 or ink.get("cells")):
+                            or len(ink.get("edges", ())) != (30 if spec.version == "1.0a" else 42) or ink.get("cells")):
                         continue
 
                     strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"]) for e in ink["edges"])
                     area = tag_region(page, tuple(caption["lines"]), region["bbox"], strokes,
-                                      tuple(ink["image_ids"]), excluded_ids)
+                                      tuple(ink["image_ids"]), excluded_ids, version=spec.version)
                     other_titles = tuple((q["bbox"], max(l.size for l in q["lines"])) for q in captions
                                          if q is not caption)
                     other_frames = tuple((r["bbox"], r.get("frame_bbox", r["bbox"])) for r in regions
@@ -25550,17 +25552,20 @@ def compose_document(
                 confirmed_marks.update(boxes)
                 target["samples"] = boxes
 
-        # 검사용 표 제목을 채운 두 사각형은 기존 표제 배정과 격자 확인이 끝난 뒤에만 표에 붙인다.
-        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+        # 검사 및 매개변수 표 제목을 채운 두 사각형은 기존 표제 배정과 격자 확인이 끝난 뒤에만 표에 붙인다.
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")):
             for index, target in enumerate(regions):
                 label = target["caption"]
+                parameters = label and "64-bit CRC Rocksoft" in label["run"].text and spec.version != "1.0"
 
                 if (target["kind"] != "table" or target["parent"] is not None or target.get("samples")
                         or target["skip"] or target["uncertain"] or target["unknown"] or not label or not label["key"]
                         or label["key"][0] != "figure" or label["bound"] != index or len(label["lines"]) != 1
                         or sum(q["key"] == label["key"] for q in captions) != 1
-                        or "CRC Test Cases" not in label["run"].text or len(target["candidates"]) != 1
-                        or (target["rows"], target["columns"], len(target["cells"])) != (5, 2, 10)
+                        or not (parameters or "CRC Test Cases" in label["run"].text)
+                        or len(target["candidates"]) != 1
+                        or (target["rows"], target["columns"], len(target["cells"])) != ((9, 2, 18) if parameters else (5, 2, 10))
                         or target["owner"][1:4] != ("section", "target", False)
                         or ownership.get(label["lines"][0].bbox) != target["owner"]
                         or any(r["parent"] == index for r in regions)):
@@ -25580,7 +25585,8 @@ def compose_document(
 
                 raw = pieces[0]["candidates"][0]
                 strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"]) for e in raw.get("edges", ()))
-                frames = case_title_frame(page, label["lines"][0], grids[0], pieces[0]["bbox"], strokes, excluded_ids)
+                frames = case_title_frame(page, label["lines"][0], grids[0], pieces[0]["bbox"], strokes, excluded_ids,
+                                          version=spec.version)
 
                 if frames:
                     confirmed_marks.add(pieces[0]["bbox"])

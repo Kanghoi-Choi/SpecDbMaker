@@ -664,7 +664,7 @@ def _guard_frame(table: TableCandidate, edges: tuple[Edge, ...], bits: int) -> B
     return frame if _guard_bands(ink, frame, bits) else None
 
 
-def _guard_words(chars: tuple[Char, ...], frame: Box, bits: int, short: bool) -> bool:
+def _guard_words(chars: tuple[Char, ...], frame: Box, bits: int, short: bool, *, offset: float = 0.0) -> bool:
     """바깥 두 축과 세 구간에 들어 있는 이름과 양쪽 끝의 바이트 위치를 확인한다."""
     x, y, z, w = frame
     middle = (x + z) / 2
@@ -696,14 +696,14 @@ def _guard_words(chars: tuple[Char, ...], frame: Box, bits: int, short: bool) ->
 
         if (not raw.startswith(label, start) or end < len(raw) and raw[end] != " "
                 or abs((chars[start].bbox[0] + chars[end - 1].bbox[2]) / 2 - cx) > (5 if label == "Byte" else 3) + 1e-9
-                or any(abs((c.bbox[1] + c.bbox[3]) / 2 - cy) > 1 + 1e-9 for c in chars[start:end])):
+                or any(abs((c.bbox[1] + c.bbox[3]) / 2 - (cy + offset)) > 1 + 1e-9 for c in chars[start:end])):
             return False
 
     return not raw[end:].strip(" ")
 
 
 def guard_region(
-    page: LayoutPage, titles: tuple[Line, ...], table: TableCandidate, excluded: set[str],
+    page: LayoutPage, titles: tuple[Line, ...], table: TableCandidate, excluded: set[str], *, version: str = "1.0",
 ) -> Box | None:
     """보호 정보 형식의 표제, 비트와 바이트 축, 칸과 구획이 맞을 때만 원문 외곽을 구한다."""
     eps = 1e-9
@@ -721,23 +721,27 @@ def guard_region(
     short = match[2] == "cleared to 0h"
     top, bottom = titles[-1].bbox[3], table.bbox[3] + 1.5
 
-    if (not 32 - eps <= table.bbox[1] - top <= 34 + eps
+    low, high = (32, 34) if version == "1.0" else (31.14, 32.97)
+
+    if (not low - eps <= table.bbox[1] - top <= high + eps
             or any(top < i.bbox[3] and i.bbox[1] < bottom for i in page.image_boxes)
             or [t for t in page.table_candidates if top < t.bbox[3] and t.bbox[1] < bottom] != [table]):
         return None
 
     edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
-    frame = _guard_frame(table, edges, bits)
+    frame = (_guard_frame(table, edges, bits) if version == "1.0"
+             else _revised_guard(version, page, titles, table, edges, bits))
+    matrix = (9, 0, 0, 9) if version == "1.0a" else (1, 0, 0, 1)
     chars = tuple(sorted((c for line in page.lines for c in line.chars if top < c.bbox[3] and c.bbox[1] < bottom),
                          key=lambda c: (len(c.id), c.id)))
     first = int(titles[-1].chars[-1].id.split(":c")[1]) + 1
 
     if (not frame or len(chars) != (125 if short else 129 if bits == 16 else 167)
             or any(c.id != f"p{page.number}:c{first + i}" or c.id in excluded or len(c.text) != 1
-                   or c.rotation != 0 or c.matrix[:4] != (1, 0, 0, 1) or c.font != "ArialMT" or abs(c.size - 9) > .01 + eps
+                   or c.rotation != 0 or c.matrix[:4] != matrix or c.font != "ArialMT" or abs(c.size - 9) > .01 + eps
                    or not frame[0] - 64 - eps <= c.bbox[0] < c.bbox[2] <= frame[2] + 40 + eps
                    or not top < c.bbox[1] < c.bbox[3] <= bottom for i, c in enumerate(chars))
-            or not _guard_words(chars, frame, bits, short)):
+            or not _guard_words(chars, frame, bits, short, offset=1.0 if version == "1.0a" else 0.0)):
         return None
 
     boxes = [edge.bbox for edge in edges] + [c.bbox for c in chars]
@@ -776,8 +780,12 @@ def _case_top(table: TableCandidate, bottom: float, strokes: tuple[Edge, ...]) -
 
 def case_title_frame(
     page: LayoutPage, title: Line, table: TableCandidate, box: Box, strokes: tuple[Edge, ...], excluded: set[str],
+    *, version: str = "1.0",
 ) -> tuple[Box, ...]:
-    """검사용 표의 제목을 채운 두 상자와 아래쪽까지 이어지는 원본 획을 대조한다."""
+    """검사와 매개변수 표의 제목을 채운 두 상자와 아래쪽까지 이어지는 원본 획을 대조한다."""
+    if version != "1.0":
+        return _revised_frame(version, page, title, table, box, strokes, excluded)
+
     pattern = r"Figure [1-9][0-9]{0,3}: (32|64)b CRC Test Cases for 4 KiB Logical Block with no Metadata "
     eps, tol = 1e-9, .001 + 1e-9
     x, y, z, w = box
@@ -916,26 +924,39 @@ def _tag_words(frame: Box, chars: tuple[Char, ...]) -> bool:
 
 def tag_region(
     page: LayoutPage, titles: tuple[Line, ...], frame: Box, strokes: tuple[Edge, ...],
-    image_ids: tuple[str, ...], excluded: set[str],
+    image_ids: tuple[str, ...], excluded: set[str], *, version: str = "1.0",
 ) -> Box | None:
     """태그 분리 그림의 표제와 원래 이미지·획을 대조하고 바깥의 이름과 마지막 공백을 포함한다."""
     eps = 1e-9
     pattern = r"Figure [1-9][0-9]{0,3}: Separation of Storage and Reference Space into Storage Tag and Logical Block "
 
+    original = version == "1.0"
+    center = .05 if original else .15
+
     if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
             or len(titles) != 2 or not titles[0].caption or not re.fullmatch(pattern, titles[0].text)
             or titles[1].text != "Reference Tag " or any(not t.bold or t not in page.lines for t in titles)
-            or not _printed_block(page, titles, excluded) or abs(titles[1].bbox[1] - titles[0].bbox[3] - 3.24) > .02 + eps
-            or any(abs((t.bbox[0] + t.bbox[2]) / 2 - 307.4) > .05 + eps for t in titles)):
+            or not _printed_block(page, titles, excluded)
+            or any(abs((t.bbox[0] + t.bbox[2]) / 2 - 307.4) > center + eps for t in titles)):
         return None
 
-    top, bottom = titles[1].bbox[3], frame[3] + 4
+    gap = titles[1].bbox[1] - titles[0].bbox[3]
+    low, high = (3.22, 3.26) if original else (1.55, 1.57) if version == "1.3" else (3.23, 3.36)
+    top, bottom = titles[1].bbox[3], frame[3] + (4 if original else 4.5)
     images = tuple(i for i in page.image_boxes if top < i.bbox[3] and i.bbox[1] < bottom)
     edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
 
-    if (abs(frame[1] - top - 27.64) > .02 + eps or any(top < t.bbox[3] and t.bbox[1] < bottom for t in page.table_candidates)
-            or sorted(image_ids) != sorted(i.id for i in images) or Counter(strokes) != Counter(edges)
-            or not _tag_bands(frame, edges, images) or not _tag_braces(frame, edges, images)):
+    if (not low - eps <= gap <= high + eps
+            or any(top < t.bbox[3] and t.bbox[1] < bottom for t in page.table_candidates)
+            or sorted(image_ids) != sorted(i.id for i in images) or Counter(strokes) != Counter(edges)):
+        return None
+
+    if original:
+        if (abs(frame[1] - top - 27.64) > .02 + eps or not _tag_bands(frame, edges, images)
+                or not _tag_braces(frame, edges, images)):
+            return None
+    elif (not 25.91 - eps <= frame[1] - top <= 27.77 + eps
+          or not _revised_tags(version, page, titles, frame, edges, images, excluded)):
         return None
 
     boxes = [i.bbox for i in images] + [e.bbox for e in edges]
@@ -947,7 +968,7 @@ def tag_region(
                   max(c for _, _, c, _ in boxes), max(d for _, _, _, d in boxes))
             or any(c.id != f"p{page.number}:c{first + i}" or c.id in excluded or c.rotation != 0 or len(c.text) != 1
                    or not frame[0] < c.bbox[0] < c.bbox[2] or not top < c.bbox[1] < c.bbox[3] < bottom
-                   for i, c in enumerate(chars)) or not _tag_words(frame, chars)):
+                   for i, c in enumerate(chars)) or len(chars) != 111 or original and not _tag_words(frame, chars)):
         return None
 
     return frame[0], min(c.bbox[1] for c in chars), chars[-1].bbox[2], chars[-1].bbox[3]
@@ -1915,10 +1936,18 @@ def _pi_entry(page: LayoutPage, item: Element, lines: tuple[Line, ...], marker: 
 
 
 def _pi_digest(lines: tuple[Line, ...], strokes: tuple[Edge, ...]) -> str:
-    """복사 도해 또는 도입과 항목 및 첫 표제의 인쇄 순서·글자·선분 지문을 구한다."""
+    """복사·보호 정보·태그 도해와 도입·항목, 검사 및 매개변수 표제의 글자·선분 지문을 구한다."""
     records = sorted(e.orientation + " " + " ".join(f"{x:.6f}" for x in e.bbox) for e in strokes)
 
     for line in lines:
+        chars = line.chars
+
+        if (not chars or any(len(c.text) != 1 or c.rotation != line.rotation for c in chars)
+                or line.bbox != line.fragment.bbox
+                or line.bbox != (min(c.bbox[0] for c in chars), min(c.bbox[1] for c in chars),
+                                 max(c.bbox[2] for c in chars), max(c.bbox[3] for c in chars))):
+            return ""
+
         records.append(f"{line.id} {int(line.bold)} {int(line.caption)} {line.size:.6f}")
 
         for c in line.chars:
@@ -1926,3 +1955,204 @@ def _pi_digest(lines: tuple[Line, ...], strokes: tuple[Edge, ...]) -> str:
             records.append(f"{c.id} {ord(c.text)} {c.font} {values}")
 
     return hashlib.sha256("\n".join(records).encode("utf-8")).hexdigest()
+
+
+def _case_imprint(version: str, number: int) -> str | None:
+    """개정판의 32·64비트 검사와 매개변수 표제, 겹친 사각형과 표 윗변의 인쇄 지문을 구한다."""
+    return {
+        ("1.0a", 78): "9a925e143e727215969b4649427c2875898c0a98acb81d5d691530ad65a17316",
+        ("1.0a", 82): "d4cda6466f5d4d17fa4f274d91c36c11cbbb7e2b66b0d29f34b9eb887b9f23e0",
+        ("1.0b", 78): "bfb6eabef82d4b234fbaa8f4e4ecf5d6fdf0dac9a32f96986849a8ea26db6bc3",
+        ("1.0b", 82): "392ffce95f49d9a55310bbf2a05b10d084fb30c708f2d525c60aa36b747d8a55",
+        ("1.0c", 78): "bfb6eabef82d4b234fbaa8f4e4ecf5d6fdf0dac9a32f96986849a8ea26db6bc3",
+        ("1.0c", 81): "91bfa8b7966d82892b49a06e569b30cd965141a6425fbbad97fdca249a3a0f95",
+        ("1.0c", 82): "4c2a0a77f35738f5de5b0e4aaebaf8a4d118f67d90af800f155c3e3b95874203",
+        ("1.0d", 80): "c3cb1361b84886c2792eb1c6f4b63476c312f5e2bbf3ceb36a5acb089599efe6",
+        ("1.0d", 83): "448cdc19ca9293221352082cdd754fcc24454fb5b8b868b6df7dc0d1ef01e97e",
+        ("1.0d", 84): "02e1576580ec8dab90e78f99cd3c91149a483ddfc60977ee6be54080d7c6b0c5",
+        ("1.0e", 80): "c3cb1361b84886c2792eb1c6f4b63476c312f5e2bbf3ceb36a5acb089599efe6",
+        ("1.0e", 83): "448cdc19ca9293221352082cdd754fcc24454fb5b8b868b6df7dc0d1ef01e97e",
+        ("1.0e", 84): "02e1576580ec8dab90e78f99cd3c91149a483ddfc60977ee6be54080d7c6b0c5",
+        ("1.1", 130): "b36eece5f94b1c1fbe6376abaf4d240c06026549159c34a97a07bc72d97673de",
+        ("1.1", 133): "cc4373563381738af4dd0c5c3148f43e103b1b5c511284c52f7ad7ab94c9c72f",
+        ("1.1", 134): "c63ade4a1483a8ba5ec18b40a8b7ea97b88a53104445efb097a62e44c337ccd1",
+        ("1.2", 131): "6bf70d5d4be68388325c87f559ff52ff91632d035d0c3646d1ea293c444d0076",
+        ("1.2", 134): "38f5bf33e4d4b17a959c76f192125b13d24a2455acc0c1d67fe9cb20f706a52e",
+        ("1.2", 135): "f8e34e61ff03f947309cbb75a9873c10d03041dbda77093d7e804a7d0f9bad93",
+        ("1.3", 133): "a8ae719faa3e37d1981410d653883ca1bea06454a473d0cbe6f44cc57c45386d",
+        ("1.3", 136): "62e48a8313f9068fd74bc1278d47752ca979a9f122f0806545f98390f5bbe740",
+        ("1.3", 137): "fe662274b3ff8f554a5ca5f97345a64057cce62a12fe67aa38c0c21b88509ab7",
+    }.get((version, number))
+
+
+def _revised_frame(
+    version: str, page: LayoutPage, title: Line, table: TableCandidate, box: Box, strokes: tuple[Edge, ...],
+    excluded: set[str],
+) -> tuple[Box, ...]:
+    """개정판 검사와 매개변수 표에 겹친 제목 배경을 인쇄 지문과 격자에 맞춰 확인한다."""
+    key = _case_imprint(version, page.number)
+
+    if (not key or page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or page.printed_label != str(page.number) or not title.bold or not title.caption or title not in page.lines
+            or not _printed_block(page, (title,), excluded) or table not in page.table_candidates or None in table.cells
+            or sum(t.bbox == table.bbox for t in page.table_candidates) != 1):
+        return ()
+
+    x, y, z, w = box
+    a, b, c, _ = table.bbox
+    mode = 2 if "Model Parameters" in title.text else 0 if "32b CRC" in title.text else 1
+    split = {"1.0a": (434.240, 342.480, 0), "1.2": (434.280, 342.520, 249.800)}
+    divider = split.get(version, (434.356, 342.550, 249.770))[mode]
+    row = sorted(q for q in table.cells if q[1] == b)
+    eps = 1e-9
+
+    if (len(table.cells) != (18 if mode == 2 else 10) or len(row) != 2 or row[0][3] != row[1][3]
+            or row[0][0] != a or row[1][2] != c or row[0][2] != row[1][0] or abs(row[0][2] - divider) > .001 + eps
+            or abs(x - a) > .10 + eps or abs(c - z) > .36 + eps or abs(b - w - .24) > .001 + eps):
+        return ()
+
+    others = (*page.image_boxes, *page.table_candidates, *(l for l in page.lines if l is not title))
+    tops = sorted(e.bbox for e in strokes if e.orientation == "h")
+
+    if (len(tops) != 2 or tops[0] != (x, y, z, y) or tops[1][1] != tops[1][3]
+            or any(l < z and x < r and t < w and y < d for item in others for l, t, r, d in (item.bbox,))):
+        return ()
+
+    frames = tuple((l, t, r, w) for l, t, r, _ in tops)
+    sides = [Edge(t, "h") for t in tops]
+    sides.extend(Edge((u, t, u, w), "v") for l, t, r, _ in tops for u in (l, r))
+    ink = tuple(e for e in page.edges for l, t, r, d in (e.bbox,) if l <= z + .25 and x - .25 <= r and t < w + .1 and y <= d)
+
+    if (Counter(strokes) != Counter(sides) or not Counter(ink) >= Counter(sides) or len(ink) != 29
+            or any(ink.count(Edge((l, w, r, w), "h")) != 1 for l, _, r, _ in frames)
+            or _pi_digest((title,), ink) != key):
+        return ()
+
+    return frames
+
+
+def _guard_imprint(version: str, number: int, figure: int) -> str | None:
+    """개정판의 보호 정보 배치도 표제와 눈금·안쪽 글자·획의 전체 지문을 구한다."""
+    return {
+        ("1.0a", 77, 114): "5fcf2cb3e4ffb50b17cb6b070abb0458ad72394ad48f982a48c41b2a29aaf576",
+        ("1.0a", 77, 115): "79b6836ced9c25cdff58b3b95ae7fccc4773d58a206d8c1c2e2a907742ae2cff",
+        ("1.0a", 78, 116): "bcf8062bff1da3cd6ab016d90bf100121650b66fefb86863acf87cc4119efd5e",
+        ("1.0a", 79, 118): "5b43ffc5e5c7392c4bda1afdd020af60ee793d9cc4cb2a378febefe9809d2315",
+        ("1.0b", 77, 114): "923898d4903a4d615a091bd7fe11308e754c6ab84e0b72eb8f6d6c012bc9f5a3",
+        ("1.0b", 77, 115): "bbfcae5f2544056da5a113e527e5eabc24d125c6f58ba89cc93e2d11f2f11bac",
+        ("1.0b", 78, 116): "bc669812142196d969aede41beae8c497d24d890fc19cf937affdd17a4d7c17e",
+        ("1.0b", 79, 118): "47637c2c013a72704bd1dd210f969fa3af19b5764c8d03e7ce62b1aba751fb0c",
+        ("1.0c", 77, 114): "05d09e214e8432a1b9899ad86d6bdfff9866fe6fa4b7b27fb88688bc03313b15",
+        ("1.0c", 77, 115): "bbfcae5f2544056da5a113e527e5eabc24d125c6f58ba89cc93e2d11f2f11bac",
+        ("1.0c", 78, 116): "bc669812142196d969aede41beae8c497d24d890fc19cf937affdd17a4d7c17e",
+        ("1.0c", 79, 118): "47637c2c013a72704bd1dd210f969fa3af19b5764c8d03e7ce62b1aba751fb0c",
+        ("1.0d", 79, 114): "0a9c89dc1b3d00ec7da28d74fc2e07e525ec71e44d9f829a7383f0cd39fcda6d",
+        ("1.0d", 79, 115): "11709e42503ae675f55b2779ed90bc767727b68c97dad528317372e70d318901",
+        ("1.0d", 80, 116): "3cf89365660ad59f8658c14fa07bacf6149b708da34206d3390f11c01fb533b1",
+        ("1.0d", 81, 118): "582c135d24b85f75c1b29c8775aca315ebcef67c696a810309bd99981c7996e8",
+        ("1.0e", 79, 114): "0a9c89dc1b3d00ec7da28d74fc2e07e525ec71e44d9f829a7383f0cd39fcda6d",
+        ("1.0e", 79, 115): "11709e42503ae675f55b2779ed90bc767727b68c97dad528317372e70d318901",
+        ("1.0e", 80, 116): "3cf89365660ad59f8658c14fa07bacf6149b708da34206d3390f11c01fb533b1",
+        ("1.0e", 81, 118): "582c135d24b85f75c1b29c8775aca315ebcef67c696a810309bd99981c7996e8",
+        ("1.1", 129, 147): "6da0c81296f8926dabffec71762989e61015e744c4d59a86546c02aa28dcc2b6",
+        ("1.1", 129, 148): "4a2c3ec7b013ee1ed68d1b6006209168e87548de106e3f29210def900454f326",
+        ("1.1", 130, 149): "5b06ba3e5e5f15fcc51058f517de86cf98742aa69827daf37454fd9d66285742",
+        ("1.1", 131, 151): "54ed715ae68369f4fbc3db8be8ff98a1437ffc0e0b65fbb018e711131d97499d",
+        ("1.2", 130, 147): "0f6206b958a463c7e89fc80982417b58218be12095298740d08e2595f1d2c663",
+        ("1.2", 130, 148): "62366faa4c68c9a03e8d7364d719070949c6e0d1a63537f9337df320e116a4b9",
+        ("1.2", 131, 149): "366c608b13cd7109e09e8966bcb40cae9d4fd1a9bece3c6db5341b84225a3b33",
+        ("1.2", 132, 151): "012af8d8206d5b144c7b165816376bd7c71c822154356bd548ed5baa141bace0",
+        ("1.3", 131, 155): "0267aa19886ff2f03c40a50dd43a22d8f7321db6c72098f4146785dac3a78822",
+        ("1.3", 132, 156): "783ba5cf7594149dc852142d6f533b3768f591f2aa7b6c652646618b52a163e4",
+        ("1.3", 133, 157): "57d77b5699753a6502000e3c0844b69bb7598f6f7febf22d07cf6fae36c6631f",
+        ("1.3", 134, 159): "8635408596a2d7fa6585d83cf0d0997473863219dd721076c537fc7e33e4b7b3",
+    }.get((version, number, figure))
+
+
+def _revised_guard(
+    version: str, page: LayoutPage, titles: tuple[Line, ...], table: TableCandidate, edges: tuple[Edge, ...],
+    bits: int,
+) -> Box | None:
+    """개정판 보호 정보 배치도의 원문과 세 칸의 높이를 대조해 인쇄선 범위를 구한다."""
+    number = int(titles[0].text.split(":")[0][7:])
+    key = _guard_imprint(version, page.number, number)
+    count = 8 if bits == 16 else 16
+
+    if (not key or page.printed_label != str(page.number) or len(table.cells) != 3 or None in table.cells
+            or len(edges) not in (24 * count + 120, 24 * count + 124)):
+        return None
+
+    left, top, right, bottom = table.bbox
+    lines = tuple(l for l in page.lines if titles[-1].bbox[3] < l.bbox[3] and l.bbox[1] < bottom + 1.5)
+
+    for line in lines:
+        part = line.fragment
+
+        if (not line.chars or line.rotation != 0 or part.rotation != 0 or part.page != page.number
+                or part.role != "content" or part.bbox != line.bbox or part.raw_text != line.text
+                or part.char_ids != tuple(c.id for c in line.chars) or "".join(c.text for c in line.chars) != line.text
+                or line.maps != tuple(TextMap("text", i, i + 1, 0, i, i + 1, False) for i in range(len(line.text)))):
+            return None
+
+    if _pi_digest(titles + lines, edges) != key:
+        return None
+
+    x, y = min(e.bbox[0] for e in edges), min(e.bbox[1] for e in edges)
+    z, w = max(e.bbox[2] for e in edges), max(e.bbox[3] for e in edges)
+    low, high = (254.4, 254.45) if bits == 32 else (269.82, 269.93)
+    small, large = (121.92, 122.07) if bits == 16 else (243.12, 243.27)
+    cells = sorted(table.cells)
+    stops = (bits // 8, bits // 8 + 2, count)
+    eps = 1e-9
+
+    if (not low - eps <= z - x <= high + eps or not small - eps <= w - y <= large + eps
+            or abs(left - x) > 1.5 + eps or abs(right - z) > 1.5 + eps
+            or abs(top - y - .36) > .001 + eps or abs(w - bottom - .36) > .001 + eps
+            or cells[0][1] != top or cells[-1][3] != bottom or any(a[3] != b[1] for a, b in zip(cells, cells[1:]))
+            or any(a != left or c != right or abs(d - top - 15.15 * n) > .16 + eps
+                   for (a, _, c, d), n in zip(cells, stops))):
+        return None
+
+    return x, y, z, w
+
+
+def _revised_tags(
+    version: str, page: LayoutPage, titles: tuple[Line, ...], frame: Box, edges: tuple[Edge, ...],
+    images: tuple[ImageBox, ...], excluded: set[str],
+) -> bool:
+    """개정판 저장 태그 그림의 여섯 명칭과 바깥 공백·다섯 이미지 및 원래 획을 대조한다."""
+    key = {
+        ("1.0a", 82): "86ea8699b96c923b22eae68b58e749a899d88a6ec3b3f1e796493a90b48c897b",
+        ("1.0b", 82): "846d682fe1fdbe15f3a843a54fca769e66751223566710fbca14c54f94a89d9f",
+        ("1.0c", 82): "acc093927d17af6500657270c8e732c959e236f58b63e174b672da483a500c51",
+        ("1.0d", 84): "b11b542462203cae9a9a4e2abe71c9c4ffd959f5140b1624acecdcf35687edd8",
+        ("1.0e", 84): "b11b542462203cae9a9a4e2abe71c9c4ffd959f5140b1624acecdcf35687edd8",
+        ("1.1", 134): "1a698a4b58b694fa1d155c4acb549b86f38f7946a3b31e96e51f3a193d831e73",
+        ("1.2", 135): "b6708e9cfcf050565bc230c9c1e8a658e8f046c36f20ea692905586edd5ff014",
+        ("1.3", 137): "60ece78b8e5537883f61cbcf9068d30603d896b549502be6a532ff9783685d08",
+    }.get((version, page.number))
+
+    if (not key or page.printed_label != str(page.number) or len(edges) != (30 if version == "1.0a" else 42)
+            or len(images) != 5 or len({i.id for i in images}) != 5):
+        return False
+
+    lines = tuple(l for l in page.lines if titles[1].bbox[3] < l.bbox[3] and l.bbox[1] < frame[3] + 4.5)
+    names = ("Storage Tag Size", "Storage and Reference Space", "Most Significant Bits",
+             "Least Significant Bits", "Reference Tag", "Storage Tag", " ")
+
+    if tuple(l.text for l in lines) != names or not _printed_block(page, lines[:-1], excluded):
+        return False
+
+    blank = lines[-1]
+    part = blank.fragment
+
+    if (len(blank.chars) != 1 or blank.rotation != 0 or part.rotation != 0 or part.page != page.number
+            or part.role != "content" or part.raw_text != " " or blank.chars[0].text != " "
+            or part.char_ids != (blank.chars[0].id,) or part.bbox != blank.bbox or blank.bbox != blank.chars[0].bbox
+            or blank.chars[0].id in excluded or blank.maps != (TextMap("text", 0, 1, 0, 0, 1, False),)):
+        return False
+
+    records = [_pi_digest(titles + lines, edges)]
+    records.extend(i.id + " " + " ".join(f"{x:.6f}" for x in i.bbox) for i in images)
+
+    return hashlib.sha256("\n".join(records).encode("utf-8")).hexdigest() == key

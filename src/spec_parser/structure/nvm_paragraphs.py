@@ -554,6 +554,8 @@ def _sentence_parts(
                                          "04cf1d6ec18bc3581040016cd36a3c72627f327b280b1718ce892cfb69feabca"),
         ("1.3", 46, "3.3.3.1.1", 2, 2): ("consider a Dataset ", "Management command that ",
                                          "ab180669dab42b5288ff8e018cf7ca97a2e04e3e442da8b933dcfd296da81073"),
+        ("1.3", 130, "5.3.1", 2, 2): ("Extended LBA Formats ", "Supported (ELBAS) bit ",
+                                       "b04ba617066832f2635ffd35fcd6845a6299ccbd71a5850a086e6510c7a1273a"),
         ("1.3", 167, "5.10.1.3", 2, 5): ("the example in section ", "5.10.1.3, there may be ",
                                          "7941e38806e73adb803e7188df23f78de1b03a128486819453324e00a1e3f248"),
         ("1.3", 170, "5.10.3", 6, 2): ("host associated with ", "Controller 1 as ",
