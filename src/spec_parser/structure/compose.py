@@ -41,6 +41,7 @@ from spec_parser.structure.base_tables import (
 from spec_parser.structure.base_titles import separate_titles
 from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, descriptor_list, separate_bit_tables,
                                                   separate_field_tables, separate_namespace_tables)
+from spec_parser.structure.nvm_examples import example_tables, join_example_entry
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -23899,6 +23900,58 @@ def compose_document(
                 regions.append({"bbox": child, "cells": subset, "kind": "table", "parent": None,
                                 "unknown": False, "uncertain": False, "candidates": region["candidates"]})
 
+        # 예시 표의 Value에 들어 있는 작은 격자는 첫 두 열이 가리키는 원래 행에 하나씩 둔다.
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                and any("Example LBA " in q["run"].text for q in captions)):
+            target = "5.8.1" if spec.version.startswith("1.0") else "5.2.1"
+
+            for region in tuple(regions):
+                if (region["kind"] != "table" or region["unknown"] or region["uncertain"] or region.get("samples")
+                        or region["parent"] is not None or len(region["candidates"]) != 1 or len(region["cells"]) < 9):
+                    continue
+
+                box = region["bbox"]
+                x, y, z, w = box
+                labels = [q for q in captions if q["key"] and q["key"][0] == "figure" and 6 <= y - q["bbox"][3] <= 9
+                          and "Example LBA " in q["run"].text]
+                originals = [t for t in page.table_candidates if t.bbox == box and t.cells == region["cells"]]
+
+                if len(labels) != 1 or len(originals) != 1 or sum(q["key"] == labels[0]["key"] for q in captions) != 1:
+                    continue
+
+                label = labels[0]
+                top = label["bbox"][1]
+                prior = [s for s in section_records if (s.anchor.page, s.anchor.bbox[1]) < (page.number, top)]
+                blocked = ([i.bbox for i in page.image_boxes] + [q["bbox"] for q in captions if q is not label]
+                           + [e.bbox for e in page.edges if e.orientation == "other"])
+                nearby = [r for r in regions if r is not region for a, b, c, d in (r["bbox"],)
+                          if x < c and a < z and top < d and b < w]
+
+                if (not prior or prior[-1].uncertain or prior[-1].number != target or direct_scopes[prior[-1].id] != "target"
+                        or any(h.page is None or prior[-1].anchor.page < h.page <= page.number for h in unlocated)
+                        or any(s.anchor.page == page.number and top <= s.anchor.bbox[1] <= w for s in section_records)
+                        or any(x <= c and a <= z and top <= d and b <= w for a, b, c, d in blocked)
+                        or any(r["kind"] != "table" or r["unknown"] or r["uncertain"] or r.get("samples")
+                               or r["parent"] is not None or len(r["candidates"]) != 1 for r in nearby)):
+                    continue
+
+                extras = tuple(TableCandidate(r["bbox"], r["cells"]) for r in nearby)
+                group = example_tables(spec.version, page, tuple(label["lines"]), originals[0], extras, excluded_ids)
+
+                if not group:
+                    continue
+
+                region["cells"] = group[0].cells
+                region["lba_example"] = True
+
+                for child in group[1:]:
+                    if child in extras:
+                        continue
+
+                    regions.append({"bbox": child.bbox, "cells": child.cells, "kind": "table", "parent": None,
+                                    "unknown": False, "uncertain": False, "candidates": region["candidates"],
+                                    "continued_bits": spec.version == "1.1" and len(child.cells) == 9})
+
         # 이름공간 식별과 명령 첫 더블워드에서 바깥 설명과 한 격자로 잡힌 값 표를 대조한다.
         if spec.kind in ("nvme_base", "nvm_command") and scope.target_prefixes is None and not table_failed:
             pattern = "Command Dword 0" if spec.kind == "nvme_base" else "Identify Namespace Data Structure"
@@ -26418,6 +26471,7 @@ def compose_document(
                                              "uid_grid": region.get("uid_grid", False),
                                              "split_limit": region.get("split_limit"),
                                              "controller": region.get("controller", False),
+                                             "lba_example": region.get("lba_example", False),
                                              "sanitize": region.get("sanitize"),
                                              "log_turn": region.get("log_turn"),
                                              "log_legend": region.get("log_legend"),
@@ -28198,6 +28252,22 @@ def compose_document(
 
             # 반복 머리 뒤의 빈 번호는 비트나 주석까지 이어지는 경우에만 앞 바이트에 묶는다.
             linked_bits = None
+
+            # 범위 0의 마지막 예시는 안표의 열 이름과 내용이 두 쪽에 걸려 있다.
+            if (spec.kind == "nvm_command" and spec.version == "1.1" and scope.target_prefixes is None
+                    and page_number == 117 and left_geometry.get("lba_example") and right_geometry.get("lba_example")
+                    and merge_allowed and header_count == 1 and all(closed) and boundary_position
+                    and left_table is left.content and right_table is right.content
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and any(s.id == left.section_id and s.number == "5.2.1" and s.scope == "target"
+                            and not s.uncertain for s in sections)):
+                linked_bits = join_example_entry(layout.doc_id, left, right, elements, left_page, right_page)
+                merge_allowed = open_row = linked_bits is not None
+
+                if linked_bits:
+                    left_id, right_id = linked_bits.merge.source_ids
+                    prior = element_geometry[left_id]
+                    after = element_geometry[right_id]["xs"]
 
             if (spec.kind == "nvme_base" and scope.target_prefixes is None and same_geometry and all(closed)
                     and left_table.columns == right_table.columns and left_table.columns in (3, 5)

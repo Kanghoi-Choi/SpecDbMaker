@@ -46,6 +46,7 @@
 - [28-base_descriptors/design.md](28-base_descriptors/design.md)는 NVMe Base에서 네임스페이스 식별 기술자의 본체와 식별자 종류·길이·정의를 구별한다.
 - [29-base_titles/design.md](29-base_titles/design.md)는 NVMe Base의 인접한 두 표제와 표의 경계에 놓인 행·비트 범위를 확인한다.
 - [30-nvm_boundaries/design.md](30-nvm_boundaries/design.md)는 NVM Command의 쪽 경계에서 여러 쪽의 필드가 따로 끝나거나 한 표로 계속되는 근거를 확인한다.
+- [31-nvm_examples/design.md](31-nvm_examples/design.md)는 NVM Command의 범위·상태 예시에서 바깥 세 열과 각 값의 안표를 대조한다.
 
 ## 사용 조건과 보장
 
@@ -87,7 +88,8 @@ structure/
 ├─ base_changes.py
 ├─ base_descriptors.py
 ├─ base_titles.py
-└─ nvm_boundaries.py
+├─ nvm_boundaries.py
+└─ nvm_examples.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -138,6 +140,7 @@ structure/
 | 28 `spec_parser.structure.base_descriptors` | 소스 파일 | 식별자 종류 값 표와 바이트 00의 쪽 경계 | [28-base_descriptors/design.md](28-base_descriptors/design.md) | [../../../../../src/spec_parser/structure/base_descriptors.py](../../../../../src/spec_parser/structure/base_descriptors.py) |
 | 29 `spec_parser.structure.base_titles` | 소스 파일 | 두 쪽에서 독립된 표제와 필드의 구별 | [29-base_titles/design.md](29-base_titles/design.md) | [../../../../../src/spec_parser/structure/base_titles.py](../../../../../src/spec_parser/structure/base_titles.py) |
 | 30 `spec_parser.structure.nvm_boundaries` | 소스 파일 | NVM Command의 쪽 경계에서 독립된 표와 이어진 표 구분 | [30-nvm_boundaries/design.md](30-nvm_boundaries/design.md) | [../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 31 `spec_parser.structure.nvm_examples` | 소스 파일 | LBA 상태 예시의 세 열과 값 칸의 안표 확인 | [31-nvm_examples/design.md](31-nvm_examples/design.md) | [../../../../../src/spec_parser/structure/nvm_examples.py](../../../../../src/spec_parser/structure/nvm_examples.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -176,6 +179,7 @@ structure/
 | [28-base_descriptors/design.md](28-base_descriptors/design.md) | 식별 기술자의 예약 행과 설명·인용·안표의 쪽 연결 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [29-base_titles/design.md](29-base_titles/design.md) | 인쇄 표제·머리·끝 행과 첫 필드의 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [30-nvm_boundaries/design.md](30-nvm_boundaries/design.md) | NVM 명령 집합의 독립된 표와 이어진 표를 구분하는 표제와 필드 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [31-nvm_examples/design.md](31-nvm_examples/design.md) | NVM 명령 집합의 범위 및 상태 예시와 값 칸의 안표 근거 | 계약 확정·선언 준비 | 호출부 작성 전 |
 
 ## 검증
 
