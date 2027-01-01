@@ -39,7 +39,8 @@ from spec_parser.structure.base_tables import (
     speed_columns,
 )
 from spec_parser.structure.base_titles import separate_titles
-from spec_parser.structure.nvm_boundaries import controller_links, separate_bit_tables, separate_field_tables
+from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, separate_bit_tables,
+                                                  separate_field_tables)
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -26137,6 +26138,26 @@ def compose_document(
                 if header_rows and not table_failed:
                     cells = [_header_cell(cell, lines_by_cell[i]) if cell.row in header_rows else cell
                              for i, cell in enumerate(cells)]
+
+                # CNS 값 표는 O/M과 각주 1의 위끝이 글꼴에 따라 달라 실제 기준선과 인쇄 순서를 확인한다.
+                if (spec.kind == "nvm_command" and spec.version == "1.0a" and scope.target_prefixes is None
+                        and page.number in (54, 55) and not table_failed and not uncertain
+                        and not region["unknown"] and not region["uncertain"] and region["parent"] is None
+                        and region["columns"] == 7 and region["rows"] == (8 if page.number == 54 else 2)
+                        and header_rows == ([0, 1] if page.number == 54 else [0]) and len(cells) >= 7
+                        and not child_regions and not ambiguous_cells and not any(c["missing"] for c in region["grid"])
+                        and owner == "section" and any(s.id == section_id and s.number == "4.1.5" and not s.uncertain
+                                                      and s.scope == "target" for s in sections)):
+                    positions = [i for i, cell in enumerate(cells) if cell.row == 0 and cell.column == 1]
+                    marks = lines_by_cell.get(positions[0], ()) if len(positions) == 1 else ()
+
+                    if tuple((l.text, len(l.chars)) for l in marks) == (("1", 1), ("O/M  ", 5)):
+                        corrected = _header_text((marks[1],), marks[1], 4, marks[0].chars[0])
+                        revised = replace(cells[positions[0]], text=corrected.text, fragments=corrected.fragments, maps=corrected.maps)
+                        ordered_cells = sorted(cells, key=lambda c: (c.row, c.column))
+
+                        if cns_header(ordered_cells, marks, page, caption["run"].text if caption else "", revised):
+                            cells[positions[0]] = revised
 
                 if (spec.kind == "nvme_base" and scope.target_prefixes is None and not table_failed
                         and not region["unknown"] and (header_rows or region["rows"] == 1)):

@@ -693,3 +693,85 @@ def separate_field_tables(left: Element, right: Element, before: LayoutPage, aft
         return _status_fields(left.content, right.content, version)
 
     return _range_fields(left.content, right.content)
+
+
+def _cns_digit(cell: Cell, lines: tuple[Line, ...], page: LayoutPage) -> bool:
+    """위 첨자와 두 공백의 기준선 및 여섯 글자의 실제 인쇄 순서를 확인한다."""
+    if (cell.value_state != "present" or cell.text != "1 O/M  " or len(cell.maps) != 7 or cell.nested_table_ids
+            or (cell.row, cell.column, cell.rowspan, cell.colspan) != (0, 1, 1, 1)
+            or tuple(line.text for line in lines) != ("1", "O/M  ") or cell.fragments != tuple(l.fragment for l in lines)):
+        return False
+
+    for line in lines:
+        f = line.fragment
+
+        if (line.rotation or f.role != "content" or f.page != page.number or f.rotation or f.raw_text != line.text
+                or f.char_ids != tuple(c.id for c in line.chars) or tuple(line.text) != tuple(c.text for c in line.chars)
+                or f.bbox != line.bbox or f.bbox != (min(c.bbox[0] for c in line.chars), min(c.bbox[1] for c in line.chars),
+                                                    max(c.bbox[2] for c in line.chars), max(c.bbox[3] for c in line.chars))):
+            return False
+
+    for i, m in enumerate(cell.maps):
+        offsets = (None, None, None) if i == 1 else (0, 0, 1) if i == 0 else (1, i - 2, i - 1)
+
+        if ((m.field, m.start, m.end, m.inserted) != ("text", i, i + 1, i == 1)
+                or (m.fragment, m.raw_start, m.raw_end) != offsets):
+            return False
+
+    body = lines[1].chars
+    chars = body[:4] + lines[0].chars + body[4:]
+    start = re.fullmatch(rf"p{page.number}:c([0-9]{{1,15}})", chars[0].id)
+    original = {c.id: c for line in page.lines for c in line.chars}
+    eps = 1e-9
+
+    for i, (char, x) in enumerate(zip(chars, (102.36, 109.38, 111.90, 119.40, 121.92, 126.84))):
+        if (not start or char.id != f"p{page.number}:c{int(start[1]) + i}" or char != original.get(char.id)
+                or char.rotation != 0 or char.font != ("ArialMT" if i == 4 else "Arial-BoldMT")
+                or char.matrix[:4] != (9, 0, 0, 9) or abs(char.size - 9) > .01 + eps or abs(char.bbox[0] - x) > .02 + eps
+                or abs(char.matrix[5] - chars[3].matrix[5] - (4.98 if i == 4 else 0)) > .01 + eps
+                or abs(chars[3].bbox[1] - char.bbox[1] - (5.439 if i == 4 else 0)) > .01 + eps):
+            return False
+
+    return all(abs(a.bbox[2] - b.bbox[0]) <= .1 + eps for a, b in zip(chars[3:5], chars[4:]))
+
+
+def cns_header(cells: list[Cell], lines: tuple[Line, ...], page: LayoutPage, caption: str, candidate: Cell) -> bool:
+    """CNS 값과 반복 머리에서 O/M 각주를 바로잡은 후보와 원래 칸의 글자를 확인한다."""
+    first = page.number == 54
+    head = ("CNS Value ", "1 O/M  ", "Definition ", "NSID 2 ", "CNTID 3 ", "CSI 4 ", "Reference Section ")
+    title = "Figure 96: CNS Values "
+
+    if (page.number not in (54, 55) or page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or caption != (title if first else "") or len(cells) != (50 if first else 8)
+            or [l.text for l in page.lines if l.caption and l.text.startswith("Figure 96:")] != ([title] if first else [])
+            or tuple(c.text for c in cells[:7]) != head or not _cns_digit(cells[1], lines, page)):
+        return False
+
+    for i, cell in enumerate(cells):
+        position = divmod(i, 7) if i < 7 else (1, 0) if i == 7 else divmod(i + 6, 7)
+
+        if ((cell.row, cell.column) != position or cell.rowspan != 1 or cell.nested_table_ids
+                or cell.colspan != (7 if i == 7 else 1)):
+            return False
+
+    if first:
+        if (cells[7].text != "Active Namespace Management "
+                or tuple(c.text for c in cells[8::7]) != ("00h ", "01h ", "05h ", "06h ", "11h ", "16h ")
+                or tuple(c.text for c in cells[14::7]) != tuple(f"4.1.5.{j} " for j in range(1, 7))):
+            return False
+    elif (not cells[7].text or not cells[7].text.startswith("NOTES: 1. O/M definition: O = Optional, M = Mandatory. ")
+          or re.findall(r"(?<= )([0-9]+)\.(?= )", cells[7].text) != list("123456")
+          or " 6. Selection of a UUID may be supported. " not in cells[7].text
+          or not cells[7].text.endswith("in the NVMe Base Specification. ")):
+        return False
+
+    groups = (lines[1].chars[:4], lines[0].chars, lines[1].chars[4:])
+    boxes = tuple((min(c.bbox[0] for c in group), min(c.bbox[1] for c in group),
+                   max(c.bbox[2] for c in group), max(c.bbox[3] for c in group)) for group in groups)
+    table = TableContent(8 if first else 2, 7, (0,), (cells[0], candidate, *cells[2:]))
+
+    return ((candidate.row, candidate.column, candidate.rowspan, candidate.colspan) == (0, 1, 1, 1)
+            and not candidate.nested_table_ids and candidate.text == "O/M 1 "
+            and tuple(f.bbox for f in candidate.fragments) == boxes
+            and tuple(f.char_ids for f in candidate.fragments) == tuple(tuple(c.id for c in group) for group in groups)
+            and _table_text(table, page))
