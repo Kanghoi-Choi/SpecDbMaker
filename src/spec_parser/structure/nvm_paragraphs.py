@@ -285,7 +285,10 @@ def paragraph_turn(
 
     footer = _body_rule(version, previous, rules)
 
-    if (footer is None or _body_rule(version, following, rules) is None
+    following_footer = _body_rule(version, following, rules)
+    missing = footer is None and version == "1.0a" and previous.number == 93
+
+    if (footer is None and not missing or following_footer is None
             or not _body_block(version, previous, left, before) or not _body_block(version, following, right, after)):
         return ""
 
@@ -293,8 +296,14 @@ def paragraph_turn(
     start = right.content.text.rstrip(" ")
     last, first = before[-1], after[0]
 
-    if not end.endswith(".") or not _page_end(previous, following, last, first, footer):
+    if not end.endswith("."):
         return ""
+
+    if footer is None or not _page_end(previous, following, last, first, footer):
+        if not _namespace_break(version, previous, following, before, after, rules):
+            return ""
+
+        footer = following_footer
 
     if _printed_join(version, before, after, end, start):
         return "join"
@@ -758,3 +767,111 @@ def _front_words(version: str, number: int, before: tuple[Line, ...], after: tup
     original = "\n".join(line.text for line in before + after)
 
     return hashlib.sha256(original.encode("utf-8")).hexdigest() == expected[1]
+
+
+def footer_space(
+    version: str, page: LayoutPage, lines: tuple[Line, ...], blank: Line, rules: set[tuple[int, Box]],
+) -> bool:
+    """이름공간 관리 문단의 끝줄에 붙은 꼬리선 아래 공백을 식별한다."""
+    if version != "1.0a" or page.number != 93 or len(lines) != 2 or blank.text != " " or len(blank.chars) != 1:
+        return False
+
+    neighbors = [(n, box) for n, box in rules if n in (92, 94)]
+    boxes = {box for _, box in neighbors}
+
+    if (page.failed or page.margin_numbers or page.printed_label != "93" or (page.width, page.height) != (612, 792)
+            or len(neighbors) != 2 or len(boxes) != 1 or any(n == 93 and box not in boxes for n, box in rules)):
+        return False
+
+    footer = neighbors[0][1]
+    original = "\n".join(line.text for line in lines)
+    eps = 1e-9
+
+    if (not _footer_gap(page, lines[1], footer)
+            or not 13.15 - eps <= lines[1].bbox[1] - lines[0].bbox[1] <= 13.35 + eps
+            or lines[0].bbox[2] < 542 - eps or not original.startswith("Namespace Management operates ")
+            or hashlib.sha256(original.encode("utf-8")).hexdigest()
+            != "ceec1568b637280d5dd426accfd8588f406c4d5158a1934730afa6bdd835818c"):
+        return False
+
+    for line, first in zip(lines, ("p93:c3287", "p93:c3388")):
+        if (abs(line.bbox[0] - 72) > .15 + eps or line.bbox[2] > 543 + eps or not _body_line(line, 93, 10.02)
+                or line.chars[0].id != first or any(abs(x - y) > eps for c in line.chars
+                                                    for x, y in zip(c.matrix[:4], (10.02, 0, 0, 10.02)))):
+            return False
+
+    for line in (*lines, blank):
+        ids = set(line.fragment.char_ids)
+
+        if ([raw for raw in page.lines if raw.id == line.id] != [line]
+                or any(raw.id != line.id and not ids.isdisjoint(raw.fragment.char_ids) for raw in page.lines)):
+            return False
+
+    char = blank.chars[0]
+    box = (72, 708.6765, 74.78556, 718.6965)
+    matrix = (10.02, 0, 0, 10.02, 72, 76.56)
+
+    return (char.id == "p93:c59" and char.text == " " and char.font == "ArialMT" and char.rotation == 0
+            and abs(char.size - 10.02) <= .01 + eps and all(abs(x - y) <= eps for x, y in zip(char.matrix, matrix))
+            and all(abs(x - y) <= .01 + eps for x, y in zip(char.bbox, box))
+            and build_lines(93, blank.chars) == (blank,))
+
+
+def _namespace_break(
+    version: str, previous: LayoutPage, following: LayoutPage, before: tuple[Line, ...],
+    after: tuple[Line, ...], rules: set[tuple[int, Box]],
+) -> bool:
+    """이름공간 관리의 두 문단 경계에서 실제 글자와 꼬리선의 위치를 확인한다."""
+    if (version != "1.0a" or previous.number != 93 or following.number != 94
+            or len(before) != 2 or len(after) != 3 or any(not line.chars for line in after)):
+        return False
+
+    blanks = [line for line in previous.lines if "p93:c59" in line.fragment.char_ids]
+
+    if len(blanks) != 1 or not footer_space(version, previous, before, blanks[0], rules):
+        return False
+
+    first = after[0]
+    eps = 1e-9
+    original = "\n".join(line.text for line in after)
+
+    if (abs(first.bbox[0] - before[-1].bbox[0]) > .15 + eps or not 74.58 - eps <= first.bbox[1] <= 74.61 + eps
+            or tuple(line.chars[0].id for line in after) != ("p94:c63", "p94:c155", "p94:c254")
+            or after[-1].chars[-1].id != "p94:c315" or "Namespace Granularity" not in first.text
+            or any(abs(x - y) > eps for line in after for c in line.chars
+                   for x, y in zip(c.matrix[:4], (10.02, 0, 0, 10.02)))
+            or hashlib.sha256(original.encode("utf-8")).hexdigest()
+            != "f8bd8fcb4523f03433febe031dbcb2ab83cc252fc18732a8c55da9dcf17d4017"):
+        return False
+
+    for line in following.lines:
+        if line != first and any(c.text.strip() and c.bbox[1] <= first.bbox[3] and c.bbox[3] >= 70 for c in line.chars):
+            return False
+
+    return not any(obj.bbox[1] <= first.bbox[3] and obj.bbox[3] >= 70
+                   for obj in (*following.edges, *following.image_boxes, *following.table_candidates))
+
+
+def _footer_gap(page: LayoutPage, last: Line, footer: Box) -> bool:
+    """겹친 본문 끝줄 부근에서 원래 꼬리선 외의 방해물을 찾는다."""
+    x, y, right, bottom = footer
+    eps = 1e-9
+
+    if (any(abs(a - b) > .01 + eps for a, b in zip(footer, (70.5, 703.62, 541.5, 705.12)))
+            or not .54 - eps <= last.bbox[3] - y <= .57 + eps):
+        return False
+
+    low = last.bbox[1]
+
+    for line in page.lines:
+        if line != last and any(c.text.strip() and c.bbox[1] <= bottom and low <= c.bbox[3] for c in line.chars):
+            return False
+
+    if any(obj.bbox[1] <= bottom and low <= obj.bbox[3] for obj in (*page.image_boxes, *page.table_candidates)):
+        return False
+
+    edges = [(e.orientation, e.bbox) for e in page.edges if e.bbox[1] <= bottom and low <= e.bbox[3]]
+    expected = {("h", (x, y, right, y)), ("h", (x, bottom, right, bottom)),
+                ("v", (x, y, x, bottom)), ("v", (right, y, right, bottom))}
+
+    return len(edges) == 4 and set(edges) == expected

@@ -6,7 +6,7 @@
 
 - 종류는 소스 파일이다.
 - 이름은 `spec_parser.structure.nvm_paragraphs`이고 구현 위치는 [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py)이다.
-- NVM Command 본문의 마침표 뒤에 쪽이 바뀌면 한 문단을 계속하는지, 앞 문단이 끝나고 새 문단을 시작하는지 구분한다. 대문자나 인용 번호도 한 문장 안에서 다음 쪽으로 이어지는 경우를 대조한다. 표지·공지의 앞부분은 본문과 다른 여백과 서체를 확인한다. 같은 문단 또는 목록에서 줄이나 쪽이 바뀌며 나뉜 용어의 붙임표도 확인한다.
+- NVM Command 본문의 마침표 뒤에 쪽이 바뀌면 한 문단을 계속하는지, 앞 문단이 끝나고 새 문단을 시작하는지 구분한다. 대문자나 인용 번호도 한 문장 안에서 다음 쪽으로 이어지는 경우를 대조한다. 표지·공지의 앞부분은 본문과 다른 여백과 서체를 확인한다. 이름공간 관리 설명에서는 꼬리선 아래의 공백도 따로 구분한다. 같은 문단 또는 목록에서 줄이나 쪽이 바뀌며 나뉜 용어의 붙임표도 확인한다.
 - 원래 줄의 끝 공백도 근거로 쓰고 표시 내용, 줄과 글자 사이의 간격, 반복 구분선, 절 및 인쇄 위치를 확인한다.
 - 필요한 표준 라이브러리와 자료형을 가져온 뒤 일반 함수를 선언한다.
 
@@ -33,6 +33,7 @@
 | `limit_word` | 한도 항목을 쪽 경계에서 이을 때 한 단어의 경계인지 확인하는 함수 | [14-limit_word/design.md](14-limit_word/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `sentence_turn` | 쪽이 바뀌며 대문자나 번호에서 계속되는 문장을 확인하는 함수 | [18-sentence_turn/design.md](18-sentence_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `front_turn` | 앞부분의 연락처 뒤에 시작하는 독립 문단을 확인하는 함수 | [22-front_turn/design.md](22-front_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `footer_space` | 일반 본문에 붙기 전 꼬리선 아래의 원래 공백을 구별하는 함수 | [24-footer_space/design.md](24-footer_space/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -41,7 +42,7 @@
 | annotations | Python 3.12의 `__future__` | 항상·선언 전 | 타입 표기 평가 연기 |
 | hashlib, re | Python 3.12 표준 라이브러리 | 항상·실행용 | 원문 지문·글꼴·단어·문자 순번 |
 | replace | Python 3.12 표준 라이브러리 dataclasses | 항상·실행용 | 본문의 그림 인용과 공지 제목이 가진 잠정 표제 표시의 지정 전후 비교 |
-| build_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 앞부분 인쇄 글자를 이용한 원래 줄의 재구성 |
+| build_lines | [../05-text/design.md](../05-text/design.md) | 항상·실행용 | 앞부분 인쇄 글자와 꼬리선 아래 공백을 이용한 원래 줄의 재구성 |
 | Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 쪽 배치와 본문 조립 자료형 |
 
 `from __future__ import annotations`, `import hashlib`, `import re`, `from dataclasses import replace`, `from spec_parser.structure.text import build_lines`, `from spec_parser.types import Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap` 순으로 불러온다. 불러오지 못하면 예외를 전파한다.
@@ -77,14 +78,17 @@
 | 21 `spec_parser.structure.nvm_paragraphs._front_space` | 함수 | 표지나 우편 주소가 끝난 자리와 다음 쪽의 시작 위치 및 여백을 확인한다. | [21-_front_space/design.md](21-_front_space/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
 | 22 `spec_parser.structure.nvm_paragraphs.front_turn` | 함수 | 표지와 규격 소개, 우편 주소와 다음 쪽 공지가 별개의 문단인지 확인한다. | [22-front_turn/design.md](22-front_turn/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
 | 23 `spec_parser.structure.nvm_paragraphs._front_words` | 함수 | 판본에 맞는 표지와 규격 소개 또는 주소와 별도 공지인지 확인한다. | [23-_front_words/design.md](23-_front_words/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 24 `spec_parser.structure.nvm_paragraphs.footer_space` | 함수 | 이름공간 관리 문단의 끝줄에 붙은 꼬리선 아래 공백을 식별한다. | [24-footer_space/design.md](24-footer_space/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 25 `spec_parser.structure.nvm_paragraphs._namespace_break` | 함수 | 이름공간 관리의 두 문단 경계에서 실제 글자와 꼬리선의 위치를 확인한다. | [25-_namespace_break/design.md](25-_namespace_break/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 26 `spec_parser.structure.nvm_paragraphs._footer_gap` | 함수 | 겹친 본문 끝줄 부근에서 원래 꼬리선 외의 방해물을 찾는다. | [26-_footer_gap/design.md](26-_footer_gap/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
 
 ## 사용 대상과 선행 조건
 
 | 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
 | --- | --- | --- | --- |
 | [../../01-types/design.md](../../01-types/design.md) | 원문과 조립 자료형을 참조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
-| [../05-text/01-build_lines/design.md](../05-text/01-build_lines/design.md) | 앞부분의 각 줄을 원래 문자로 재조립한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
-| [../05-text/01-build_lines/design.md](../05-text/01-build_lines/design.md) | 앞부분의 각 줄을 원래 문자로 재조립한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../05-text/01-build_lines/design.md](../05-text/01-build_lines/design.md) | 앞부분의 각 줄과 꼬리선 아래의 공백을 원래 문자로 재조립한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../05-text/01-build_lines/design.md](../05-text/01-build_lines/design.md) | 앞부분의 각 줄과 꼬리선 아래의 공백을 원래 문자로 재조립한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 
 ## 검증
 
@@ -97,3 +101,4 @@
 | nvm-paragraphs-source | 붙임표가 든 문단의 다른 줄에서 원문과 표시가 불일치 | 문단 전체 보류 | 나머지 줄의 쪽·표식·문자·매핑·좌표와 두 등록상표의 크기를 확인한다. |
 | nvm-paragraphs-sentence | 다음 쪽의 첫 글자가 대문자나 숫자인 미완성 문장 | 여섯 판 열두 곳의 원문 그대로 연결 | 두 쪽의 접속 표현, 같은 문단 안의 다른 단어와 인쇄 줄을 바꾸어 보고 기존 단락과 지적도 비교한다. |
 | nvm-paragraphs-front | 여덟 판의 표지와 별도 주소·고지 | 서로 독립된 두 문단으로 유지 | 실제 아홉 곳의 여백·서체·주소·매핑, 한 문자 변경과 인접 쪽 오류를 대조한다. |
+| nvm-paragraphs-footer | 1.0a 93쪽의 이름공간 관리 설명과 바로 아래쪽의 공백 | 별도 한 글자 보존 후 94쪽과의 경계에서 별개 문단 확인 | 실제 두 줄의 매핑과 구분선, 여백 글자·행과 다음 쪽의 보존 및 재개봉을 대조한다. |

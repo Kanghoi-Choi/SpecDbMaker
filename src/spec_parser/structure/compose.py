@@ -42,7 +42,9 @@ from spec_parser.structure.base_titles import separate_titles
 from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, descriptor_list, separate_bit_tables,
                                                   separate_field_tables, separate_namespace_tables)
 from spec_parser.structure.nvm_examples import example_tables, join_example_entry
-from spec_parser.structure.nvm_paragraphs import front_turn, limit_word, paragraph_turn, sentence_turn, word_space
+from spec_parser.structure.nvm_paragraphs import (
+    footer_space, front_turn, limit_word, paragraph_turn, sentence_turn, word_space,
+)
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -20559,6 +20561,7 @@ def compose_document(
     list_blocked_lines = set()
     formula_boxes = {}
     continued_lists = set()
+    namespace_spaces = set()
     uid_pairs = set()
     reference_labels = {}
     reference_sections = {
@@ -22223,6 +22226,23 @@ def compose_document(
 
             # 표의 3포인트 허용차가 바로 아래의 별개 구분선 윗변까지 포함할 수 있다.
             footer = not near_caption and (page.number, box) in footer_rules
+
+            if (can_recover and not footer and not near_caption and len(strokes) == 4 and page.number == 93
+                    and spec.kind == "nvm_command" and spec.version == "1.0a" and scope.target_prefixes is None
+                    and (92, box) in footer_rules and (94, box) in footer_rules
+                    and any(s.number == "5.3" and s.scope == "target" and not s.uncertain for s in sections)):
+                body = tuple(l for l in page.lines if l.chars and l.chars[0].id in ("p93:c3287", "p93:c3388"))
+                blanks = [l for l in page.lines if l.fragment.char_ids == ("p93:c59",)]
+                edges = {e for e in page.edges if e.bbox[1] <= box[3] and box[1] <= e.bbox[3]}
+
+                if (len(blanks) == 1 and len(edges) == 4 and set(strokes) == edges
+                        and all(excluded_ids.isdisjoint(l.fragment.char_ids) for l in (*body, *blanks))
+                        and footer_space(spec.version, page, body, blanks[0], footer_rules)):
+                    trial = tuple(l for l in page.lines if l.id != body[-1].id)
+                    footer = _footer_box(replace(page, lines=trial)) == box
+
+                    if footer:
+                        namespace_spaces.add(blanks[0].id)
 
             if (can_recover and len(strokes) == 4 and len(nearby_captions) == 1
                     and spec.kind == "nvme_base" and scope.target_prefixes is None
@@ -27193,6 +27213,16 @@ def compose_document(
                         ordinary = False
 
                 join_previous = join_previous and line.id not in paragraph_starts and (ordinary or continuous)
+
+                if (join_previous and spec.kind == "nvm_command" and spec.version == "1.0a" and page.number == 93
+                        and scope.target_prefixes is None and not table_failed and not blocked and line.text == " "
+                        and line.id in namespace_spaces
+                        and item["owner"][1:4] == ("section", "target", False)
+                        and any(s.id == item["owner"][0] and not s.uncertain and s.number == "5.3" for s in sections)
+                        and all(p["kind"] == "paragraph" and p["marker"] is None and p["owner"] == item["owner"]
+                                and not p["column"] and not p["parallel"] for p in (*groups[-1], item))
+                        and footer_space(spec.version, page, tuple(p["line"] for p in groups[-1]), line, footer_rules)):
+                    join_previous = False
 
                 if join_previous and rfc_tail:
                     item["kind"], item["marker"] = "paragraph", None
