@@ -4339,6 +4339,48 @@ def _nvm_type_tail(page: LayoutPage, previous: Line, following: Line) -> bool:
     return _source_sequence((previous.chars[-1], following.chars[0]))
 
 
+def _nvm_lba_header(page: int, cells: list[Cell], assignments: dict[int, list[Char]]) -> bool:
+    """논리 블록 초기 상태 표의 왼쪽 공백 두 개와 실제 제목·데이터를 확인한다."""
+    expected = ("  ", "LBA 0 ", "1 ", "2 ", "3 ", "4 ", "5 ", "6 ", "7 ",
+                "", "C ", "B ", "B ", "B ", "B ", " ", " ", " ")
+
+    if len(cells) != len(expected) or set(assignments) != set(range(len(expected))):
+        return False
+
+    rows = []
+
+    ordered = sorted(enumerate(cells), key=lambda pair: (pair[1].row, pair[1].column))
+
+    for index, ((source, cell), value) in enumerate(zip(ordered, expected)):
+        chars = assignments[source]
+
+        if ((cell.row, cell.column) != divmod(index, 9) or cell.rowspan != 1 or cell.colspan != 1 or cell.nested_table_ids
+                or cell.value_state != ("present" if value else "empty") or cell.text != value
+                or "".join(f.raw_text for f in cell.fragments) != value or any(f.page != page for f in cell.fragments)
+                or tuple(i for f in cell.fragments for i in f.char_ids) != tuple(c.id for c in chars)
+                or len(chars) != len(value) or any(c.text != t for c, t in zip(chars, value))):
+            return False
+
+        rows.append(chars)
+
+    top = (rows[0][0],) + tuple(c for row in rows[1:9] for c in row)
+    bottom = (rows[0][1],) + tuple(c for row in rows[10:] for c in row)
+    start = top[0].bbox[1]
+    eps = 1e-9
+
+    if (not top[0].id.startswith(f"p{page}:c") or not _source_sequence(top + bottom)
+            or any(c.rotation != 0 or c.matrix[:4] != (1, 0, 0, 1) or abs(c.size - 9) > .01 + eps for c in top + bottom)
+            or any(c.font != "Arial-BoldMT" or abs(c.bbox[1] - start) > .05 + eps for c in top)
+            or any(c.font != "ArialMT" for c in bottom)):
+        return False
+
+    return (abs(bottom[0].bbox[0] - top[0].bbox[0]) <= .05 + eps
+            and 3 - eps <= bottom[0].bbox[1] - start <= 3.1 + eps
+            and all(11.3 - eps <= c.bbox[1] - start <= 11.5 + eps for c in bottom[1:])
+            and all(abs(rows[i][0].bbox[0] - rows[i + 9][0].bbox[0]) <= 10 + eps for i in range(1, 9))
+            and all(38 - eps <= rows[i][0].bbox[0] - rows[i - 1][0].bbox[0] <= 50 + eps for i in range(2, 9)))
+
+
 def _flow_continues(
     previous: Line, following: Line, width: float, marker: str | None, roman: bool = False,
 ) -> bool:
@@ -25430,6 +25472,17 @@ def compose_document(
                 if (not header_rows and not region["unknown"] and region["columns"] == 9 and region["rows"] >= 3
                         and caption and caption["key"] and caption["key"][0] == "table" and not child_regions
                         and region["parent"] is None and _bit_header(cells)):
+                    header_rows.append(0)
+
+                if (not header_rows and spec.kind == "nvm_command" and spec.version == "1.0"
+                        and scope.target_prefixes is None and not page.failed and not page.margin_numbers
+                        and (page.width, page.height) == (612, 792) and not table_failed and not region["unknown"]
+                        and (region["rows"], region["columns"]) == (2, 9) and owner == "section" and section_id
+                        and not uncertain and region["parent"] is None and not child_regions and not ambiguous_cells
+                        and not any(cell["missing"] for cell in region["grid"])
+                        and caption and caption["key"] and caption["key"][0] == "figure"
+                        and re.fullmatch(r"Figure [1-9][0-9]*: AWUPF/NAWUPF Example Initial State of NVM", caption["run"].text.strip())
+                        and _nvm_lba_header(page.number, cells, assignments)):
                     header_rows.append(0)
 
                 # 판정이 끝난 머리행만 대조한다. 본문 행과 반복 여부의 판정 기준은 바꾸지 않는다.

@@ -618,6 +618,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | 520 `spec_parser.structure.compose._nvm_list_wrap` | 함수 | 본문 줄 간격이 넓은 NVM Command 목록에서 같은 항목의 줄바꿈을 가린다. | [520-_nvm_list_wrap/design.md](520-_nvm_list_wrap/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 521 `spec_parser.structure.compose._nvm_paragraph_break` | 함수 | 세미콜론으로 마친 짧은 줄 뒤의 독립 주석과 목록 도입문을 구분한다. | [521-_nvm_paragraph_break/design.md](521-_nvm_paragraph_break/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 | 522 `spec_parser.structure.compose._nvm_type_tail` | 함수 | 본문에 열거한 보호 유형의 마지막 숫자와 목록 번호를 구별한다. | [522-_nvm_type_tail/design.md](522-_nvm_type_tail/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
+| 523 `spec_parser.structure.compose._nvm_lba_header` | 함수 | 논리 블록의 초기 상태 표에서 첫 칸의 중첩 공백과 실제 열 제목을 구분한다. | [523-_nvm_lba_header/design.md](523-_nvm_lba_header/design.md) | [../../../../../../src/spec_parser/structure/compose.py](../../../../../../src/spec_parser/structure/compose.py) |
 
 ## 사용 대상과 선행 조건
 
