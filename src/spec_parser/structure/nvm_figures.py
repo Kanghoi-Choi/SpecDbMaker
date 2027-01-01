@@ -740,3 +740,77 @@ def guard_region(
     boxes = [edge.bbox for edge in edges] + [c.bbox for c in chars]
 
     return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def _case_top(table: TableCandidate, bottom: float, strokes: tuple[Edge, ...]) -> bool:
+    """두 겹 배경보다 조금 위로 나온 표의 윗변을 양 모서리와 가운데 세로선까지 대조한다."""
+    x, y, z, _ = table.bbox
+    row = sorted(c for c in table.cells if c and c[1] == y)
+    bars = sorted(e.bbox for e in strokes if e.orientation == "h")
+    tol = .001 + 1e-9
+
+    if (len(strokes) != 21 or len(bars) != 7 or len(row) != 2 or row[0][2] != row[1][0]
+            or row[0][0] != x or row[1][2] != z or row[0][3] != row[1][3]):
+        return False
+
+    mid = (bars[4][0] + bars[4][2]) / 2
+    top = bars[0][1]
+    ends = (x - .24, x + .24, x + .72, mid - .24, mid + .24, z - .24, z + .24)
+    pairs = [(ends[0], ends[1]), *zip(ends, ends[1:])]
+
+    if (not 0 < bottom - top <= tol or abs(y - top - .24) > tol or bars[0] != bars[1]
+            or abs(mid - row[0][2]) > 2.25 + 1e-9
+            or any(b != top or d != top or a >= c or max(abs(a - l), abs(c - r)) > tol
+                   for (a, b, c, d), (l, r) in zip(bars, pairs))):
+        return False
+
+    sides = [e.bbox for e in strokes if e.orientation == "v"]
+
+    return (len(sides) == 14 and len({d for a, b, c, d in sides}) == 1
+            and all(b == top and a == c and abs((top + d) / 2 - y) <= 1e-9 for a, b, c, d in sides)
+            and Counter(a for a, _, _, _ in sides) == Counter(p for a, _, c, _ in bars for p in (a, c)))
+
+
+def case_title_frame(
+    page: LayoutPage, title: Line, table: TableCandidate, box: Box, strokes: tuple[Edge, ...], excluded: set[str],
+) -> tuple[Box, ...]:
+    """검사용 표의 제목을 채운 두 상자와 아래쪽까지 이어지는 원본 획을 대조한다."""
+    pattern = r"Figure [1-9][0-9]{0,3}: (32|64)b CRC Test Cases for 4 KiB Logical Block with no Metadata "
+    eps, tol = 1e-9, .001 + 1e-9
+    x, y, z, w = box
+    a, b, c, _ = table.bbox
+
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or not re.fullmatch(pattern, title.text) or not title.bold or not title.caption or title not in page.lines
+            or not _printed_block(page, (title,), excluded) or abs(title.bbox[1] - y - 13.4) > .05 + eps
+            or abs(title.bbox[0] + title.bbox[2] - x - z) / 2 > 2 + eps
+            or abs(x - 72) > tol or abs(z - 539.02) > tol or min(abs(w - y - h) for h in (31.2, 31.22)) > tol
+            or max(abs(x - a), abs(z - c), abs(b - w - .24)) > tol
+            or any(ch.font != "Arial-BoldMT" or abs(ch.size - 10.02) > .01 + eps or ch.matrix[:4] != (1, 0, 0, 1)
+                   or not x < ch.bbox[0] < ch.bbox[2] < z or not y < ch.bbox[1] < ch.bbox[3] < w for ch in title.chars)):
+        return ()
+
+    others = (*page.image_boxes, *page.table_candidates, *(line for line in page.lines if line is not title))
+
+    if (len(strokes) != 6 or any(l < z and x < r and t < w and y < d for item in others for l, t, r, d in (item.bbox,))):
+        return ()
+
+    tops = sorted(e.bbox for e in strokes if e.orientation == "h")
+
+    if len(tops) != 2 or tops[0] != (x, y, z, y):
+        return ()
+
+    left, upper, right, lower = tops[1]
+    frames = box, (left, y, right, w)
+    sides = [Edge((u, y, u, w), "v") for u in (x, z, left, right)]
+    sides.extend(Edge(t, "h") for t in tops)
+    overlap = [e for e in page.edges for l, t, r, d in (e.bbox,) if l <= z + .25 and x - .25 <= r and t < w and y <= d]
+    extra = tuple((Counter(overlap) - Counter(sides)).elements())
+
+    if (upper != y or lower != y or max(abs(left - x - 5.4), abs(z - right - 5.4)) > tol
+            or Counter(strokes) != Counter(sides) or not Counter(overlap) >= Counter(sides)
+            or extra and not _case_top(table, w, extra)
+            or any(page.edges.count(Edge((u, w, v, w), "h")) != 1 for u, _, v, _ in frames)):
+        return ()
+
+    return frames

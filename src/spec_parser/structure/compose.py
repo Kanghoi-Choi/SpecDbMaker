@@ -44,7 +44,7 @@ from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example, fixed_message
 from spec_parser.structure.mi_tables import event_tables, frequency_tables, response_bits, udid_bits, udid_vendor
-from spec_parser.structure.nvm_figures import atomic_region, guard_region, namespace_region
+from spec_parser.structure.nvm_figures import atomic_region, case_title_frame, guard_region, namespace_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.spdm_tables import (
     attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links,
@@ -24969,6 +24969,42 @@ def compose_document(
 
                 confirmed_marks.update(boxes)
                 target["samples"] = boxes
+
+        # 검사용 표 제목을 채운 두 사각형은 기존 표제 배정과 격자 확인이 끝난 뒤에만 표에 붙인다.
+        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+            for index, target in enumerate(regions):
+                label = target["caption"]
+
+                if (target["kind"] != "table" or target["parent"] is not None or target.get("samples")
+                        or target["skip"] or target["uncertain"] or target["unknown"] or not label or not label["key"]
+                        or label["key"][0] != "figure" or label["bound"] != index or len(label["lines"]) != 1
+                        or sum(q["key"] == label["key"] for q in captions) != 1
+                        or "CRC Test Cases" not in label["run"].text or len(target["candidates"]) != 1
+                        or (target["rows"], target["columns"], len(target["cells"])) != (5, 2, 10)
+                        or target["owner"][1:4] != ("section", "target", False)
+                        or ownership.get(label["lines"][0].bbox) != target["owner"]
+                        or any(r["parent"] == index for r in regions)):
+                    continue
+
+                pieces = [r for i, r in enumerate(regions) if r["kind"] == "figure" and r["unknown"]
+                          and not r["caption"] and not r["skip"] and r["parent"] is None and not r["chars"]
+                          and r["owner"] == target["owner"] and i not in proposal_owners
+                          and not r.get("samples") and not any(o["parent"] == i for o in regions)
+                          and r["bbox"] not in confirmed_marks and len(r["candidates"]) == 1
+                          and not r["candidates"][0].get("image_ids") and not r["candidates"][0].get("cells")
+                          and r["bbox"] == r["candidates"][0]["bbox"] and 0 < target["bbox"][1] - r["bbox"][3] < 1]
+                grids = [g for g in page.table_candidates if g.bbox == target["bbox"] and g.cells == target["cells"]]
+
+                if len(pieces) != 1 or len(grids) != 1:
+                    continue
+
+                raw = pieces[0]["candidates"][0]
+                strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"]) for e in raw.get("edges", ()))
+                frames = case_title_frame(page, label["lines"][0], grids[0], pieces[0]["bbox"], strokes, excluded_ids)
+
+                if frames:
+                    confirmed_marks.add(pieces[0]["bbox"])
+                    target["samples"] = frames
 
         # 일반 그림으로 처리하기 전에 표의 변경 근거와 대조할 독립된 여백 표시만 따로 둔다.
         table_bars = []

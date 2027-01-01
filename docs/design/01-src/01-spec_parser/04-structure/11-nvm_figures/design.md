@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py)
 - 역할: NVM 명령 집합의 도해에 속하는 인쇄 범위를 판별한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 경계와 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례 대조 및 보호 정보 형식의 축과 경계 판정
+- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례, 보호 정보 형식의 축과 경계, 검사용 표의 제목 배경 대조
 
 ## 범위·전제·실행 환경
 
@@ -33,6 +33,7 @@
 | `atomic_region` | 쓰기 원자성 예시 도해의 범위를 구하는 함수 | [05-atomic_region/design.md](05-atomic_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `namespace_region` | 이름공간 정렬 설정의 범례와 본체 범위를 확인하는 함수 | [13-namespace_region/design.md](13-namespace_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `guard_region` | 보호 정보 그림의 원문 선과 안팎의 글자를 포함한 범위를 확인하는 함수 | [21-guard_region/design.md](21-guard_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `case_title_frame` | 검사용 표의 두 겹 제목 배경을 대조하는 함수 | [22-case_title_frame/design.md](22-case_title_frame/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -74,6 +75,8 @@
 | 19 `spec_parser.structure.nvm_figures._guard_frame` | 함수 | 보호 정보 그림의 잉크 외곽과 격자 세 칸의 분할 위치가 서로 맞는지 확인한다. | [19-_guard_frame/design.md](19-_guard_frame/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 20 `spec_parser.structure.nvm_figures._guard_words` | 함수 | 보호 정보 그림의 축 이름·비트와 바이트 번호·영역 이름·양끝 문구를 인쇄 위치별로 확인한다. | [20-_guard_words/design.md](20-_guard_words/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 21 `spec_parser.structure.nvm_figures.guard_region` | 함수 | 보호 정보 배치도의 표제와 세 구간 및 바깥 눈금을 한 원문 영역으로 묶는다. | [21-guard_region/design.md](21-guard_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 22 `spec_parser.structure.nvm_figures.case_title_frame` | 함수 | 검사용 표 제목의 두 겹 배경을 표제와 원본 여덟 변으로 대조한다. | [22-case_title_frame/design.md](22-case_title_frame/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 23 `spec_parser.structure.nvm_figures._case_top` | 함수 | 원본 배경 경계 안에 걸친 표 윗변을 일곱 가로선과 양 끝의 세로선으로 대조한다. | [23-_case_top/design.md](23-_case_top/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -89,3 +92,4 @@
 | nvm-region | 문자 표 후보와 겹친 쓰기 구간 | 모든 근거가 대응할 때만 한 그림의 범위 | 표제가 다른 쪽 위치에 있고 쓰기 배치가 같은 경우와 선·문자가 불완전한 경우를 대조한다. |
 | nvm-settings | 이름공간 예시의 읽기·쓰기 본체와 범례 | 각각 한 영역과 검토 근거를 얻는다. | 실제 혼합 이미지와 일곱 칸 후보, 두 범례와 잘림 경계를 비교한다. |
 | nvm-guard | 8·16바이트 그림과 굵은 한 줄·두 줄의 표제 | 눈금과 세 구간이 모두 맞을 때만 외곽을 돌려준다. | 중복 획과 누락된 연결부, 숫자·문구·위치와 대조한다. |
+| nvm-case-frame | 32·64비트 검사용 표 제목과 여섯 잔여 획 | 두 사각형이 원문의 여덟 변과 일치할 때만 두 위치를 돌려준다. | 표제·격자·문자·획의 위치와 누락 및 중복을 확인한다. |
