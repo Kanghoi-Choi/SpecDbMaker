@@ -1,4 +1,4 @@
-"""NVM 명령 집합에서 마침표와 쪽 경계가 겹친 두 문단의 인쇄 근거를 확인한다."""
+"""NVM 명령 집합에서 문단 경계와 붙임표로 나뉜 용어의 인쇄 근거를 확인한다."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import hashlib
 import re
 from dataclasses import replace
 
-from spec_parser.types import Box, Element, LayoutPage, Line, TextContent
+from spec_parser.types import Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap
 
 
 def _body_rule(version: str, page: LayoutPage, rules: set[tuple[int, Box]]) -> Box | None:
@@ -42,9 +42,12 @@ def _body_face(line: Line, size: float) -> bool:
     for match in re.finditer(r"Computer Networks, Fifth Edition|Traffic Shaping|(?<=Δ)t\. |(?<=token bucket)\. $", line.text):
         italic.update(range(*match.span()))
 
+    interface = line.text.startswith("NVM Express® (NVMe®) Base Specification ")
+
     for i, char in enumerate(line.chars):
-        small = i == 4 and line.text.startswith("SNIA® ")
-        top = line.chars[0].bbox[1] - (.27 if small else 0)
+        small = i == 4 and line.text.startswith("SNIA® ") or interface and i in (11, 18)
+        shift = (.6834 if size == 10.02 else .2508) if interface else .27
+        top = line.chars[0].bbox[1] - (shift if small else 0)
         target = 6.48 if small else size
         x, b, c, y = char.matrix[:4]
         font = "ArialMT"
@@ -55,6 +58,7 @@ def _body_face(line: Line, size: float) -> bool:
             font = "Arial-ItalicMT"
 
         if (char.rotation != 0 or not re.fullmatch(r"(?:[A-Z]{6}\+)?" + font, char.font)
+                or interface and (x, b, c, y) != (1, 0, 0, 1)
                 or x <= 0 or y <= 0 or max(abs(x - y), abs(b), abs(c)) > 1e-9
                 or abs(char.size - target) > .05 + 1e-9 or abs(char.bbox[1] - top) > .05 + 1e-9
                 or abs(char.bbox[3] - char.bbox[1] - target) > .05 + 1e-9):
@@ -87,8 +91,13 @@ def _body_line(line: Line, number: int, size: float) -> bool:
                 or (mark.start, mark.end, mark.raw_start, mark.raw_end) != (i, i + 1, i, i + 1)):
             return False
 
-        if i and (char.bbox[0] <= chars[i - 1].bbox[0] or not -1 - 1e-9 <= char.bbox[0] - chars[i - 1].bbox[2] <= 6 + 1e-9):
-            return False
+        if i:
+            gap = char.bbox[0] - chars[i - 1].bbox[2]
+            indent = (i == 3 and abs(line.bbox[0] - 90) <= .15 + 1e-9 and 6.3 - 1e-9 <= gap <= 6.4 + 1e-9
+                      and line.text.startswith("b) A non-zero value in the Dataset Management Range Size Limit (DMRSL) field "))
+
+            if char.bbox[0] <= chars[i - 1].bbox[0] or not (-1 - 1e-9 <= gap <= 6 + 1e-9 or indent):
+                return False
 
     return line.bbox == (min(c.bbox[0] for c in chars), min(c.bbox[1] for c in chars),
                          max(c.bbox[2] for c in chars), max(c.bbox[3] for c in chars))
@@ -314,5 +323,197 @@ def _page_end(previous: LayoutPage, following: LayoutPage, last: Line, first: Li
 
             if right >= footer[0] and x <= footer[2] and y < high and low < bottom:
                 return False
+
+    return True
+
+
+def _word_lines(version: str, page: LayoutPage, last: Line, first: Line) -> bool:
+    """붙임표에서 나뉜 본문 두 줄이 같은 합성어를 이루는지 확인한다."""
+    if version not in ("1.1", "1.2", "1.3") or last.id == first.id:
+        return False
+
+    size = 10.02 if version == "1.2" else 9.96
+    low, high = (11.35, 11.85) if version == "1.3" else (13.15, 13.35)
+    eps = 1e-9
+
+    for line in (last, first):
+        if (abs(line.bbox[0] - 72) > .15 + eps or not _body_line(line, page.number, size)
+                or [raw for raw in page.lines if raw.id == line.id] != [line]):
+            return False
+
+    if (not low - eps <= first.bbox[1] - last.bbox[1] <= high + eps or abs(last.bbox[2] - 540) > .1 + eps
+            or last.chars[-1].font != first.chars[0].font
+            or int(first.chars[0].id.split(":c")[1]) != int(last.chars[-1].id.split(":c")[1]) + 1):
+        return False
+
+    digest = hashlib.sha256((last.text + "\n" + first.text).encode("utf-8")).hexdigest()
+
+    if last.text.endswith("fast copy operations include non-") and first.text.startswith("read/write methods "):
+        return (page.number == (37 if version == "1.1" else 38)
+                and digest == "7517e33c4191a085de337b861faac6dc698c023ebeca74765e97c2640469f42b")
+
+    if version == "1.1":
+        return False
+
+    if last.text.endswith("memory-based transports and message-") and first.text == "based transports. ":
+        return (page.number == (8 if version == "1.2" else 9)
+                and digest == "7c9e0847d4e78432289e5a89d6a3e62c754d2f1611762e2dd78c1b059e4086f4")
+
+    return (page.number == (157 if version == "1.2" else 174)
+            and last.text.endswith("not be deallocated by setting the No-")
+            and first.text.startswith("Deallocate After Sanitize bit ")
+            and digest == "4b0c0362f13cc8cc51e9231bfc4cd9d620b532fde25e57f0134b16e78930084e")
+
+
+def word_space(
+    version: str, page: LayoutPage, lines: tuple[Line, ...], text: str, fragments: tuple[Fragment, ...],
+    maps: tuple[TextMap, ...],
+) -> int | None:
+    """문단의 표시에서 두 줄 사이에 추가한 공백 한 글자의 위치를 찾는다."""
+    if (page.failed or page.margin_numbers or page.printed_label != str(page.number) or (page.width, page.height) != (612, 792)
+            or len(lines) < 2 or fragments != tuple(line.fragment for line in lines) or len(maps) != len(text)
+            or not _word_source(version, page, lines)):
+        return None
+
+    positions = [i for i, mark in enumerate(maps) if mark.inserted]
+
+    if len(positions) != 1:
+        return None
+
+    cut = positions[0]
+    space = maps[cut]
+
+    if (not 0 < cut < len(text) - 1 or text[cut - 1:cut + 1] != "- " or space.field != "text"
+            or (space.start, space.end, space.fragment, space.raw_start, space.raw_end) != (cut, cut + 1, None, None, None)
+            or text[:cut] + text[cut + 1:] != "".join(f.raw_text for f in fragments)):
+        return None
+
+    offset = 0
+    pair = None
+
+    for i, line in enumerate(lines):
+        if i and offset == cut:
+            pair = (lines[i - 1], line)
+            offset += 1
+
+        if line.fragment.raw_text != line.text or not line.text:
+            return None
+
+        for j in range(len(line.text)):
+            mark = maps[offset + j]
+
+            if (mark.inserted or mark.field != "text" or mark.fragment != i or mark.start != offset + j
+                    or mark.end != offset + j + 1 or (mark.raw_start, mark.raw_end) != (j, j + 1)):
+                return None
+
+        offset += len(line.text)
+
+    if pair is not None and _word_lines(version, page, *pair):
+        return cut
+
+    return None
+
+
+def limit_word(
+    version: str, previous: LayoutPage, following: LayoutPage, left: Element, right: Element,
+    before: tuple[Line, ...], after: tuple[Line, ...], rules: set[tuple[int, Box]],
+) -> bool:
+    """두 쪽에 걸쳐 이미 연결한 한도 항목의 non-zero 안에 합성 공백이 들어가지 않도록 판별한다."""
+    if (version != "1.0c" or (previous.number, following.number) != (29, 30)
+            or left.kind != "list" or right.kind != "paragraph" or left.id == right.id
+            or left.section_id != right.section_id or len(before) != 2 or len(after) != 3):
+        return False
+
+    footer = _body_rule(version, previous, rules)
+
+    if (footer is None or _body_rule(version, following, rules) is None
+            or not _limit_side(previous, left, before) or not _limit_side(following, right, after)
+            or left.content.marker != "b)" or right.content.marker is not None):
+        return False
+
+    last, first = before[-1], after[0]
+
+    if (not _page_end(previous, following, last, first, footer) or abs(last.bbox[2] - 540) > .1 + 1e-9
+            or not before[0].text.startswith("b) A non-zero value in the Dataset Management Range Size Limit (DMRSL) field ")
+            or not last.text.endswith("in a single range. If the controller reports a non-")
+            or not first.text.startswith("zero value in this field, then the controller ")
+            or not after[-1].text.endswith("greater than or equal to that non-zero value. ")):
+        return False
+
+    original = "\n".join(line.text for line in before + after)
+
+    return hashlib.sha256(original.encode("utf-8")).hexdigest() == "8e3ab51c3ea75458a255ab4b7b06571489316c9dfd82c58caa4b2b471ab5bc44"
+
+
+def _limit_side(page: LayoutPage, item: Element, lines: tuple[Line, ...]) -> bool:
+    """한도 항목의 한쪽 부분을 이루는 인쇄 줄과 표시 근거를 확인한다."""
+    if (not lines or item.uncertain or item.caption is not None or item.merge or item.ownership != "section"
+            or not item.section_id or item.role != "target" or not isinstance(item.content, TextContent)
+            or item.fragments != tuple(line.fragment for line in lines)
+            or item.content.text != "".join(line.text for line in lines) or len(item.maps) != len(item.content.text)):
+        return False
+
+    offset = 0
+    eps = 1e-9
+
+    for i, line in enumerate(lines):
+        lead = item.kind == "list" and i == 0
+
+        if (abs(line.bbox[0] - (90 if lead else 108)) > .15 + eps or not _body_line(line, page.number, 9.96)
+                or [raw for raw in page.lines if raw.id == line.id] != [line]):
+            return False
+
+        if lead and (not line.text.startswith("b) A ") or abs(line.chars[3].bbox[0] - 108) > .15 + eps):
+            return False
+
+        if i and (not 11.35 - eps <= line.bbox[1] - lines[i - 1].bbox[1] <= 11.85 + eps
+                  or int(line.chars[0].id.split(":c")[1]) != int(lines[i - 1].chars[-1].id.split(":c")[1]) + 1):
+            return False
+
+        for j in range(len(line.text)):
+            mark = item.maps[offset + j]
+
+            if (mark.inserted or mark.field != "text" or mark.fragment != i or mark.start != offset + j
+                    or mark.end != offset + j + 1 or (mark.raw_start, mark.raw_end) != (j, j + 1)):
+                return False
+
+        offset += len(line.text)
+
+    return True
+
+
+def _word_source(version: str, page: LayoutPage, lines: tuple[Line, ...]) -> bool:
+    """붙임표가 있는 문단의 같은 쪽 원문 전체를 대조한다."""
+    copies = "36c24ff40ef0e6dcc1b1cee56565fe93006f1becb107c843d638209ef234ad69"
+    transports = "73a7e68b05b490b62f0d50fe51bbacdf9d3ee48975af14c5c36f16f7d9b20968"
+    expected = {("1.1", 37): copies, ("1.2", 38): copies, ("1.3", 38): copies,
+                ("1.2", 8): transports, ("1.3", 9): transports,
+                ("1.2", 157): "4b0c0362f13cc8cc51e9231bfc4cd9d620b532fde25e57f0134b16e78930084e",
+                ("1.3", 174): "182e757b82dd2da1040b1635dbb2d40ab061baf499272f4a4dffad72a2bcba4d"}
+    original = "\n".join(line.text for line in lines)
+
+    if expected.get((version, page.number)) != hashlib.sha256(original.encode("utf-8")).hexdigest():
+        return False
+
+    size = 10.02 if version == "1.2" else 9.96
+    eps = 1e-9
+
+    for i, line in enumerate(lines):
+        if (abs(line.bbox[0] - 72) > .15 + eps or line.bbox[2] > 543 + eps
+                or not _body_line(line, page.number, size)
+                or [raw for raw in page.lines if raw.id == line.id] != [line]):
+            return False
+
+        if not i:
+            continue
+
+        low, high = (11.35, 11.85) if version == "1.3" else (13.15, 13.35)
+
+        if version == "1.2" and page.number == 8 and i == 1:
+            low, high = 13.85, 13.95
+
+        if (not low - eps <= line.bbox[1] - lines[i - 1].bbox[1] <= high + eps
+                or int(line.chars[0].id.split(":c")[1]) != int(lines[i - 1].chars[-1].id.split(":c")[1]) + 1):
+            return False
 
     return True

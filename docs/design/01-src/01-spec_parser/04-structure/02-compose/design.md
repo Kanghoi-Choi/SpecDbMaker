@@ -92,7 +92,7 @@ compose_document는 Layout·DocumentSpec·ScopePolicy·ParsingRules를 받아 Do
 | separate_titles | [../29-base_titles/design.md](../29-base_titles/design.md) | 항상·실행용 | `from spec_parser.structure.base_titles import separate_titles`로 표제의 원문과 양쪽 필드의 독립성을 확인한다. |
 | cns_header, controller_links, descriptor_list, separate_bit_tables, separate_field_tables, separate_namespace_tables | [../30-nvm_boundaries/design.md](../30-nvm_boundaries/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_boundaries import cns_header, controller_links, descriptor_list, separate_bit_tables, separate_field_tables, separate_namespace_tables`로 NVM 표의 위 첨자와 본문 구분, 반복 머리, 서로 다른 필드와 이름공간 표의 끝을 대조한다. |
 | example_tables, join_example_entry | [../31-nvm_examples/design.md](../31-nvm_examples/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_examples import example_tables, join_example_entry`로 LBA 상태 예시의 격자와 안표를 확인한다. |
-| paragraph_turn | [../32-nvm_paragraphs/design.md](../32-nvm_paragraphs/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_paragraphs import paragraph_turn`으로 NVM Command의 문단 경계를 판별한다. |
+| limit_word, paragraph_turn, word_space | [../32-nvm_paragraphs/design.md](../32-nvm_paragraphs/design.md) | 항상·실행용 | `from spec_parser.structure.nvm_paragraphs import limit_word, paragraph_turn, word_space`로 NVM Command의 문단 경계와 용어의 줄바꿈을 판별한다. |
 | Box, Char, Edge | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 누락 칸과 본문 밑줄의 좌표·원문 문자·선 대조 |
 
 ## 하위 설계

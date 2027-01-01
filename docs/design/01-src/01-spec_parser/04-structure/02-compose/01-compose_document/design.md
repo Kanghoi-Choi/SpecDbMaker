@@ -767,6 +767,12 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
 | [../../31-nvm_examples/18-join_example_entry/design.md](../../31-nvm_examples/18-join_example_entry/design.md) | 55:40 값에서 두 쪽에 따로 인쇄된 안표의 머리와 본문을 연결한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../32-nvm_paragraphs/10-paragraph_turn/design.md](../../32-nvm_paragraphs/10-paragraph_turn/design.md) | NVM 명령 집합에서 마침표에 쪽이 걸친 두 문장을 대조한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../32-nvm_paragraphs/10-paragraph_turn/design.md](../../32-nvm_paragraphs/10-paragraph_turn/design.md) | NVM 명령 집합에서 마침표에 쪽이 걸친 두 문장을 대조한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../32-nvm_paragraphs/13-word_space/design.md](../../32-nvm_paragraphs/13-word_space/design.md) | 영문 용어 안에 조립 때 삽입된 공백의 위치를 찾는다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../32-nvm_paragraphs/13-word_space/design.md](../../32-nvm_paragraphs/13-word_space/design.md) | 영문 용어 안에 조립 때 삽입된 공백의 위치를 찾는다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../../32-nvm_paragraphs/14-limit_word/design.md](../../32-nvm_paragraphs/14-limit_word/design.md) | 서로 다른 쪽의 한 항목에서 non-zero가 나뉜 곳을 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../../32-nvm_paragraphs/14-limit_word/design.md](../../32-nvm_paragraphs/14-limit_word/design.md) | 서로 다른 쪽의 한 항목에서 non-zero가 나뉜 곳을 확인한다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
+| [../61-_cut_spaces/design.md](../61-_cut_spaces/design.md) | 확인된 합성 공백을 제거하고 표시 위치를 맞춘다. | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [../61-_cut_spaces/design.md](../61-_cut_spaces/design.md) | 확인된 합성 공백을 제거하고 표시 위치를 맞춘다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../26-base_notes/05-event_notes/design.md](../../26-base_notes/05-event_notes/design.md) | 네임스페이스 변경 사건의 네 설명 안에서 그림 인용과 주 번호의 문자 경계를 찾는다. | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [../../26-base_notes/05-event_notes/design.md](../../26-base_notes/05-event_notes/design.md) | 네임스페이스 변경 사건의 네 설명 안에서 그림 인용과 주 번호의 문자 경계를 찾는다. | 구현 완료·필수 검증 통과 | 해당 대상과의 연결 검증 전 |
 | [../../26-base_notes/07-prp_cuts/design.md](../../26-base_notes/07-prp_cuts/design.md) | 공통 명령 PRP2 설명에서 네 목록 머리의 인쇄 위치와 순서를 확인한다. | 계약 확정·선언 준비 | 호출부 작성 전 |
@@ -1187,6 +1193,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - 여러 줄로 이어진 목록, 독립 문단, 다음 목록 순으로 이웃하고 세 요소가 같은 절에 있으면 두 항목의 첫 왼쪽 좌표를 대조한다. 차이가 3포인트 이내이고 사이 문단이 다음 항목보다 오른쪽으로 3포인트를 초과해 들여 써졌으며 사이 문단 마지막 줄의 아래 좌표가 다음 목록 첫 줄의 위 좌표 이하이고 공백을 제외한 끝이 마침표·느낌표·물음표이면 이 문단도 다음 항목의 설명으로 연결하지 않는다. 두 줄의 높이 범위가 겹치면 같은 행의 조각일 수 있으므로 이 조건으로 기존 참조를 끊지 않는다.
 6. 일반 요소 ID="element:"+H({doc_id,kind,first_page,first_bbox,first_char_ids}). 표·그림의 first_bbox는 캡션을 제외한 내용 후보 영역이고, figure의 ID 계산에는 char_ids=()를 사용한다. 같은 위치에 같은 종류가 겹치면 CONTENT_OVERLAP 지적을 만들고 하나만 남긴다. Element.uncertain은 미확정 소속·종류·형상·캡션 연결·TABLE_LAYOUT_CONFIRM·unread 셀이 있으면 true다. 앞 단계가 설정한 true를 false로 덮어쓰지 않는다. related_ids는 연결 근거가 없으면 (),merge는 병합 전 null이다. caption은 연결된 블록의 text와 marker=null이며 없으면 null이다. 줄 연결의 삽입 공백까지 매핑하고 field를 caption.text로 바꾸며 Element.fragments의 캡션 조각 인덱스로 이동한다. 셀·본문의 field는 text이며 각각 자신의 fragments를 참조한다.
    - 원문 전체에서 방향이 확정된 줄의 표시 문자열에 있는 ASCII 영숫자·밑줄·하이픈의 최장 연속 구간 중 밑줄이나 하이픈을 가진 표기를 집합으로 모은다. 수평 줄에서 양쪽에 다른 낱말 문자·슬래시·하이픈이 붙지 않은 두 약어의 슬래시 표기도 모은다. 양쪽 약어는 각각 ASCII 대문자로 시작하는 대문자·숫자 2~8자다. 대소문자를 유지한다. 일반 문단·목록과 판독 가능한 셀의 각 연결에는 이 집합과 함께 [../24-_join_content/design.md](../24-_join_content/design.md)를 사용한다. 일반 셀의 경우만 해당 쪽의 줄바꿈 필드 ID 집합도 전달한다. 수식·각주·캡션과 방향 미상 줄은 기존 연결을 유지한다.
+   - 조립한 같은 쪽의 NVM Command 1.1~1.3 본문에서 일반 조각에 증거 영역을 더하기 전에 [../../32-nvm_paragraphs/13-word_space/design.md](../../32-nvm_paragraphs/13-word_space/design.md)에 줄·표시·원문 매핑을 전달한다. 전체 범위에서 판·쪽이 맞고 확정된 절(1.1, 3.3.2.1, 5.10, 5.12)의 대상 문단이며 단 분리·목록 차단·표 실패가 없어야 한다. 줄 끝 붙임표에서 나뉜 세 용어에 한해 삽입 공백을 유일하게 확인하면 [../61-_cut_spaces/design.md](../61-_cut_spaces/design.md)로 그 공백과 대응만 빼고 뒤의 표시 위치를 당긴다. 원래 인쇄된 공백·붙임표는 유지한다.
 
 7. 본문 조합 뒤에 분할 전송 도해·바이트 표와 열거형 표의 고립 표제를 한 번 대조한다.
    - 표제 후보는 적격 영역이 없는 번호 캡션 중 Table 양의 번호·줄표·제목을 갖춘 행을 제외한 나머지가 한 줄뿐이고 Figure와 양의 번호·줄표·Large 및 전송 예제 이름이 있는 경우다. 같은 쪽에 참조용 전면 그림이 정확히 하나여야 한다.
@@ -1223,6 +1230,7 @@ def compose_document(layout: Layout, spec: DocumentSpec, scope: ScopePolicy, rul
    - 같은 확정 절의 미병합 수평 문단에서 양쪽 모두 내용이 확실하고 캡션·다단·병렬 배치 및 목록이 아니면 [../113-_page_paragraphs/design.md](../113-_page_paragraphs/design.md)에 두 쪽 배치·양쪽 줄·반복 구분선 집합을 전달한다. 두 끝 문장과 여유 공간을 확인한 경우에만 연결 검토를 생략한다. 본문과 다른 지적은 바꾸지 않는다.
    - 일반 문단 결합 전에 NVM Command 전체 범위에서 마침표로 끝나는 앞쪽의 마지막 본문과 다음 쪽의 첫 본문을 [../../32-nvm_paragraphs/10-paragraph_turn/design.md](../../32-nvm_paragraphs/10-paragraph_turn/design.md)에 전달한다. 절이 같은 두 문단이 확정된 수평 본문이며 표 실패·배경 경계·단 분리·목록 차단이 없어야 한다. 목록의 마무리와 이미 연결한 문단은 제외한다.
    - 판본·원래 쪽·반복 꼬리선 및 본문 줄, 문자 간격과 표시·원문 매핑을 대조한다. separate이면 문단 두 개를 유지하고 연결 지적만 생략한다. join이면 일반 병합 경로와 같은 방식으로 원래 끝 공백·표시와 두 쪽의 원문 근거를 함께 보관한다. 1.0e의 원자 경계 매개변수 설명과 1.3의 LBA Migration 게시 예가 해당한다. 빈 문자열이면 위의 일반 처리를 유지한다.
+   - NVM Command 1.0c의 29~30쪽에서 3.2.3.1절의 b) 한도 항목이 일반 조건으로 연결되면 [../../32-nvm_paragraphs/14-limit_word/design.md](../../32-nvm_paragraphs/14-limit_word/design.md)로 DMRSL의 non-zero를 확인한다. 두 쪽의 인쇄 글자가 직접 한 단어를 이룰 때만 두 부분 사이의 새 공백을 생략한다. 앞의 마침표 문장과 동일하게 전체 범위와 차단 조건을 대조하며, 이미 일반 조건을 통과한 경우에만 적용한다. 목록 표식과 계보는 유지한다.
    - 마침표가 없는 참고문헌은 양쪽 문단 첫 줄이 각 쪽에서 위의 3절에 따라 확인된 경우도 검사한다. 같은 확정 섹션에서 번호가 하나 증가하고 첫 줄 왼쪽 차이가 3포인트 이내, 크기 차이가 0.5포인트 이내이며 앞 문단이 오른쪽 공백을 뺀 뒤 (RFC와 한 칸, 0으로 시작하지 않는 ASCII 십진수 1~5자리, 닫는 괄호로 끝나면 분리하고 연결 지적을 생략한다.
    - 대문자로 시작하는 필드 조건문은 [../17-_field_continues/design.md](../17-_field_continues/design.md)에서 판정한다. 원래 위치·소속·배경 경계 조건을 모두 유지한다. 앞뒤가 확정된 문단이며 앞 문단이 단일 줄이어야 한다. 앞 페이지에 있는 동일한 확정 섹션에서 실제 캡션이 없는 한 줄 list만 이름 후보로 전달한다. 이때 굵은 글꼴의 잠정 캡션 표시는 허용한다. 쪽마다 연결 전 다단 분리된 줄 ID를 기록해 이름 후보와 두 문단 모두에서 제외한다. 소문자로 시작하는 원래 병합 조건은 바꾸지 않는다.
    - 대문자로 시작하지만 위 필드 조건문이 아니면 약어에 이어지는 명사를 대조한다. 두 문단 모두 소속이 확정되고 미확정 표시와 캡션이 없고 어느 줄에도 실제 단 분리가 없어야 한다. 원래의 소속·배경·미완 문장·쪽 높이·방향·위치·글자 크기 조건 아래 [../47-_split_term/design.md](../47-_split_term/design.md)에 두 문단의 줄과 앞쪽 너비를 전달한다. 참이면 이어지는 명칭으로 보고 일반 문단과 같은 방법으로 병합한다.
@@ -1750,6 +1758,7 @@ NVM Command Set 33쪽, NVMe-MI 33~34쪽 Figure 16, SPDM 21~22쪽, TCG Core 물�
 | nvm-namespace-end | 1.1~1.3의 9·10쪽짜리 표와 다른 제목·열의 표 | 두 표를 유지하고 경계의 연결 지적만 생략 | 세 판의 전체 쪽 순서와 보존한 원문 및 저장·재개봉 값을 비교한다. 원표·제목 옆 공백·마지막 바이트나 정렬 값 손상을 보류한다. |
 | nvm-lba-examples | 아홉 판·두 쪽씩의 LBA 예시 | 세 열 바깥 표 27개와 안표 54개를 남기고 1.1의 안표와 본표를 함께 연결 | 격자 원문·공백·계보와 안표 ID·기존 지적·실제 판본별 값·세 판의 쪽 연결 및 저장·재개봉을 비교한다. 표제·행·안표와 중간 글자 훼손 및 일부 범위는 제외한다. |
 | nvm-paragraphs | 아홉 판의 마침표와 다음 쪽 본문 | 실제 다른 문단은 그대로 두고 같은 문단의 두 문장만 이어 읽음 | 판본별 끝줄의 여백과 용어, 두 쪽 글자와 대응·계보, 기존 자동 연결·목록 및 보류 지적, 부분 범위와 재개봉을 비교한다. |
+| nvm-words | 네 판의 문단과 목록의 붙임표 | non-read/write, message-based, No-Deallocate 및 쪽 경계의 non-zero 안에 공백 미삽입 | 실제 글자와 출력, 삽입 매핑, 기존 항목·검토 자격·부분 범위·다른 판, 후속 쪽 경계 및 재개봉을 대조한다. |
 | event-notes | 네 필드의 그림 번호가 한 벌 또는 두 벌이고 뒤에 올려 찍은 1이 있음 | 인용 숫자에 1이 합쳐지지 않으며 같은 설명에 주가 남는다. | 10판 50곳에서 원문 숫자의 ID와 삽입 매핑, ANA 그룹 두 인용·주변 줄·실제 변경 표시를 확인한다. |
 | reference-bar | CC.EN 바로 뒤의 구분선, 목록 인용 두 벌의 변경선과 여백 막대 | 인용은 원문 위치의 항목으로 돌아가고 꼬리선 및 변경선 근거를 보존한다. | 실제 다른 그림과 표제·인접 원문, 숫자 순번, 닫는 괄호의 유무와 2.4의 양쪽 이웃을 대조한다. |
 | buffer-reply | 같은 응답 도입 문장 뒤에 두 목록 항목과 실제 표제가 있는 쪽 | 두 항목의 다음 줄과 해당 변경 표시를 각 항목에 보존한다. | 두 벌 인용의 2획과 3획, 두 항목의 원문 ID, 실제 표제·인쇄선과 이웃 쪽 및 다른 판본의 한 문단을 대조한다. |

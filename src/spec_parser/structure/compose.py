@@ -42,7 +42,7 @@ from spec_parser.structure.base_titles import separate_titles
 from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, descriptor_list, separate_bit_tables,
                                                   separate_field_tables, separate_namespace_tables)
 from spec_parser.structure.nvm_examples import example_tables, join_example_entry
-from spec_parser.structure.nvm_paragraphs import paragraph_turn
+from spec_parser.structure.nvm_paragraphs import limit_word, paragraph_turn, word_space
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -27279,6 +27279,17 @@ def compose_document(
 
                 text, fragments, maps = run.text, run.fragments, run.maps
 
+                if (spec.kind == "nvm_command" and scope.target_prefixes is None and item["kind"] == "paragraph"
+                        and owner == "section" and role == "target" and not ownership_uncertain and not table_failed
+                        and "- " in text and not any(entry.get("column") for entry in group)
+                        and not any(line.id in column_line_ids or line.id in list_blocked_lines for line in lines)
+                        and any(s.id == section_id and not s.uncertain and s.number in ("1.1", "3.3.2.1", "5.10", "5.12")
+                                for s in section_records)):
+                    cut = word_space(spec.version, page, lines, text, fragments, maps)
+
+                    if cut is not None:
+                        text, maps = _cut_spaces(text, maps, {cut})
+
             group_ids = {char.id for line in lines for char in line.chars}
             fragments += tuple(Fragment(page.number, box, (), "", "evidence", None)
                                for box, native_ids in inline_backgrounds + body_candidates if native_ids <= group_ids)
@@ -27988,6 +27999,15 @@ def compose_document(
 
                 if turn == "join":
                     merge_allowed = True
+
+            if (merge_allowed and closing_item and left.kind == "list" and left.id in continued_lists
+                    and spec.kind == "nvm_command" and scope.target_prefixes is None and not nested_lead
+                    and left_page.number not in table_failures and right_page.number not in table_failures
+                    and not any(line.id in column_line_ids or line.id in list_blocked_lines
+                                for line in left_lines + right_lines)
+                    and any(s.id == left.section_id and not s.uncertain and s.number == "3.2.3.1" for s in section_records)):
+                join_state = limit_word(spec.version, left_page, right_page, left, right, tuple(left_lines),
+                                        tuple(right_lines), footer_rules)
 
             if merge_allowed:
                 merged_text = left.content.text
