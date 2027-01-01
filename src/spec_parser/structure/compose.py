@@ -45,6 +45,7 @@ from spec_parser.structure.nvm_examples import example_tables, join_example_entr
 from spec_parser.structure.nvm_paragraphs import (
     footer_space, front_turn, limit_word, paragraph_turn, sentence_turn, word_space,
 )
+from spec_parser.structure.nvm_lists import item_slots, tag_items, tag_turn
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -26892,12 +26893,43 @@ def compose_document(
             text_candidates = [t for t in text_candidates if t["line"].id not in note_areas]
             list_blocked_lines.update(note_areas)
 
+        # 1.0a의 낮은 작은 원은 같은 단의 다음 줄까지 닿는다. 실물에서 확인한 두 줄 사이만 구별한다.
+        ring_neighbors = set()
+        tag_runs = ()
+
+        if (spec.kind == "nvm_command" and spec.version in ("1.0a", "1.0b", "1.0c", "1.0d", "1.0e")
+                and scope.target_prefixes is None and not table_failed and page.number in (41, 92, 93, 94, 95)):
+            tag_runs = tag_items(spec.version, page)
+
+            if tag_runs:
+                section_number = "3.2.8" if page.number == 41 else "5.2.3"
+                tag_owners = [s for s in sections if s.number == section_number and not s.uncertain and s.scope == "target"]
+                tag_expected = {l.id: l for run in tag_runs for l in run}
+                tag_printed = [e for e in text_candidates if e["line"].id in tag_expected]
+
+                if (len(tag_owners) != 1 or len(tag_printed) != len(tag_expected)
+                        or {e["line"].id: e["line"] for e in tag_printed} != tag_expected
+                        or any(e["kind"] not in ("paragraph", "list") or e["column"] or e["parallel"]
+                               or e["owner"][:4] != (tag_owners[0].id, "section", "target", False)
+                               or e["marker"] not in (None, e["line"].text[0])
+                               or not background_ends.isdisjoint(e["line"].fragment.char_ids)
+                               or not background_starts.isdisjoint(e["line"].fragment.char_ids) for e in tag_printed)):
+                    tag_runs = ()
+                elif spec.version == "1.0a":
+                    if page.number == 41:
+                        ring_neighbors = {frozenset((tag_runs[i][0].id, tag_runs[i + 1][1].id)) for i in (0, 2)}
+                    else:
+                        ring_neighbors = {frozenset((run[0].id, run[2].id)) for run in tag_runs if run[0].text == "o"}
+
         column_edges = []
 
         for index, item in enumerate(text_candidates):
             for other_index in range(index + 1, len(text_candidates)):
                 other = text_candidates[other_index]
                 a, b = item["reading"], other["reading"]
+
+                if ring_neighbors and frozenset((item["line"].id, other["line"].id)) in ring_neighbors:
+                    continue
 
                 if item["line"].rotation == other["line"].rotation and max(a[1], b[1]) < min(a[3], b[3]) and (
                     a[2] < b[0] or b[2] < a[0]
@@ -27353,6 +27385,30 @@ def compose_document(
 
             groups = first_page_groups
 
+        if tag_runs:
+            slots = item_slots(tag_runs, tuple(tuple(e["line"] for e in group) for group in groups))
+            selected = {l.id for run in tag_runs for l in run}
+            matched = {e["line"].id: e for group in groups for e in group if e["line"].id in selected}
+
+            if (slots and not selected.intersection(column_line_ids | list_blocked_lines)
+                    and all(e["kind"] in ("paragraph", "list") and not e["column"] and not e["parallel"]
+                            and e["owner"][:4] == (tag_owners[0].id, "section", "target", False)
+                            and e["marker"] in (None, e["line"].text[0]) for e in matched.values())):
+                arranged = []
+
+                for position, group in enumerate(groups):
+                    if not any(e["line"].id in selected for e in group):
+                        arranged.append(group)
+                        continue
+
+                    for slot, run in zip(slots, tag_runs):
+                        if slot == position:
+                            head, *rest = (matched[l.id] for l in run)
+                            marked = dict(head, kind="list", marker=run[0].text[0], split_ring=run[0].text == "o")
+                            arranged.append([marked, *rest])
+
+                groups = arranged
+
         groups.extend(parameter_groups)
         groups.extend(fraction_groups)
         groups.extend(note_groups)
@@ -27365,6 +27421,18 @@ def compose_document(
 
             if first.rotation is None:
                 text, fragments, maps = first.text, (first.fragment,), first.maps
+            elif item.get("split_ring"):
+                # 낮은 기호보다 설명의 윗변이 먼저 온다. 인쇄 순서와 원래 공백·조각을 유지한다.
+                text = "".join(line.text for line in lines)
+                fragments = tuple(line.fragment for line in lines)
+                marks = []
+
+                for index, line in enumerate(lines):
+                    offset = len(marks)
+                    marks.extend(TextMap("text", offset + j, offset + j + 1, index, j, j + 1, False)
+                                 for j in range(len(line.text)))
+
+                maps = tuple(marks)
             else:
                 if item["kind"] in ("paragraph", "list"):
                     run = _join_content(lines, forms)
@@ -27969,6 +28037,16 @@ def compose_document(
                 closing_item = _item_continues(element_lines[left.id], element_lines[right.id],
                                                element_lines[following.id][0], left.content.marker, following.content.marker,
                                                following.content.text)
+
+                if (not closing_item and spec.kind == "nvm_command" and scope.target_prefixes is None
+                        and left.kind == "list" and left.content.marker == "o" and page_number in (92, 94)
+                        and page_number not in table_failures and page_number + 1 not in table_failures
+                        and any(s.number == "5.2.3" and not s.uncertain and s.scope == "target"
+                                and s.id == left.section_id for s in sections)
+                        and not any(l.id in column_line_ids for e in (left, right, following) for l in element_lines[e.id])
+                        and background_ends.isdisjoint(element_lines[left.id][-1].fragment.char_ids)
+                        and background_starts.isdisjoint(element_lines[right.id][0].fragment.char_ids)):
+                    closing_item = tag_turn(spec.version, left_page, right_page, left, right, following, footer_rules)
 
                 # 앞 항목의 관사 뒤 약어와 다음 순번 앞의 완전한 UID 예시를 함께 확인한다.
                 if (not closing_item and len(element_lines[right.id]) == 2

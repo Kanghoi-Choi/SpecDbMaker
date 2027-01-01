@@ -1,0 +1,325 @@
+"""NVM 명령 집합의 글머리표·들여쓰기와 쪽을 넘긴 원래 항목을 대조한다."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+
+from spec_parser.types import Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap
+
+
+def _item_line(number: int, line: Line) -> bool:
+    """목록의 한 줄이 원문 글자·위치·표시와 직접 대응하는지 확인한다."""
+    chars = line.chars
+
+    if (not chars or not line.text.strip() or line.bold or line.caption or line.rotation != 0
+            or line.text != "".join(c.text for c in chars) or len(line.text) != len(chars)
+            or line.fragment != Fragment(number, line.bbox, tuple(c.id for c in chars), line.text, "content", 0)
+            or line.maps != tuple(TextMap("text", i, i + 1, 0, i, i + 1, False) for i in range(len(chars)))):
+        return False
+
+    if (any(c.rotation != 0 or len(c.text) != 1 or c.size <= 0
+            or c.bbox[0] >= c.bbox[2] or c.bbox[1] >= c.bbox[3] for c in chars)
+            or any(a.bbox[0] >= b.bbox[0] for a, b in zip(chars, chars[1:]))):
+        return False
+
+    return line.bbox == (min(c.bbox[0] for c in chars), min(c.bbox[1] for c in chars),
+                         max(c.bbox[2] for c in chars), max(c.bbox[3] for c in chars))
+
+
+def _item_imprint(lines: tuple[Line, ...], expected: str) -> bool:
+    """목록 구간의 원문 순번·서체·인쇄 배치를 판별 원문과 비교한다."""
+    records = []
+
+    for line in lines:
+        records.append(f"{line.id} {int(line.bold)} {int(line.caption)} {line.size:.5f}")
+
+        for char in line.chars:
+            values = " ".join(f"{x:.5f}" for x in (char.size, *char.bbox, *char.matrix))
+            records.append(f"{char.id} {ord(char.text)} {char.font} {values}")
+
+    return hashlib.sha256("\n".join(records).encode("utf-8")).hexdigest() == expected
+
+
+def _item_rows(page: LayoutPage, first: int, last: int, expected: str) -> tuple[Line, ...]:
+    """원문 구간의 모든 글자를 번호순으로 모으고 주변의 다른 인쇄와 겹치지 않는지 확인한다."""
+    ids = tuple(f"p{page.number}:c{i}" for i in range(first, last + 1))
+    selected = set(ids)
+
+    if any(not selected.isdisjoint(e.fragment.char_ids) for e in page.excluded):
+        return ()
+
+    rows = [line for line in page.lines if (not selected.isdisjoint(line.fragment.char_ids)
+                                          or any(c.id in selected for c in line.chars))]
+
+    if not rows or any(not _item_line(page.number, line) for line in rows):
+        return ()
+
+    lines = tuple(sorted(rows, key=lambda l: (len(l.chars[0].id), l.chars[0].id)))
+    keys = {line.id for line in lines}
+
+    if (len(keys) != len(lines) or sum(line.id in keys for line in page.lines) != len(lines)
+            or tuple(c.id for line in lines for c in line.chars) != ids or not _item_imprint(lines, expected)):
+        return ()
+
+    x, y = min(l.bbox[0] for l in lines), min(l.bbox[1] for l in lines)
+    right, bottom = max(l.bbox[2] for l in lines), max(l.bbox[3] for l in lines)
+    others = [l for l in page.lines if l.id not in keys]
+    boxes = [obj.bbox for obj in (*others, *page.table_candidates, *page.image_boxes, *page.edges)]
+    boxes.extend(e.fragment.bbox for e in page.excluded)
+    boxes.extend(c.bbox for l in others for c in l.chars)
+
+    if any(x <= b[2] and b[0] <= right and y <= b[3] and b[1] <= bottom for b in boxes):
+        return ()
+
+    return lines
+
+
+def _tag_ranges(version: str, number: int) -> tuple[tuple[int, int, str], ...]:
+    """Write Zeroes와 참조 태그 목록에서 판과 쪽별로 직접 확인한 인쇄 구간을 구한다."""
+    ranges = (
+        ("1.0", 92, 1335, 2821, "316cbca0e6388150e140a4a224f1530d0e1c3ed5c0763a05698f02bbed13ebd8"),
+        ("1.0", 93, 63, 2228, "c3619ab93229cb60b16103d5b0856da7809c4305b109d730a0f98c2d024ae76f"),
+        ("1.0a", 92, 1336, 2822, "2017d01a40b54562aa14975caa9c6684590bc73d21c412b5494ef94ba2782573"),
+        ("1.0a", 93, 64, 2229, "2ea82aebb4cb08775ca87cfe670eff2df279333800f6c7f825a727a345459d8a"),
+        ("1.0a", 41, 2042, 2134, "cebbc7b2f738a72cc5f6e70dedbf40cddfdd9b1e5a3ea68042b84938b847a7c3"),
+        ("1.0a", 41, 2672, 2764, "841815a9a0c1c03701b29ae23d8602aeb1512c335400e4c131bbe5f36f16bb27"),
+        ("1.0b", 92, 1336, 2843, "2200c8d205c755cb42afe54794cdfc3de2ee09a0e20bfb6a67ffd13544961d91"),
+        ("1.0b", 93, 64, 2229, "b52554515b0fcef4e19c0c1f71d71499ed2ec7ae287f5012f50ad7672dd8b0a2"),
+        ("1.0b", 41, 2042, 2134, "dc082d821eee9db7713efbbf6f022248826ecd5bd65c4208d58bb1cc7915d771"),
+        ("1.0b", 41, 2672, 2764, "b14976b8f5f7b34e5798d1d9012044d371b6f0ee281e91e7cecfba31d0b9ea28"),
+        ("1.0c", 92, 1336, 2843, "19ccc0ea903df9701a64e5351dc826c6c66607665023e28f4f1cc9e2754dde38"),
+        ("1.0c", 93, 64, 2229, "953d941b1b82de7f93e24598007defec46d141f035f045f559e095e7e64a39c7"),
+        ("1.0d", 94, 1336, 2843, "b00f04242d8ad59ab4eb42b1030296d62996d4800c908689875cf37b7e5d25dd"),
+        ("1.0d", 95, 64, 2294, "ece7db1cfb6bd23aa582e8c48a2e86da0a41d8e2bf305ce307b7cd893c18a6ed"),
+        ("1.0e", 94, 1336, 2843, "3dff565934adfd89444daef1741482fb3318dfebaa6074724ea809aa3c6cc461"),
+        ("1.0e", 95, 64, 2294, "ece7db1cfb6bd23aa582e8c48a2e86da0a41d8e2bf305ce307b7cd893c18a6ed"),
+    )
+
+    return tuple((a, b, digest) for v, n, a, b, digest in ranges if v == version and n == number)
+
+
+def _tag_marker(lines: tuple[Line, ...], head: str, x: float) -> bool:
+    """항목의 머리표와 첫 글자 간격 및 다음 줄의 실제 들여쓰기를 확인한다."""
+    if not lines or not lines[0].chars or not head:
+        return False
+
+    prefix = tuple(c for l in lines[:2] for c in l.chars)[:3]
+    fonts = {"\uf0b7": "SymbolMT", "•": "SymbolMT", "o": "CourierNewPSMT",
+             "\uf0a7": "Wingdings-Regular", "▪": "Wingdings-Regular"}
+    eps = 1e-9
+
+    if len(prefix) != 3 or head not in fonts:
+        return False
+
+    mark, space, body = prefix
+    split = lines[0].text == "o"
+
+    if (mark.text != head or space.text != " " or not body.text.strip()
+            or not re.fullmatch(r"(?:[A-Z]{6}\+)?" + fonts[head], mark.font)
+            or body.font != "ArialMT" or abs(mark.bbox[0] - x) > .15 + eps
+            or not mark.bbox[0] < space.bbox[0] < body.bbox[0] or abs(body.bbox[0] - x - 18) > .15 + eps):
+        return False
+
+    if split:
+        if (len(lines) < 2 or not lines[1].text.startswith(" ")
+                or not 3.55 - eps <= lines[0].bbox[1] - lines[1].bbox[1] <= 3.57 + eps):
+            return False
+    elif len(lines[0].chars) < 3:
+        return False
+
+    return all(abs(line.bbox[0] - x - 18) <= .15 + eps for line in lines[2 if split else 1:])
+
+
+def _tag_groups(version: str, above: bool, printed: tuple[Line, ...]) -> tuple[tuple[Line, ...], ...]:
+    """참조 태그의 위계와 실제 줄 수로 한 쪽의 글머리 항목을 나눈다."""
+    ring = 3 if version == "1.0a" else 2
+    dot = "\uf0b7" if version == "1.0" else "•"
+    square = "\uf0a7" if version in ("1.0", "1.0a") else "▪"
+
+    if above:
+        sizes = (3, 10, 1, ring)
+        markers = (dot, dot, dot, "o")
+        prefixes = ("If the Guard Check ", "If the Application Tag ", "If the Reference Tag is ",
+                    "If the Reference Tag Check ")
+
+        if not printed or not printed[-1].text.endswith("Logical Block "):
+            return ()
+    else:
+        count = 9 if version in ("1.0d", "1.0e") else 7
+        sizes = (count, 5, ring, 2, 4, ring)
+        markers = (square, square, "o", square, square, "o")
+        prefixes = ("If the namespace is formatted for Type 1 ", "If the namespace is formatted for Type 2 ",
+                    "If the Reference Tag Check ", "should not compare ", "may ignore ", "Incrementing a computed ")
+
+        if (len(printed) != sum(sizes) + 7 or not printed[0].text.startswith("Reference Tag to ")
+                or printed[1].text != "the Protection Type: " or not printed[count + 2].text.startswith("Note: ")):
+            return ()
+
+        printed = printed[2:count + 2] + printed[count + 7:]
+
+    if len(printed) != sum(sizes):
+        return ()
+
+    runs = []
+    pos = 0
+
+    for size, marker, start in zip(sizes, markers, prefixes):
+        lines = printed[pos:pos + size]
+        x = 126 if marker == "o" else 90 if marker == dot else 162
+
+        if not _tag_marker(lines, marker, x) or not "".join(l.text for l in lines).startswith(marker + " " + start):
+            return ()
+
+        runs.append(lines)
+        pos += size
+
+    return tuple(runs)
+
+
+def tag_items(version: str, page: LayoutPage) -> tuple[tuple[Line, ...], ...]:
+    """Write Zeroes 명령과 참조 태그 확인 절에서 글머리표별 인쇄 줄을 대조한다."""
+    if (page.failed or page.margin_numbers or page.printed_label != str(page.number)
+            or (page.width, page.height) != (612, 792)):
+        return ()
+
+    ranges = _tag_ranges(version, page.number)
+
+    if not ranges:
+        return ()
+
+    rows = tuple(_item_rows(page, a, b, digest) for a, b, digest in ranges)
+
+    if not all(rows):
+        return ()
+
+    if page.number != 41:
+        return _tag_groups(version, page.number in (92, 94), rows[0])
+
+    count = 2 if version == "1.0a" else 1
+    runs = []
+
+    for lines in rows:
+        pair = (lines[:count], lines[count:])
+
+        if (len(lines) != 2 * count or not all(_tag_marker(run, "o", 108) for run in pair)
+                or not pair[0][-1].text.endswith("that logical block; and ")
+                or not pair[1][-1].text.endswith("(excluding protection information); ")):
+            return ()
+
+        runs.extend(pair)
+
+    return tuple(runs)
+
+
+def item_slots(runs: tuple[tuple[Line, ...], ...], groups: tuple[tuple[Line, ...], ...]) -> tuple[int, ...]:
+    """기존 묶음에서 같은 항목에 해당하는 인쇄 줄과 되돌려 놓을 우선 위치를 찾는다."""
+    if not runs or not all(runs):
+        return ()
+
+    required = {line.id: (i, line) for i, run in enumerate(runs) for line in run}
+
+    if len(required) != sum(len(run) for run in runs):
+        return ()
+
+    seen = set()
+    slots = []
+    prior = -1
+    arranged = [[] for _ in runs]
+
+    for position, group in enumerate(groups):
+        if not any(line.id in required for line in group):
+            continue
+
+        for line in group:
+            if line.id not in required or line.id in seen:
+                return ()
+
+            index, raw = required[line.id]
+
+            if raw != line or index < len(slots) - 1 or index > len(slots):
+                return ()
+
+            if index == len(slots):
+                slots.append(position)
+            elif position > prior + 1:
+                return ()
+
+            prior = position
+            seen.add(line.id)
+            arranged[index].append(line)
+
+    for run, order in zip(runs, arranged):
+        if tuple(order) == run:
+            continue
+
+        if (len(run) < 2 or run[0].text != "o" or not run[1].text.startswith(" ")
+                or tuple(order) != (run[1], run[0], *run[2:])):
+            return ()
+
+    return tuple(slots) if len(seen) == len(required) else ()
+
+
+def _tag_entry(entry: Element, lines: tuple[Line, ...], marker: str | None) -> bool:
+    """조립된 항목과 쪽을 넘어 이어진 설명의 표시 및 원문 근거를 확인한다."""
+    if (not lines or entry.kind != ("paragraph" if marker is None else "list") or not entry.section_id
+            or entry.ownership != "section" or entry.role != "target" or entry.uncertain or entry.merge or entry.caption
+            or not isinstance(entry.content, TextContent) or entry.content.marker != marker
+            or entry.fragments != tuple(line.fragment for line in lines)
+            or entry.content.text != "".join(line.text for line in lines) or len(entry.maps) != len(entry.content.text)):
+        return False
+
+    offset = 0
+
+    for i, line in enumerate(lines):
+        for j in range(len(line.text)):
+            if entry.maps[offset + j] != TextMap("text", offset + j, offset + j + 1, i, j, j + 1, False):
+                return False
+
+        offset += len(line.text)
+
+    return True
+
+
+def tag_turn(
+    version: str, previous: LayoutPage, following: LayoutPage, left: Element, right: Element, child: Element,
+    rules: set[tuple[int, Box]],
+) -> bool:
+    """앞쪽에서 시작한 참조 태그 항목이 뒤쪽 첫 두 줄에서 끝나는지 확인한다."""
+    if (following.number != previous.number + 1 or previous.number not in (92, 94)
+            or len({left.id, right.id, child.id}) != 3 or left.section_id != right.section_id
+            or left.section_id != child.section_id):
+        return False
+
+    before = tag_items(version, previous)
+    after = tag_items(version, following)
+    bars = [box for n, box in rules if n == previous.number]
+
+    if not before or not after or len(bars) != 1:
+        return False
+
+    a, b, digest = _tag_ranges(version, following.number)[0]
+    tail = _item_rows(following, a, b, digest)[:2]
+    square = "\uf0a7" if version in ("1.0", "1.0a") else "▪"
+
+    if (not _tag_entry(left, before[-1], "o") or not _tag_entry(right, tail, None)
+            or not _tag_entry(child, after[0], square) or len(left.content.text) != 177 or len(right.content.text) != 104):
+        return False
+
+    last, first = before[-1][-1], tail[0]
+    eps = 1e-9
+
+    if (not 0 < bars[0][1] - last.bbox[3] <= 8 + eps or not 73 - eps <= first.bbox[1] <= 75 + eps
+            or any(abs(l.bbox[0] - 144) > .15 + eps for l in (last, *tail))):
+        return False
+
+    for page, edge, low, high in ((previous, last, last.bbox[3], bars[0][1]), (following, first, 70, first.bbox[1])):
+        for line in page.lines:
+            if line != edge and any(c.text.strip() and c.bbox[1] < high and low < c.bbox[3] for c in line.chars):
+                return False
+
+        if any(obj.bbox[1] < high and low < obj.bbox[3]
+               for obj in (*page.table_candidates, *page.image_boxes, *page.edges, *(e.fragment for e in page.excluded))):
+            return False
+
+    return True

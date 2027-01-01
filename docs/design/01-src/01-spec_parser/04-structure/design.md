@@ -48,6 +48,7 @@
 - [30-nvm_boundaries/design.md](30-nvm_boundaries/design.md)는 NVM Command의 쪽 경계에서 여러 쪽의 필드가 따로 끝나거나 한 표로 계속되는 근거를 확인한다.
 - [31-nvm_examples/design.md](31-nvm_examples/design.md)는 NVM Command의 범위·상태 예시에서 바깥 세 열과 각 값의 안표를 대조한다.
 - [32-nvm_paragraphs/design.md](32-nvm_paragraphs/design.md)는 NVM Command의 표지·공지를 나누고 쪽을 넘기는 문단·문장과 줄 끝 붙임표의 근거를 확인한다.
+- [33-nvm_lists/design.md](33-nvm_lists/design.md)는 NVM Command의 글머리표와 들여쓴 원문 줄 및 쪽을 넘긴 항목을 확인한다.
 
 ## 사용 조건과 보장
 
@@ -91,7 +92,8 @@ structure/
 ├─ base_titles.py
 ├─ nvm_boundaries.py
 ├─ nvm_examples.py
-└─ nvm_paragraphs.py
+├─ nvm_paragraphs.py
+└─ nvm_lists.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -144,6 +146,7 @@ structure/
 | 30 `spec_parser.structure.nvm_boundaries` | 소스 파일 | NVM Command의 쪽 경계에서 독립된 표와 이어진 표 구분 | [30-nvm_boundaries/design.md](30-nvm_boundaries/design.md) | [../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 31 `spec_parser.structure.nvm_examples` | 소스 파일 | LBA 상태 예시의 세 열과 값 칸의 안표 확인 | [31-nvm_examples/design.md](31-nvm_examples/design.md) | [../../../../../src/spec_parser/structure/nvm_examples.py](../../../../../src/spec_parser/structure/nvm_examples.py) |
 | 32 `spec_parser.structure.nvm_paragraphs` | 소스 파일 | NVM 명령 집합의 표지·공지와 본문 경계 및 붙임표 구별 | [32-nvm_paragraphs/design.md](32-nvm_paragraphs/design.md) | [../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 33 `spec_parser.structure.nvm_lists` | 소스 파일 | NVM 명령 집합의 글머리표·하위 항목과 쪽을 넘긴 목록 구별 | [33-nvm_lists/design.md](33-nvm_lists/design.md) | [../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../src/spec_parser/structure/nvm_lists.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -184,6 +187,7 @@ structure/
 | [30-nvm_boundaries/design.md](30-nvm_boundaries/design.md) | NVM 명령 집합의 독립된 표와 이어진 표를 구분하는 표제와 필드 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [31-nvm_examples/design.md](31-nvm_examples/design.md) | NVM 명령 집합의 범위 및 상태 예시와 값 칸의 안표 근거 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [32-nvm_paragraphs/design.md](32-nvm_paragraphs/design.md) | NVM 명령 집합의 표지·공지 및 쪽을 넘긴 문장·문단과 나뉜 합성어 구분 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [33-nvm_lists/design.md](33-nvm_lists/design.md) | NVM 명령 집합의 원문 글머리표·들여쓰기와 나머지 줄의 연결 | 계약 확정·선언 준비 | 호출부 작성 전 |
 
 ## 검증
 

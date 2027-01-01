@@ -1,0 +1,75 @@
+# nvm_lists.py 설계
+
+상위는 [../design.md](../design.md)이다.
+
+## 요약
+
+- 종류는 소스 파일이다.
+- 이름은 `spec_parser.structure.nvm_lists`이고 구현 위치는 [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py)이다.
+- NVM 명령 집합에서 원문 기호와 줄의 들여쓰기를 확인해 같은 항목에 속하는 줄을 구한다. 글자처럼 인쇄된 작은 원과 그 옆의 설명, 다음 쪽 첫 두 줄까지 이어지는 조건을 구별한다.
+- 표준 라이브러리와 자료형을 가져온 뒤 일반 함수를 선언한다.
+
+## 범위·전제·실행 환경
+
+[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command 1.0~1.0e의 Write Zeroes 명령과 보호 정보 확인 절에 해당하는 원문 줄을 사용한다. 런타임에 다른 파일이나 외부 자료를 읽지 않는다.
+
+## 참조 계약
+
+[../../01-types/design.md](../../01-types/design.md)의 쪽 배치·원문 줄·문자별 근거와 조립 요소의 계약을 따른다. 위치는 왼쪽 위에서 잰 포인트, 문자와 묶음의 위치는 각각 원문 ID와 0부터 센 인덱스로 구분한다.
+
+## 사용 조건과 보장
+
+- 호출자는 전체 범위의 해당 판과 원래 줄을 제공한다. 같은 절의 소속·표 추출 결과와 차단 여부를 확인하고 대상 줄의 근거를 그대로 보관한다.
+- 원문 줄의 분리·표시를 바꾸지 않는다. 적합한 인쇄 항목이나 위치, 쪽을 넘긴 항목 여부만 돌려준다. 검수 지적과 사용자 결정·승인을 직접 다루지 않는다.
+- 인쇄가 다르거나 모호하면 보류하고, 계약 위반 등 예상하지 않은 오류는 호출자에게 전파한다.
+
+## 공개 인터페이스
+
+| 공개 이름 | 종류·역할 | 정의 위치·계약 | 공개 방식 |
+| --- | --- | --- | --- |
+| `tag_items` | 글머리표별 원래 줄을 구하는 함수 | [07-tag_items/design.md](07-tag_items/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `item_slots` | 인쇄 항목을 배치할 기존 묶음의 위치를 찾는 함수 | [08-item_slots/design.md](08-item_slots/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `tag_turn` | 쪽이 바뀌며 이어진 참조 태그 항목을 확인하는 함수 | [10-tag_turn/design.md](10-tag_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+
+## import·참조
+
+| 가져오는 대상 | 원본·경로 | 가져오는 조건·시점 | 용도 |
+| --- | --- | --- | --- |
+| annotations | Python 3.12의 `__future__` | 항상·선언 전 | 타입 표기 평가 연기 |
+| hashlib, re | Python 3.12 표준 라이브러리 | 항상·실행용 | 인쇄 지문과 글머리표의 글꼴 대조 |
+| Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap | [../../01-types/design.md](../../01-types/design.md) | 항상·실행용 | 쪽 배치·인쇄 줄·본문 조립의 원문 근거와 직접 대응 |
+
+`from __future__ import annotations`, `import hashlib`, `import re`, `from spec_parser.types import Box, Element, Fragment, LayoutPage, Line, TextContent, TextMap` 순으로 불러온다. 불러오지 못하면 예외를 전파한다.
+
+## 초기화·진입점
+
+가져오기와 직접 실행에서 하위 함수를 번호 순으로 선언한다. 원문이나 사용자 설정을 별도로 읽거나 쓰는 진입점이 없다.
+
+## 하위 설계
+
+| 번호·이름 | 종류 | 담당 범위 | 설계서 | 구현 위치 |
+| --- | --- | --- | --- | --- |
+| 01 `spec_parser.structure.nvm_lists._item_line` | 함수 | 목록의 한 줄이 원문 글자·위치·표시와 직접 대응하는지 확인한다. | [01-_item_line/design.md](01-_item_line/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 02 `spec_parser.structure.nvm_lists._item_imprint` | 함수 | 목록 구간의 원문 순번·서체·인쇄 배치를 판별 원문과 비교한다. | [02-_item_imprint/design.md](02-_item_imprint/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 03 `spec_parser.structure.nvm_lists._item_rows` | 함수 | 원문 구간의 모든 글자를 번호순으로 모으고 주변의 다른 인쇄와 겹치지 않는지 확인한다. | [03-_item_rows/design.md](03-_item_rows/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 04 `spec_parser.structure.nvm_lists._tag_ranges` | 함수 | Write Zeroes와 참조 태그 목록에서 판과 쪽별로 직접 확인한 인쇄 구간을 구한다. | [04-_tag_ranges/design.md](04-_tag_ranges/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 05 `spec_parser.structure.nvm_lists._tag_marker` | 함수 | 항목의 머리표와 첫 글자 간격 및 다음 줄의 실제 들여쓰기를 확인한다. | [05-_tag_marker/design.md](05-_tag_marker/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 06 `spec_parser.structure.nvm_lists._tag_groups` | 함수 | 참조 태그의 위계와 실제 줄 수로 한 쪽의 글머리 항목을 나눈다. | [06-_tag_groups/design.md](06-_tag_groups/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 07 `spec_parser.structure.nvm_lists.tag_items` | 함수 | Write Zeroes 명령과 참조 태그 확인 절에서 글머리표별 인쇄 줄을 대조한다. | [07-tag_items/design.md](07-tag_items/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 08 `spec_parser.structure.nvm_lists.item_slots` | 함수 | 기존 묶음에서 같은 항목에 해당하는 인쇄 줄과 되돌려 놓을 우선 위치를 찾는다. | [08-item_slots/design.md](08-item_slots/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 09 `spec_parser.structure.nvm_lists._tag_entry` | 함수 | 조립된 항목과 쪽을 넘어 이어진 설명의 표시 및 원문 근거를 확인한다. | [09-_tag_entry/design.md](09-_tag_entry/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 10 `spec_parser.structure.nvm_lists.tag_turn` | 함수 | 앞쪽에서 시작한 참조 태그 항목이 뒤쪽 첫 두 줄에서 끝나는지 확인한다. | [10-tag_turn/design.md](10-tag_turn/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+
+## 사용 대상과 선행 조건
+
+| 사용 대상·계약 | 사용법 요약 | 필요한 결과물·준비 상태 | 필요한 시점 |
+| --- | --- | --- | --- |
+| [../../01-types/design.md](../../01-types/design.md) | 원문과 조립 자료형을 참조한다. | 계약 확정·선언 준비 | 구현 착수 전 |
+
+## 검증
+
+| ID·확인 조건 | 입력·초기 상태·외부 응답 | 기대값 | 검증 방법 |
+| --- | --- | --- | --- |
+| nvm-lists-load | 모듈 가져오기 및 직접 실행 | 선언만 이루어짐 | 의존 방향·예외 전파 및 파일 접근 여부를 비교한다. |
+| nvm-lists-markers | 개정판 작은 원과 큰 점·네모 및 줄의 소속 | 원래 글머리표별로 나눈 항목 | 실제 41쪽의 독립한 두 묶음, 5.2.3절의 주석과 주변 항목 및 서체·획·합성 손상 사례를 대조한다. |
+| nvm-lists-reference | 두 쪽의 항목, 그 아래의 설명 | 두 쪽에 걸친 참조 태그 한 항목과 독립 하위 항목 | 여섯 판의 원문 순서·마침표·누락·매핑·공백과 되읽기를 대조한다. |
