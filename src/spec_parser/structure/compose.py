@@ -44,7 +44,7 @@ from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
 from spec_parser.structure.mi_figures import timing_example, event_example, fixed_message
 from spec_parser.structure.mi_tables import event_tables, frequency_tables, response_bits, udid_bits, udid_vendor
-from spec_parser.structure.nvm_figures import atomic_region, case_title_frame, copy_region, guard_region, metadata_region, namespace_region, tag_region
+from spec_parser.structure.nvm_figures import atomic_region, case_title_frame, copy_region, guard_region, metadata_region, namespace_region, tag_region, vector_buffer_region
 from spec_parser.structure.spdm_figures import Diagram, page_diagram
 from spec_parser.structure.spdm_tables import (
     attribute_turn, continued_parts, encapsulated_turn, message_continues, message_grid, part_links,
@@ -23074,7 +23074,8 @@ def compose_document(
                     break
 
         # 버퍼 칸에 여러 번 덧그린 이름은 실제 셀 값으로 읽지 않고 원래 그림 내부의 근거로 둔다.
-        if spec.kind == "nvm_command" and spec.version == "1.0" and scope.target_prefixes is None and not table_failed:
+        if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                and spec.version in ("1.0", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")):
             for caption in tuple(captions):
                 if (not caption["key"] or caption["key"][0] != "figure" or len(caption["lines"]) != 1
                         or ": Metadata – " not in caption["run"].text
@@ -23085,27 +23086,46 @@ def compose_document(
                 upper = title.bbox[3]
                 lower = upper + (115 if title.text.endswith("Separate Buffer ") else 72)
                 members = [r for r in regions if upper < r["bbox"][3] and r["bbox"][1] < lower]
-                grids = sorted((r for r in members if r["kind"] == "table"), key=lambda r: r["bbox"][1])
-                hosts = [r for r in members if r["kind"] == "figure" and r["unknown"] and not r["cells"]]
+                vector = spec.version != "1.0"
+                visible = [r for r in members if r["kind"] == "figure" and r["unknown"] and not r["cells"]]
+                hosts = [r for r in visible if not vector or r["bbox"][0] > 400]
+                grids = sorted((r for r in members if r not in hosts), key=lambda r: r["bbox"][1])
 
-                if (len(hosts) != 1 or len(grids) not in (1, 2) or len(members) != len(grids) + 1
+                if (len(hosts) != 1 or len(grids) not in (1, 2)
                         or any(r["parent"] is not None or r.get("samples") or len(r["candidates"]) != 1
-                               or r["bbox"] != r["candidates"][0]["bbox"] for r in members)
-                        or any(r["unknown"] or r["uncertain"] or not r["cells"] for r in grids)):
+                               or r["bbox"] != r["candidates"][0]["bbox"] for r in members)):
                     continue
 
                 box = hosts[0]["bbox"]
-                ink = hosts[0]["candidates"][0]
                 labels = [q for q in captions if not q["key"] and len(q["lines"]) == 1
                           and q["lines"][0].text in ("Host", "Host ") and box[1] < q["bbox"][1] < box[3]]
-                originals = tuple(g for r in grids for g in page.table_candidates
-                                  if g.bbox == r["bbox"] and g.cells == r["cells"])
 
-                if len(labels) != 1 or len(originals) != len(grids) or ink.get("image_ids") or ink.get("cells"):
+                if len(labels) != 1:
                     continue
 
-                strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"]) for e in ink.get("edges", ()))
-                area = metadata_region(page, title, labels[0]["lines"][0], originals, box, strokes, excluded_ids)
+                if vector:
+                    if (len(visible) != len(members) or any(not r["uncertain"] or r.get("frame_bbox")
+                            or r["candidates"][0].get("image_ids") or r["candidates"][0].get("cells") for r in members)):
+                        continue
+
+                    boxes = tuple(r["bbox"] for r in (*grids, *hosts))
+                    groups = tuple(tuple(Edge(tuple(e["bbox"]), e["orientation"])
+                                         for e in r["candidates"][0].get("edges", ())) for r in (*grids, *hosts))
+                    area = vector_buffer_region(page, title, labels[0]["lines"][0], boxes, groups, excluded_ids)
+                else:
+                    if any(r["kind"] != "table" or r["unknown"] or r["uncertain"] or not r["cells"] for r in grids):
+                        continue
+
+                    ink = hosts[0]["candidates"][0]
+                    originals = tuple(g for r in grids for g in page.table_candidates
+                                      if g.bbox == r["bbox"] and g.cells == r["cells"])
+
+                    if len(originals) != len(grids) or ink.get("image_ids") or ink.get("cells"):
+                        continue
+
+                    strokes = tuple(Edge(tuple(e["bbox"]), e["orientation"]) for e in ink.get("edges", ()))
+                    area = metadata_region(page, title, labels[0]["lines"][0], originals, box, strokes, excluded_ids)
+
                 other_titles = tuple((q["bbox"], max(l.size for l in q["lines"])) for q in captions
                                      if q is not caption and q not in labels)
                 other_frames = tuple((r["bbox"], r.get("frame_bbox", r["bbox"])) for r in regions

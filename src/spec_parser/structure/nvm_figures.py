@@ -1026,17 +1026,7 @@ def _metadata_loops(cells: tuple[Box, ...], host: Box, edges: tuple[Edge, ...], 
 
     x, y, z, w = host
 
-    if separate:
-        lower = ((0, 50.40), (55.48, 36.56), (56.10, 39.04), (.62, 52.88))
-        upper = ((55.48, 17.97), (0, 4.13), (.62, 1.64), (56.10, 15.48))
-        low_right = ((53.61, 34.38), (62.02, 36.24), (55.48, 41.84))
-        high_right = ((55.48, 12.68), (62.02, 18.28), (53.61, 20.15))
-        low_left = ((8.73, 53.51), (.31, 51.64), (6.86, 46.04))
-        high_left = ((6.86, 8.49), (.31, 2.88), (8.73, 1.02))
-        paths = (lower, low_right, upper, high_right) * 2
-        paths += (((6.23, 48.84), lower[1], lower[2], (6.86, 51.33)), low_left, low_right)
-        paths += ((upper[0], (6.23, 5.69), (6.86, 3.20), upper[3]), high_right, high_left)
-    else:
+    if not separate:
         targets = (*cells, (x + 59.73, y, z, w))
 
         for i, band in enumerate((0, 2, 1, 3, 1, 3, 1, 3, 1, 4)):
@@ -1048,23 +1038,12 @@ def _metadata_loops(cells: tuple[Box, ...], host: Box, edges: tuple[Edge, ...], 
                     or any(abs(a - b) > .45 + 1e-9 for a, b in zip(box, targets[band]))):
                 return False
 
-        right = ((52.66, 25.07), (59.73, 28.64), (52.66, 32.21))
-        left = ((7.12, 32.21), (0, 28.64), (7.12, 25.07))
-        paths = (right,) * 4 + (left, right) * 2
         edges = edges[160:]
 
-    for path in paths:
-        part, edges = edges[:len(path)], edges[len(path):]
-        expected = tuple((x + min(a, c), y + min(b, d), x + max(a, c), y + max(b, d))
-                         for (a, b), (c, d) in zip(path, path[1:] + path[:1]))
-
-        if not _ink_loop(part) or not _match_strokes(part, expected, .02):
-            return False
-
-    return True
+    return _buffer_arrows(host, edges, separate, False)
 
 
-def _metadata_text(cells: tuple[Box, ...], chars: tuple[Char, ...], separate: bool) -> bool:
+def _metadata_text(cells: tuple[Box, ...], chars: tuple[Char, ...], separate: bool, *, vector: bool = False) -> bool:
     """셀 모양의 영역에서 나중에 덧그린 글자와 주변 문구를 원문 번호 순으로 대조한다."""
     buffer = "Data Buffer (PRP1 & PRP2)"
 
@@ -1098,6 +1077,9 @@ def _metadata_text(cells: tuple[Box, ...], chars: tuple[Char, ...], separate: bo
 
     first, second, data = (2.12, 12.45, 66.25) if separate else (1.68, 11.19, 6.43)
 
+    if vector and not separate:
+        first, second, data = 1.78, 11.29, 6.53
+
     for group in runs:
         for start, end in zip(group, group[1:]):
             line = [c for c in chars[start:end] if c.font != "TimesNewRomanPSMT"]
@@ -1114,7 +1096,9 @@ def _metadata_text(cells: tuple[Box, ...], chars: tuple[Char, ...], separate: bo
     return tuple(values) == (*expected, outside)
 
 
-def _metadata_print(chars: tuple[Char, ...], separate: bool, header_end: str, page: int, excluded: set[str]) -> bool:
+def _metadata_print(
+    chars: tuple[Char, ...], separate: bool, header_end: str, page: int, excluded: set[str], *, vector: bool = False,
+) -> bool:
     """표제에 이어진 한 칸과 따로 인쇄한 버퍼 그림의 글꼴·순번·방향을 대조한다."""
     if len(chars) != (400 if separate else 196) or not re.fullmatch(f"p{page}:c[0-9]{{1,19}}", chars[1].id):
         return False
@@ -1132,7 +1116,8 @@ def _metadata_print(chars: tuple[Char, ...], separate: bool, header_end: str, pa
             or first <= int(header_end.split(":c")[1]) + 1 or abs(blank.matrix[4] - blank.bbox[0]) > .00001 + 1e-9
             or abs(792 - blank.matrix[5] - blank.bbox[1] - blank.size * .79) > .00001 + 1e-9
             or abs(blank.bbox[3] - blank.bbox[1] - blank.size) > .00001 + 1e-9
-            or blank.text != " " or blank.matrix[:4] != (1, 0, 0, 1) or abs(blank.size - 10.02) > .01 + 1e-9
+            or blank.text != " " or blank.matrix[:4] != (1, 0, 0, 1)
+            or min(abs(blank.size - s) for s in ((9.96, 10.02) if vector else (10.02,))) > .01 + 1e-9
             or any(c.id in excluded or c.rotation != (180 if separate and c.text == "…" else 0)
                    or len(c.text) != 1 or c.bbox[0] >= c.bbox[2] or c.bbox[1] >= c.bbox[3] for c in chars)):
         return False
@@ -1162,7 +1147,7 @@ def _metadata_print(chars: tuple[Char, ...], separate: bool, header_end: str, pa
     return counts == fonts
 
 
-def _metadata_labels(chars: tuple[Char, ...], top: float, host: Line, separate: bool) -> bool:
+def _metadata_labels(chars: tuple[Char, ...], top: float, host: Line, separate: bool, *, vector: bool = False) -> bool:
     """호스트와 생략부호·버퍼 이름·오른쪽 끝 공백이 원래 그림의 각 위치에 있는지 확인한다."""
     labels = ((0, 1, 540.06, 101.84, 542.85, 111.86), (327, 331, 493.23, 42.46, 521.14, 54.71),
               (331, 332, 383.47, 70.00, 399.97, 93.86), (332, 333, 389.67, 14.05, 406.19, 37.94),
@@ -1175,11 +1160,22 @@ def _metadata_labels(chars: tuple[Char, ...], top: float, host: Line, separate: 
             or host.text != ("Host" if separate else "Host ") or host.chars != (chars[327:331] if separate else chars[163:168])):
         return False
 
+    if vector:
+        a, b, c, _ = chars[0].bbox
+        left, right = (540.06, 542.85) if chars[0].size > 10 else (540.10, 542.87)
+        low, high = (81.57, 81.74) if separate else (49.85, 50.03)
+
+        if max(abs(a - left), abs(c - right)) > .01 + 1e-9 or not low - 1e-9 <= b - top <= high + 1e-9:
+            return False
+
+        labels = labels[1:]
+        top -= 20.322 if separate else 9.511
+
     for start, stop, x, y, z, w in labels:
         parts = tuple(c.bbox for c in chars[start:stop])
         box = min(p[0] for p in parts), min(p[1] for p in parts), max(p[2] for p in parts), max(p[3] for p in parts)
 
-        if any(abs(a - b) > .02 + 1e-9 for a, b in zip(box, (x, y + top, z, w + top))):
+        if any(abs(a - b) > (.03 if vector else .02) + 1e-9 for a, b in zip(box, (x, y + top, z, w + top))):
             return False
 
     names = ((327, 331), (333, 358), (358, 378)) if separate else ((163, 167), (170, 195))
@@ -1190,7 +1186,8 @@ def _metadata_labels(chars: tuple[Char, ...], top: float, host: Line, separate: 
         low, high = (-1, .70) if i else (-.05, .30)
         size = (10.33 if separate else 9.63) if i else (12.25 if separate else 11.59)
 
-        if (any(c.font != font or round(c.size, 2) != size or c.bbox[1] != line[0].bbox[1] for c in line)
+        if (any(c.font != font or round(c.size, 2) != size
+                or abs(c.bbox[1] - line[0].bbox[1]) > (.0001 + 1e-9 if vector else 0) for c in line)
                 or any(a.bbox[0] >= b.bbox[0] or not low - 1e-9 <= b.bbox[0] - a.bbox[2] <= high + 1e-9
                        for a, b in zip(line, line[1:]))):
             return False
@@ -1477,3 +1474,203 @@ def copy_region(
 
     return (min(a for a, _, _, _ in boxes), min(b for _, b, _, _ in boxes),
             max(c for _, _, c, _ in boxes), max(d for _, _, _, d in boxes))
+
+
+def _buffer_arrows(host: Box, edges: tuple[Edge, ...], separate: bool, vector: bool) -> bool:
+    """양방향 화살표의 각 축과 화살촉을 호스트에 상대적인 꼭짓점의 인쇄 순서로 확인한다."""
+    if len(edges) != (48 if separate else 24) or vector and any(e.orientation != "other" for e in edges):
+        return False
+
+    x, y = host[:2]
+
+    if separate:
+        lower = ((0, 50.40), (55.48, 36.56), (56.10, 39.04), (.62, 52.88))
+        upper = ((55.48, 17.97), (0, 4.13), (.62, 1.64), (56.10, 15.48))
+        low_right = ((53.61, 34.38), (62.02, 36.24), (55.48, 41.84))
+        high_right = ((55.48, 12.68), (62.02, 18.28), (53.61, 20.15))
+        low_left = ((8.73, 53.51), (.31, 51.64), (6.86, 46.04))
+        high_left = ((6.86, 8.49), (.31, 2.88), (8.73, 1.02))
+        paths = (lower, low_right, upper, high_right) * 2
+        paths += (((6.23, 48.84), lower[1], lower[2], (6.86, 51.33)), low_left, low_right)
+        paths += ((upper[0], (6.23, 5.69), (6.86, 3.20), upper[3]), high_right, high_left)
+    else:
+        right = ((52.66, 25.07), (59.73, 28.64), (52.66, 32.21))
+        left = ((7.12, 32.21), (0, 28.64), (7.12, 25.07))
+        paths = (right,) * 4 + (left, right) * 2
+
+    for path in paths:
+        part, edges = edges[:len(path)], edges[len(path):]
+        expected = tuple((x + min(a, c), y + min(b, d), x + max(a, c), y + max(b, d))
+                         for (a, b), (c, d) in zip(path, path[1:] + path[:1]))
+
+        if (not vector and not _ink_loop(part)) or not _match_strokes(part, expected, .02):
+            return False
+
+    return True
+
+
+def _buffer_outline(edges: tuple[Edge, ...], box: Box, separate: bool, host: bool) -> bool:
+    """기울어진 버퍼 또는 호스트 한 칸의 네 변과 반복해서 그려진 모서리를 확인한다."""
+    if len(edges) != (8 if separate else 28):
+        return False
+
+    level = separate and edges[0].orientation == "h"
+
+    if any(e.orientation != ("h" if level and i % 2 == 0 else "other")
+            or e.orientation == "h" and e.bbox[1] != e.bbox[3] for i, e in enumerate(edges)):
+        return False
+
+    x, y, z, w = box
+    base = ((x, w, z, w), (z, y, z, w), (x, y, z, y), (x, y, x, w))
+
+    if separate:
+        return _match_strokes(edges, base * 2, .002)
+
+    a, b = x - (.337 if host else .289), y - .289
+    c, d = z + .289, w + .338
+    outer = ((a, b, c, b), (c, b, c, d), (a, d, c, d), (a, b, a, d))
+    left, right = x + .289, z - .289
+    top, bottom = y + (.337 if host else .289), w - .289
+    rim = ((x, bottom, left, w), (x, bottom, z, bottom), (right, bottom, z, w), (right, y, right, w),
+           (right, y, z, top), (x, top, z, top), (x, y, left, top), (left, y, left, w))
+
+    return _match_strokes(edges, base + (outer + rim) * 2, .002)
+
+
+def _buffer_cells(edges: tuple[Edge, ...], host: Box, separate: bool) -> tuple[Box, ...]:
+    """표 후보가 없는 버퍼에서 겹친 테두리와 원래 바탕의 순서를 확인해 각 칸의 외곽을 얻는다."""
+    x, y, _, _ = host
+
+    if separate:
+        size = 8
+        order = (3, 0, 1, 2, 4, 5) + (0, 1, 2) * 4 + (1, 2, 6, 3, 0)
+        upper = (193.827, 255.543, 317.258, 378.973)
+        lower = ((72.964, 175.180), (175.184, 276.757), (276.757, 378.973))
+        spans = tuple((a, y - 9.622, c, y + 12.188) for a, c in zip(upper, upper[1:]))
+        spans += tuple((a, y + 49.395, c, y + 70.564) for a, c in lower)
+        spans += ((x + 64.921, y, x + 129.850, y + 55.168),)
+    else:
+        size = 28
+        order = (0, 2, 1, 3, 1, 3, 1, 3, 1, 4)
+        points = (73.298, 167.363, 224.158, 317.597, 374.392)
+        spans = tuple((a, y + 20.588, c, y + 40.260) for a, c in zip(points, points[1:]))
+        spans += ((x + 60.065, y + .290, x + 119.793, y + 51.591),)
+
+    if len(edges) != size * len(order):
+        return ()
+
+    found: dict[int, Box] = {}
+
+    for i, target in enumerate(order):
+        part = edges[size * i:size * (i + 1)]
+        box = (min(e.bbox[0] for e in part[:4]), min(e.bbox[1] for e in part[:4]),
+               max(e.bbox[2] for e in part[:4]), max(e.bbox[3] for e in part[:4]))
+
+        if (any(abs(a - b) > .002 + 1e-9 for model in (spans[target], found.get(target, box)) for a, b in zip(box, model))
+                or not _buffer_outline(part, box, separate, target == len(spans) - 1)):
+            return ()
+
+        found.setdefault(target, box)
+
+    return tuple(found[i] for i in range(len(spans) - 1))
+
+
+def _buffer_vectors(edges: tuple[Edge, ...], host: Box, separate: bool) -> tuple[Box, ...]:
+    """버퍼 도해의 겹친 격자와 호스트, 원래 인쇄 순서의 화살표 축과 양끝을 대조한다."""
+    if len(edges) != (232 if separate else 328):
+        return ()
+
+    level = separate and edges[0].orientation == "h"
+
+    if any(e.orientation != ("h" if level and i % 2 == 0 and not 168 <= i < 216 else "other")
+           for i, e in enumerate(edges)):
+        return ()
+
+    cells = _buffer_cells(edges[:168] + edges[216:] if separate else edges[:280], host, separate)
+
+    if not cells:
+        return ()
+
+    if separate:
+        return cells if _buffer_arrows(host, edges[168:216], True, True) else ()
+
+    x, y = host[:2]
+    b, c, d = y + 27.435, x + 53.813, y + 29.846
+    tips = []
+
+    for start in (280, 287, 294, 301, 308, 318):
+        a = x if start < 308 else x + 5.915
+        stem = ((a, b, c, b), (c, b, c, d), (a, d, c, d), (a, b, a, d))
+
+        if not _match_strokes(edges[start:start + 4], stem, .002):
+            return ()
+
+        tips.extend(edges[start + 4:start + (7 if start < 308 else 10)])
+
+    return cells if _buffer_arrows(host, tuple(tips), False, True) else ()
+
+
+def _buffer_groups(
+    edges: tuple[Edge, ...], boxes: tuple[Box, ...], groups: tuple[tuple[Edge, ...], ...], separate: bool,
+) -> bool:
+    """버퍼와 호스트가 각각 독립된 후보에 원본 획을 빠짐없이 가졌는지 확인한다."""
+    counts = (144, 32, 56) if separate else (252, 76)
+
+    if len(boxes) != len(counts) or len(groups) != len(counts):
+        return False
+
+    x, y = boxes[-1][:2]
+    parts = [[] for _ in counts]
+
+    for e in edges:
+        index = -1 if e.bbox[0] >= x else int(separate and e.bbox[1] >= y + 30)
+        parts[index].append(e)
+
+    for expected, part, box, count in zip(parts, groups, boxes, counts):
+        if (len(part) != count or Counter(expected) != Counter(part)
+                or box != (min(e.bbox[0] for e in part), min(e.bbox[1] for e in part),
+                           max(e.bbox[2] for e in part), max(e.bbox[3] for e in part))):
+            return False
+
+    return True
+
+
+def vector_buffer_region(
+    page: LayoutPage, title: Line, host: Line, boxes: tuple[Box, ...], groups: tuple[tuple[Edge, ...], ...],
+    excluded: set[str],
+) -> Box | None:
+    """표가 추출되지 않는 미세 기울기의 버퍼 도해에서 그림 전체의 실제 인쇄 위치를 구한다."""
+    tail = ("Contiguous with LBA Data, Forming Extended LBA ", "Transferred as Separate Buffer ")
+    separate = title.text.endswith(tail[1])
+    pattern = r"Figure [1-9][0-9]{0,3}: Metadata – " + tail[int(separate)]
+    top = title.bbox[3]
+    bottom = top + (115 if separate else 72)
+
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or not re.fullmatch(pattern, title.text) or len(boxes) != (3 if separate else 2)
+            or any(t not in page.lines or not t.bold or not t.caption or not _printed_block(page, (t,), excluded)
+                   for t in (title, host))
+            or any(top < t.bbox[3] and t.bbox[1] < bottom for t in (*page.table_candidates, *page.image_boxes))):
+        return None
+
+    x, y, z, w = boxes[-1]
+    low, high = (18.52, 20.29) if separate else (7.72, 9.51)
+    model = (409.196, 539.047, 55.168) if separate else (402.476, 522.558, 51.929)
+    edges = tuple(e for e in page.edges if top < e.bbox[3] and e.bbox[1] < bottom)
+
+    if (not low - 1e-9 <= y - top <= high + 1e-9 or any(abs(a - b) > .002 + 1e-9 for a, b in zip((x, z, w - y), model))
+            or not _buffer_groups(edges, boxes, groups, separate)):
+        return None
+
+    cells = _buffer_vectors(edges, boxes[-1], separate)
+    chars = tuple(sorted((c for line in page.lines for c in line.chars if top < c.bbox[3] and c.bbox[1] < bottom),
+                         key=lambda c: (len(c.id), c.id)))
+
+    if (not cells or not _metadata_print(chars, separate, title.chars[-1].id, page.number, excluded, vector=True)
+            or not _metadata_text(cells, chars, separate, vector=True)
+            or not _metadata_labels(chars, y, host, separate, vector=True)):
+        return None
+
+    ink = boxes + tuple(c.bbox for c in chars)
+
+    return (min(p[0] for p in ink) - 1, min(p[1] for p in ink) - 1, max(p[2] for p in ink), max(p[3] for p in ink))

@@ -24,7 +24,7 @@ Python 3.12 가상환경에서 [../design.md](../design.md)의 경계를 따른�
 ## 호출 정의
 
 ```python
-def _metadata_print(chars: tuple[Char, ...], separate: bool, header_end: str, page: int, excluded: set[str]) -> bool:
+def _metadata_print(chars: tuple[Char, ...], separate: bool, header_end: str, page: int, excluded: set[str], *, vector: bool = False) -> bool:
     ...
 ```
 
@@ -41,6 +41,12 @@ def _metadata_print(chars: tuple[Char, ...], separate: bool, header_end: str, pa
 | `header_end` | `str` | 위치 또는 이름 | 원문이 확인된 표제 마지막 문자 ID |
 | `page` | `int` | 위치 또는 이름 | 물리 쪽 번호 |
 | `excluded` | `set[str]` | 위치 또는 이름 | 이미 제외한 원문 ID |
+
+### 선택 매개변수
+
+| 이름 | 타입 | 전달 방식 | 기본값 | 의미·제약 |
+| --- | --- | --- | --- | --- |
+| `vector` | `bool` | 이름만 | `False` | 표 후보 없이 기울어진 미상 선 묶음만으로 구성된 버퍼 그림이면 참이다. |
 
 ## 반환값
 
@@ -62,6 +68,7 @@ def _metadata_print(chars: tuple[Char, ...], separate: bool, header_end: str, pa
 2. 두 번째부터 선형 행렬은 연속형 대각 성분 0.9618·0.9643, 분리형 0.8572·0.8553이고 다른 성분은 0이다. 분리형 생략부호 두 개만 180도, 두 대각 성분의 부호는 음수다. 나머지는 0도다. 행렬 성분 오차는 0.0001이다. 허용 오차에 10⁻⁹을 더한다.
 3. 크기는 포인트 단위를 소수 둘째 자리로 반올림한다. 연속형은 ArialMT 7.78 117자와 9.63 25자, Arial-ItalicMT 7.78 15자, Arial-BoldMT 11.59 4자, Calibri 22.26 1자, TimesNewRomanPSMT 9.63 33자다. 분리형은 ArialMT 8.38 302자와 10.33 45자, Arial-ItalicMT 8.38 46자, Arial-BoldMT 12.25 4자, Calibri 23.86과 23.88 한 자씩이다. 생략부호의 Calibri는 대문자 여섯 개와 더하기 접두어도 허용한다.
 4. 첫 공백을 포함한 모든 문자의 인쇄 행렬의 평행 이동 성분도 문자 외곽과 대조한다. 쪽 높이는 이 그림의 원래 792포인트다. 가로는 0도이면 왼쪽, 180도이면 오른쪽이다. 세로는 쪽 높이에서 행렬 세로 이동을 뺀 값이 글자 위쪽에서 글자 크기와 글꼴별 비율을 곱한 만큼 떨어진다. 비율은 ArialMT와 Arial-BoldMT 0.790, Arial-ItalicMT 0.792, TimesNewRomanPSMT 0.784, Calibri 0도와 180도 각각 0.75와 0.25다. 두 좌표와 글자 높이·크기 차이는 0.00001포인트 이내다. TimesNewRomanPSMT는 일반 공백이고 다른 모든 문자와 같이 원래 위치를 보존한다.
+5. 선으로만 구성된 그림의 첫 공백은 9.96 또는 10.02포인트다. 각각 오차는 0.01포인트에 10⁻⁹포인트를 더한 값이다. 첫 공백 이외의 서체와 행렬 조건은 공통이다.
 
 ## 검증
 

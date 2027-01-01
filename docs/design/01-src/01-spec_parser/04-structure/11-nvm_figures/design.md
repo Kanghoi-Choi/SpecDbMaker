@@ -9,7 +9,7 @@
 - 구현 위치: [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py)
 - 역할: NVM 명령 집합의 도해에 속하는 인쇄 범위를 판별한다.
 - 직접 구현하는 범위: 표준 라이브러리와 원문 자료형 import 및 판독 함수 선언
-- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례, 보호 정보 형식의 축과 경계, 검사용 표의 제목 배경, 태그 분리 그림의 명칭과 경계, 버퍼 도해의 겹친 인쇄와 화살표, 복사 도해의 범위명과 아래 설명 대조
+- 하위가 담당하는 범위: 원문 위치와 글자의 연결, 쓰기 구간, 이름공간과 논리 블록 확대도 및 범례, 보호 정보 형식의 축과 경계, 검사용 표의 제목 배경, 태그 분리 그림의 명칭과 경계, 격자 또는 기울어진 선으로 인쇄된 버퍼 도해의 겹친 글자와 화살표, 복사 도해의 범위명과 아래 설명 대조
 
 ## 범위·전제·실행 환경
 
@@ -37,6 +37,7 @@
 | `tag_region` | 태그 분리 그림과 바깥 명칭을 포함한 영역을 구하는 함수 | [27-tag_region/design.md](27-tag_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `metadata_region` | 메타데이터 버퍼의 격자·호스트·화살표와 외곽을 확인하는 함수 | [35-metadata_region/design.md](35-metadata_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `copy_region` | 복사 도해의 위와 아래 상자·화살표·범위명·내부 표지와 설명을 대조하는 함수 | [42-copy_region/design.md](42-copy_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `vector_buffer_region` | 미세하게 기울어진 메타데이터 도해의 각 칸과 호스트 및 표제를 대조하는 함수 | [48-vector_buffer_region/design.md](48-vector_buffer_region/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -99,6 +100,12 @@
 | 40 `spec_parser.structure.nvm_figures._copy_words` | 함수 | 복사 그림의 각 이름·범위·설명을 원래 문구와 인쇄 위치에 맞춰 확인한다. | [40-_copy_words/design.md](40-_copy_words/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 41 `spec_parser.structure.nvm_figures._copy_print` | 함수 | 복사 도해의 줄에 쓰인 원문 문자의 방향·순번과 글꼴 및 인쇄 행렬을 대조한다. | [41-_copy_print/design.md](41-_copy_print/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 | 42 `spec_parser.structure.nvm_figures.copy_region` | 함수 | 복사 범위·보호 정보 처리 도해의 원문 제목과 선·글자를 대조해 그림 전체 위치를 구한다. | [42-copy_region/design.md](42-copy_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 43 `spec_parser.structure.nvm_figures._buffer_arrows` | 함수 | 양쪽 화살촉과 두 축을 인쇄 위치 순으로 확인하고 겹쳐 그린 경로에 각 끝점이 맞는지 대조한다. | [43-_buffer_arrows/design.md](43-_buffer_arrows/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 44 `spec_parser.structure.nvm_figures._buffer_outline` | 함수 | 기울어진 버퍼 한 칸의 바탕과 반복한 테두리 및 모서리의 인쇄 순서를 대조한다. | [44-_buffer_outline/design.md](44-_buffer_outline/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 45 `spec_parser.structure.nvm_figures._buffer_cells` | 함수 | 표 후보가 없는 그림에서 칸과 호스트의 겹친 외곽들을 확인하고 원문 칸 위치를 구한다. | [45-_buffer_cells/design.md](45-_buffer_cells/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 46 `spec_parser.structure.nvm_figures._buffer_vectors` | 함수 | 미세하게 기울어진 도해에서 칸과 호스트에 이어진 양방향 화살표 및 남은 선까지 대조한다. | [46-_buffer_vectors/design.md](46-_buffer_vectors/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 47 `spec_parser.structure.nvm_figures._buffer_groups` | 함수 | 기울어진 그림에서 버퍼 줄과 호스트의 각 원문 획이 독립 후보와 같은지 대조한다. | [47-_buffer_groups/design.md](47-_buffer_groups/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
+| 48 `spec_parser.structure.nvm_figures.vector_buffer_region` | 함수 | 격자 없이 선으로만 그려진 두 종류의 메타데이터 버퍼와 표제 전체를 원문에 대조한다. | [48-vector_buffer_region/design.md](48-vector_buffer_region/design.md) | [../../../../../../src/spec_parser/structure/nvm_figures.py](../../../../../../src/spec_parser/structure/nvm_figures.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -118,3 +125,4 @@
 | nvm-tags | 양쪽 배경과 띠, 세 괄호 및 여섯 명칭 | 그림 위 명칭과 바깥 공백까지 포함해 돌려준다. | 변의 중복 수와 이미지·글꼴·제목·원문 ID 및 위치를 대조한다. |
 | nvm-buffers | 메타데이터를 함께 실은 그림과 따로 실은 그림 | 인쇄 순서와 호스트, 칸과 화살표가 맞으면 원래 도해 전체를 돌려준다. | 격자·화살표·중첩 문자·이웃 제목 등 각각의 반례로 대조한다. |
 | nvm-copy | 복사 명령의 원본·목적 범위와 보호 정보 처리 | 화살표 및 각 테두리, 이름과 내부 문구가 일치하면 선과 글자의 전체 외곽을 반환한다. | 이중 인쇄와 명칭, 공백 및 안팎의 제목 간섭을 각각 변경해 대조한다. |
+| nvm-buffer-vectors | 표 없이 기울어진 선만 있는 연속형 및 분리형 메타데이터 도해 | 모든 겹침·문구·후보가 맞으면 각 그림 전체의 외곽을 반환한다. | 두 종류의 표제와 첫 공백 서식·화살표 대체·경쟁·개별 원문 획을 대조한다. |
