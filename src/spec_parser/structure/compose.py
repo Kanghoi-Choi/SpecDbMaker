@@ -47,7 +47,7 @@ from spec_parser.structure.nvm_paragraphs import (
 )
 from spec_parser.structure.nvm_lists import (
     dword_lines, dword_turn, early_items, early_turn, indented_item, item_slots, recent_turn, ring_items,
-    ring_turn, tag_items, tag_turn,
+    ring_turn, separate_lead, tag_items, tag_turn,
 )
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
@@ -4334,9 +4334,50 @@ def _nvm_paragraph_break(page: LayoutPage, previous: Line, following: Line) -> b
             and all(c.font == "ArialMT" for c in following.chars))
 
 
-def _nvm_type_tail(page: LayoutPage, previous: Line, following: Line) -> bool:
+def _nvm_type_tail(page: LayoutPage, previous: Line, following: Line, *, version: str = "1.0") -> bool:
     """괄호 안에서 줄을 바꾼 보호 유형의 마지막 번호를 확인한다."""
     eps = 1e-9
+
+    if version != "1.0":
+        pages = {"1.0a": 76, "1.0b": 76, "1.0c": 76, "1.0d": 78, "1.0e": 78, "1.1": 128, "1.2": 129, "1.3": 130}
+        indices = [i for i, line in enumerate(page.lines) if line == previous]
+
+        if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+                or page.number != pages.get(version) or page.printed_label != str(page.number)
+                or len(indices) != 1 or not 1 <= indices[0] < len(page.lines) - 2):
+            return False
+
+        i = indices[0]
+        lines = page.lines[i - 1:i + 3]
+        early = version.startswith("1.0")
+        sbc = 3 if early else 4
+        number = 97 if early else 123 if version == "1.3" else 114
+        words = ("The NVM Express interface supports the same end-to-end protection types defined in the SCSI Protection ",
+                 f"information model specified in SBC-{sbc}. The type of end-to-end data protection (i.e., Type 1, Type 2, or Type ",
+                 "3) is selected when a namespace is formatted and is reported in the Identify Namespace data structure ",
+                 f"(refer to Figure {number}). ")
+        low, high = (1.55, 1.60) if version == "1.3" else (3.17, 3.36)
+        size = 10.02 if version in ("1.0a", "1.2") else 9.96
+        scale = 10.02 if version == "1.0a" else 1
+
+        if (lines[2] != following or not 539 - eps <= previous.bbox[2] <= 544 + eps
+                or version != "1.3" and following.bbox[1] - previous.bbox[3] > 3.25 + eps
+                or any(not low - eps <= b.bbox[1] - a.bbox[3] <= high + eps for a, b in zip(lines, lines[1:]))):
+            return False
+
+        for line, text in zip(lines, words):
+            if (line.text != text or line.bold or line.caption or line.rotation != 0 or abs(line.bbox[0] - 72) > .05 + eps
+                    or len(line.chars) != len(text) or any(c.text != ch or c.font != "ArialMT" or c.rotation != 0
+                    or c.matrix[:4] != (scale, 0, 0, scale) or abs(c.size - size) > .01 + eps
+                    for c, ch in zip(line.chars, text)) or build_lines(page.number, line.chars) != (line,)):
+                return False
+
+        chars = tuple(c for l in lines for c in l.chars)
+        ids = {c.id for c in chars}
+        others = page.lines[:i - 1] + page.lines[i + 3:]
+
+        return (_source_sequence(chars) and all(ids.isdisjoint(e.fragment.char_ids) for e in page.excluded)
+                and not any(c.id in ids for l in others for c in l.chars))
 
     if (not previous.text.rstrip().endswith("data protection (i.e., Type 1, Type 2, or Type")
             or not following.text.startswith("3) is selected when a namespace is formatted ")
@@ -27426,7 +27467,8 @@ def compose_document(
                                      and previous["marker"] is None and groups[-1][0]["marker"] is None
                                      and not item["column"] and not previous["column"]
                                      and (_wrapped_reference(page, spec.kind, previous_line, line)
-                                          or nvm_body and _nvm_type_tail(page, previous_line, line)))
+                                          or spec.kind == "nvm_command" and item["marker"] == "3)"
+                                          and _nvm_type_tail(page, previous_line, line, version=spec.version)))
                                 and not any(max(a[1], box[1]) < min(b[3], box[3]) and box[0] == box[2]
                                             and max(a[0], b[0]) < box[0] < min(a[2], b[2]) for box in obstacles))
 
@@ -27844,6 +27886,21 @@ def compose_document(
 
                 if previous.kind == "paragraph" and element_geometry[previous.id].get("boundary_decoration"):
                     continue
+
+                # 앞 명령의 결론, 독립 접속사, 이어진 주석은 다음 항목의 도입과 구별한다.
+                if (spec.kind == "nvm_command" and scope.target_prefixes is None and not table_failed
+                        and element.kind == "list" and previous.kind == "paragraph"
+                        and element.section_id and element.section_id == previous.section_id):
+                    tail = tuple(element_lines[previous.id])
+                    body = tuple(element_lines[element.id])
+                    owners = [s.number for s in sections if s.id == element.section_id and s.scope == "target" and not s.uncertain]
+
+                    if (len(owners) == 1 and owners[0] and not any(
+                            line.id in column_line_ids or line.id in list_blocked_lines
+                            or not background_starts.isdisjoint(line.fragment.char_ids)
+                            or not background_ends.isdisjoint(line.fragment.char_ids) for line in tail + body)
+                            and separate_lead(spec.version, owners[0], page, previous, element, tail, body)):
+                        continue
 
                 # 변경 표시를 그림에서 빼면서 드러난 앞 항목의 끝 문장은 다음 목록의 도입으로 삼지 않는다.
                 if element.kind == "list" and previous.kind == "paragraph" and revision_positions:

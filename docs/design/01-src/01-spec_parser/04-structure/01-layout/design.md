@@ -149,6 +149,7 @@ layout_source는 SourceDocument·DocumentSpec·ParsingRules를 받아 Layout을 
 | 83 `spec_parser.structure.layout._condition_rows` | 함수 | 쪽 아래와 다음 쪽 위의 본문에서 조건 목록의 들여쓰기와 줄 간격, 원문 연속성을 대조한다. | [83-_condition_rows/design.md](83-_condition_rows/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 84 `spec_parser.structure.layout._event_conditions` | 함수 | NVMe Base의 장치 설정 변경 조건 두 개와 하위 항목을 실제 절 번호와 구분한다. | [84-_event_conditions/design.md](84-_event_conditions/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 | 85 `spec_parser.structure.layout._condition_boundary` | 함수 | 번호 제목과 다음 문단까지의 두 경계가 원본 문자 및 영역과 일치하는지 확인한다. | [85-_condition_boundary/design.md](85-_condition_boundary/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
+| 86 `spec_parser.structure.layout._fused_header` | 함수 | 1.0a의 2.1.3 번호 그림과 그림 3의 동명 머리칸이 있는 인쇄 구간을 대조한다. | [86-_fused_header/design.md](86-_fused_header/design.md) | [../../../../../../src/spec_parser/structure/layout.py](../../../../../../src/spec_parser/structure/layout.py) |
 
 ## 사용 대상과 선행 조건
 

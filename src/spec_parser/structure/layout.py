@@ -1960,9 +1960,34 @@ def _twin_titles(
     return {(indices[0], first.id), (indices[1], last.id)}
 
 
+def _fused_header(page: Page, lines: tuple[Line, ...], first: Line, last: Line) -> bool:
+    """1.0a의 2.1.3 번호 그림과 그림 3의 동명 머리칸이 있는 인쇄 구간을 대조한다."""
+    if page.number != 11 or page.failed or (page.width, page.height) != (612, 792):
+        return False
+
+    rows = [l for l in lines if 333 < l.bbox[3] and l.bbox[1] < 457]
+    edges = [e for e in page.edges if 333 < e.bbox[3] and e.bbox[1] < 457]
+    images = [i for i in page.images if 333 < i.bbox[3] and i.bbox[1] < 457]
+
+    if (len(rows) != 11 or rows[0] != first or rows[7] != last or len(edges) != 184
+            or len(images) != 1 or len(page.tables) != 1):
+        return False
+
+    chars = [c for l in lines for c in l.chars if 333 < c.bbox[3] and c.bbox[1] < 457]
+
+    if chars != [c for l in rows for c in l.chars]:
+        return False
+
+    ink = sorted(edges, key=lambda e: (e.bbox, e.orientation))
+    parts = [[asdict(item) for item in group] for group in (rows, ink, images, page.tables)]
+    raw = json.dumps(parts, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest() == "964db2ff32b6f51a1bca0f8ddf887ea23a62021620ec6c93249f367f7733e526"
+
+
 def _image_table_title(
     component: list[tuple[int, str, Hint]], page: Page, source: SourceDocument, hints: list[Hint],
-    lines: tuple[Line, ...],
+    lines: tuple[Line, ...], *, fused: bool = False,
 ) -> set[str]:
     """번호 위치에 이미지가 있는 제목과 그 뒤 표 머리글에만 반복된 용어를 나눈다."""
 
@@ -1983,7 +2008,8 @@ def _image_table_title(
             or first.bbox[3] >= last.bbox[1] or not 0 < last.size < first.size):
         return set()
 
-    if not number_image(first, entry.number, page.images, page.tables, page.edges, lines):
+    if (not number_image(first, entry.number, page.images, page.tables, page.edges, lines)
+            and not (fused and entry.number == "2.1.3" and _fused_header(page, lines, first, last))):
         return set()
 
     a, top, b, w = last.bbox
@@ -4112,7 +4138,10 @@ def layout_source(source: SourceDocument, spec: DocumentSpec, rules: ParsingRule
                     anchors = _plain_table_title(component, source, hints, page, tuple(horizontal))
 
                 if not anchors and page.number not in diagram_failures:
-                    anchors = _image_table_title(component, page, source, hints, tuple(lines))
+                    anchors = _image_table_title(
+                        component, page, source, hints, tuple(lines),
+                        fused=spec.kind == "nvm_command" and spec.version == "1.0a" and page.number == 11,
+                    )
 
                 others = [line for line in horizontal if line.id in line_ids and line.id not in anchors]
 

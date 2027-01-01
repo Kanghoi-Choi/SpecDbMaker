@@ -1229,3 +1229,113 @@ def recent_turn(
         return None
 
     return "join"
+
+
+def _early_lead(version: str, number: int, section: str, start: str) -> str | None:
+    """초기 여섯 판에서 다음 항목을 도입하지 않는 접속사의 실제 인쇄 지문을 구한다."""
+    return {
+        ("1.0", 30, "3.2.3.1", "p30:c2572"): "44374ae6b17a32f7f8c9d8d8adab1bbf8b40038d01b209f5d1425e172fecf5f0",
+        ("1.0", 41, "3.2.8", "p41:c2138"): "f81056f5ece32f8ec1c08d35b1960fdd55920291f0ec2a405b7f162e0d272d80",
+        ("1.0", 41, "3.2.8", "p41:c2768"): "2b3ef704a4f62abb02dc7aac098bd7127c1fb88ba27c85e1a8677f88cabc4f0e",
+        ("1.0", 96, "5.8.1", "p96:c1999"): "27c4e060a5d9bde9ee9fc9e45f32923c8a11eb252183338a7e1baad3db2bef92",
+        ("1.0a", 30, "3.2.3.1", "p30:c2573"): "746ad105fb046fa65f9f83436b7aa9b7e36ed7abc2f08a557b7ee09014ba71e5",
+        ("1.0a", 41, "3.2.8", "p41:c2139"): "ac8fd7091b506af328894aa65277ac3c2d441c77dcfa843da33af4eec18be101",
+        ("1.0a", 41, "3.2.8", "p41:c2769"): "da041ca89d385699baa62b2a7c6ff07cae43d839da6d3513f4671a11f97a7ac9",
+        ("1.0a", 96, "5.8.1", "p96:c2000"): "6e17caa4c4b29fdc2e86b168c375a4d6e216d6923a7f562aeb58516429282508",
+        ("1.0b", 30, "3.2.3.1", "p30:c1680"): "f0800a21e19e0df4f25d6387b132f8d09c75b60a280e6073ca4cb9db421d47a6",
+        ("1.0b", 41, "3.2.8", "p41:c2139"): "f8fc9b4f3843a45766a708fd712ba8a924abcbd7ed31e4abefba44a84821f4cf",
+        ("1.0b", 41, "3.2.8", "p41:c2769"): "cd6ff532287073b0a014ed289fc22f9fbacb656857da5466b747ad8f4b41c7b5",
+        ("1.0b", 96, "5.8.1", "p96:c2035"): "5904228e86bdc00819993dc29a244d1c48460f047f564b643d8a7f2c7a312d67",
+        ("1.0c", 30, "3.2.3.1", "p30:c2847"): "c7802ee94fc5c237253bf35d89939083ba51737a78af6f1799f5bb267cfb1d82",
+        ("1.0c", 96, "5.8.1", "p96:c2035"): "49e21f6ba964f4093d1138976af1c237d3b127bb386c6466cfc4d7183752ec47",
+        ("1.0d", 31, "3.2.3.1", "p31:c1681"): "ad9a95c20eaada611b7d0e5591d71d05912d911ddd15b02c5c7cf2589b969ec3",
+        ("1.0d", 98, "5.8.1", "p98:c2058"): "291474c0640ceb72569aa8fe9f4ff5989d6d7249c87b4d4b4d831edd60de5157",
+        ("1.0e", 31, "3.2.3.1", "p31:c1681"): "ad9a95c20eaada611b7d0e5591d71d05912d911ddd15b02c5c7cf2589b969ec3",
+        ("1.0e", 98, "5.8.1", "p98:c2058"): "291474c0640ceb72569aa8fe9f4ff5989d6d7249c87b4d4b4d831edd60de5157",
+    }.get((version, number, section, start))
+
+
+def _command_lead(version: str, number: int, section: str, start: str) -> str | None:
+    """최근 세 판의 명령과 상태 경보·기능 설명에서 항목 사이 접속사의 인쇄 지문을 구한다."""
+    return {
+        ("1.1", 46, "3.3.3.1", "p46:c1058"): "92da1dbf712e2e4def6726a4361f787337ab45c66801e060eaddbaf9c557dd1d",
+        ("1.1", 58, "3.3.8", "p58:c3062"): "cb5b553886c80cb50dd570517e03aedac231c39d90db8ce3323f51edfd538671",
+        ("1.1", 68, "4.1.3.5", "p68:c2906"): "e47f43b91a2538ef6d75f0742d9f6b6bd9d872a96e09c25991bbaf99c174457a",
+        ("1.1", 69, "4.1.3.6.1", "p69:c2561"): "f4d1245fc000e1ceb17f61e2711bbe0054d3e6b898cfd85d45a58616f078c86f",
+        ("1.2", 34, "3.3.2", "p34:c1130"): "6c0db7ef105e4ead731477ca411fe00e70988c72c1455e9fd7dbbc58023d13db",
+        ("1.2", 36, "3.3.2", "p36:c241"): "93e56e7c7e4b265907b49bbb7a2b970bb85545bd1c2fda853916152da501d694",
+        ("1.2", 36, "3.3.2", "p36:c1309"): "716ec80d8ae8cc2ae4d91dfd25f5a58b83421cc97c43c5cb592ba45ff0967c1e",
+        ("1.2", 46, "3.3.3.1", "p46:c3728"): "2a6878a0d7869c7b20993dd557145d1582d00191890f08ddb6c75c2d52049062",
+        ("1.2", 59, "3.3.8", "p59:c3063"): "c00eec483fdee45b93a127be440950a32850f49c3ee05b8f5c7acd3ba556fb0b",
+        ("1.2", 69, "4.1.3.5", "p69:c2907"): "4dba81bb727e1c1233dc16f4d6acd7c1ebee2b754e614f8b9ad58c5a4c2215bd",
+        ("1.2", 70, "4.1.3.6.1", "p70:c2560"): "89570da6cb94be6752fda9714ffc1a515391aeb57184cada35a1c7994e78f82a",
+        ("1.3", 34, "3.3.2", "p34:c2911"): "42876e94086ce5c3649c2d278c92b66db5a27757085c2bbe337f8f1c7c8f0e74",
+        ("1.3", 36, "3.3.2", "p36:c1538"): "e25a3651addccb7592db22f30aaea6896f336d550e6c5e4e2415abd030573a08",
+        ("1.3", 36, "3.3.2", "p36:c2606"): "4165807a8f467f83725bfaa3ca265d3d5bdf6f90f6b67e693a485f3162c48f78",
+        ("1.3", 46, "3.3.3.1", "p46:c2169"): "b68cd0ff7ca63e1d25d7623caabbebac1fbdcc75dfcea07f396228986887a99d",
+        ("1.3", 58, "3.3.8", "p58:c2273"): "9455b45f116d7beb4f2d80963bb6037d22a62fd42a340c2b7bc36710ee560f18",
+        ("1.3", 68, "4.1.3.6", "p68:c65"): "b91c49a72e340e4732f82019d81896483a7553a777508a1d0fffdb5d466ed622",
+        ("1.3", 68, "4.1.3.7.1", "p68:c2711"): "42d4e5127fdb538b6b360d3a006bdaec16df2bbad36ae94bd974e370be19fd10",
+    }.get((version, number, section, start))
+
+
+def _action_lead(version: str, number: int, section: str, start: str) -> str | None:
+    """최근 세 판의 식별·배치·보호·매체 항목 앞에서 이미 끝난 설명과 접속사의 인쇄 지문을 구한다."""
+    return {
+        ("1.1", 105, "4.1.5.10.1", "p105:c1356"): "fbc7123367364aaf822d2392fe9135e04f0a681c04cdace5cd951d7ff57d4385",
+        ("1.1", 105, "4.1.5.10.1", "p105:c1546"): "9b9087ad406120fb5ebdf4e84bfa2ef7687389a5d9d32e70cfabceb6c0307518",
+        ("1.1", 106, "4.1.5.10.2", "p106:c321"): "8dc3c1e23c20d7cf6cbc13303e7fa57e2def5178cfdae30816d610f93e730c4f",
+        ("1.1", 107, "4.1.6", "p107:c1255"): "22abc9640abaafa2cd7e3e1ba71a0ad092a04cbfde6281bba69dfe024ad74228",
+        ("1.1", 107, "4.1.6", "p107:c1642"): "38bdbdf6b765689569ac413fed1660ef61c50cd28b901bd1e55226c1e3ed915c",
+        ("1.1", 107, "4.1.6", "p107:c1929"): "3bceeafed511a0c8091412bc5bbcbc53f45332f4c2d0793e622a57291350bb57",
+        ("1.1", 116, "5.2.1", "p116:c1360"): "c42bb298e92f7f03dcb70d59ee14af59ed40cf85aae643c338222c5c949f59c0",
+        ("1.1", 119, "5.2.2", "p119:c1066"): "842c006b2d8d311ebb1807db1ab15b2172f650220c81c87ed88ba2c723bcfcae",
+        ("1.1", 149, "5.3.3", "p149:c193"): "f6c58157ec24881383e76166b537c79574e1a69a2ed9397de8e0d809b482a7ef",
+        ("1.1", 151, "5.6", "p151:c1232"): "37c9fbd8ea67414fd5809aaf98e324170d0e6b8524be142ea5b62533364d19da",
+        ("1.2", 106, "4.1.5.10.1", "p106:c1355"): "46fa6d88bbdf5160d394f7641dc3087102a1bc7633572e98d3de6ec1cc3785cf",
+        ("1.2", 106, "4.1.5.10.1", "p106:c1545"): "411b441a744bef235ba6a66cac39c3a0197b96064f87fcab0901bed26cf72565",
+        ("1.2", 106, "4.1.5.10.2", "p106:c2426"): "94dc141b04b84b5cbef4b382b312d31171bd260384d6996a6e1e69ab35f7b89c",
+        ("1.2", 107, "4.1.5.10.2", "p107:c268"): "25bbc1880face384869d5b1192a15b2b7e4c1472ee6fb2d5634da70f1cbd7e8a",
+        ("1.2", 108, "4.1.6", "p108:c998"): "8bc21b0f3059ccf047724ea189e2d257afc8731a79e1bca6de469f38ed661a1c",
+        ("1.2", 108, "4.1.6", "p108:c1385"): "3421e9a90fd6e9b7c6790d6b00f8cffcb6da003b30f45820685be702afd4593f",
+        ("1.2", 108, "4.1.6", "p108:c1672"): "da8633089f1c63e2c7f55d2881d360f9132e27fc151bfb678e7ba23e7b07eae4",
+        ("1.2", 117, "5.2.1", "p117:c1575"): "a37ec8ccd5b23e73a0f98cb2284f2b25692ac09125ddc428dd44f7344f7781a0",
+        ("1.2", 120, "5.2.2", "p120:c1524"): "db7acaea74150203b8d2dbfb565e7cb0fe2808118dfb9b76784031e252801030",
+        ("1.2", 150, "5.3.3", "p150:c192"): "da68d25b99763299ed01d311e9d7b62109d4083194c155867d465fc8e9408fe3",
+        ("1.2", 152, "5.6", "p152:c1231"): "a5f3fc21d74d13385be91229004eb9b7a4e4535b96a45b79b6c83f22a499acb1",
+        ("1.3", 109, "4.1.5.10.1", "p109:c1036"): "e0c48a0bb91be1637154101d61b1e9135dceb2895099254aa9a47af7bc90d6e8",
+        ("1.3", 109, "4.1.5.10.1", "p109:c1226"): "b7a3e12b735e27f3347fa51beac5003770afd3951527f7da018b455a8102d5a7",
+        ("1.3", 109, "4.1.5.10.2", "p109:c2107"): "8caba55c7a1e60e4605686db3af052ca9edbf9724e955d6bdf087da05f6b5594",
+        ("1.3", 109, "4.1.5.10.2", "p109:c2369"): "30782b2845038a96675c5256fff13e092376a1bf1494f8bbe3b1cc994b4718ba",
+        ("1.3", 120, "5.2.1", "p120:c953"): "0dc2001a9984dfd65fc4d126f7d11f838b51ead73d169fbf05621cba871290b1",
+        ("1.3", 123, "5.2.2", "p123:c68"): "4f42cb99192ee90792ce1c70659d36ac64d7b77901377216308757f0df43d411",
+        ("1.3", 153, "5.4.1.1", "p153:c2844"): "65a4b7564f1e01153082710f438add1e0ce007ceefa243a98ccd5647259c5ae8",
+        ("1.3", 162, "5.7", "p162:c1233"): "d601ee087d903bcf71dd64b1c61cc3c1fb077bb352e15abf94587b0eaa2a0292",
+    }.get((version, number, section, start))
+
+
+def separate_lead(
+    version: str, section: str, page: LayoutPage, before: Element, item: Element, tail: tuple[Line, ...],
+    body: tuple[Line, ...],
+) -> bool:
+    """다음 항목의 도입으로 연결하면 안 되는 독립 접속사와 앞 항목의 설명을 확인한다."""
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or page.printed_label != str(page.number) or before.section_id != item.section_id
+            or not 1 <= len(tail) <= 2 or not 1 <= len(body) <= 5 or not body[0].chars
+            or not isinstance(item.content, TextContent) or not item.content.marker):
+        return False
+
+    lookup = _early_lead if version.startswith("1.0") else _command_lead if page.number < 100 else _action_lead
+    imprint = lookup(version, page.number, section, body[0].chars[0].id)
+    eps = 1e-9
+
+    if (not imprint or not body[0].text.startswith(item.content.marker + " ")
+            or abs(abs(body[0].bbox[0] - tail[0].bbox[0]) - 18) > .15 + eps
+            or not 1.5 - eps <= body[0].bbox[1] - tail[-1].bbox[3] <= 10 + eps):
+        return False
+
+    lines = tail + body
+
+    return (all(_item_line(page.number, line) for line in lines) and _clear_run(page, lines)
+            and _tag_entry(before, tail, None) and _tag_entry(item, body, item.content.marker)
+            and _item_imprint(lines, imprint))

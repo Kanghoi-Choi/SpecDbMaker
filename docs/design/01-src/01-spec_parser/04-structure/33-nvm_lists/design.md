@@ -6,12 +6,12 @@
 
 - 종류는 소스 파일이다.
 - 이름은 `spec_parser.structure.nvm_lists`이고 구현 위치는 [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py)이다.
-- NVM 명령 집합에서 원문 기호와 줄의 들여쓰기를 확인해 같은 항목에 속하는 줄을 구한다. 글자처럼 인쇄된 작은 원과 그 옆의 설명, 다음 쪽 첫 두 줄까지 이어지는 조건을 구별한다. 명령 더블워드의 번호와 실제 목록도 구별한다. 작은 원 아래의 인쇄 줄과 다음 쪽에 걸친 조건, 초기 판의 도입 문장과 세부 항목을 확인한다. 본문과 내어쓰기를 대조해 목록과 분리된 줄을 같은 항목에 되돌린다. 최근 세 판에서 두 쪽에 걸친 조건과 쪽 끝의 독립 항목을 구별한다.
+- NVM 명령 집합에서 원문 기호와 줄의 들여쓰기를 확인해 같은 항목에 속하는 줄을 구한다. 글자처럼 인쇄된 작은 원과 그 옆의 설명, 다음 쪽 첫 두 줄까지 이어지는 조건을 구별한다. 명령 더블워드의 번호와 실제 목록도 구별한다. 작은 원 아래의 인쇄 줄과 다음 쪽에 걸친 조건, 초기 판의 도입 문장과 세부 항목을 확인한다. 본문과 내어쓰기를 대조해 목록과 분리된 줄을 같은 항목에 되돌린다. 최근 세 판에서 두 쪽에 걸친 조건과 쪽 끝의 독립 항목을 구별한다. 다음 항목과 관계없이 이미 끝난 문단과 조건 사이의 접속사도 구분한다.
 - 표준 라이브러리와 자료형을 가져온 뒤 일반 함수를 선언한다.
 
 ## 범위·전제·실행 환경
 
-[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command 1.0~1.0e의 쓰기·복사·할당과 LBA 상태 조건 및 보호 정보 확인 절, 1.0c~1.2의 명령 더블워드 열거와 1.1~1.3의 작은 원으로 표시된 하위 항목에 해당하는 원문 줄을 사용한다. 같은 쪽의 내어쓰기 대조는 이 아홉 판의 본문에 적용한다. 런타임에 다른 파일이나 외부 자료를 읽지 않는다.
+[../design.md](../design.md)의 Python 3.12 가상환경을 사용한다. NVM Command 1.0~1.0e의 쓰기·복사·할당과 LBA 상태 조건 및 보호 정보 확인 절, 1.0c~1.2의 명령 더블워드 열거와 1.1~1.3의 작은 원으로 표시된 하위 항목에 해당하는 원문 줄을 사용한다. 같은 쪽의 내어쓰기와 도입 참조 대조는 이 아홉 판의 본문에 적용한다. 런타임에 다른 파일이나 외부 자료를 읽지 않는다.
 
 ## 참조 계약
 
@@ -38,6 +38,7 @@
 | `early_turn` | 초기 여섯 판에서 새 조건과 앞 항목이 다음 쪽으로 이어지는 경우를 구분한다. | [29-early_turn/design.md](29-early_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `indented_item` | 원문 기호 한 줄과 그 뒤에 독립 문단으로 나뉜 같은 항목의 뒷줄을 확인한다. | [35-indented_item/design.md](35-indented_item/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `recent_turn` | 최근 세 판에서 서로 다른 항목과 쪽을 넘겨 이어진 저장 속성의 설명을 구별한다. | [40-recent_turn/design.md](40-recent_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `separate_lead` | 다음 항목의 도입으로 연결하면 안 되는 독립 접속사와 앞 항목의 설명을 확인한다. | [44-separate_lead/design.md](44-separate_lead/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -97,6 +98,10 @@
 | 38 `spec_parser.structure.nvm_lists._action_print` | 함수 | 상태 보고·복구와 내보내기 및 매체 동작의 쪽 경계에 있는 실제 줄 수와 인쇄 지문을 구한다. | [38-_action_print/design.md](38-_action_print/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
 | 39 `spec_parser.structure.nvm_lists._recent_entry` | 함수 | 최근 세 판의 쪽 경계에서 한 요소가 차지한 원래 줄을 대조한다. | [39-_recent_entry/design.md](39-_recent_entry/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
 | 40 `spec_parser.structure.nvm_lists.recent_turn` | 함수 | 최근 세 판에서 독립한 항목과 다음 쪽에 두 줄 더 이어지는 설명을 구별한다. | [40-recent_turn/design.md](40-recent_turn/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 41 `spec_parser.structure.nvm_lists._early_lead` | 함수 | 초기 여섯 판에서 다음 항목을 도입하지 않는 접속사의 실제 인쇄 지문을 구한다. | [41-_early_lead/design.md](41-_early_lead/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 42 `spec_parser.structure.nvm_lists._command_lead` | 함수 | 최근 세 판의 명령과 상태 경보·기능 설명에서 항목 사이 접속사의 인쇄 지문을 구한다. | [42-_command_lead/design.md](42-_command_lead/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 43 `spec_parser.structure.nvm_lists._action_lead` | 함수 | 최근 세 판의 식별·배치·보호·매체 항목 앞에서 이미 끝난 설명과 접속사의 인쇄 지문을 구한다. | [43-_action_lead/design.md](43-_action_lead/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
+| 44 `spec_parser.structure.nvm_lists.separate_lead` | 함수 | 다음 항목의 도입으로 연결하면 안 되는 독립 접속사와 앞 항목의 설명을 확인한다. | [44-separate_lead/design.md](44-separate_lead/design.md) | [../../../../../../src/spec_parser/structure/nvm_lists.py](../../../../../../src/spec_parser/structure/nvm_lists.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -116,3 +121,4 @@
 | nvm-lists-early | 초기 여섯 판의 조건별 항목과 쪽을 넘긴 명령 설명 | 18쪽의 73개 요소, 별개 33곳과 512자 한 항목 | 원래 도입의 끝, 항목별 기호와 끝 공백, 절·위치·주변 차단·손상과 재개봉을 대조한다. |
 | nvm-lists-indent | 기호의 실제 본문 시작점과 긴 설명, 별도의 단·주석·접속어 | 독립 문단으로 나뉜 387항목의 뒷줄 보존 | 원래 1,015줄의 문자, 글꼴, 좌표, 줄 끝과 다음 항목 소속, 그림·표·원문 번호 방해를 비교한다. |
 | nvm-lists-recent | 최근 세 판의 쪽을 걸친 목록과 문단 | 양쪽의 별개 항목과 두 쪽에 걸친 다섯 항목 | 원래 49곳과 기존에 이은 네 곳의 두 쪽 및 다음 문단, 인쇄 글자의 근거와 끝 공백·매핑·차단을 대조한다. |
+| nvm-lists-lead | 접속사와 접근 대상·배치 핸들 결론·Type 1 주석을 뒤따르는 독립한 항목 | 65쌍의 도입 참조만 보류 | 49쪽의 실제 앞 문단과 목록 위치, 주석 두 쪽과 동일한 물리 쪽의 다른 절을 대조한다. |
