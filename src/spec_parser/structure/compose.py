@@ -39,7 +39,7 @@ from spec_parser.structure.base_tables import (
     speed_columns,
 )
 from spec_parser.structure.base_titles import separate_titles
-from spec_parser.structure.nvm_boundaries import controller_links, separate_bit_tables
+from spec_parser.structure.nvm_boundaries import controller_links, separate_bit_tables, separate_field_tables
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -27987,6 +27987,15 @@ def compose_document(
                     and header_count == 1 and page_number not in table_failures and page_number + 1 not in table_failures
                     and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
                     and separate_bit_tables(left, right, left_page, right_page)):
+                continue
+
+            if (spec.kind == "nvm_command" and spec.version in ("1.1", "1.2", "1.3") and scope.target_prefixes is None
+                    and boundary_position and not same_geometry and not repeated and all(closed)
+                    and page_number not in table_failures and page_number + 1 not in table_failures
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
+                    and any(s.id == left.section_id and s.scope == "target" and not s.uncertain
+                            and s.number == ("3.1.2" if left_table.columns == 3 else "4.1.4.5") for s in sections)
+                    and separate_field_tables(left, right, left_page, right_page, spec.version)):
                 continue
 
             # 연속 주소와 비연속 주소 예시는 두 열을 같은 모양으로 그려도 서로 다른 번호의 완결된 표다.

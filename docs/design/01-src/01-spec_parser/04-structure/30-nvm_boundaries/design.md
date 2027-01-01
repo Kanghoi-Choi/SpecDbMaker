@@ -30,6 +30,7 @@
 | --- | --- | --- | --- |
 | `separate_bit_tables` | 인접한 두 표의 비트 정의와 표제가 독립인지 확인하는 함수 | [07-separate_bit_tables/design.md](07-separate_bit_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `controller_links` | 한 컨트롤러 정보 표의 마지막 행까지 확인한 뒤 쪽별 병합에 필요한 앞쪽 표들의 원래 ID를 제공하는 함수 | [16-controller_links/design.md](16-controller_links/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `separate_field_tables` | 코드 값과 범위의 독립된 정의를 확인하는 함수 | [22-separate_field_tables/design.md](22-separate_field_tables/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -67,6 +68,10 @@
 | 16 `spec_parser.structure.nvm_boundaries.controller_links` | 함수 | 컨트롤러 정보 표가 마지막 주석까지 모두 맞을 때 각 연결의 앞쪽 표 ID 순서를 제공한다. | [16-controller_links/design.md](16-controller_links/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 17 `spec_parser.structure.nvm_boundaries._grid_source` | 함수 | 격자 안에 실제 인쇄된 글자 전체와 칸의 원문 ID 순서를 대조한다. | [17-_grid_source/design.md](17-_grid_source/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 | 18 `spec_parser.structure.nvm_boundaries._grid_edges` | 함수 | 실제 인쇄 획의 합집합이 각 표의 네 변을 따라 이어지는지 확인한다. | [18-_grid_edges/design.md](18-_grid_edges/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 19 `spec_parser.structure.nvm_boundaries._field_source` | 함수 | 상태 값과 범위 정의의 표제부터 마지막 칸까지 인쇄 순서와 각 원문 글자를 대조한다. | [19-_field_source/design.md](19-_field_source/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 20 `spec_parser.structure.nvm_boundaries._status_fields` | 함수 | 명령별 상태 코드의 마지막 예약 구간과 다른 종류로 다시 시작한 미디어 오류를 구분한다. | [20-_status_fields/design.md](20-_status_fields/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 21 `spec_parser.structure.nvm_boundaries._range_fields` | 함수 | 상태 로그의 이름공간 원소 목록과 새로 정의하는 단일 LBA 범위 기술자를 구분한다. | [21-_range_fields/design.md](21-_range_fields/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
+| 22 `spec_parser.structure.nvm_boundaries.separate_field_tables` | 함수 | 연속된 두 쪽에서 다른 번호의 상태 코드 표나 LBA 범위 표가 새로 시작되는지 확인한다. | [22-separate_field_tables/design.md](22-separate_field_tables/design.md) | [../../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -81,3 +86,4 @@
 | nvm-boundaries-load | 모듈 가져오기와 직접 실행 | 선언 완료, 별도 출력이나 외부 상태 변경 없음 | 공개 이름·참조·순환·모듈 초기화 예외를 확인한다. |
 | nvm-boundaries-bits | 같은 절의 양쪽 인쇄와 실제 조립 표 | 독립된 필드만 참이고 이어지는 필드는 거짓 | 실제 두 표와 한 표의 계속 부분 및 변형본에서 각 호출의 입력과 불변성을 대조한다. |
 | nvm-boundaries-controller | 쪽마다 머리를 반복하지 않은 표 | 머리부터 끝까지 모두 맞을 때만 순서대로 앞 표 ID 반환 | 아홉 판의 해당 쪽에서 안표와 변형된 마지막 행·누락된 쪽 및 중복 참조를 대조한다. |
+| nvm-boundaries-fields | 명령별 상태 값과 미디어 오류, 이름공간 원소와 기술자 | 각 표가 완결된 경우에만 독립된 표 | 여덟 표와 번호·글자·열과 순서가 달라진 사례를 대조한다. |

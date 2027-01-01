@@ -568,3 +568,128 @@ def _grid_edges(item: Element, page: LayoutPage) -> bool:
                 return False
 
     return True
+
+
+def _field_source(item: Element, page: LayoutPage, title: str) -> bool:
+    """상태 또는 범위 정의 한 표에서 표제부터 실제 격자 안의 마지막 칸까지 대조한다."""
+    table = item.content
+
+    if (page.failed or page.margin_numbers or (page.width, page.height) != (612, 792)
+            or item.kind != "table" or item.role != "target" or item.ownership != "section" or not item.section_id
+            or item.uncertain or item.merge or item.related_ids or not item.caption or item.caption.text != title
+            or not isinstance(table, TableContent) or table.header_rows not in ((0,), (0, 1)) or not table.cells
+            or len(item.fragments) != 2 or any(f.page != page.number or f.rotation for f in item.fragments)):
+        return False
+
+    frames = [f.bbox for f in item.fragments if f.role == "evidence"]
+    prefix = title.partition(":")[0] + ":"
+    lines = [line for line in page.lines if line.caption and line.text.startswith(prefix)]
+
+    if len(frames) != 1 or len(lines) != 1:
+        return False
+
+    line = lines[0]
+    x, y, z, w = frames[0]
+    gap = y - line.bbox[3]
+    eps = 1e-9
+
+    if (not x < line.bbox[0] < line.bbox[2] < z or not 9.94 - eps <= line.size <= 10.04 + eps
+            or not 430 - eps <= z - x <= 479 + eps or w - y <= 16
+            or not (6.30 - eps <= gap <= 6.72 + eps or 7.97 - eps <= gap <= 8.43 + eps)
+            or not _title_source(item, page, line) or not _grid_edges(item, page)):
+        return False
+
+    row, col = 0, 0
+
+    for cell in table.cells:
+        if ((cell.row, cell.column) != (row, col) or cell.rowspan != 1 or cell.nested_table_ids
+                or not 1 <= cell.colspan <= table.columns - col):
+            return False
+
+        col += cell.colspan
+
+        if col == table.columns:
+            row, col = row + 1, 0
+
+    keys = tuple(k for c in table.cells for f in c.fragments for k in f.char_ids)
+
+    return row == table.rows and not col and _table_text(table, page) and _grid_source(item, page, keys)
+
+
+def _status_fields(left: TableContent, right: TableContent, version: str) -> bool:
+    """명령별 상태와 미디어 오류에서 같은 번호가 다른 의미로 다시 쓰인 위치를 대조한다."""
+    if ((left.rows, left.columns, right.rows, right.columns) != (10, 3, 3, 2)
+            or left.header_rows != (0,) or right.header_rows != (0,)
+            or len(left.cells) != 29 or len(right.cells) != 6 or left.cells[-1].colspan != 2):
+        return False
+
+    codes = ("80h", "81h", "82h", "83h", "85h", "86h", "87h", "89h")
+    names = ("Conflicting Attributes", "Invalid Protection Information", "Attempted Write to Read Only Range",
+             "Command Size Limit Exceeded", "Incompatible Namespace or Format", "Fast Copy Not Possible",
+             "Overlapping I/O Range", "Insufficient Resources" if version == "1.3" else "Insufficient Resrouces")
+    commands = ("Dataset Management, Read, Write", "Compare, Copy, Read, Verify, Write, Write Zeroes",
+                "Copy, Dataset Management, Flush, Format NVM, Write, Write Uncorrectable, Write Zeroes",
+                "Copy, Dataset Management", "Copy", "Copy", "Copy", "Copy")
+    expected = ("Value ", "Definition ", "Commands Affected ")
+    expected += tuple(t + " " for fields in zip(codes, names, commands) for t in fields)
+    expected += ("8Ah to BFh ", "Reserved ")
+    values = tuple(c.text for c in right.cells)
+
+    return (tuple(c.text for c in left.cells) == expected and values[:3] == ("Value ", "Definition ", "85h ")
+            and values[4] == "87h " and bool(values[3] and values[5])
+            and values[3].startswith("Compare Failure: ") and values[5].startswith("Deallocated or Unwritten Logical Block: ")
+            and values[3].endswith(". ") and values[5].endswith(". "))
+
+
+def _range_fields(left: TableContent, right: TableContent) -> bool:
+    """NLRD로 끝나는 목록과 그 목록에서 인용한 16바이트의 단일 정의를 구분한다."""
+    if ((left.rows, left.columns, right.rows, right.columns) != (11, 2, 4, 2)
+            or left.header_rows != (0, 1) or right.header_rows != (0,)
+            or len(left.cells) != 20 or len(right.cells) != 8
+            or tuple(c.row for c in left.cells if c.colspan == 2) != (1, 6)):
+        return False
+
+    names = tuple(c.text for c in left.cells)
+    entry = tuple(c.text for c in right.cells)
+    codes = ("03:00 ", "07:04 ", "08 ", "15:09 ")
+    indices = ("31:16 ", "47:32 ", "… ", "(NLRD*16+31): (NLRD*16+16) ")
+
+    if (names[:3] != ("Bytes ", "Description ", "Header ") or names[3:11:2] != codes
+            or names[10:12] != ("Reserved ", "LBA Range Descriptor List ") or names[12::2] != indices
+            or names[17] != "… " or entry[:2] != names[:2] or entry[2::2] != ("07:00 ", "11:08 ", "15:12 ")
+            or entry[-1] != "Reserved " or not names[6] or names[6].count("Figure ") != 1
+            or " (refer to Figure 111) " not in names[6]):
+        return False
+
+    fields = (names[4], names[6], names[8], names[13], names[15], names[19], entry[3], entry[5])
+    labels = ("Namespace Element Identifier (NEID)", "Number of LBA Range Descriptors (NLRD)",
+              "Recommended Action Type (RATYPE)", "LBA Range Descriptor 0", "LBA Range Descriptor 1",
+              "LBA Range Descriptor N LRD-1", "Range Starting LBA (RSLBA)", "Range Number of Logical Blocks (RNLB)")
+
+    return all(t and t.startswith(label + ": ") and t.endswith(". ") for t, label in zip(fields, labels))
+
+
+def separate_field_tables(left: Element, right: Element, before: LayoutPage, after: LayoutPage, version: str) -> bool:
+    """상태 코드 두 종류 또는 범위 목록과 단일 정의의 새 시작을 확인한다."""
+    if (before.number + 1 != after.number or version not in ("1.1", "1.2", "1.3")
+            or left.id == right.id or not left.section_id or left.section_id != right.section_id
+            or not isinstance(left.content, TableContent) or not isinstance(right.content, TableContent)):
+        return False
+
+    if left.content.columns == 3:
+        number = 19 if version == "1.3" else 18
+        first = f"Figure {number}: Status Code – Command Specific Status Values "
+        last = f"Figure {number + 1}: Status Code – Media and Data Integrity Error Values "
+    elif version == "1.2" and left.content.columns == 2:
+        first = "Figure 110: LBA Status Log Namespace Element "
+        last = "Figure 111: LBA Range Descriptor "
+    else:
+        return False
+
+    if not _field_source(left, before, first) or not _field_source(right, after, last):
+        return False
+
+    if left.content.columns == 3:
+        return _status_fields(left.content, right.content, version)
+
+    return _range_fields(left.content, right.content)
