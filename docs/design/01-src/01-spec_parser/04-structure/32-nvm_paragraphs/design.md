@@ -6,7 +6,7 @@
 
 - 종류는 소스 파일이다.
 - 이름은 `spec_parser.structure.nvm_paragraphs`이고 구현 위치는 [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py)이다.
-- NVM Command 본문의 마침표 뒤에 쪽이 바뀌면 한 문단을 계속하는지, 앞 문단이 끝나고 새 문단을 시작하는지 구분한다. 같은 문단 또는 목록에서 줄이나 쪽이 바뀌며 나뉜 용어의 붙임표도 확인한다.
+- NVM Command 본문의 마침표 뒤에 쪽이 바뀌면 한 문단을 계속하는지, 앞 문단이 끝나고 새 문단을 시작하는지 구분한다. 대문자나 인용 번호도 한 문장 안에서 다음 쪽으로 이어지는 경우를 대조한다. 같은 문단 또는 목록에서 줄이나 쪽이 바뀌며 나뉜 용어의 붙임표도 확인한다.
 - 원래 줄의 끝 공백도 근거로 쓰고 표시 내용, 줄과 글자 사이의 간격, 반복 구분선, 절 및 인쇄 위치를 확인한다.
 - 필요한 표준 라이브러리와 자료형을 가져온 뒤 일반 함수를 선언한다.
 
@@ -31,6 +31,7 @@
 | `paragraph_turn` | 두 쪽의 마침표에서 별개 문단과 한 문단의 계속을 구별하는 함수 | [10-paragraph_turn/design.md](10-paragraph_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `word_space` | 같은 쪽에서 나뉜 용어의 삽입 공백 위치를 찾는 함수 | [13-word_space/design.md](13-word_space/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 | `limit_word` | 한도 항목을 쪽 경계에서 이을 때 한 단어의 경계인지 확인하는 함수 | [14-limit_word/design.md](14-limit_word/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
+| `sentence_turn` | 쪽이 바뀌며 대문자나 번호에서 계속되는 문장을 확인하는 함수 | [18-sentence_turn/design.md](18-sentence_turn/design.md) | 직접 정의하고 패키지에서 재공개하지 않는다. |
 
 ## import·참조
 
@@ -67,6 +68,8 @@
 | 14 `spec_parser.structure.nvm_paragraphs.limit_word` | 함수 | 두 쪽에 걸쳐 이미 연결한 한도 항목의 non-zero 안에 합성 공백이 들어가지 않도록 판별한다. | [14-limit_word/design.md](14-limit_word/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
 | 15 `spec_parser.structure.nvm_paragraphs._limit_side` | 함수 | 한도 항목의 한쪽 부분을 이루는 인쇄 줄과 표시 근거를 확인한다. | [15-_limit_side/design.md](15-_limit_side/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
 | 16 `spec_parser.structure.nvm_paragraphs._word_source` | 함수 | 붙임표가 있는 문단의 같은 쪽 원문 전체를 대조한다. | [16-_word_source/design.md](16-_word_source/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 17 `spec_parser.structure.nvm_paragraphs._sentence_parts` | 함수 | 대문자나 인용 번호에서 쪽이 바뀐 문장을 문구와 두 쪽의 원문으로 식별한다. | [17-_sentence_parts/design.md](17-_sentence_parts/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
+| 18 `spec_parser.structure.nvm_paragraphs.sentence_turn` | 함수 | 대문자나 번호로 이어지는 한 문장을 쪽 경계에서 연결할 근거를 확인한다. | [18-sentence_turn/design.md](18-sentence_turn/design.md) | [../../../../../../src/spec_parser/structure/nvm_paragraphs.py](../../../../../../src/spec_parser/structure/nvm_paragraphs.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -83,3 +86,4 @@
 | nvm-paragraphs-join | 두 쪽에 걸친 같은 문단의 두 문장 | 1.0e와 1.3의 해당 문장 쌍을 이어 읽음 | 원래 문단과 이웃 문단, 다른 판본의 해당 위치, 한 쪽과 다른 쪽의 글자 매핑 및 재개봉을 대조한다. |
 | nvm-paragraphs-words | 줄 끝 붙임표 또는 한도 목록의 쪽을 넘긴 붙임표에 합성 공백이 들어감 | 세 문맥 일곱 곳과 한 항목에서 한 글자씩 공백 제거 | 실제 원문, 직접 대응, 첫머리와 뒤의 용어, 그 외 삽입·문장·범위를 대조한다. |
 | nvm-paragraphs-source | 붙임표가 든 문단의 다른 줄에서 원문과 표시가 불일치 | 문단 전체 보류 | 나머지 줄의 쪽·표식·문자·매핑·좌표와 두 등록상표의 크기를 확인한다. |
+| nvm-paragraphs-sentence | 다음 쪽의 첫 글자가 대문자나 숫자인 미완성 문장 | 여섯 판 열두 곳의 원문 그대로 연결 | 두 쪽의 접속 표현, 같은 문단 안의 다른 단어와 인쇄 줄을 바꾸어 보고 기존 단락과 지적도 비교한다. |

@@ -517,3 +517,72 @@ def _word_source(version: str, page: LayoutPage, lines: tuple[Line, ...]) -> boo
             return False
 
     return True
+
+
+def _sentence_parts(
+    version: str, number: int, section: str, before: tuple[Line, ...], after: tuple[Line, ...],
+) -> bool:
+    """대문자나 인용 번호에서 쪽이 바뀐 문장을 문구와 두 쪽의 원문으로 식별한다."""
+    cases = {
+        ("1.0c", 27, "3.2.2.1", 3, 2): ("Source Range 3 and ", "Source Range 4 are",
+                                        "241f17ea1707d46af4755784f57a5db67c80d57ab36496a89d6cc1ad5303b455"),
+        ("1.0d", 24, "3.2.2", 3, 2): ("the Copy Descriptor ", "Format specified in ",
+                                      "0d923c5579a3ef60b8b9723be44ae6743f65ee9111fce94ceb94b2f4db027873"),
+        ("1.0e", 24, "3.2.2", 3, 2): ("the Copy Descriptor ", "Format specified in ",
+                                      "0d923c5579a3ef60b8b9723be44ae6743f65ee9111fce94ceb94b2f4db027873"),
+        ("1.1", 25, "3.3", 3, 2): ("Data Layout section of the ", "NVM Express Base Specification)",
+                                   "811e8c79031345e6ad3c6555674212739c697a61b7f043a44a15eb6c3b22b5b4"),
+        ("1.2", 25, "3.3", 3, 2): ("Data Layout section of the ", "NVM Express Base Specification)",
+                                   "811e8c79031345e6ad3c6555674212739c697a61b7f043a44a15eb6c3b22b5b4"),
+        ("1.3", 16, "2.1.4.2", 2, 2): ("also apply to ", "ACWU/NACWU control of ",
+                                       "811ad542ac5eefb71a58a7e0b4a657fb6a7aee69eb638e50c09d1d8d20e4c092"),
+        ("1.3", 17, "2.1.4.3", 3, 2): ("atomicity for fused ", "Compare and Write command pair ",
+                                       "850a957803b7c7c8b410c337c1ffb4cb76f496bf1b210ff03bb4f83e23fdb452"),
+        ("1.3", 26, "3.3", 3, 2): ("Data Layout section of the ", "NVM Express Base Specification)",
+                                   "0e396b24cd78d25bb6c7f0bae3e32671b128e4e72714ee9d5fa3999625e9a843"),
+        ("1.3", 41, "3.3.2.4.2", 3, 2): ("specified for each Source ", "Range entry, as ",
+                                         "04cf1d6ec18bc3581040016cd36a3c72627f327b280b1718ce892cfb69feabca"),
+        ("1.3", 46, "3.3.3.1.1", 2, 2): ("consider a Dataset ", "Management command that ",
+                                         "ab180669dab42b5288ff8e018cf7ca97a2e04e3e442da8b933dcfd296da81073"),
+        ("1.3", 167, "5.10.1.3", 2, 5): ("the example in section ", "5.10.1.3, there may be ",
+                                         "7941e38806e73adb803e7188df23f78de1b03a128486819453324e00a1e3f248"),
+        ("1.3", 170, "5.10.3", 6, 2): ("host associated with ", "Controller 1 as ",
+                                       "7de14f4800ab07335763fe1258610323c8c8280432ee8d3087e02ce5ce0176f0"),
+    }
+    pair = cases.get((version, number, section, len(before), len(after)))
+
+    if pair is None:
+        return False
+
+    end, start, digest = pair
+
+    if not before[-1].text.endswith(end) or not after[0].text.startswith(start):
+        return False
+
+    original = "\n".join(line.text for line in before + after)
+
+    return hashlib.sha256(original.encode("utf-8")).hexdigest() == digest
+
+
+def sentence_turn(
+    version: str, section: str, previous: LayoutPage, following: LayoutPage, left: Element, right: Element,
+    before: tuple[Line, ...], after: tuple[Line, ...], rules: set[tuple[int, Box]],
+) -> bool:
+    """대문자나 번호로 이어지는 한 문장을 쪽 경계에서 연결할 근거를 확인한다."""
+    if (not section or following.number != previous.number + 1 or left.section_id != right.section_id
+            or left.id == right.id or not before or not after):
+        return False
+
+    footer = _body_rule(version, previous, rules)
+
+    if (footer is None or _body_rule(version, following, rules) is None
+            or not _body_block(version, previous, left, before) or not _body_block(version, following, right, after)):
+        return False
+
+    last, first = before[-1], after[0]
+
+    if (not 542 - 1e-9 <= last.bbox[2] <= 543 + 1e-9 or not last.text.endswith(" ")
+            or not re.match(r"[A-Z0-9]", first.text) or not _page_end(previous, following, last, first, footer)):
+        return False
+
+    return _sentence_parts(version, previous.number, section, before, after)

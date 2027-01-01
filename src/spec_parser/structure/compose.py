@@ -42,7 +42,7 @@ from spec_parser.structure.base_titles import separate_titles
 from spec_parser.structure.nvm_boundaries import (cns_header, controller_links, descriptor_list, separate_bit_tables,
                                                   separate_field_tables, separate_namespace_tables)
 from spec_parser.structure.nvm_examples import example_tables, join_example_entry
-from spec_parser.structure.nvm_paragraphs import limit_word, paragraph_turn, word_space
+from spec_parser.structure.nvm_paragraphs import limit_word, paragraph_turn, sentence_turn, word_space
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -27999,6 +27999,20 @@ def compose_document(
 
                 if turn == "join":
                     merge_allowed = True
+
+            if (not merge_allowed and not closing_item and zero_direction and spec.kind == "nvm_command"
+                    and scope.target_prefixes is None and left.kind == "paragraph"
+                    and not left.content.text.rstrip(" ").endswith(".") and re.match(r"[A-Z0-9]", right.content.text)
+                    and left_page.number not in table_failures and right_page.number not in table_failures
+                    and background_ends.isdisjoint(last_line.fragment.char_ids)
+                    and background_starts.isdisjoint(first_line.fragment.char_ids)
+                    and not any(line.id in column_line_ids or line.id in list_blocked_lines
+                                for line in left_lines + right_lines)):
+                sentence_numbers = [s.number for s in section_records if s.id == left.section_id and not s.uncertain]
+
+                if len(sentence_numbers) == 1 and sentence_numbers[0]:
+                    merge_allowed = sentence_turn(spec.version, sentence_numbers[0], left_page, right_page,
+                                                  left, right, tuple(left_lines), tuple(right_lines), footer_rules)
 
             if (merge_allowed and closing_item and left.kind == "list" and left.id in continued_lists
                     and spec.kind == "nvm_command" and scope.target_prefixes is None and not nested_lead
