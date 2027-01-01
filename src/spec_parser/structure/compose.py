@@ -39,6 +39,7 @@ from spec_parser.structure.base_tables import (
     speed_columns,
 )
 from spec_parser.structure.base_titles import separate_titles
+from spec_parser.structure.nvm_boundaries import separate_bit_tables
 from spec_parser.structure.bus import example_region, mux_region
 from spec_parser.structure.grid import cell_frame
 from spec_parser.structure.headings import number_image
@@ -27961,6 +27962,13 @@ def compose_document(
                     and (separate_fields(left, right, page_number) or voltage_boundary(left, right, page_number)
                          or separate_support(left, right, page_number)
                          or separate_titles(left, right, left_page, right_page))):
+                continue
+
+            if (spec.kind == "nvm_command" and scope.target_prefixes is None and all(closed)
+                    and spec.version in ("1.0", "1.0a", "1.0b", "1.0c", "1.0d", "1.0e", "1.1", "1.2", "1.3")
+                    and header_count == 1 and page_number not in table_failures and page_number + 1 not in table_failures
+                    and not any(g.get("unknown") or g.get("caption_ambiguous") for g in (left_geometry, right_geometry))
+                    and separate_bit_tables(left, right, left_page, right_page)):
                 continue
 
             # 연속 주소와 비연속 주소 예시는 두 열을 같은 모양으로 그려도 서로 다른 번호의 완결된 표다.

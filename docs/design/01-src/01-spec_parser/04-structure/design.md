@@ -45,6 +45,7 @@
 - [27-base_changes/design.md](27-base_changes/design.md)는 NVMe Base의 안표와 그 밖의 같은 설명 안에 놓인 변경 표시를 인용에 대응시킨다.
 - [28-base_descriptors/design.md](28-base_descriptors/design.md)는 NVMe Base에서 네임스페이스 식별 기술자의 본체와 식별자 종류·길이·정의를 구별한다.
 - [29-base_titles/design.md](29-base_titles/design.md)는 NVMe Base의 인접한 두 표제와 표의 경계에 놓인 행·비트 범위를 확인한다.
+- [30-nvm_boundaries/design.md](30-nvm_boundaries/design.md)는 NVM Command의 쪽 경계에서 두 표가 각각 끝난 근거를 확인한다.
 
 ## 사용 조건과 보장
 
@@ -72,7 +73,21 @@ structure/
 ├─ mi_figures.py
 ├─ mi_tables.py
 ├─ spdm_tables.py
-└─ base_tables.py
+├─ base_tables.py
+├─ base_drawings.py
+├─ base_identify.py
+├─ base_sanitize.py
+├─ base_fields.py
+├─ base_logs.py
+├─ base_references.py
+├─ base_boundaries.py
+├─ base_examples.py
+├─ base_support.py
+├─ base_notes.py
+├─ base_changes.py
+├─ base_descriptors.py
+├─ base_titles.py
+└─ nvm_boundaries.py
 ```
 
 파일 위치가 선언 소유자를 정한다. 다른 폴더의 호출·재공개·자료형 사용은 소유 관계를 변경하지 않는다.
@@ -122,6 +137,7 @@ structure/
 | 27 `spec_parser.structure.base_changes` | 소스 파일 | NVMe Base 안표와 설명의 변경 표시 | [27-base_changes/design.md](27-base_changes/design.md) | [../../../../../src/spec_parser/structure/base_changes.py](../../../../../src/spec_parser/structure/base_changes.py) |
 | 28 `spec_parser.structure.base_descriptors` | 소스 파일 | 식별자 종류 값 표와 바이트 00의 쪽 경계 | [28-base_descriptors/design.md](28-base_descriptors/design.md) | [../../../../../src/spec_parser/structure/base_descriptors.py](../../../../../src/spec_parser/structure/base_descriptors.py) |
 | 29 `spec_parser.structure.base_titles` | 소스 파일 | 두 쪽에서 독립된 표제와 필드의 구별 | [29-base_titles/design.md](29-base_titles/design.md) | [../../../../../src/spec_parser/structure/base_titles.py](../../../../../src/spec_parser/structure/base_titles.py) |
+| 30 `spec_parser.structure.nvm_boundaries` | 소스 파일 | NVM Command의 쪽 경계에서 독립된 표의 경계 확인 | [30-nvm_boundaries/design.md](30-nvm_boundaries/design.md) | [../../../../../src/spec_parser/structure/nvm_boundaries.py](../../../../../src/spec_parser/structure/nvm_boundaries.py) |
 
 ## 사용 대상과 선행 조건
 
@@ -159,6 +175,7 @@ structure/
 | [27-base_changes/design.md](27-base_changes/design.md) | 설명·인용·값 표의 위치 대조 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [28-base_descriptors/design.md](28-base_descriptors/design.md) | 식별 기술자의 예약 행과 설명·인용·안표의 쪽 연결 | 계약 확정·선언 준비 | 호출부 작성 전 |
 | [29-base_titles/design.md](29-base_titles/design.md) | 인쇄 표제·머리·끝 행과 첫 필드의 확인 | 계약 확정·선언 준비 | 호출부 작성 전 |
+| [30-nvm_boundaries/design.md](30-nvm_boundaries/design.md) | NVM 명령 집합의 인접 쪽을 구분하는 표제와 필드 | 계약 확정·선언 준비 | 호출부 작성 전 |
 
 ## 검증
 
